@@ -30,6 +30,8 @@
     .bar h2 { margin: 0; font-size: 20px; }
     .quiet { color: var(--muted); font-size: 13px; }
     .lock { color: var(--ink); background: #e9f0f3; }
+    .bar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    .export { color: #fff; background: var(--green); }
     .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .card { min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(160deg, #fff, #f8fbfb); }
     .card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
@@ -45,7 +47,7 @@
     .message { min-height: 22px; margin: 10px 0 0; color: #a51f26; font-size: 13px; }
     [hidden] { display: none !important; }
     @media (max-width: 640px) { body { padding: 12px; } .panel { border-radius: 17px; } header { padding: 22px 20px 18px; } .content { padding: 18px 16px 22px; } .cards { grid-template-columns: 1fr; gap: 11px; } .card { padding: 15px; } .bar { align-items: flex-start; } .login-link { min-height: 38px; padding: 8px 11px; } }
-    @media (max-width: 380px) { .value-row { align-items: stretch; flex-direction: column; } .copy { width: 100%; } .bar { flex-direction: column; } .lock { width: 100%; } }
+    @media (max-width: 380px) { .value-row { align-items: stretch; flex-direction: column; } .copy { width: 100%; } .bar { flex-direction: column; } .bar-actions { width: 100%; flex-direction: column; } .lock, .export { width: 100%; } }
   </style>
 </head>
 <body>
@@ -70,7 +72,10 @@
               <h2>Login tiap role</h2>
               <span class="quiet">Sesi akses dikunci otomatis setelah 30 menit.</span>
             </div>
-            <button class="lock" id="lock-button" type="button">Kunci halaman</button>
+            <div class="bar-actions">
+              <button class="export" id="export-button" type="button">Export .txt</button>
+              <button class="lock" id="lock-button" type="button">Kunci halaman</button>
+            </div>
           </div>
           <div class="cards" id="account-cards" aria-live="polite"></div>
           <p class="message" id="copy-message" role="status" aria-live="polite"></p>
@@ -89,6 +94,9 @@
       const cards = document.querySelector("#account-cards");
       const copyMessage = document.querySelector("#copy-message");
       let expiryTimer = null;
+      // Akun yang sedang tampil; sumber satu-satunya untuk export dan
+      // dikosongkan lagi saat halaman dikunci.
+      let currentAccounts = [];
 
       const request = async (path, options = {}) => {
         const response = await fetch(api + path, {
@@ -146,7 +154,77 @@
         card.append(field);
       };
 
+      const absoluteUrl = (value) => {
+        try { return new URL(value, window.location.origin).href; } catch (_) { return String(value || "-"); }
+      };
+
+      const exportTimestamp = (date) => {
+        const pad = (number) => String(number).padStart(2, "0");
+        const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        return {
+          label: date.getDate() + " " + months[date.getMonth()] + " " + date.getFullYear() + ", pukul " + pad(date.getHours()) + "." + pad(date.getMinutes()),
+          file: date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + "_" + pad(date.getHours()) + pad(date.getMinutes()),
+        };
+      };
+
+      // Teks polos untuk Notepad: label sejajar, satu blok per akun, garis
+      // pemisah selebar 64 karakter, baris CRLF.
+      const buildExportText = (accounts, timestamp) => {
+        const width = 64;
+        const heavy = "=".repeat(width);
+        const light = "-".repeat(width);
+        const row = (label, value) => label.padEnd(17, " ") + ": " + (value === undefined || value === null || value === "" ? "-" : String(value));
+        const available = accounts.filter((account) => account.available).length;
+        const lines = [
+          heavy,
+          "  AKUN TESTER CARLYNK",
+          heavy,
+          row("Diekspor", timestamp.label),
+          row("Sumber", window.location.origin + window.location.pathname),
+          row("Jumlah akun", accounts.length + " role (" + available + " tersedia)"),
+          "",
+          "  PERHATIAN: Khusus untuk pengujian. Jangan dipakai untuk data",
+          "  pelanggan dan jangan dibagikan di luar tim QA.",
+          "",
+        ];
+
+        accounts.forEach((account, index) => {
+          const title = "[" + (index + 1) + "] " + (account.label || "Role") + (account.role ? "  (" + account.role + ")" : "");
+          lines.push(title, light);
+          if (account.available) {
+            lines.push(row("Username / email", account.username), row("Password", account.password));
+            if (account.showroom) lines.push(row("Showroom", account.showroom));
+          } else {
+            lines.push(row("Status", "Akun dummy belum tersedia"));
+          }
+          lines.push(row("Halaman login", absoluteUrl(account.login_url)), "");
+        });
+
+        lines.push(heavy, "  Akhir daftar akun", heavy);
+        return lines.join("\r\n") + "\r\n";
+      };
+
+      const exportAccounts = () => {
+        if (currentAccounts.length === 0) {
+          copyMessage.textContent = "Belum ada akun untuk diekspor.";
+          return;
+        }
+        const timestamp = exportTimestamp(new Date());
+        // BOM supaya Notepad versi lama membaca UTF-8 dengan benar.
+        const blob = new Blob(["﻿" + buildExportText(currentAccounts, timestamp)], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "akun-tester-carlynk_" + timestamp.file + ".txt";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        copyMessage.textContent = "File " + link.download + " berhasil dibuat.";
+      };
+
       const renderAccounts = (accounts) => {
+        currentAccounts = accounts;
         cards.replaceChildren();
         accounts.forEach((account) => {
           const card = text("article", "card", "");
@@ -212,12 +290,16 @@
       document.querySelector("#lock-button").addEventListener("click", async () => {
         if (expiryTimer) window.clearTimeout(expiryTimer);
         try { await request("/lock", { method: "POST", body: "{}" }); } catch (_) { /* still clear local credentials */ }
+        currentAccounts = [];
+        copyMessage.textContent = "";
         cards.replaceChildren();
         accountSection.hidden = true;
         form.hidden = false;
         password.value = "";
         password.focus();
       });
+
+      document.querySelector("#export-button").addEventListener("click", exportAccounts);
 
       loadAccounts();
     })();
