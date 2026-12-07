@@ -40,7 +40,7 @@ class ConnectionFactory
         // "Illegal mix of collations", dan gejalanya baru muncul di server yang
         // bawaannya berbeda dari mesin tempat kode ditulis. Koneksinya
         // disamakan dengan skemanya.
-        $options[PDO::MYSQL_ATTR_INIT_COMMAND] = sprintf(
+        $options[self::mysqlInitCommandAttribute()] = sprintf(
             'SET NAMES %s COLLATE %s',
             $config['charset'],
             $config['collation']
@@ -51,6 +51,20 @@ class ConnectionFactory
         } catch (PDOException $exception) {
             throw new \RuntimeException(self::connectionFailureMessage($config, $exception), 0, $exception);
         }
+    }
+
+    /**
+     * PHP 8.4 menambah Pdo\Mysql::ATTR_INIT_COMMAND dan PHP 8.5 menandai
+     * PDO::MYSQL_ATTR_INIT_COMMAND deprecated. Server lokal masih PHP 7.4,
+     * jadi konstanta baru dipakai hanya bila tersedia (nilainya sama).
+     */
+    private static function mysqlInitCommandAttribute(): int
+    {
+        if (defined('Pdo\\Mysql::ATTR_INIT_COMMAND')) {
+            return (int) constant('Pdo\\Mysql::ATTR_INIT_COMMAND');
+        }
+
+        return (int) constant('PDO::MYSQL_ATTR_INIT_COMMAND');
     }
 
     private static function normalizeMysqlConfig(array $config): array
