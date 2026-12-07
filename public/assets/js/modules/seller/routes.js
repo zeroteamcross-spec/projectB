@@ -5,7 +5,6 @@ import { activeShowroom } from "./state/activeShowroom.js";
 import { showroomsResource } from "../../resources/showroomsResource.js";
 import { transactionsResource } from "../../resources/transactionsResource.js";
 import { affiliatesResource } from "../../resources/affiliatesResource.js";
-import { staffResource } from "../../resources/staffResource.js";
 import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { SellerDashboardPage } from "./pages/dashboardPage.js";
 import { SellerAffiliateCommissionsPage } from "./pages/affiliateCommissionsPage.js";
@@ -17,7 +16,6 @@ import { SellerCarInspectionPage } from "./pages/carInspectionPage.js";
 import { SellerInspectionPage } from "./pages/inspectionPage.js";
 import { SellerMasterInspectionPage } from "./pages/masterInspectionPage.js";
 import { SellerShowroomPage } from "./pages/showroomPage.js";
-import { SellerStaffPage } from "./pages/staffPage.js";
 import { SellerBillingPage } from "./pages/billingPage.js";
 import { SellerTransactionDetailPage } from "./pages/transactionDetailPage.js";
 import { SellerTransactionsPage } from "./pages/transactionsPage.js";
@@ -68,29 +66,9 @@ export const sellerRoutes = [
       ],
     },
   },
-  {
-    name: "seller.staff",
-    path: "/seller/staff",
-    shell: "app",
-    role: "seller",
-    page: SellerStaffPage,
-    workingStateKey: "sellerStaff",
-    preload: {
-      working: [
-        {
-          key: "showroom",
-          loader: ({ signal }) => activeShowroom.resolveMine({ signal }).catch(() => null),
-        },
-        {
-          key: "staff",
-          loader: async ({ signal }) => {
-            const showroom = await activeShowroom.resolveMine({ signal }).catch(() => null);
-            return showroom?.id ? staffResource.listMine(showroom.id, { signal }).catch(() => []) : [];
-          },
-        },
-      ],
-    },
-  },
+  // Fitur staf disembunyikan sampai fiturnya siap dipakai: rute /seller/staff
+  // (SellerStaffPage) sengaja tidak didaftarkan. Backend dan halamannya tetap
+  // ada; daftarkan lagi entri rute ini saat fitur staf diaktifkan.
   {
     name: "seller.billing",
     path: "/seller/billing",

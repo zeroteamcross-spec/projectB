@@ -91,7 +91,7 @@ final class TesterCredentialsService
             ['role' => 'super_admin', 'label' => 'Super Admin', 'login_url' => '/login/admin', 'preferred_variable' => 'superadmin_email'],
             ['role' => 'admin', 'label' => 'Admin', 'login_url' => '/login/admin', 'preferred_variable' => 'admin_email'],
             ['role' => 'seller', 'label' => 'Owner Showroom', 'login_url' => '/login/seller', 'preferred_variable' => 'seller_email'],
-            ['role' => 'seller_staff', 'label' => 'Staf Showroom', 'login_url' => '/login/seller', 'preferred_variable' => 'staff_email'],
+            // Staf Showroom disembunyikan sampai fitur staf siap dipakai.
             ['role' => 'buyer', 'label' => 'Buyer', 'login_url' => '/login/buyer', 'preferred_variable' => 'buyer_email'],
             ['role' => 'affiliate_admin', 'label' => 'Marketing', 'login_url' => '/login/affiliate', 'preferred_variable' => 'marketing_email'],
         ];

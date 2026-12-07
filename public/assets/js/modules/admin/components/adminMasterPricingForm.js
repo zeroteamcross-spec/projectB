@@ -36,6 +36,9 @@ export function AdminMasterPricingForm({
   listingLimit.input.min = "1";
   const staffLimit = inputField("admstpr_plan_staff_limit_input", "staff_limit", "Batas akun staf (0 = fitur staf nonaktif)", draft.staff_limit ?? 0, "Contoh: 3", "number");
   staffLimit.input.min = "0";
+  // Fitur staf disembunyikan sampai fiturnya siap dipakai. Kolomnya tetap
+  // dikirim (tersembunyi) supaya nilai staff_limit yang sudah ada tidak hilang.
+  staffLimit.wrap.hidden = true;
   const status = selectField("admstpr_plan_status_input", "status", "Status", draft.status, [
     ["active", "Aktif"],
     ["inactive", "Nonaktif"],

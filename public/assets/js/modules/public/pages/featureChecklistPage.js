@@ -33,7 +33,7 @@ const FEATURE_GROUPS = Object.freeze([
       { id: "admin-master-location", title: "Master lokasi", description: "Kelola lokasi yang dipakai katalog dan showroom.", route: "/admin/master-location", status: "verified" },
       { id: "admin-master-bank", title: "Master bank", description: "Kelola bank untuk rekening pembayaran showroom.", route: "/admin/master-bank", status: "verified" },
       { id: "admin-master-inspection", title: "Master inspeksi", description: "Kelola template kategori dan item pemeriksaan.", route: "/admin/master-inspection", status: "verified" },
-      { id: "admin-master-pricing", title: "Master harga", description: "Kelola paket, harga, batas listing, multi-cabang, dan kuota staff.", route: "/admin/master-pricing", status: "verified" },
+      { id: "admin-master-pricing", title: "Master harga", description: "Kelola paket, harga, batas listing, dan multi-cabang.", route: "/admin/master-pricing", status: "verified" },
       { id: "admin-sidebar", title: "Master sidebar", description: "Atur navigasi dan akses menu per role.", route: "/admin/master-sidebar", status: "partial" },
       { id: "admin-cars", title: "Moderasi mobil", description: "Review listing, status tayang, gambar, dan inspeksi.", route: "/admin/cars", status: "verified" },
       { id: "admin-transactions", title: "Monitoring transaksi", description: "Pantau transaksi mobil dan status pembayaran.", route: "/admin/transactions", status: "partial" },
@@ -55,7 +55,6 @@ const FEATURE_GROUPS = Object.freeze([
       { id: "seller-inspection", title: "Inspeksi kendaraan", description: "Isi checklist inspeksi, simpan laporan, dan publish hasil.", route: "/seller/inspection", status: "partial" },
       { id: "seller-transaction", title: "Transaksi showroom", description: "Lihat progres pembelian dan detail transaksi showroom.", route: "/seller/transactions", status: "partial" },
       { id: "seller-marketing", title: "Partner marketing", description: "Kelola partner, referral link, dan performa komisi per listing.", route: "/seller/affiliates", status: "verified" },
-      { id: "seller-staff", title: "Akses tim staff", description: "Buat, ubah, nonaktifkan, dan batasi staff sesuai kuota paket.", route: "/seller/staff", status: "verified" },
       { id: "seller-billing", title: "Langganan showroom", description: "Pilih paket, transfer manual atau Virtual Account, dan lihat riwayat tagihan.", route: "/seller/billing", status: "partial" },
       { id: "seller-custom-domain", title: "Domain custom", description: "Konfigurasi domain custom showroom sesuai kesiapan DNS dan SSL.", route: "/seller/showroom", status: "partial" },
     ],
@@ -86,17 +85,6 @@ const FEATURE_GROUPS = Object.freeze([
       { id: "marketing-settlement", title: "Settlement marketing", description: "Lihat kelayakan dan riwayat settlement komisi.", route: "/affiliate/settlements", status: "partial" },
     ],
   },
-  {
-    id: "staff",
-    title: "Staff dan pembatasan akses",
-    description: "Fungsi staff mengikuti scope showroom dan tidak memperoleh akses lintas role.",
-    icon: "users",
-    features: [
-      { id: "staff-login", title: "Login staff", description: "Akun staff memakai jalur login seller lalu diarahkan ke area kerja sesuai role dan showroom.", route: "/login/seller", status: "verified" },
-      { id: "staff-scope", title: "Scope showroom", description: "Data listing, inspeksi, dan transaksi dibatasi pada showroom terkait.", route: "/seller", status: "partial" },
-      { id: "staff-notifications", title: "Notifikasi operasional", description: "Staff menerima notifikasi yang relevan dengan tugasnya.", route: "/notifications", status: "partial" },
-    ],
-  },
 ]);
 
 const BUSINESS_FLOW = Object.freeze([
@@ -105,7 +93,6 @@ const BUSINESS_FLOW = Object.freeze([
   ["03", "Listing", "Tambah mobil, foto, inspeksi, dan publish listing.", "showroom"],
   ["04", "Buyer", "Login, pilih mobil, isi transaksi, lalu pantau pembayaran.", "buyer"],
   ["05", "Marketing", "Bagikan referral, hasilkan klik, dan terima komisi sesuai status.", "marketing"],
-  ["06", "Staff", "Bekerja sesuai scope showroom dengan akses menu yang dibatasi.", "staff"],
 ]);
 
 export function FeatureChecklistPage() {
@@ -361,6 +348,6 @@ function statCard(parent, value, label) {
 function footerNote() {
   const note = document.createElement("p");
   note.className = "text-center text-xs leading-6 text-slate-500";
-  note.textContent = "Status checklist adalah catatan pengujian, bukan pengganti permission pada modul. Area admin, seller, buyer, marketing, dan staff tetap mengikuti role guard aplikasi.";
+  note.textContent = "Status checklist adalah catatan pengujian, bukan pengganti permission pada modul. Area admin, seller, buyer, dan marketing tetap mengikuti role guard aplikasi.";
   return note;
 }
