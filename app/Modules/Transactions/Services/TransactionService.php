@@ -2093,7 +2093,7 @@ class TransactionService
             }
 
             // Dijalankan lebih dulu supaya retur batal seluruhnya bila komisi
-            // sudah paid_out.
+            // sudah paid_out atau masih pending di batch settlement.
             $this->affiliateService->voidCommissionForReturnedTransaction($transaction, 'Transaksi diretur: ' . $reason);
 
             $this->transactions->markReturned($transactionId, $reason);

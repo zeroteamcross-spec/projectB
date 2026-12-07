@@ -142,8 +142,10 @@ class AffiliateCommissionLedgerRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT
-                COUNT(DISTINCT CASE WHEN entry_type = \'accrual\' AND transaction_id IS NOT NULL THEN transaction_id END) AS total_transactions,
+                COUNT(DISTINCT CASE WHEN entry_type = \'accrual\' AND transaction_id IS NOT NULL
+                    AND COALESCE(ledger_status, \'\') <> \'voided\' THEN transaction_id END) AS total_transactions,
                 COALESCE(SUM(CASE
+                    WHEN COALESCE(ledger_status, \'\') = \'voided\' THEN 0
                     WHEN entry_type IN (\'accrual\', \'adjustment\') THEN amount
                     WHEN entry_type = \'payout\' THEN -amount
                     ELSE 0
@@ -173,7 +175,7 @@ class AffiliateCommissionLedgerRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT
-                COALESCE(SUM(CASE WHEN entry_type = \'accrual\' THEN amount ELSE 0 END), 0) AS total_accrued_commission,
+                COALESCE(SUM(CASE WHEN entry_type = \'accrual\' AND COALESCE(ledger_status, \'\') <> \'voided\' THEN amount ELSE 0 END), 0) AS total_accrued_commission,
                 COALESCE(SUM(CASE WHEN entry_type = \'accrual\' AND ledger_status IN (\'accrued\', \'pending\') THEN amount ELSE 0 END), 0) AS total_unsettled_commission,
                 COALESCE(SUM(CASE WHEN entry_type = \'accrual\' AND ledger_status = \'paid_out\' THEN amount ELSE 0 END), 0) AS total_settled_commission,
                 COUNT(CASE WHEN entry_type = \'accrual\' AND ledger_status = \'accrued\' THEN 1 END) AS eligible_ledger_count,
@@ -265,7 +267,12 @@ class AffiliateCommissionLedgerRepository
         return $stmt->fetchAll();
     }
 
-    public function updateStatusesByIds(array $ledgerIds, string $status, ?int $settlementId = null, ?string $reason = null): void
+    /**
+     * @param string|null $onlyFromStatus Bila diisi, hanya ledger yang masih
+     *        berstatus ini yang diubah, sehingga ledger yang sudah dibatalkan
+     *        tidak ikut terbawa saat batch settlement dibayar atau dibatalkan.
+     */
+    public function updateStatusesByIds(array $ledgerIds, string $status, ?int $settlementId = null, ?string $reason = null, ?string $onlyFromStatus = null): void
     {
         if ($ledgerIds === []) {
             return;
@@ -301,7 +308,11 @@ class AffiliateCommissionLedgerRepository
             'UPDATE affiliate_commission_ledgers
              SET ' . implode(', ', $sets) . '
              WHERE id IN (' . $placeholders . ')'
+             . ($onlyFromStatus !== null ? ' AND ledger_status = ?' : '')
         );
+        if ($onlyFromStatus !== null) {
+            $params[] = $onlyFromStatus;
+        }
         $stmt->execute($params);
     }
 

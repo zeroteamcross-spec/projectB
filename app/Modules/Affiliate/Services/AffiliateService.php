@@ -760,9 +760,9 @@ class AffiliateService
     /**
      * Membatalkan komisi karena transaksinya diretur showroom.
      *
-     * Menolak bila komisi sudah `paid_out`: uangnya sudah keluar lewat
-     * settlement, jadi membatalkan ledger di sini akan membuat pembukuan tidak
-     * cocok. Admin harus membatalkan batch-nya lebih dulu.
+     * Menolak bila komisi sudah `paid_out` (uangnya sudah keluar) atau masih
+     * `pending` di batch settlement (batch itu nanti akan membayarnya).
+     * Membatalkan ledger dalam kedua kondisi itu membuat pembukuan tidak cocok.
      */
     public function voidCommissionForReturnedTransaction(array $transaction, string $reason): ?array
     {
@@ -782,11 +782,18 @@ class AffiliateService
             return AffiliateMapper::ledger($ledger);
         }
 
+        // Pesan juga dikirim sebagai message utama supaya toast showroom
+        // menampilkannya, bukan "Validation failed".
         if ($statusSekarang === 'paid_out') {
-            throw new ValidationException([
-                'commission_ledger' => 'Komisi transaksi ini sudah dibayarkan lewat settlement. '
-                    . 'Batalkan batch settlement-nya lebih dulu sebelum meretur.',
-            ]);
+            $pesan = 'Komisi marketing untuk transaksi ini sudah dibayarkan lewat settlement, '
+                . 'sehingga transaksi tidak bisa diretur.';
+            throw new ValidationException(['commission_ledger' => $pesan], $pesan);
+        }
+
+        if ($statusSekarang === 'pending') {
+            $pesan = 'Komisi marketing untuk transaksi ini sedang diproses dalam batch settlement. '
+                . 'Minta admin membatalkan batch settlement-nya lebih dulu sebelum meretur.';
+            throw new ValidationException(['commission_ledger' => $pesan], $pesan);
         }
 
         $this->ledgers->updateStatusesByIds([(int) $ledger['id']], 'voided', null, $reason);
@@ -1002,7 +1009,8 @@ class AffiliateService
                 $ledgerIds,
                 $ledgerStatus,
                 $status === 'cancelled' ? null : $batchId,
-                $status === 'settled' ? 'settlement_settled' : 'settlement_cancelled'
+                $status === 'settled' ? 'settlement_settled' : 'settlement_cancelled',
+                'pending'
             );
             $this->settlements->createHistory($batchId, (string) $batch['status'], $status, $data['payment_note'] ?? ($data['notes'] ?? null), (int) $user['id']);
             $this->pdo->commit();
