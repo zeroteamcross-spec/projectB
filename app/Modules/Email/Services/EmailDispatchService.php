@@ -62,6 +62,39 @@ class EmailDispatchService
         return ['status' => 'sent', 'log_id' => $logId, 'error' => null];
     }
 
+    /**
+     * Seperti dispatch(), tetapi dilewati kalau email untuk kejadian yang sama
+     * (template + sumber + penerima) sudah terkirim atau sedang dikirim.
+     * Callback pembayaran bisa datang lebih dari sekali; penerima cukup
+     * menerima satu email per kejadian.
+     *
+     * @param array{template_key: string, source_type: string, source_id: string|int, user_id?: int|null} $context
+     *
+     * @return array{status: string, log_id: int|null, error: string|null}
+     */
+    public function dispatchOnce(MailMessage $message, array $context): array
+    {
+        try {
+            if ($this->schema !== null) {
+                $this->schema->ensure();
+            }
+
+            if ($this->logs->hasActiveForSource(
+                (string) $context['template_key'],
+                (string) $context['source_type'],
+                (string) $context['source_id'],
+                $message->toAddress()
+            )) {
+                return ['status' => 'duplicate', 'log_id' => null, 'error' => null];
+            }
+        } catch (Throwable $exception) {
+            // Tanpa tabel log, pencegah duplikat tidak bisa dipakai. Email
+            // tetap dikirim; dispatch() mencatat masalah tabelnya.
+        }
+
+        return $this->dispatch($message, $context);
+    }
+
     private function createLog(MailMessage $message, array $context): ?int
     {
         try {

@@ -40,6 +40,9 @@ $app->container()->singleton(MidtransHttpClient::class);
 $app->container()->singleton(PaymentProviderInterface::class, MidtransPaymentAdapter::class);
 $app->container()->singleton(MailConfig::class, static fn () => MailConfig::fromConfig());
 $app->container()->singleton(MailerInterface::class, SmtpMailer::class);
+// Satu antrean per request: email pembayaran dikumpulkan di sini dan baru
+// dikirim setelah request selesai (lihat DeferredEmailQueue).
+$app->container()->singleton(\App\Modules\Email\Services\DeferredEmailQueue::class);
 $app->container()->singleton(StorageServiceInterface::class, static fn () => new LocalStorageService(
     (string) config('storage.uploads_path', base_path('storage/uploads')),
     (string) config('storage.public_uploads_prefix', '/storage/uploads')

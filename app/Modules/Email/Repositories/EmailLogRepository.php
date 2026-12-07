@@ -39,6 +39,33 @@ class EmailLogRepository
         return (int) $this->pdo->lastInsertId();
     }
 
+    /**
+     * Sudah ada email yang terkirim atau sedang dikirim untuk kejadian yang
+     * sama ke penerima yang sama? Baris `failed` tidak dihitung supaya
+     * kejadian yang sama boleh dicoba kirim ulang.
+     */
+    public function hasActiveForSource(string $templateKey, string $sourceType, string $sourceId, string $recipientEmail): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT 1 FROM email_logs
+             WHERE template_key = :template_key
+             AND source_type = :source_type
+             AND source_id = :source_id
+             AND recipient_email = :recipient_email
+             AND status IN ('pending', 'sent')
+             AND deleted_at IS NULL
+             LIMIT 1"
+        );
+        $stmt->execute([
+            'template_key' => substr($templateKey, 0, 80),
+            'source_type' => $sourceType,
+            'source_id' => $sourceId,
+            'recipient_email' => substr($recipientEmail, 0, 100),
+        ]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     public function markSent(int $id, string $now): void
     {
         $stmt = $this->pdo->prepare(

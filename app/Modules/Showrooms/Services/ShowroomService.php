@@ -11,6 +11,7 @@ use App\Infrastructure\Payment\Midtrans\MidtransHttpClient;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Auth\Repositories\AuthUserRepository;
+use App\Modules\Email\Services\SubscriptionPaymentEmailService;
 use App\Modules\MasterData\Services\MasterDataService;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
@@ -53,6 +54,8 @@ class ShowroomService
 
     private CustomDomainRdapService $customDomainRdap;
 
+    private ?SubscriptionPaymentEmailService $subscriptionEmails;
+
     public function __construct(
         ShowroomRepository $showrooms,
         MasterDataService $masterData,
@@ -60,7 +63,8 @@ class ShowroomService
         MidtransHttpClient $midtransHttp,
         AuthUserRepository $users,
         ?NotificationService $notificationService = null,
-        ?CustomDomainRdapService $customDomainRdap = null
+        ?CustomDomainRdapService $customDomainRdap = null,
+        ?SubscriptionPaymentEmailService $subscriptionEmails = null
     ) {
         $this->showrooms = $showrooms;
         $this->masterData = $masterData;
@@ -69,6 +73,7 @@ class ShowroomService
         $this->users = $users;
         $this->notificationService = $notificationService;
         $this->customDomainRdap = $customDomainRdap ?? new CustomDomainRdapService();
+        $this->subscriptionEmails = $subscriptionEmails;
     }
 
     public function mine(array $user): array
@@ -621,6 +626,10 @@ class ShowroomService
 
         $this->showrooms->update((int) $existing['id'], $payload);
 
+        if ($planChanged && $this->subscriptionEmails !== null) {
+            $this->subscriptionEmails->queuePlanSelected((int) $existing['id']);
+        }
+
         return $this->serializeShowroom($this->showrooms->findById((int) $existing['id']));
     }
 
@@ -702,6 +711,10 @@ class ShowroomService
             $this->notificationService->createSubscriptionProofSubmittedNotification($updated);
         }
 
+        if ($this->subscriptionEmails !== null) {
+            $this->subscriptionEmails->queueProofSubmitted($showroomId);
+        }
+
         return $this->serializeShowroom($updated);
     }
 
@@ -766,6 +779,10 @@ class ShowroomService
         $confirmed = $this->showrooms->findById($showroomId);
         if ($this->notificationService !== null) {
             $this->notificationService->createSubscriptionPaymentConfirmedNotification($confirmed);
+        }
+
+        if ($this->subscriptionEmails !== null) {
+            $this->subscriptionEmails->queuePaid($showroomId, 'admin:' . $now);
         }
 
         return $this->serializeShowroom($confirmed);
@@ -963,6 +980,10 @@ class ShowroomService
             $this->notificationService->createSubscriptionPaymentRejectedNotification($rejected);
         }
 
+        if ($this->subscriptionEmails !== null) {
+            $this->subscriptionEmails->queueRejected($showroomId);
+        }
+
         return $this->serializeShowroom($rejected);
     }
 
@@ -1079,6 +1100,10 @@ class ShowroomService
             'updated_at' => $now,
         ]);
 
+        if ($this->subscriptionEmails !== null) {
+            $this->subscriptionEmails->queueVirtualAccountCreated($showroomId);
+        }
+
         return $this->serializeShowroom($this->showrooms->findById($showroomId));
     }
 
@@ -1189,6 +1214,10 @@ class ShowroomService
             $this->notificationService->createSubscriptionPaymentConfirmedNotification(
                 $this->showrooms->findById($showroomId) ?? $showroom
             );
+        }
+
+        if ($this->subscriptionEmails !== null) {
+            $this->subscriptionEmails->queuePaid($showroomId, 'midtrans:' . $orderId);
         }
 
         // Approval akun cuma relevan untuk pendaftaran PERTAMA KALI (belum

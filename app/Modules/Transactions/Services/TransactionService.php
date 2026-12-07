@@ -12,6 +12,7 @@ use App\Infrastructure\Payment\PaymentProviderInterface;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Modules\Affiliate\Services\AffiliateService;
 use App\Modules\Auth\Services\AuthService;
+use App\Modules\Email\Services\TransactionPaymentEmailService;
 use App\Modules\MasterData\Services\MasterDataService;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Transactions\Mappers\TransactionMapper;
@@ -46,6 +47,8 @@ class TransactionService
 
     private ?MasterDataService $masterData;
 
+    private ?TransactionPaymentEmailService $paymentEmails;
+
     public function __construct(
         PDO $pdo,
         TransactionRepository $transactions,
@@ -55,7 +58,8 @@ class TransactionService
         StorageServiceInterface $storage,
         ?NotificationService $notificationService = null,
         ?AuthService $authService = null,
-        ?MasterDataService $masterData = null
+        ?MasterDataService $masterData = null,
+        ?TransactionPaymentEmailService $paymentEmails = null
     ) {
         $this->pdo = $pdo;
         $this->transactions = $transactions;
@@ -67,6 +71,7 @@ class TransactionService
         $this->notificationService = $notificationService;
         $this->authService = $authService;
         $this->masterData = $masterData;
+        $this->paymentEmails = $paymentEmails;
     }
 
     public function createOfflineBooking(array $user, array $data): array
@@ -1834,6 +1839,10 @@ class TransactionService
                 'expires_at' => $transaction['expires_at'],
             ];
 
+            if ($this->paymentEmails !== null) {
+                $this->paymentEmails->queueAwaitingPayment($transactionId, $result['payment_session']);
+            }
+
             return $result;
         }
 
@@ -1859,6 +1868,10 @@ class TransactionService
             'redirect_url' => $session['midtrans_redirect_url'],
             'expires_at' => $session['expires_at'],
         ];
+
+        if ($this->paymentEmails !== null) {
+            $this->paymentEmails->queueAwaitingPayment($transactionId, $result['payment_session']);
+        }
 
         return $result;
     }
@@ -2154,6 +2167,10 @@ class TransactionService
             );
         }
 
+        if ($this->paymentEmails !== null) {
+            $this->paymentEmails->queueProofSubmitted($transactionId);
+        }
+
         return $this->detail($user, $transactionId);
     }
 
@@ -2252,6 +2269,10 @@ class TransactionService
 
         if ($this->notificationService !== null) {
             $this->notificationService->createManualTransferRejectedNotification($rejected);
+        }
+
+        if ($this->paymentEmails !== null) {
+            $this->paymentEmails->queueProofRejected($transactionId);
         }
 
         return $this->detail($user, $transactionId);
@@ -2497,6 +2518,10 @@ class TransactionService
 
             if ($expiredCount > 0) {
                 $expiredTransactionIds[] = (int) $transaction['id'];
+
+                if ($this->paymentEmails !== null) {
+                    $this->paymentEmails->queueStatusChanged($transactionId, 'expired');
+                }
             }
         }
 
@@ -3073,6 +3098,13 @@ class TransactionService
                 $this->notificationService->createTransactionCompletedNotifications(
                     $this->requireTransaction((int) $transaction['id'])
                 );
+            }
+
+            // Hanya didaftarkan; email dikirim setelah request selesai dan
+            // status di database diperiksa ulang, jadi rollback di atas
+            // tidak pernah menghasilkan email.
+            if ($this->paymentEmails !== null) {
+                $this->paymentEmails->queueStatusChanged((int) $transaction['id'], $status);
             }
 
             if ($startedTransaction) {
