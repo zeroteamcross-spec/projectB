@@ -91,6 +91,15 @@ export function AdminUsersPage() {
 
       try {
         const result = await adminSessionService.approveUsers([user.id]);
+
+        // Server menolak seller yang paketnya belum lunas lewat `blocked`
+        // (HTTP tetap 200), jadi jangan tampilkan toast sukses untuknya.
+        if (result.blocked.length > 0) {
+          state.error = result.blocked[0]?.reason || "Approval belum bisa diproses.";
+          showToast(state.error, { type: "error" });
+          return;
+        }
+
         showToast(`Approval selesai untuk ${result.approvedCount} user.`, { type: "success" });
         await refreshWorkingState(currentContext, state.query.userId);
         clearSelectionIfApprovedLeavesQueue(state, user);
