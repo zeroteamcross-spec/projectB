@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Core\Application;
 use App\Infrastructure\Database\ConnectionFactory;
+use App\Infrastructure\Mail\MailConfig;
+use App\Infrastructure\Mail\MailerInterface;
+use App\Infrastructure\Mail\SmtpMailer;
 use App\Infrastructure\Payment\Midtrans\MidtransConfig;
 use App\Infrastructure\Payment\Midtrans\MidtransHttpClient;
 use App\Infrastructure\Payment\Midtrans\MidtransPaymentAdapter;
@@ -35,6 +38,8 @@ $app->container()->singleton(\PDO::class, static fn () => ConnectionFactory::mak
 $app->container()->singleton(MidtransConfig::class, static fn () => MidtransConfig::fromConfig());
 $app->container()->singleton(MidtransHttpClient::class);
 $app->container()->singleton(PaymentProviderInterface::class, MidtransPaymentAdapter::class);
+$app->container()->singleton(MailConfig::class, static fn () => MailConfig::fromConfig());
+$app->container()->singleton(MailerInterface::class, SmtpMailer::class);
 $app->container()->singleton(StorageServiceInterface::class, static fn () => new LocalStorageService(
     (string) config('storage.uploads_path', base_path('storage/uploads')),
     (string) config('storage.public_uploads_prefix', '/storage/uploads')

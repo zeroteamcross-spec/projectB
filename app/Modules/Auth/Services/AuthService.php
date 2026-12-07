@@ -10,6 +10,7 @@ use App\Core\Exceptions\ValidationException;
 use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Auth\Policies\AuthPolicy;
+use App\Modules\Email\Services\ShowroomRegistrationEmailService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Services\SystemRouteSlugRegistry;
 use DateInterval;
@@ -32,12 +33,20 @@ class AuthService
 
     private ShowroomRepository $showrooms;
 
-    public function __construct(PDO $pdo, AuthUserRepository $users, AuthTokenRepository $tokens, ShowroomRepository $showrooms)
-    {
+    private ?ShowroomRegistrationEmailService $registrationEmails;
+
+    public function __construct(
+        PDO $pdo,
+        AuthUserRepository $users,
+        AuthTokenRepository $tokens,
+        ShowroomRepository $showrooms,
+        ?ShowroomRegistrationEmailService $registrationEmails = null
+    ) {
         $this->pdo = $pdo;
         $this->users = $users;
         $this->tokens = $tokens;
         $this->showrooms = $showrooms;
+        $this->registrationEmails = $registrationEmails;
     }
 
     public function register(array $data): array
@@ -95,6 +104,13 @@ class AuthService
 
         $user = $this->users->findById($userId);
 
+        if ($data['role'] === 'seller') {
+            $this->notifyShowroomRegistered(is_array($user) ? $user : [], [
+                'name' => $data['showroom']['name'] ?? '',
+                'slug' => $showroomSlug,
+            ]);
+        }
+
         $result = [
             'user' => $this->serializeUser($user),
         ];
@@ -109,6 +125,24 @@ class AuthService
         }
 
         return $result;
+    }
+
+    /**
+     * Dipanggil setelah commit: registrasi sudah tersimpan, jadi kegagalan
+     * email (SMTP mati, tabel log belum ada) hanya dicatat dan tidak pernah
+     * mengubah respons registrasi.
+     */
+    private function notifyShowroomRegistered(array $owner, array $showroom): void
+    {
+        if ($this->registrationEmails === null || $owner === []) {
+            return;
+        }
+
+        try {
+            $this->registrationEmails->sendRegistrationReceived($owner, $showroom);
+        } catch (Throwable $exception) {
+            error_log('[email] showroom registration email failed: ' . $exception->getMessage());
+        }
     }
 
     /**

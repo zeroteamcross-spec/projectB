@@ -47,6 +47,7 @@ $tests = [
     Tests\Unit\OfflineBookingPaymentTest::class,
     Tests\Unit\TaskStatusSeparationTest::class,
     Tests\Unit\TransactionPaymentModePolicyTest::class,
+    Tests\Unit\ShowroomRegistrationEmailTest::class,
 ];
 
 $passed = 0;

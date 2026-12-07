@@ -110,6 +110,7 @@ Daftar tabel inti untuk `projectB`:
 26. `car_favorites`
 27. `schema_migrations`
 28. `tasks`
+29. `email_logs`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1045,6 +1046,44 @@ Catatan:
 - status `open` berarti tugas belum ditandai selesai; status `sip` berarti tombol `Beres` sudah diklik.
 - tugas tidak dihapus dari histori; bila perlu disembunyikan gunakan `deleted_at`.
 - endpoint tugas hanya boleh diakses role `admin` dan `super_admin`.
+
+---
+
+## 4.27 `email_logs`
+
+Tujuan:
+Mencatat setiap email yang dikirim sistem lewat SMTP beserta hasilnya, supaya kegagalan kirim bisa dipantau dan dikirim ulang tanpa menggagalkan alur bisnis pemicunya.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `user_id` bigint unsigned, FK -> `users.id`, null, ON DELETE SET NULL
+- `recipient_email` varchar(100) not null
+- `template_key` varchar(80) not null
+- `subject` varchar(200) not null
+- `status` enum(`pending`, `sent`, `failed`) not null default `pending`
+- `attempt_count` smallint unsigned not null default 0
+- `error_message` varchar(500) null
+- `source_type` varchar(80) null
+- `source_id` varchar(120) null
+- `last_attempt_at` datetime null
+- `sent_at` datetime null
+- `created_at` datetime not null
+- `updated_at` datetime null
+- `deleted_at` datetime null
+
+Index:
+- index on (`status`, `created_at`, `id`)
+- index on `user_id`
+- index on `template_key`
+- index on (`source_type`, `source_id`)
+
+Catatan:
+- baris dibuat `pending` sebelum dikirim, lalu menjadi `sent` (mengisi `sent_at`) atau `failed` (mengisi `error_message`). `attempt_count` dan `last_attempt_at` bertambah pada setiap percobaan.
+- isi email (body) tidak disimpan; cukup `template_key` + `subject` + sumber pemicu.
+- `template_key` yang dipakai: `showroom_registration_received` (pemilik showroom setelah registrasi lewat `POST /api/auth/register` role `seller`; `source_type` = `user_registration`, `source_id` = `users.id`).
+- jika SMTP belum dikonfigurasi (`MAIL_HOST` / `MAIL_FROM_ADDRESS` kosong), percobaan tetap dicatat sebagai `failed` dengan alasannya.
+- kegagalan kirim maupun kegagalan menulis log tidak boleh menggagalkan alur bisnis pemicu; kegagalan menulis log jatuh ke `error_log`.
+- patch: `scripts/sql/20261207_email_logs.sql`.
 
 ---
 
