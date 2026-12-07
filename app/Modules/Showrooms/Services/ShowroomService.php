@@ -734,7 +734,7 @@ class ShowroomService
 
         // Dulu memeriksa subscription_proof_path secara langsung -- tidak lagi
         // cukup sejak pembayaran Midtrans otomatis juga bisa berujung ke
-        // status ini TANPA file bukti (lihat updateSubscriptionMidtransPaid()).
+        // status ini TANPA file bukti (lihat claimSubscriptionMidtransPaid()).
         // "pending_verification" sudah berarti ada sesuatu untuk ditinjau,
         // baik itu bukti transfer manual maupun VA yang sudah dibayar.
         if (($showroom['subscription_payment_status'] ?? null) !== 'pending_verification') {
@@ -1181,13 +1181,35 @@ class ShowroomService
         $paymentData = $this->decodeMidtransPaymentData($showroom['subscription_midtrans_payment_data'] ?? null);
         $paymentData['transaction_status'] = $status;
 
-        $this->showrooms->updateSubscriptionMidtransPaid($showroomId, [
+        $paidData = [
             'subscription_proof_submitted_at' => $now,
             'subscription_midtrans_transaction_id' => $payload['transaction_id'] ?? $showroom['subscription_midtrans_transaction_id'] ?? null,
             'subscription_midtrans_payment_data' => json_encode($paymentData, JSON_UNESCAPED_SLASHES),
             'subscription_midtrans_paid_at' => $now,
             'updated_at' => $now,
-        ]);
+        ];
+
+        // Midtrans bisa mengirim notifikasi lunas yang sama lebih dari sekali.
+        // Hanya callback pertama untuk sebuah order yang boleh memperpanjang
+        // masa aktif dan menulis riwayat; sisanya cukup di-acknowledge.
+        if (! $this->showrooms->claimSubscriptionMidtransPaid($showroomId, $orderId, $paidData)) {
+            // Data lama: VA siklus ini dibuat sebelum pembuatan VA mengosongkan
+            // paid_at, jadi paid_at yang terisi bisa milik order sebelumnya.
+            // Order seperti itu belum dibayar dan tetap diproses, juga lewat
+            // klaim atomik.
+            $stalePaidAt = $this->stalePaidMarkFromEarlierOrder($showroomId, $orderId);
+            $claimed = $stalePaidAt !== null
+                && $this->showrooms->claimSubscriptionMidtransPaid($showroomId, $orderId, $paidData, $stalePaidAt);
+
+            if (! $claimed) {
+                return [
+                    'acknowledged' => true,
+                    'processed' => false,
+                    'already_processed' => true,
+                    'order_id' => $orderId,
+                ];
+            }
+        }
 
         // Anchor & riwayat sama persis seperti confirmSubscriptionPayment()
         // (jalur konfirmasi manual Admin) -- bedanya cuma decided_by null,
@@ -1244,6 +1266,40 @@ class ShowroomService
             'order_id' => $orderId,
             'showroom' => $this->serializeShowroom($this->showrooms->findById($showroomId)),
         ];
+    }
+
+    /**
+     * Klaim callback pertama gagal: paid_at sudah terisi. Mengembalikan nilai
+     * paid_at itu kalau ternyata milik order SEBELUMNYA (data dari sebelum
+     * pembuatan VA mengosongkan paid_at), atau null kalau order ini memang
+     * sudah dibayar. Order id memuat waktu pembuatannya
+     * (SUBSCR-{showroom}-{unix time}-{acak}); paid_at yang lebih awal dari
+     * waktu itu pasti milik order lain. Bila ragu, null: lebih baik
+     * callback diabaikan daripada masa aktif diperpanjang dua kali.
+     */
+    private function stalePaidMarkFromEarlierOrder(int $showroomId, string $orderId): ?string
+    {
+        $current = $this->showrooms->findBySubscriptionMidtransOrderId($orderId);
+        $paidAt = $current['subscription_midtrans_paid_at'] ?? null;
+
+        if (! $current || (int) $current['id'] !== $showroomId || empty($paidAt)) {
+            return null;
+        }
+
+        if (! preg_match('/^SUBSCR-\d+-(\d+)-/', $orderId, $match)) {
+            return null;
+        }
+
+        $paidTimestamp = strtotime((string) $paidAt);
+        if ($paidTimestamp === false || $paidTimestamp >= (int) $match[1]) {
+            return null;
+        }
+
+        if ($this->showrooms->hasPaidSubscriptionPaymentForOrder($showroomId, $orderId)) {
+            return null;
+        }
+
+        return (string) $paidAt;
     }
 
     private function extractVaPaymentData(array $response): array

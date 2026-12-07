@@ -367,11 +367,15 @@ class ShowroomRepository
                  subscription_midtrans_transaction_id = :subscription_midtrans_transaction_id,
                  subscription_midtrans_payment_data = :subscription_midtrans_payment_data,
                  subscription_midtrans_expires_at = :subscription_midtrans_expires_at,
+                 subscription_midtrans_paid_at = NULL,
                  updated_at = :updated_at
              WHERE id = :id
              AND deleted_at IS NULL'
         );
 
+        // paid_at dikosongkan: VA baru belum dibayar. Tanpa ini, waktu bayar
+        // VA siklus sebelumnya tertinggal dan terbaca seolah VA baru sudah
+        // lunas (lihat claimSubscriptionMidtransPaid()).
         $stmt->execute([
             'id' => $id,
             'subscription_midtrans_order_id' => $data['subscription_midtrans_order_id'],
@@ -399,13 +403,26 @@ class ShowroomRepository
     }
 
     /**
-     * Menyimpan hasil callback Midtrans sebelum service menyelesaikan
-     * konfirmasi otomatis. Transfer manual tetap masuk pending_verification,
-     * sedangkan callback sukses langsung dilanjutkan oleh
-     * ShowroomService::handleSubscriptionMidtransCallback().
+     * Menyimpan hasil callback Midtrans sukses sebelum
+     * ShowroomService::handleSubscriptionMidtransCallback() menyelesaikan
+     * konfirmasi otomatis. Hanya berhasil sekali
+     * per order: baris diubah hanya kalau order Midtrans-nya masih order
+     * yang sedang berjalan dan belum tercatat lunas. Callback yang sama yang
+     * datang lagi (Midtrans mengulang notifikasi) tidak mengubah apa pun.
+     * UPDATE bersyarat ini atomik, jadi dua callback yang datang bersamaan
+     * pun hanya satu yang menang.
+     *
+     * $stalePaidAt dipakai hanya untuk data lama yang paid_at-nya tertinggal
+     * dari order sebelumnya: klaim berhasil kalau paid_at masih persis nilai
+     * lama itu.
+     *
+     * @return bool true kalau callback ini yang mencatat pembayaran
      */
-    public function updateSubscriptionMidtransPaid(int $id, array $data): void
+    public function claimSubscriptionMidtransPaid(int $id, string $orderId, array $data, ?string $stalePaidAt = null): bool
     {
+        $paidCondition = $stalePaidAt === null
+            ? 'subscription_midtrans_paid_at IS NULL'
+            : 'subscription_midtrans_paid_at = :stale_paid_at';
         $stmt = $this->pdo->prepare(
             'UPDATE showrooms
              SET subscription_payment_status = \'pending_verification\',
@@ -417,17 +434,40 @@ class ShowroomRepository
                  subscription_rejected_reason = NULL,
                  updated_at = :updated_at
              WHERE id = :id
+             AND subscription_midtrans_order_id = :order_id
+             AND ' . $paidCondition . '
              AND deleted_at IS NULL'
         );
 
-        $stmt->execute([
+        $params = [
             'id' => $id,
+            'order_id' => $orderId,
             'subscription_proof_submitted_at' => $data['subscription_proof_submitted_at'],
             'subscription_midtrans_transaction_id' => $data['subscription_midtrans_transaction_id'] ?? null,
             'subscription_midtrans_payment_data' => $data['subscription_midtrans_payment_data'] ?? null,
             'subscription_midtrans_paid_at' => $data['subscription_midtrans_paid_at'],
             'updated_at' => $data['updated_at'],
-        ]);
+        ];
+        if ($stalePaidAt !== null) {
+            $params['stale_paid_at'] = $stalePaidAt;
+        }
+        $stmt->execute($params);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    public function hasPaidSubscriptionPaymentForOrder(int $showroomId, string $orderId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM showroom_subscription_payments
+             WHERE showroom_id = :showroom_id
+             AND midtrans_order_id = :order_id
+             AND status = \'paid\'
+             LIMIT 1'
+        );
+        $stmt->execute(['showroom_id' => $showroomId, 'order_id' => $orderId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     public function updateSubscriptionSubmission(int $id, array $data): void

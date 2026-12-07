@@ -49,6 +49,7 @@ $tests = [
     Tests\Unit\TransactionPaymentModePolicyTest::class,
     Tests\Unit\ShowroomRegistrationEmailTest::class,
     Tests\Unit\PaymentEmailTest::class,
+    Tests\Unit\SubscriptionMidtransCallbackIdempotencyTest::class,
 ];
 
 $passed = 0;
