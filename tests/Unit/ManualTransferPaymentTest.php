@@ -175,8 +175,8 @@ class ManualTransferPaymentTest extends TestCase
         $this->createTables($pdo);
 
         $pdo->exec("INSERT INTO users (id, role, name, email, account_status, is_approved, deleted_at) VALUES
-            (1, 'buyer', 'Buyer Uji', 'buyer@example.test', 'active', 1, NULL),
-            (2, 'seller', 'Seller Uji', 'seller@example.test', 'active', 1, NULL)");
+            (1, 'buyer', 'Buyer Uji', 'buyer@contoh.id', 'active', 1, NULL),
+            (2, 'seller', 'Seller Uji', 'seller@contoh.id', 'active', 1, NULL)");
         $pdo->exec("INSERT INTO showrooms (id, name, bank_account_number, bank_type, bank_account_name) VALUES
             (1, 'Showroom Uji', '1234567890', 'BCA', 'Showroom Uji')");
         $pdo->exec("INSERT INTO cars (id, seller_user_id, showroom_id, listing_status, brand_name, model_name, price_cash, dp_amount, deleted_at) VALUES

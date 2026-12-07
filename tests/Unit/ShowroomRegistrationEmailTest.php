@@ -38,9 +38,9 @@ class ShowroomRegistrationEmailTest extends TestCase
     private function mimeMessageEncodesUtf8AndStripsHeaderInjection(): void
     {
         $message = new MailMessage(
-            'pemilik@example.test',
-            "Budi\r\nBcc: korban@example.test",
-            "Pendaftaran Jaya Motor — diterima\r\nBcc: korban@example.test",
+            'pemilik@contoh.id',
+            "Budi\r\nBcc: korban@contoh.id",
+            "Pendaftaran Jaya Motor — diterima\r\nBcc: korban@contoh.id",
             "Baris satu\n.Baris diawali titik",
             '<p>Halo</p>'
         );
@@ -64,7 +64,7 @@ class ShowroomRegistrationEmailTest extends TestCase
         $dispatcher = new EmailDispatchService($mailer, new EmailLogRepository($pdo));
 
         $result = $dispatcher->dispatch(
-            new MailMessage('a@example.test', 'A', 'Subjek', 'Isi'),
+            new MailMessage('a@contoh.id', 'A', 'Subjek', 'Isi'),
             ['template_key' => 'uji', 'user_id' => 7, 'source_type' => 'user_registration', 'source_id' => 7]
         );
 
@@ -74,7 +74,7 @@ class ShowroomRegistrationEmailTest extends TestCase
         $this->assertSame('sent', $log['status']);
         $this->assertSame(1, (int) $log['attempt_count']);
         $this->assertNotNull($log['sent_at'], 'sent_at must be filled once delivered.');
-        $this->assertSame('a@example.test', $log['recipient_email']);
+        $this->assertSame('a@contoh.id', $log['recipient_email']);
         $this->assertSame('7', (string) $log['source_id']);
     }
 
@@ -83,7 +83,7 @@ class ShowroomRegistrationEmailTest extends TestCase
         $pdo = $this->database();
         $dispatcher = new EmailDispatchService($this->fakeMailer('SMTP mati'), new EmailLogRepository($pdo));
 
-        $result = $dispatcher->dispatch(new MailMessage('a@example.test', 'A', 'Subjek', 'Isi'), ['template_key' => 'uji']);
+        $result = $dispatcher->dispatch(new MailMessage('a@contoh.id', 'A', 'Subjek', 'Isi'), ['template_key' => 'uji']);
 
         $log = $pdo->query('SELECT * FROM email_logs')->fetch();
         $this->assertSame('failed', $result['status']);
@@ -101,7 +101,7 @@ class ShowroomRegistrationEmailTest extends TestCase
 
         try {
             $result = (new EmailDispatchService($mailer, new EmailLogRepository($pdo)))
-                ->dispatch(new MailMessage('a@example.test', 'A', 'Subjek', 'Isi'), ['template_key' => 'uji']);
+                ->dispatch(new MailMessage('a@contoh.id', 'A', 'Subjek', 'Isi'), ['template_key' => 'uji']);
         } finally {
             ini_set('error_log', (string) $previous);
         }
@@ -117,7 +117,7 @@ class ShowroomRegistrationEmailTest extends TestCase
 
         $this->assertTrue(! $mailer->isConfigured());
         $this->expectException(MailException::class, static function () use ($mailer): void {
-            $mailer->send(new MailMessage('a@example.test', 'A', 'Subjek', 'Isi'));
+            $mailer->send(new MailMessage('a@contoh.id', 'A', 'Subjek', 'Isi'));
         });
     }
 
@@ -132,7 +132,7 @@ class ShowroomRegistrationEmailTest extends TestCase
 
         /** @var MailMessage $message */
         $message = $mailer->sent[0];
-        $this->assertSame('pemilik@example.test', $message->toAddress());
+        $this->assertSame('pemilik@contoh.id', $message->toAddress());
         $this->assertSame('Pendaftaran showroom Toko Jaya Motor sudah kami terima', $message->subject());
         $this->assertTrue(strpos($message->textBody(), 'menunggu persetujuan admin') !== false);
         $this->assertTrue(strpos($message->textBody(), 'toko-jaya-motor') !== false, 'Email must show the normalized slug.');
@@ -166,7 +166,7 @@ class ShowroomRegistrationEmailTest extends TestCase
         $this->authService($pdo, $mailer)->register([
             'role' => 'buyer',
             'name' => 'Pembeli',
-            'email' => 'pembeli@example.test',
+            'email' => 'pembeli@contoh.id',
             'password' => 'RahasiaKu123',
         ]);
 
@@ -180,7 +180,7 @@ class ShowroomRegistrationEmailTest extends TestCase
         $service = new ShowroomRegistrationEmailService(new EmailDispatchService($mailer, new EmailLogRepository($this->database())));
 
         $service->sendRegistrationReceived(
-            ['id' => 1, 'name' => '<b>Budi</b>', 'email' => 'budi@example.test'],
+            ['id' => 1, 'name' => '<b>Budi</b>', 'email' => 'budi@contoh.id'],
             ['name' => '<script>alert(1)</script>', 'slug' => 'jaya']
         );
 
@@ -195,7 +195,7 @@ class ShowroomRegistrationEmailTest extends TestCase
         return [
             'role' => 'seller',
             'name' => 'Pemilik',
-            'email' => 'pemilik@example.test',
+            'email' => 'pemilik@contoh.id',
             'password' => 'RahasiaKu123',
             'showroom' => ['name' => 'Toko Jaya Motor', 'slug' => 'Toko Jaya Motor', 'city_name' => 'Surabaya'],
         ];

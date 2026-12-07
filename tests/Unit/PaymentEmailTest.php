@@ -49,7 +49,7 @@ class PaymentEmailTest extends TestCase
         $queue->flush();
         $this->assertSame(1, count($mailer->sent), 'Creating a booking sends one awaiting-payment email.');
         $awaiting = $mailer->sent[0];
-        $this->assertSame('buyer@example.test', $awaiting->toAddress());
+        $this->assertSame('buyer@contoh.id', $awaiting->toAddress());
         $this->assertSame('Selesaikan pembayaran Booking Fee Toyota Avanza', $awaiting->subject());
         $this->assertTrue(strpos($awaiting->textBody(), 'BCA 1234567890 a.n. Showroom Uji') !== false, 'Manual transfer email must show the showroom account.');
         $this->assertTrue(strpos($awaiting->textBody(), 'Rp 5.000.000') !== false);
@@ -59,13 +59,13 @@ class PaymentEmailTest extends TestCase
         $service->submitManualTransferProof($buyer, $id, ['proof' => $proof, 'note' => 'Dari BCA']);
         $queue->flush();
         $this->assertSame(2, count($mailer->sent));
-        $this->assertSame('seller@example.test', $mailer->sent[1]->toAddress(), 'The seller checks the proof.');
+        $this->assertSame('seller@contoh.id', $mailer->sent[1]->toAddress(), 'The seller checks the proof.');
         $this->assertTrue(strpos($mailer->sent[1]->textBody(), 'Catatan pembeli: Dari BCA') !== false);
 
         $service->rejectManualTransfer($seller, $id, ['reason' => 'Nominal kurang Rp 1.000']);
         $queue->flush();
         $this->assertSame(3, count($mailer->sent));
-        $this->assertSame('buyer@example.test', $mailer->sent[2]->toAddress());
+        $this->assertSame('buyer@contoh.id', $mailer->sent[2]->toAddress());
         $this->assertTrue(strpos($mailer->sent[2]->textBody(), 'Alasan penolakan: Nominal kurang Rp 1.000') !== false);
 
         // Di dunia nyata unggahan ulang terjadi di detik yang berbeda dari
@@ -83,9 +83,9 @@ class PaymentEmailTest extends TestCase
         }, $paid);
         sort($recipients);
         $this->assertSame([
-            'buyer@example.test|Pembayaran Booking Fee Toyota Avanza berhasil',
-            'seller@example.test|Booking Fee Toyota Avanza sudah dibayar',
-            'seller@example.test|Bukti transfer Booking Fee Toyota Avanza menunggu pemeriksaan',
+            'buyer@contoh.id|Pembayaran Booking Fee Toyota Avanza berhasil',
+            'seller@contoh.id|Booking Fee Toyota Avanza sudah dibayar',
+            'seller@contoh.id|Bukti transfer Booking Fee Toyota Avanza menunggu pemeriksaan',
         ], $recipients);
 
         $logs = (int) $pdo->query("SELECT COUNT(*) FROM email_logs WHERE status = 'sent' AND source_type = 'transaction'")->fetchColumn();
@@ -144,7 +144,7 @@ class PaymentEmailTest extends TestCase
         $queue->flush();
 
         $this->assertSame(1, count($mailer->sent));
-        $this->assertSame('seller@example.test', $mailer->sent[0]->toAddress());
+        $this->assertSame('seller@contoh.id', $mailer->sent[0]->toAddress());
     }
 
     private function expiredGoesToBuyerOnlyAndCancelledToBoth(): void
@@ -156,13 +156,13 @@ class PaymentEmailTest extends TestCase
         $emails->queueStatusChanged($expired, 'expired');
         $queue->flush();
         $this->assertSame(1, count($mailer->sent));
-        $this->assertSame('buyer@example.test', $mailer->sent[0]->toAddress());
+        $this->assertSame('buyer@contoh.id', $mailer->sent[0]->toAddress());
         $this->assertSame('Pesanan Booking Fee Toyota Avanza kedaluwarsa', $mailer->sent[0]->subject());
 
         $emails->queueStatusChanged($cancelled, 'cancelled');
         $queue->flush();
         $this->assertSame(3, count($mailer->sent));
-        $this->assertSame('seller@example.test', $mailer->sent[2]->toAddress());
+        $this->assertSame('seller@contoh.id', $mailer->sent[2]->toAddress());
     }
 
     private function subscriptionEmailsReachOwnerAndAdmins(): void
@@ -173,7 +173,7 @@ class PaymentEmailTest extends TestCase
         $service->queuePlanSelected(5);
         $queue->flush();
         $this->assertSame(1, count($mailer->sent));
-        $this->assertSame('pemilik@example.test', $mailer->sent[0]->toAddress());
+        $this->assertSame('pemilik@contoh.id', $mailer->sent[0]->toAddress());
         $this->assertSame('Tagihan paket Pro untuk Jaya Motor', $mailer->sent[0]->subject());
         $this->assertTrue(strpos($mailer->sent[0]->textBody(), 'Harga: Rp 1.500.000') !== false);
 
@@ -193,7 +193,7 @@ class PaymentEmailTest extends TestCase
         $admins = array_map(static function (MailMessage $message): string {
             return $message->toAddress();
         }, array_slice($mailer->sent, 2));
-        $this->assertSame(['admin1@example.test', 'admin2@example.test'], $admins, 'Every active admin, and only them, is told.');
+        $this->assertSame(['admin1@contoh.id', 'admin2@contoh.id'], $admins, 'Every active admin, and only them, is told.');
 
         $showrooms->rows[5]['subscription_payment_status'] = 'rejected';
         $showrooms->rows[5]['subscription_rejected_at'] = '2026-12-07 11:00:00';
@@ -248,8 +248,8 @@ class PaymentEmailTest extends TestCase
         $this->createEmailLogs($pdo);
 
         $pdo->exec("INSERT INTO users (id, role, name, email, account_status, is_approved, deleted_at) VALUES
-            (1, 'buyer', 'Buyer Uji', 'buyer@example.test', 'active', 1, NULL),
-            (2, 'seller', 'Seller Uji', 'seller@example.test', 'active', 1, NULL)");
+            (1, 'buyer', 'Buyer Uji', 'buyer@contoh.id', 'active', 1, NULL),
+            (2, 'seller', 'Seller Uji', 'seller@contoh.id', 'active', 1, NULL)");
         $pdo->exec("INSERT INTO showrooms (id, name, bank_account_number, bank_type, bank_account_name) VALUES
             (1, 'Showroom Uji', '1234567890', 'BCA', 'Showroom Uji')");
         $pdo->exec("INSERT INTO cars (id, seller_user_id, showroom_id, listing_status, brand_name, model_name, price_cash, dp_amount, deleted_at) VALUES
@@ -299,11 +299,11 @@ class PaymentEmailTest extends TestCase
             account_status TEXT, is_approved INTEGER, deleted_at TEXT NULL
         )');
         $pdo->exec("INSERT INTO users (id, role, name, email, account_status, is_approved) VALUES
-            (7, 'seller', 'Pemilik', 'pemilik@example.test', 'active', 1),
-            (8, 'admin', 'Admin Satu', 'admin1@example.test', 'active', 1),
-            (9, 'admin', 'Admin Dua', 'admin2@example.test', 'active', 1),
-            (10, 'admin', 'Admin Nonaktif', 'admin3@example.test', 'suspended', 1),
-            (11, 'buyer', 'Pembeli', 'pembeli@example.test', 'active', 1)");
+            (7, 'seller', 'Pemilik', 'pemilik@contoh.id', 'active', 1),
+            (8, 'admin', 'Admin Satu', 'admin1@contoh.id', 'active', 1),
+            (9, 'admin', 'Admin Dua', 'admin2@contoh.id', 'active', 1),
+            (10, 'admin', 'Admin Nonaktif', 'admin3@contoh.id', 'suspended', 1),
+            (11, 'buyer', 'Pembeli', 'pembeli@contoh.id', 'active', 1)");
         $this->createEmailLogs($pdo);
 
         $showrooms = new class($pdo) extends ShowroomRepository {

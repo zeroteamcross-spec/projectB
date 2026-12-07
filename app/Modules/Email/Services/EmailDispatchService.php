@@ -20,6 +20,17 @@ use Throwable;
  */
 class EmailDispatchService
 {
+    public const RESERVED_ADDRESS_ERROR = 'Tidak dikirim: domain penerima khusus pengujian/internal dan tidak bisa menerima email.';
+
+    /**
+     * Akhiran domain yang tidak pernah bisa menerima email dari internet
+     * (RFC 2606, RFC 6761, mDNS .local). Akun dummy/tester memakai domain
+     * seperti ini.
+     */
+    private const RESERVED_DOMAIN_SUFFIXES = ['.local', '.localhost', '.test', '.example', '.invalid'];
+
+    private const RESERVED_DOMAINS = ['example.com', 'example.net', 'example.org'];
+
     private MailerInterface $mailer;
 
     private EmailLogRepository $logs;
@@ -41,6 +52,15 @@ class EmailDispatchService
     public function dispatch(MailMessage $message, array $context): array
     {
         $logId = $this->createLog($message, $context);
+
+        if (self::isReservedAddress($message->toAddress())) {
+            // Tidak dikirim ke SMTP: bounce dari alamat seperti ini merusak
+            // reputasi pengirim. Kolom status hanya mengenal pending/sent/
+            // failed, jadi dicatat sebagai failed dengan alasan yang jelas.
+            $this->recordFailure($logId, self::RESERVED_ADDRESS_ERROR, $context);
+
+            return ['status' => 'skipped', 'log_id' => $logId, 'error' => self::RESERVED_ADDRESS_ERROR];
+        }
 
         try {
             $this->mailer->send($message);
@@ -93,6 +113,28 @@ class EmailDispatchService
         }
 
         return $this->dispatch($message, $context);
+    }
+
+    public static function isReservedAddress(string $address): bool
+    {
+        $at = strrpos($address, '@');
+        if ($at === false) {
+            return false;
+        }
+
+        $domain = strtolower(rtrim(substr($address, $at + 1), '.'));
+        $suffixes = self::RESERVED_DOMAIN_SUFFIXES;
+        foreach (self::RESERVED_DOMAINS as $reserved) {
+            $suffixes[] = '.' . $reserved;
+        }
+
+        foreach ($suffixes as $suffix) {
+            if (substr('.' . $domain, -strlen($suffix)) === $suffix) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function createLog(MailMessage $message, array $context): ?int
