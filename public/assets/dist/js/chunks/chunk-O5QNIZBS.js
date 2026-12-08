@@ -532,21 +532,28 @@ import{h as ee}from"./chunk-6EK4P7ID.js";import{b as Q,i as U,l as he,n as xe}fr
 
     .byrm-card__heart {
       position: absolute;
-      top: 6px;
-      right: 6px;
+      top: 5px;
+      right: 5px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 26px;
-      height: 26px;
+      width: 20px;
+      height: 20px;
       padding: 0;
       border: 0;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.92);
-      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.18);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.16);
       color: #c4c4c4;
-      font-size: 12px;
+      font-size: 9px;
       cursor: pointer;
+    }
+
+    /* Tombolnya kecil, tapi area sentuhnya tetap sekitar 32px. */
+    .byrm-card__heart::before {
+      content: "";
+      position: absolute;
+      inset: -6px;
     }
 
     .byrm-card__heart--active { color: #e11d48; }
