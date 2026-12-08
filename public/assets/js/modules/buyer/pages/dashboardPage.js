@@ -23,6 +23,13 @@ import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/b
 import { PublicSearchFilterBar } from "../../public/components/publicSearchFilterBar.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
+import { BuyerMobileHome } from "../components/buyerMobileHome.js";
+import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.js";
+import { loadBuyerHomeShowroom } from "../services/buyerHomeShowroomService.js";
+
+// Di bawah breakpoint md Home memakai tata letak mobile tersendiri
+// (desain "Home Buyer Carlynk"); desktop tetap memakai tata letak lama.
+const MOBILE_QUERY = "(max-width: 767px)";
 
 const CAR_MODAL_KEY = "byr-car-detail-modal";
 const FILTER_MODAL_KEY = "byr-local-filter-modal";
@@ -58,7 +65,11 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
     location_name: "",
     locations: [],
     quickFilter: "newest",
+    favoritesExpanded: false,
+    showroom: null,
+    focusFavorites: false,
   };
+  const mobileMedia = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
 
   const actions = {
     openCatalog() {
@@ -85,6 +96,14 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
       uiState.category = value;
       render(root, currentContext, actions, uiState, notFound);
     },
+    search(value) {
+      uiState.search = String(value ?? "").trim();
+      rerender();
+    },
+    toggleFavorites() {
+      uiState.favoritesExpanded = !uiState.favoritesExpanded;
+      rerender();
+    },
     openFilter(cars) {
       openBuyerFilterModal({
         cars,
@@ -110,13 +129,20 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
     },
   };
 
-  const rerender = () => render(root, currentContext, actions, uiState, notFound);
+  const rerender = () => render(root, currentContext, actions, uiState, notFound, mobileMedia?.matches ?? false);
+  const handleMediaChange = () => rerender();
 
   return createPageLifecycle({
     mount(context) {
       currentContext = context;
+      uiState.focusFavorites = String(context?.query?.fokus ?? "") === "favorit";
       root = document.createElement("div");
       rerender();
+      loadBuyerHomeShowroom().then((showroom) => {
+        if (!root || !showroom || uiState.showroom?.id === showroom.id) return;
+        uiState.showroom = showroom;
+        rerender();
+      });
       return root;
     },
     hydrate(context) {
@@ -135,18 +161,28 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
         lastRelevantState = nextRelevantState;
         rerender();
       });
-      return () => unsubscribe?.();
+      mobileMedia?.addEventListener?.("change", handleMediaChange);
+      return () => {
+        unsubscribe?.();
+        mobileMedia?.removeEventListener?.("change", handleMediaChange);
+      };
     },
     dispose() {
       closeBuyerCarModal();
       closeBuyerFilterModal();
+      mobileMedia?.removeEventListener?.("change", handleMediaChange);
       unsubscribe = null;
     },
   });
 }
 
-function render(root, context, actions, uiState, notFound) {
+function render(root, context, actions, uiState, notFound, isMobile = false) {
   if (!root) {
+    return;
+  }
+
+  if (isMobile) {
+    renderMobile(root, context, actions, uiState);
     return;
   }
 
@@ -210,6 +246,55 @@ function render(root, context, actions, uiState, notFound) {
   root.replaceChildren(page);
 }
 
+function renderMobile(root, context, actions, uiState) {
+  const favorites = marketableCars(normalizeCars(favoritesStore.cars()));
+  const latestEntry = appStore.get("working.buyerDashboard.latestCars", null);
+  const latest = marketableCars(normalizeCars(latestEntry?.data?.cars));
+  const searchState = { ...uiState, category: "all", brands: [], brand: "", transmission: "", locations: [], location_name: "" };
+
+  const sliders = resolveBuyerSliders();
+  const sliderSignature = JSON.stringify(sliders);
+  const existingSlider = root.querySelector("#byr_slider_banner");
+  const slider = existingSlider?.dataset.renderSignature === sliderSignature
+    ? existingSlider
+    : SliderBanner({
+        sliders,
+        idPrefix: "byr",
+        context: "buyer",
+        onNavigate: actions.navigate,
+        fallback: null,
+      });
+  if (slider) {
+    slider.dataset.renderSignature = sliderSignature;
+  }
+
+  const page = BuyerMobileHome({
+    user: resolveBuyerUser(),
+    showroom: uiState.showroom,
+    slider,
+    favorites: filterCars(favorites, searchState),
+    favoritesTotal: favorites.length,
+    favoritesExpanded: uiState.favoritesExpanded,
+    latest: filterCars(latest, searchState),
+    latestLoading: !latestEntry?.data,
+    search: uiState.search,
+    actions,
+  });
+  const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/buyer");
+
+  root.querySelectorAll("*").forEach((node) => {
+    if (node !== slider && !slider?.contains(node)) node.dispose?.();
+  });
+  root.replaceChildren(page, buyerBottomNavigation({ activePath, actions }));
+
+  if (uiState.focusFavorites) {
+    uiState.focusFavorites = false;
+    requestAnimationFrame(() => {
+      document.getElementById(BUYER_FAVORITES_SECTION_ID)?.scrollIntoView({ block: "start" });
+    });
+  }
+}
+
 function buyerDashboardStateSignature(state = {}) {
   return JSON.stringify({
     auth: {
@@ -219,6 +304,7 @@ function buyerDashboardStateSignature(state = {}) {
       profile: state.snapshot?.buyer?.profile?.data,
     },
     favorites: state.runtime?.favorites,
+    latestCars: state.working?.buyerDashboard?.latestCars?.data,
     transactions: state.working?.buyerDashboard?.transactions?.data
       ?? state.snapshot?.buyer?.transactions?.data,
     sliders: [

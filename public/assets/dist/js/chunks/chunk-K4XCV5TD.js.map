@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/ui/primitives/badge.js"],
+  "sourcesContent": ["import { cx, tw } from \"../theme/tailwindClasses.js\";\r\nimport { applyDesignHook } from \"../../theme/designStudioHooks.js\";\r\n\r\nexport function Badge({ label, variant = \"default\", designHook = null } = {}) {\r\n  const node = document.createElement(\"span\");\r\n  node.className = cx(tw.badge.base, tw.badge[variant] ?? tw.badge.default);\r\n  node.textContent = label ?? \"-\";\r\n  applyDesignHook(node, designHook);\r\n  return node;\r\n}\r\n"],
+  "mappings": "sDAGO,SAASA,EAAM,CAAE,MAAAC,EAAO,QAAAC,EAAU,UAAW,WAAAC,EAAa,IAAK,EAAI,CAAC,EAAG,CAC5E,IAAMC,EAAO,SAAS,cAAc,MAAM,EAC1C,OAAAA,EAAK,UAAYC,EAAGC,EAAG,MAAM,KAAMA,EAAG,MAAMJ,CAAO,GAAKI,EAAG,MAAM,OAAO,EACxEF,EAAK,YAAcH,GAAS,IAC5BM,EAAgBH,EAAMD,CAAU,EACzBC,CACT",
+  "names": ["Badge", "label", "variant", "designHook", "node", "cx", "tw", "applyDesignHook"]
+}

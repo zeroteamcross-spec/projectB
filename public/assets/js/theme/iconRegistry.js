@@ -79,6 +79,10 @@ const ICONS = {
   crown: "fa-solid fa-crown",
   bolt: "fa-solid fa-bolt",
   percent: "fa-solid fa-percent",
+  carFront: "fa-solid fa-car",
+  gauge: "fa-solid fa-gauge-simple-high",
+  listCard: "fa-solid fa-rectangle-list",
+  whatsapp: "fa-brands fa-whatsapp",
 };
 
 export const iconRegistry = Object.freeze(Object.keys(ICONS));

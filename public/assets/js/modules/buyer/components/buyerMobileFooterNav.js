@@ -1,5 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { BuyerCapsuleFooterNav } from "./buyerCapsuleFooterNav.js";
 
 const STYLE_ID = "pb-account-mobile-footer-nav-style";
 
@@ -12,6 +13,13 @@ export const BUYER_MOBILE_FOOTER_ITEMS = [
 ];
 
 export function BuyerMobileFooterNav({ items = BUYER_MOBILE_FOOTER_ITEMS, activePath = "/buyer", onNavigate = null, resolveCatalogTarget = getBuyerShowroomCatalogUrl } = {}) {
+  // Menu buyer memakai desain kapsul (Home, Katalog, Favorit, Riwayat, Pesan).
+  // BUYER_MOBILE_FOOTER_ITEMS tetap dipakai menu desktop buyer, dan pemanggil
+  // dengan daftar item sendiri (akun marketing) tetap memakai desain lama.
+  if (items === BUYER_MOBILE_FOOTER_ITEMS) {
+    return BuyerCapsuleFooterNav({ activePath, onNavigate, resolveCatalogTarget });
+  }
+
   ensureFooterStyles();
 
   const nav = document.createElement("nav");

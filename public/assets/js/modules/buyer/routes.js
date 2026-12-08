@@ -5,6 +5,7 @@ import { transactionsResource } from "../../resources/transactionsResource.js";
 import { slidersResource } from "../../resources/slidersResource.js";
 import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { buyerTransactionDetailPreloadService } from "./services/buyerTransactionDetailPreloadService.js";
+import { loadBuyerLatestCars } from "./services/buyerHomeShowroomService.js";
 import { BuyerAccountPage } from "./pages/accountPage.js";
 import { BuyerCarsPage } from "./pages/carsPage.js";
 import { BuyerDashboardPage } from "./pages/dashboardPage.js";
@@ -30,6 +31,11 @@ export const buyerRoutes = [
         {
           key: "transactions",
           loader: ({ signal }) => transactionsResource.list({ limit: 10 }, { signal }).catch(() => ({ transactions: [] })),
+        },
+        {
+          // Koleksi Terbaru di Home mobile: mobil terbaru showroom buyer.
+          key: "latestCars",
+          loader: ({ signal }) => loadBuyerLatestCars({ limit: 4, signal }).catch(() => ({ cars: [] })),
         },
         {
           key: "masterLocation",

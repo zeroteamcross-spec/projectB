@@ -1,0 +1,786 @@
+import { createIcon } from "../../../theme/iconRegistry.js";
+import { NotificationBell } from "../../notifications/components/notificationBell.js";
+import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
+
+const STYLE_ID = "pb-buyer-mobile-home-style";
+const PREVIEW_COUNT = 2;
+
+/**
+ * Home buyer versi mobile (desain "Home Buyer Carlynk"): header showroom,
+ * kolom cari, slider, Mobil Favoritmu, dan Koleksi Terbaru. Komponen ini
+ * hanya menggambar; data dan aksinya tetap datang dari halaman dashboard.
+ */
+export function BuyerMobileHome({
+  user = null,
+  showroom = null,
+  slider = null,
+  favorites = [],
+  favoritesTotal = 0,
+  favoritesExpanded = false,
+  latest = [],
+  latestLoading = false,
+  search = "",
+  actions = {},
+} = {}) {
+  ensureMobileHomeStyles();
+
+  const page = document.createElement("section");
+  page.id = "byrm_page";
+  page.className = "byrm";
+  page.dataset.ds = "buyer.dashboard.mobile";
+
+  const top = document.createElement("section");
+  top.className = "byrm-top";
+  top.append(searchBar({ search, actions }));
+  if (slider) {
+    const sliderWrap = document.createElement("section");
+    sliderWrap.className = "byrm-slider";
+    sliderWrap.append(slider);
+    top.append(sliderWrap);
+  }
+
+  const body = document.createElement("section");
+  body.className = "byrm-body";
+  body.append(
+    favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), actions }),
+    latestSection({ cars: latest, loading: latestLoading, searching: Boolean(search), actions }),
+  );
+
+  page.append(header({ user, showroom, actions }), top, body);
+  return page;
+}
+
+function header({ user, showroom, actions }) {
+  const node = document.createElement("header");
+  node.id = "byr_profile_header";
+  node.className = "byrm-header";
+  node.dataset.ds = "buyer.dashboard.profile_header";
+
+  const brand = document.createElement("button");
+  brand.id = "byrm_brand_button";
+  brand.type = "button";
+  brand.className = "byrm-brand";
+  brand.setAttribute("aria-label", showroom?.name ? `Katalog ${showroom.name}` : "Katalog showroom");
+  brand.addEventListener("click", () => actions.openCatalog?.());
+
+  if (showroom?.logoUrl) {
+    const logo = document.createElement("img");
+    logo.className = "byrm-brand__logo";
+    logo.src = normalizeImageUrl(showroom.logoUrl);
+    logo.alt = showroom.name || "Logo showroom";
+    logo.addEventListener("error", () => {
+      logo.replaceWith(...brandFallback(showroom));
+    }, { once: true });
+    brand.append(logo);
+  } else {
+    brand.append(...brandFallback(showroom));
+  }
+
+  const right = document.createElement("section");
+  right.className = "byrm-header__actions";
+  right.append(
+    NotificationBell({
+      idPrefix: "byr_mobile",
+      compact: true,
+      onNavigate: actions.navigate,
+      withBackdrop: true,
+    }),
+    avatarButton({ user, actions }),
+  );
+
+  node.append(brand, right);
+  return node;
+}
+
+function brandFallback(showroom) {
+  const icon = document.createElement("span");
+  icon.className = "byrm-brand__icon";
+  icon.append(createIcon("carFront"));
+  const name = document.createElement("span");
+  name.className = "byrm-brand__name";
+  name.textContent = showroom?.name || "Showroom";
+  return [icon, name];
+}
+
+function avatarButton({ user, actions }) {
+  const button = document.createElement("button");
+  button.id = "byrm_profile_button";
+  button.type = "button";
+  button.className = "byrm-avatar";
+  button.setAttribute("aria-label", "Buka profil buyer");
+  button.title = "Profil";
+  button.addEventListener("click", () => actions.navigate?.("/profile"));
+
+  const src = user?.avatar_url ?? user?.photo_url ?? user?.profile_photo_url ?? "";
+  if (src) {
+    const image = document.createElement("img");
+    image.src = normalizeImageUrl(src);
+    image.alt = "Avatar buyer";
+    image.addEventListener("error", () => {
+      button.textContent = initials(user);
+    }, { once: true });
+    button.append(image);
+  } else {
+    button.textContent = initials(user);
+  }
+  return button;
+}
+
+function searchBar({ search, actions }) {
+  const form = document.createElement("form");
+  form.id = "byrm_search_form";
+  form.className = "byrm-search";
+  form.setAttribute("role", "search");
+
+  const input = document.createElement("input");
+  input.id = "byrm_search_input";
+  input.type = "search";
+  input.name = "keyword";
+  input.className = "byrm-search__input";
+  input.placeholder = "Cari mobil impianmu";
+  input.autocomplete = "off";
+  input.enterKeyHint = "search";
+  input.value = search;
+  input.setAttribute("aria-label", "Cari mobil impianmu");
+
+  const button = document.createElement("button");
+  button.id = "byrm_search_button";
+  button.type = "submit";
+  button.className = "byrm-search__button";
+  button.setAttribute("aria-label", "Cari");
+  button.append(createIcon("search"));
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    input.blur();
+    actions.search?.(input.value);
+  });
+  input.addEventListener("search", () => {
+    // Tombol hapus bawaan input search: kosongkan hasil cari.
+    if (!input.value) {
+      actions.search?.("");
+    }
+  });
+
+  form.append(input, button);
+  return form;
+}
+
+function favoritesSection({ cars, total, expanded, searching, actions }) {
+  const section = sectionShell({
+    id: BUYER_FAVORITES_SECTION_ID,
+    title: "Mobil Favoritmu",
+    linkLabel: total > PREVIEW_COUNT && !searching ? (expanded ? "Ringkas" : "Lihat Semua") : "",
+    onLink: actions.toggleFavorites,
+  });
+
+  if (!total) {
+    section.append(emptyNote("Belum ada mobil favorit. Tekan ikon hati pada mobil di katalog showroom, mobilnya akan muncul di sini."));
+    return section;
+  }
+  if (!cars.length) {
+    section.append(emptyNote("Tidak ada mobil favorit yang cocok dengan pencarian."));
+    return section;
+  }
+
+  const visible = expanded || searching ? cars : cars.slice(0, PREVIEW_COUNT);
+  section.append(cardGrid("byrm_favorites_grid", visible, actions));
+  return section;
+}
+
+function latestSection({ cars, loading, searching, actions }) {
+  const section = sectionShell({
+    id: "byrm_latest_section",
+    title: "Koleksi Terbaru",
+    linkLabel: "Lihat Semua",
+    onLink: actions.openCatalog,
+  });
+
+  if (loading && !cars.length) {
+    const grid = document.createElement("section");
+    grid.className = "byrm-grid";
+    for (let index = 0; index < PREVIEW_COUNT; index += 1) {
+      const skeleton = document.createElement("span");
+      skeleton.className = "byrm-card byrm-card--skeleton";
+      skeleton.setAttribute("aria-hidden", "true");
+      grid.append(skeleton);
+    }
+    section.append(grid);
+    return section;
+  }
+
+  if (!cars.length) {
+    section.append(emptyNote(searching ? "Tidak ada koleksi terbaru yang cocok dengan pencarian." : "Belum ada mobil di katalog showroom."));
+    return section;
+  }
+
+  section.append(cardGrid("byrm_latest_grid", cars.slice(0, PREVIEW_COUNT), actions));
+  return section;
+}
+
+function sectionShell({ id, title, linkLabel, onLink }) {
+  const section = document.createElement("section");
+  section.id = id;
+  section.className = "byrm-section";
+
+  const head = document.createElement("section");
+  head.className = "byrm-section__head";
+  const heading = document.createElement("h2");
+  heading.className = "byrm-section__title";
+  heading.textContent = title;
+  head.append(heading);
+
+  if (linkLabel) {
+    const link = document.createElement("button");
+    link.id = `${id}_more_button`;
+    link.type = "button";
+    link.className = "byrm-section__link";
+    link.textContent = `${linkLabel} >`;
+    link.addEventListener("click", () => onLink?.());
+    head.append(link);
+  }
+
+  section.append(head);
+  return section;
+}
+
+function cardGrid(id, cars, actions) {
+  const grid = document.createElement("section");
+  grid.id = id;
+  grid.className = "byrm-grid";
+  cars.forEach((car) => grid.append(carCard(car, actions)));
+  return grid;
+}
+
+function carCard(car, actions) {
+  const card = document.createElement("button");
+  card.id = `byrm_car_${car.id ?? "unknown"}_card`;
+  card.type = "button";
+  card.className = "byrm-card";
+  card.setAttribute("aria-label", `${cardTitle(car)}, ${priceLabel(car)}`);
+  card.addEventListener("click", () => actions.openCar?.(car));
+
+  const media = document.createElement("span");
+  media.className = "byrm-card__media";
+  const image = document.createElement("img");
+  image.src = carImageUrl(car) || fallbackImage();
+  image.alt = cardTitle(car);
+  image.loading = "lazy";
+  image.addEventListener("error", () => {
+    image.src = fallbackImage();
+  }, { once: true });
+  media.append(image);
+  if (String(car.listing_status ?? "").toLowerCase() === "view_sold") {
+    const sold = document.createElement("span");
+    sold.className = "byrm-card__sold";
+    sold.textContent = "Terjual";
+    media.append(sold);
+  }
+
+  const body = document.createElement("span");
+  body.className = "byrm-card__body";
+
+  const title = document.createElement("span");
+  title.className = "byrm-card__title";
+  title.textContent = cardTitle(car);
+
+  const meta = document.createElement("span");
+  meta.className = "byrm-card__meta";
+  const year = car.year ?? car.production_year;
+  if (year) {
+    meta.append(metaItem("settings", String(year)));
+  }
+  const mileage = Number(car.mileage_km ?? 0);
+  if (mileage > 0) {
+    meta.append(metaItem("gauge", `${mileage.toLocaleString("id-ID")} KM`));
+  }
+
+  const price = document.createElement("span");
+  price.className = "byrm-card__price";
+  price.textContent = priceLabel(car);
+
+  body.append(title, meta, price);
+  card.append(media, body);
+  return card;
+}
+
+function metaItem(icon, text) {
+  const item = document.createElement("span");
+  item.className = "byrm-card__meta-item";
+  item.append(createIcon(icon, { className: "byrm-card__meta-icon" }), document.createTextNode(text));
+  return item;
+}
+
+function emptyNote(text) {
+  const note = document.createElement("p");
+  note.className = "byrm-empty";
+  note.textContent = text;
+  return note;
+}
+
+function cardTitle(car = {}) {
+  // Desain memakai nama pendek: "S-Presso AGS", "MG ZS". Tanpa varian,
+  // merek ikut ditulis supaya nama tidak terlalu pendek.
+  const model = String(car.model_name ?? "").trim();
+  const variant = String(car.sub_model_name ?? "").trim();
+  if (model && variant) return `${model} ${variant}`;
+  return [car.brand_name, car.model_name].filter(Boolean).join(" ") || `Mobil #${car.id ?? "-"}`;
+}
+
+function priceLabel(car = {}) {
+  const cash = Number(car.price_cash ?? 0);
+  const discount = Number(car.price_discount ?? 0);
+  const value = discount > 0 && (!cash || discount < cash) ? discount : cash || Number(car.price_credit ?? 0);
+  return `Rp${Math.round(value).toLocaleString("id-ID")}`;
+}
+
+function carImageUrl(car) {
+  const images = Array.isArray(car?.images) ? car.images : [];
+  const cover = images.find((image) => image?.is_cover || image?.is_primary) ?? images[0] ?? null;
+  const url = car?.cover_image
+    || car?.cover_image_url
+    || car?.car_cover_image
+    || car?.image_url
+    || car?.primary_image_url
+    || car?.thumbnail_url
+    || car?.photo_url
+    || (typeof cover === "string" ? cover : cover?.url || cover?.public_url || cover?.file_url || cover?.file_path)
+    || "";
+  return normalizeImageUrl(url);
+}
+
+function normalizeImageUrl(url) {
+  const value = String(url ?? "").trim();
+  if (!value) return "";
+  if (/^(https?:|data:|blob:)/.test(value) || value.startsWith("/")) return value;
+  return `/${value}`;
+}
+
+function fallbackImage() {
+  const svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 160'><rect width='300' height='160' fill='#e5e7eb'/><path d='M70 112c6-22 22-36 48-38h58c24 1 40 14 52 38l14 4c6 2 10 8 10 14v8h-22a22 22 0 0 0-44 0h-76a22 22 0 0 0-44 0H52v-10c0-8 6-14 14-15z' fill='#cbd5e1'/></svg>";
+  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+}
+
+function initials(user = {}) {
+  const name = user?.name ?? user?.full_name ?? user?.username ?? user?.email?.split("@")[0] ?? "Buyer";
+  return String(name).split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]?.toUpperCase()).join("") || "B";
+}
+
+function ensureMobileHomeStyles() {
+  if (document.getElementById(STYLE_ID)) {
+    return;
+  }
+
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    .byrm {
+      --byrm-teal: #1f5b60;
+      --byrm-gutter: 23px;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 100dvh;
+      /* Lepas dari padding konten shell buyer supaya header dan latar abu-abu
+         penuh selebar layar seperti desain. */
+      margin: -1rem -0.75rem -7rem;
+      font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+      color: #111111;
+      background: #efefef;
+    }
+
+    @media (min-width: 640px) {
+      .byrm { margin-left: -1.25rem; margin-right: -1.25rem; }
+    }
+
+    .byrm-header {
+      position: relative;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 65px;
+      padding: 0 var(--byrm-gutter);
+      background: linear-gradient(90deg, #2d6d70 0%, #235a5f 55%, #183f45 100%);
+      color: #ffffff;
+    }
+
+    .byrm-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      max-width: 62%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #ffffff;
+      cursor: pointer;
+    }
+
+    .byrm-brand__logo {
+      display: block;
+      max-width: 100%;
+      height: 26px;
+      object-fit: contain;
+      object-position: left center;
+    }
+
+    .byrm-brand__icon {
+      display: inline-flex;
+      flex-shrink: 0;
+      font-size: 27px;
+      line-height: 1;
+    }
+
+    .byrm-brand__name {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      max-width: 100%;
+      max-width: 8.6em;
+      font-size: 13px;
+      font-weight: 800;
+      line-height: 0.92;
+      letter-spacing: 0.01em;
+      text-align: left;
+      text-transform: uppercase;
+      overflow-wrap: anywhere;
+    }
+
+    .byrm-header__actions {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .byrm-header .pb-notification-bell__button {
+      position: relative;
+      width: 26px;
+      height: 26px;
+      min-width: 0;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      color: #ffffff;
+    }
+
+    .byrm-header .pb-notification-bell__icon {
+      font-size: 18px;
+      width: auto;
+      height: auto;
+      color: #ffffff;
+    }
+
+    .byrm-header .pb-notification-bell__badge {
+      position: absolute;
+      top: -2px;
+      right: -1px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 11px;
+      width: auto;
+      height: 11px;
+      padding: 0 2px;
+      border: 1px solid #ffffff;
+      border-radius: 999px;
+      background: #e11d2e;
+      font-size: 0;
+      line-height: 1;
+    }
+
+    .byrm-header .pb-notification-bell__badge::after {
+      content: attr(data-count);
+      font-size: 6.5px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .byrm-avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 33px;
+      height: 33px;
+      overflow: hidden;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: #d9e6e7;
+      color: var(--byrm-teal);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .byrm-avatar img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .byrm-top {
+      display: grid;
+      gap: 20px;
+      padding: 19px 0 22px;
+      background: #ffffff;
+    }
+
+    .byrm-search {
+      position: relative;
+      display: flex;
+      align-items: center;
+      height: 39px;
+      margin: 0 var(--byrm-gutter);
+      border: 1.5px solid #737373;
+      border-radius: 999px;
+      background: #ffffff;
+    }
+
+    .byrm-search__input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      padding: 0 8px 0 24px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 400;
+      color: #111111;
+      outline: none;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .byrm-search__input::placeholder { color: #b3b3b3; opacity: 1; }
+    .byrm-search__input::-webkit-search-decoration { -webkit-appearance: none; }
+
+    .byrm-search:focus-within { border-color: var(--byrm-teal); }
+
+    .byrm-search__button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 100%;
+      margin-right: 6px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #bdbdbd;
+      font-size: 19px;
+      cursor: pointer;
+    }
+
+    .byrm-slider #byr_slider_banner {
+      aspect-ratio: auto;
+      height: 144px;
+      min-height: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .byrm-slider #byr_slider_banner .pb-slider-item {
+      flex-basis: calc(100% - (var(--byrm-gutter) * 2));
+      border-radius: 12px;
+    }
+
+    .byrm-slider #byr_slider_banner .pb-slider-item-before-active,
+    .byrm-slider #byr_slider_banner .pb-slider-item-after-active {
+      border-radius: 12px;
+    }
+
+    .byrm-slider #byr_slider_banner .pb-slider-item-active {
+      box-shadow: none;
+    }
+
+    .byrm-slider #byr_slider_banner .pb-slider-track {
+      gap: 14px;
+    }
+
+    .byrm-slider #byr_slider_banner .pb-slider-dots {
+      display: none;
+    }
+
+    .byrm-body {
+      display: grid;
+      flex: 1;
+      align-content: start;
+      gap: 22px;
+      padding: 20px var(--byrm-gutter) 120px;
+      background: #efefef;
+    }
+
+    .byrm-section {
+      display: grid;
+      gap: 7px;
+      min-width: 0;
+      scroll-margin-top: 12px;
+    }
+
+    .byrm-section__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .byrm-section__title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.2;
+      color: #111111;
+    }
+
+    .byrm-section__link {
+      flex-shrink: 0;
+      padding: 4px 0;
+      border: 0;
+      background: transparent;
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 400;
+      line-height: 1.2;
+      color: #111111;
+      cursor: pointer;
+    }
+
+    .byrm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .byrm-card {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-width: 0;
+      overflow: hidden;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: #ffffff;
+      text-align: left;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .byrm-card:focus-visible { outline: 2px solid var(--byrm-teal); outline-offset: 2px; }
+
+    .byrm-card--skeleton {
+      height: 142px;
+      background: linear-gradient(90deg, #f6f6f6 0%, #ffffff 50%, #f6f6f6 100%);
+      background-size: 200% 100%;
+      animation: byrmShimmer 1.2s ease-in-out infinite;
+    }
+
+    @keyframes byrmShimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+    .byrm-card__media {
+      position: relative;
+      display: block;
+      aspect-ratio: 149 / 80;
+      overflow: hidden;
+      background: #e5e7eb;
+    }
+
+    .byrm-card__media img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .byrm-card__sold {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(17, 17, 17, 0.78);
+      color: #ffffff;
+      font-size: 8px;
+      font-weight: 700;
+    }
+
+    .byrm-card__body {
+      display: grid;
+      align-content: start;
+      gap: 1px;
+      min-width: 0;
+      padding: 7px 12px 11px;
+    }
+
+    .byrm-card__title {
+      overflow: hidden;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: #111111;
+    }
+
+    .byrm-card__meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+      min-height: 11px;
+      font-size: 8px;
+      font-weight: 400;
+      line-height: 1.3;
+      color: #737373;
+    }
+
+    .byrm-card__meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      white-space: nowrap;
+    }
+
+    .byrm-card__meta-icon {
+      font-size: 6.5px;
+      color: #8a8a8a;
+    }
+
+    .byrm-card__price {
+      overflow: hidden;
+      margin-top: 1px;
+      font-size: 13.5px;
+      font-weight: 800;
+      line-height: 1.25;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      color: #111111;
+    }
+
+    .byrm-empty {
+      margin: 0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: #ffffff;
+      font-size: 11px;
+      line-height: 1.5;
+      color: #6b6b6b;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .byrm-card--skeleton { animation: none; }
+    }
+  `;
+  document.head.append(style);
+}

@@ -91,6 +91,9 @@ export function NotificationBell({
         ? "pb-notification-bell__badge pb-notification-bell__badge--count"
         : "pb-notification-bell__badge";
       badge.textContent = unreadCount > 99 ? "99+" : unreadCount > 9 ? String(unreadCount) : "";
+      // Angka lengkap untuk tampilan yang menampilkan hitungan di badge kecil
+      // juga (header Home buyer mobile).
+      badge.dataset.count = unreadCount > 99 ? "99+" : String(unreadCount);
       badge.setAttribute("aria-label", `${unreadCount} notifikasi belum dibaca`);
       button.append(badge);
     }

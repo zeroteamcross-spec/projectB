@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/utils/formatCurrency.js", "../../../js/ui/composites/card.js"],
+  "sourcesContent": ["export function formatCurrency(value, currency = \"IDR\") {\r\n  return new Intl.NumberFormat(\"id-ID\", {\r\n    style: \"currency\",\r\n    currency,\r\n    maximumFractionDigits: 0,\r\n  }).format(Number(value ?? 0));\r\n}\r\n", "import { cx, tw } from \"../theme/tailwindClasses.js\";\r\nimport { applyDesignHook } from \"../../theme/designStudioHooks.js\";\r\n\r\nexport function Card(children = [], options = {}) {\r\n  const node = document.createElement(\"article\");\r\n  node.className = cx(\r\n    options.variant === \"raised\" ? tw.surface.raisedCard : tw.surface.card,\r\n    options.className ?? \"\"\r\n  );\r\n  applyDesignHook(node, options.designHook ?? null);\r\n  node.append(...(Array.isArray(children) ? children : [children]));\r\n  return node;\r\n}\r\n"],
+  "mappings": "sDAAO,SAASA,EAAeC,EAAOC,EAAW,MAAO,CACtD,OAAO,IAAI,KAAK,aAAa,QAAS,CACpC,MAAO,WACP,SAAAA,EACA,sBAAuB,CACzB,CAAC,EAAE,OAAO,OAAOD,GAAS,CAAC,CAAC,CAC9B,CCHO,SAASE,EAAKC,EAAW,CAAC,EAAGC,EAAU,CAAC,EAAG,CAChD,IAAMC,EAAO,SAAS,cAAc,SAAS,EAC7C,OAAAA,EAAK,UAAYC,EACfF,EAAQ,UAAY,SAAWG,EAAG,QAAQ,WAAaA,EAAG,QAAQ,KAClEH,EAAQ,WAAa,EACvB,EACAI,EAAgBH,EAAMD,EAAQ,YAAc,IAAI,EAChDC,EAAK,OAAO,GAAI,MAAM,QAAQF,CAAQ,EAAIA,EAAW,CAACA,CAAQ,CAAE,EACzDE,CACT",
+  "names": ["formatCurrency", "value", "currency", "Card", "children", "options", "node", "cx", "tw", "applyDesignHook"]
+}
