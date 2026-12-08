@@ -18,6 +18,12 @@ import{a as Ct,b as V}from"./chunk-7AX3YOEI.js";import{a as vt,c as ge,d as X,e 
       .byrm { margin-left: -1.25rem; margin-right: -1.25rem; }
     }
 
+    /* Wadah alert shell yang kosong masih memberi padding atas 12px; di Home
+       mobile header harus menempel ke tepi atas layar seperti desain. */
+    main > div:empty:has(+ #page-outlet #byrm_page) {
+      padding-top: 0;
+    }
+
     .byrm-header {
       position: relative;
       z-index: 30;
