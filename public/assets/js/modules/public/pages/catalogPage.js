@@ -25,6 +25,16 @@ import { BuyerDesktopTopNav } from "../../buyer/components/buyerDesktopTopNav.js
 import { tw } from "../../../theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
+import { PublicMobileCatalog } from "../components/publicMobileCatalog.js";
+import { publicLoginPath } from "../../../layout/publicShell.js";
+
+// Di bawah breakpoint md, katalog showroom/marketing memakai tampilan yang
+// sama dengan Home buyer (desain "Home Buyer Carlynk").
+const MOBILE_QUERY = "(max-width: 767px)";
+
+function isMobileViewport() {
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.(MOBILE_QUERY).matches);
+}
 
 const PUBLIC_CATALOG_FALLBACK = "bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_22%,transparent),transparent_22%),radial-gradient(circle_at_top_right,rgba(255,255,255,0.08),transparent_12%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_45%,var(--pb-public-canvas-end)_100%)]";
 let publicSliderCache = [];
@@ -80,7 +90,13 @@ export function PublicCatalogPage({ notFound = false } = {}) {
         }
         render(root, context, { notFound, isLoadingMore, isRefreshing, getBackgroundVideoLayer });
       });
-      return () => unsubscribe?.();
+      const media = window.matchMedia?.(MOBILE_QUERY);
+      const onMediaChange = () => render(root, context, { notFound, isLoadingMore, isRefreshing, getBackgroundVideoLayer });
+      media?.addEventListener?.("change", onMediaChange);
+      return () => {
+        unsubscribe?.();
+        media?.removeEventListener?.("change", onMediaChange);
+      };
     },
     unmount() {
       publicCatalogState.setFilterOpen(false);
@@ -190,6 +206,23 @@ function render(root, context, flags) {
         showroomSlug,
         affiliate,
       });
+  if (isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute && isMobileViewport()) {
+    renderMobileCatalog(root, context, flags, {
+      activeContext,
+      sliderNode,
+      filters,
+      catalogState,
+      cars: allCars,
+      sourceCars,
+      filterOptions,
+      canLoadMore,
+      loading: !contextReady || (!workingHydratedAt && !cachedCatalog),
+      affiliateSlug,
+      showroomSlug,
+    });
+    return;
+  }
+
   if (isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute && (!contextReady || (!workingHydratedAt && !cachedCatalog))) {
     root.replaceChildren(loadingFrame(
       filters,
@@ -296,6 +329,104 @@ function render(root, context, flags) {
   disposeSliderBanners(root);
   root.replaceChildren(shell);
   publicCarDetailPreloadService.enqueueCars(allCars, { affiliateSlug, showroomSlug });
+}
+
+function renderMobileCatalog(root, context, flags, {
+  activeContext,
+  sliderNode,
+  filters,
+  catalogState,
+  cars,
+  sourceCars,
+  filterOptions,
+  canLoadMore,
+  loading,
+  affiliateSlug,
+  showroomSlug,
+}) {
+  const showroomData = activeContext?.showroom ?? null;
+  const showroomId = Number(activeContext?.id ?? showroomData?.id ?? 0);
+  const isAuthenticated = authStore.isAuthenticated();
+  const showFavorite = canUseFavorites();
+  const router = context.router;
+
+  // Favorit buyer yang ada di showroom ini saja. Data favorit membawa
+  // showroom_id; kalau tidak ada, cocokkan dengan mobil di katalog ini.
+  const catalogIds = new Set(sourceCars.map((car) => Number(car.id)));
+  const favorites = showFavorite
+    ? marketableCars(favoritesStore.cars() ?? []).filter((car) => (
+      car.showroom_id != null ? Number(car.showroom_id) === showroomId : catalogIds.has(Number(car.id))
+    ))
+    : null;
+
+  const openCar = (car) => {
+    publicCatalogState.saveScrollPosition(window.scrollY);
+    publicCatalogState.setSelectedCar(car.id);
+    router.navigate(publicContextService.carDetailPath(car.id));
+  };
+
+  const page = PublicMobileCatalog({
+    user: isAuthenticated ? authStore.user() : null,
+    showroom: {
+      id: showroomId,
+      name: String(showroomData?.name ?? activeContext?.name ?? "").trim(),
+      logoUrl: String(showroomData?.header_logo_url ?? "").trim(),
+    },
+    slider: sliderNode,
+    favorites,
+    cars,
+    loading,
+    search: String(filters.keyword ?? ""),
+    filterCount: activeFilterCount(filters),
+    sort: catalogState.quickFilter,
+    canLoadMore,
+    isLoadingMore: flags.isLoadingMore,
+    actions: {
+      navigate: (path) => router.navigate(path),
+      login: () => router.navigate(publicLoginPath()),
+      openCatalog: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+      search: (value) => publicCatalogState.setFilters({ ...filters, keyword: String(value ?? "").trim() }),
+      openFilter: () => publicCatalogState.setFilterOpen(true),
+      sort: (value) => publicCatalogState.setQuickFilter(value),
+      openCar,
+      openFavorites: () => router.navigate("/buyer?fokus=favorit"),
+      loadMore: () => loadMore(root, context, flags),
+      showPromo: true,
+      ...(showFavorite ? {
+        isFavorite: (car) => favoritesStore.isFavorited(car.id),
+        toggleFavorite: (car) => favoritesStore.toggle(car.id).catch((error) => {
+          showToast(error?.message || "Favorit gagal disimpan.", {
+            type: "error",
+            key: "favorite-toggle-error",
+            dedupeMs: 3000,
+          });
+        }),
+      } : {}),
+    },
+  });
+
+  const sheet = PublicFilterBottomSheet({
+    open: Boolean(catalogState.isFilterOpen),
+    filters,
+    options: filterOptions,
+    onApply: (nextFilters) => {
+      publicCatalogState.setFilterOpen(false);
+      publicCatalogState.setFilters(nextFilters);
+    },
+    onReset: () => {
+      publicCatalogState.resetFilters();
+      publicCatalogState.setFilterOpen(false);
+    },
+    onClose: () => publicCatalogState.setFilterOpen(false),
+  });
+
+  root.querySelectorAll(".pb-slider-banner").forEach((node) => {
+    if (node !== sliderNode) node.dispose?.();
+  });
+  root.replaceChildren(page, sheet);
+  if (!loading) {
+    publicCarDetailPreloadService.enqueueCars(cars, { affiliateSlug, showroomSlug });
+  }
 }
 
 function heroSection(notFound) {
@@ -722,6 +853,7 @@ function publicCatalogRenderSignature(context, flags = {}) {
       state.snapshot?.public?.masterLocation?.data,
     ],
     flags: [Boolean(flags.notFound), Boolean(flags.isLoadingMore), Boolean(flags.isRefreshing)],
+    mobile: isMobileViewport(),
   });
 }
 

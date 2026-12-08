@@ -1,0 +1,170 @@
+import {
+  MobileHomeCardGrid,
+  MobileHomeEmpty,
+  MobileHomeHeader,
+  MobileHomeSearch,
+  MobileHomeSection,
+  MobileHomeSkeletonGrid,
+} from "../../buyer/components/buyerMobileHome.js";
+
+const SORT_OPTIONS = [
+  { value: "newest", label: "Terbaru" },
+  { value: "promo", label: "Promo" },
+  { value: "price-low", label: "Termurah" },
+  { value: "mileage-low", label: "KM rendah" },
+];
+const FAVORITE_PREVIEW = 2;
+
+/**
+ * Katalog showroom/marketing versi HP dengan tampilan yang sama seperti Home
+ * buyer (desain "Home Buyer Carlynk"): header hijau, kolom cari bulat,
+ * slider, lalu kartu 2 kolom. Komponen ini hanya menggambar; data, filter,
+ * dan aksi tetap milik halaman katalog.
+ */
+export function PublicMobileCatalog({
+  user = null,
+  showroom = null,
+  slider = null,
+  favorites = null,
+  cars = [],
+  loading = false,
+  search = "",
+  filterCount = 0,
+  sort = "newest",
+  canLoadMore = false,
+  isLoadingMore = false,
+  actions = {},
+} = {}) {
+  const page = document.createElement("section");
+  page.id = "pubm_page";
+  page.className = "byrm byrm--public";
+  page.dataset.ds = "catalog.mobile";
+
+  const top = document.createElement("section");
+  top.className = "byrm-top";
+  top.append(MobileHomeSearch({ search, actions, filterCount }));
+  if (slider) {
+    const sliderWrap = document.createElement("section");
+    sliderWrap.className = "byrm-slider";
+    sliderWrap.append(slider);
+    top.append(sliderWrap);
+  }
+
+  const body = document.createElement("section");
+  body.className = "byrm-body";
+
+  // Favorit hanya untuk buyer yang sudah login, dan hanya yang ada di
+  // katalog showroom ini.
+  if (Array.isArray(favorites) && favorites.length && !search) {
+    const section = MobileHomeSection({
+      id: "pubm_favorites_section",
+      title: "Mobil Favoritmu",
+      linkLabel: favorites.length > FAVORITE_PREVIEW ? "Lihat Semua" : "",
+      onLink: actions.openFavorites,
+    });
+    section.append(MobileHomeCardGrid("pubm_favorites_grid", favorites.slice(0, FAVORITE_PREVIEW), actions));
+    body.append(section);
+  }
+
+  const catalog = MobileHomeSection({
+    id: "pubm_catalog_section",
+    title: search || filterCount ? "Hasil Pencarian" : "Koleksi Mobil",
+  });
+  catalog.querySelector(".byrm-section__head")?.append(sortControl({ sort, onSort: actions.sort }));
+
+  if (loading && !cars.length) {
+    catalog.append(MobileHomeSkeletonGrid(4));
+  } else if (!cars.length) {
+    catalog.append(MobileHomeEmpty(
+      search || filterCount
+        ? "Mobil tidak ditemukan. Ubah kata kunci atau filter untuk melihat mobil lainnya."
+        : "Belum ada mobil di katalog showroom ini."
+    ));
+  } else {
+    catalog.append(MobileHomeCardGrid("pubm_catalog_grid", cars, actions));
+    catalog.append(moreRow({ canLoadMore, isLoadingMore, onLoadMore: actions.loadMore }));
+  }
+  body.append(catalog);
+
+  page.append(MobileHomeHeader({ user, showroom, actions }), top, body);
+  return page;
+}
+
+function sortControl({ sort, onSort }) {
+  const wrap = document.createElement("section");
+  wrap.className = "byrm-sort";
+
+  const current = SORT_OPTIONS.find((option) => option.value === sort) ?? SORT_OPTIONS[0];
+  const button = document.createElement("button");
+  button.id = "pubm_sort_button";
+  button.type = "button";
+  button.className = "byrm-section__link";
+  button.textContent = `${current.label} >`;
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-label", `Urutkan: ${current.label}`);
+
+  const menu = document.createElement("section");
+  menu.className = "byrm-sort__menu";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+
+  const close = () => {
+    menu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", onOutside, true);
+  };
+  const onOutside = (event) => {
+    if (!wrap.contains(event.target)) close();
+  };
+
+  SORT_OPTIONS.forEach((option) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "byrm-sort__option";
+    item.setAttribute("role", "menuitemradio");
+    item.setAttribute("aria-checked", option.value === current.value ? "true" : "false");
+    item.textContent = option.label;
+    item.addEventListener("click", () => {
+      close();
+      if (option.value !== current.value) onSort?.(option.value);
+    });
+    menu.append(item);
+  });
+
+  button.addEventListener("click", () => {
+    if (!menu.hidden) {
+      close();
+      return;
+    }
+    menu.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", onOutside, true);
+  });
+
+  wrap.append(button, menu);
+  return wrap;
+}
+
+function moreRow({ canLoadMore, isLoadingMore, onLoadMore }) {
+  const row = document.createElement("section");
+  row.className = "byrm-more";
+
+  if (!canLoadMore) {
+    const note = document.createElement("p");
+    note.className = "byrm-more__note";
+    note.textContent = "Semua mobil sudah ditampilkan.";
+    row.append(note);
+    return row;
+  }
+
+  const button = document.createElement("button");
+  button.id = "pubm_load_more_button";
+  button.type = "button";
+  button.className = "byrm-more__button";
+  button.disabled = isLoadingMore;
+  button.textContent = isLoadingMore ? "Memuat..." : "Muat lebih banyak";
+  button.addEventListener("click", () => onLoadMore?.());
+  row.append(button);
+  return row;
+}

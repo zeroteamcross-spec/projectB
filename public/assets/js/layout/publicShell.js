@@ -434,6 +434,11 @@ function loginHashForCurrentHost() {
   return loginPathForCurrentHost();
 }
 
+/** Tujuan tombol Masuk di halaman publik, sama dengan tombol Login header. */
+export function publicLoginPath() {
+  return loginHashForShowroomRoute() ?? loginHashForCurrentHost();
+}
+
 PublicShell.prototype.renderImpersonationBanner = function renderImpersonationBanner() {
   mountImpersonationBanner(this.bannerHost, this.store, { redirectTo: "/admin" });
 };
