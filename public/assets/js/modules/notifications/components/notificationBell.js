@@ -221,15 +221,13 @@ function syncPortalPopoverPosition(button, popover) {
   const rect = button.getBoundingClientRect();
   const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
   const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-  const compact = viewportWidth <= 520;
-  const margin = viewportWidth <= 374 ? 8 : 16;
-  const width = Math.max(280, Math.min(410, viewportWidth - (margin * 2)));
+  // Kartu ringkas yang menempel ke lonceng, tidak membentang selebar layar.
+  const margin = 12;
+  const width = Math.min(340, viewportWidth - (margin * 2));
   const buttonCenter = rect.left + (rect.width / 2);
-  const top = compact ? Math.max(72, rect.bottom + 12) : Math.max(margin, rect.bottom + 16);
-  const left = compact
-    ? margin
-    : clamp(rect.right - width, margin, Math.max(margin, viewportWidth - margin - width));
-  const pointerRight = clamp((left + width) - buttonCenter - 14, 24, Math.max(24, width - 52));
+  const top = Math.max(margin, rect.bottom + 10);
+  const left = clamp(rect.right + 4 - width, margin, Math.max(margin, viewportWidth - margin - width));
+  const pointerRight = clamp((left + width) - buttonCenter - 6, 14, Math.max(14, width - 26));
   const maxHeight = Math.max(220, viewportHeight - top - margin);
 
   popover.style.setProperty("--pb-notification-popover-top", `${Math.round(top)}px`);
@@ -373,25 +371,24 @@ function ensureNotificationStyles() {
 
     .pb-notification-popover {
       position: absolute;
-      top: calc(100% + 1rem);
+      top: calc(100% + 0.75rem);
       right: 0;
       z-index: 1;
-      width: min(calc(100vw - 2rem), 380px);
-      max-height: min(620px, calc(100vh - 6.5rem));
+      width: min(calc(100vw - 1.5rem), 340px);
+      max-height: min(520px, calc(100vh - 6rem));
       display: flex;
       flex-direction: column;
       overflow: visible;
-      border: 1.5px solid #1e81b0;
-      border-right-width: 6px;
-      border-radius: 22px;
+      border: 1px solid #e5e7eb;
+      border-radius: 16px;
       background: #ffffff;
-      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+      box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
       color: #111827;
       opacity: 0;
       pointer-events: none;
-      transform: translateY(-8px) scale(0.98);
+      transform: translateY(-6px);
       transform-origin: top right;
-      transition: opacity 180ms ease, transform 180ms ease;
+      transition: opacity 160ms ease, transform 160ms ease;
     }
 
     .pb-notification-popover--portal {
@@ -400,15 +397,15 @@ function ensureNotificationStyles() {
       right: auto;
       left: var(--pb-notification-popover-left, 1rem);
       z-index: 1;
-      width: var(--pb-notification-popover-width, min(calc(100vw - 2rem), 410px));
-      max-height: var(--pb-notification-popover-max-height, min(680px, calc(100vh - 6.5rem)));
+      width: var(--pb-notification-popover-width, min(calc(100vw - 1.5rem), 340px));
+      max-height: var(--pb-notification-popover-max-height, min(520px, calc(100vh - 6rem)));
       pointer-events: auto;
     }
 
     .pb-notification-popover.is-open {
       opacity: 1;
       pointer-events: auto;
-      transform: translateY(0) scale(1);
+      transform: translateY(0);
     }
 
     .pb-notification-popover[hidden] {
@@ -417,18 +414,19 @@ function ensureNotificationStyles() {
 
     .pb-notification-popover__pointer {
       position: absolute;
-      top: -14px;
-      right: 36px;
-      width: 28px;
-      height: 28px;
-      border-left: 1.5px solid #1e81b0;
-      border-top: 1.5px solid #1e81b0;
+      top: -6px;
+      right: 22px;
+      width: 12px;
+      height: 12px;
+      border-left: 1px solid #e5e7eb;
+      border-top: 1px solid #e5e7eb;
+      border-top-left-radius: 3px;
       background: #ffffff;
       transform: rotate(45deg);
     }
 
     .pb-notification-popover--portal .pb-notification-popover__pointer {
-      right: var(--pb-notification-popover-pointer-right, 36px);
+      right: var(--pb-notification-popover-pointer-right, 22px);
     }
 
     .pb-notification-popover__header {
@@ -438,40 +436,42 @@ function ensureNotificationStyles() {
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
-      padding: 20px 18px 12px;
-      border-radius: 22px 22px 0 0;
+      padding: 12px 14px 10px 16px;
+      border-bottom: 1px solid #f1f5f9;
+      border-radius: 16px 16px 0 0;
       background: #ffffff;
     }
 
     .pb-notification-popover__title {
       margin: 0;
       color: #111827;
-      font-size: 1.2rem;
-      font-weight: 800;
+      font-size: 0.95rem;
+      font-weight: 700;
       letter-spacing: 0;
-      line-height: 1.1;
+      line-height: 1.2;
     }
 
     .pb-notification-popover__mark {
-      min-height: 2.25rem;
+      min-height: 1.75rem;
+      padding: 0 0.5rem;
       border: 0;
-      border-radius: var(--pb-radius-lg);
+      border-radius: 999px;
       background: transparent;
-      color: var(--pb-danger);
+      color: var(--pb-brand-primary, #1f5b60);
       cursor: pointer;
       font: inherit;
-      font-size: 0.72rem;
-      font-weight: 800;
+      font-size: 0.7rem;
+      font-weight: 600;
       white-space: nowrap;
     }
 
     .pb-notification-popover__mark:hover {
-      background: color-mix(in srgb, var(--pb-danger) 10%, transparent);
+      background: color-mix(in srgb, var(--pb-brand-primary, #1f5b60) 10%, transparent);
     }
 
     .pb-notification-popover__mark:disabled {
       cursor: not-allowed;
-      opacity: 0.5;
+      opacity: 0.45;
     }
 
     .pb-notification-popover__list {
@@ -479,25 +479,28 @@ function ensureNotificationStyles() {
       min-width: 0;
       overflow-y: auto;
       overscroll-behavior: contain;
+      padding: 4px 0;
     }
 
     .pb-notification-item {
       min-width: 0;
-      border-bottom: 1px solid #e5e7eb;
       background: #ffffff;
+    }
+
+    .pb-notification-item + .pb-notification-item {
+      border-top: 1px solid #f3f4f6;
     }
 
     .pb-notification-item__button {
       display: grid;
-      min-height: 72px;
       width: 100%;
-      grid-template-columns: 10px 44px minmax(0, 1fr) auto;
-      align-items: center;
+      grid-template-columns: 6px 34px minmax(0, 1fr) auto;
+      align-items: start;
       gap: 10px;
       border: 0;
       background: transparent;
       cursor: pointer;
-      padding: 12px 18px;
+      padding: 10px 14px 10px 10px;
       text-align: left;
     }
 
@@ -511,8 +514,9 @@ function ensureNotificationStyles() {
     }
 
     .pb-notification-item__dot {
-      width: 8px;
-      height: 8px;
+      align-self: center;
+      width: 6px;
+      height: 6px;
       border-radius: 999px;
       background: var(--pb-danger);
     }
@@ -523,41 +527,42 @@ function ensureNotificationStyles() {
 
     .pb-notification-icon {
       display: inline-flex;
-      width: 44px;
-      height: 44px;
+      width: 34px;
+      height: 34px;
       flex-shrink: 0;
       align-items: center;
       justify-content: center;
-      border-radius: 12px;
+      border-radius: 10px;
       overflow: hidden;
     }
 
     .pb-notification-icon--red {
-      background: #f7e3e3;
+      background: #fbeaea;
       color: #c53030;
     }
 
     .pb-notification-icon--blue {
-      background: #e0eff7;
+      background: #e6f1f7;
       color: #1e81b0;
     }
 
     .pb-notification-icon--green {
-      background: #e3f0e7;
+      background: #e6f2ea;
       color: #15803d;
     }
 
     /* Palet baru tidak punya ungu. Nada keempat ini dipetakan ke peach, warna
        kedua, supaya masih terbaca beda dari merah/biru/hijau di sebelahnya. */
     .pb-notification-icon--purple {
-      background: #f7ead9;
+      background: #f8eddf;
       color: #b45309;
     }
 
     .pb-notification-icon__svg {
       display: block;
-      width: 1.2rem;
-      height: 1.2rem;
+      width: 0.95rem;
+      height: 0.95rem;
+      font-size: 0.95rem;
       line-height: 1;
     }
 
@@ -568,52 +573,59 @@ function ensureNotificationStyles() {
     }
 
     .pb-notification-item__content h3 {
+      display: -webkit-box;
       margin: 0;
-      overflow-wrap: anywhere;
+      overflow: hidden;
       color: #111827;
-      font-size: 0.88rem;
-      font-weight: 800;
+      font-size: 0.8rem;
+      font-weight: 700;
       letter-spacing: 0;
-      line-height: 1.25;
+      line-height: 1.3;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
 
     .pb-notification-item__content p {
+      display: -webkit-box;
       margin: 0;
+      overflow: hidden;
       overflow-wrap: anywhere;
       color: #6b7280;
-      font-size: 0.76rem;
-      font-weight: 500;
-      line-height: 1.32;
+      font-size: 0.72rem;
+      font-weight: 400;
+      line-height: 1.4;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
 
     .pb-notification-item__time {
-      align-self: start;
-      padding-top: 2px;
-      color: #6b7280;
-      font-size: 0.72rem;
-      font-weight: 700;
-      line-height: 1.25;
+      padding-top: 1px;
+      color: #9ca3af;
+      font-size: 0.66rem;
+      font-weight: 500;
+      line-height: 1.3;
       white-space: nowrap;
     }
 
     .pb-notification-popover__state {
       display: grid;
-      min-height: 160px;
+      min-height: 132px;
       place-items: center;
+      align-content: center;
       gap: 6px;
-      padding: 28px 24px;
+      padding: 22px 20px;
       text-align: center;
     }
 
     .pb-notification-popover__state-icon {
       display: inline-flex;
-      width: 44px;
-      height: 44px;
+      width: 38px;
+      height: 38px;
       align-items: center;
       justify-content: center;
       border-radius: 999px;
-      background: #e0eff7;
-      color: #1e81b0;
+      background: #eef2f6;
+      color: #64748b;
     }
 
     .pb-notification-popover__state h3,
@@ -623,31 +635,31 @@ function ensureNotificationStyles() {
 
     .pb-notification-popover__state h3 {
       color: #111827;
-      font-size: 1rem;
-      font-weight: 800;
+      font-size: 0.85rem;
+      font-weight: 700;
     }
 
     .pb-notification-popover__state p {
       color: #6b7280;
-      font-size: 0.88rem;
-      font-weight: 600;
+      font-size: 0.74rem;
+      font-weight: 400;
     }
 
     .pb-notification-popover__footer {
       display: flex;
-      min-height: 50px;
+      min-height: 40px;
       width: 100%;
       align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
+      justify-content: center;
+      gap: 0.4rem;
       border: 0;
-      border-top: 1px solid #e5e7eb;
-      border-radius: 0 0 20px 20px;
+      border-top: 1px solid #f1f5f9;
+      border-radius: 0 0 16px 16px;
       background: #ffffff;
-      color: #111827;
+      color: var(--pb-brand-primary, #1f5b60);
       cursor: pointer;
-      padding: 12px 18px;
-      text-align: left;
+      padding: 10px 16px;
+      text-align: center;
     }
 
     .pb-notification-popover__footer:hover {
@@ -658,72 +670,44 @@ function ensureNotificationStyles() {
       display: inline-flex;
       min-width: 0;
       align-items: center;
-      gap: 8px;
-      font-size: 0.82rem;
-      font-weight: 800;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
       line-height: 1.2;
     }
 
-    .pb-notification-popover__footer-icon,
-    .pb-notification-popover__chevron {
-      display: inline-flex;
-      width: 1rem;
-      height: 1rem;
-      flex-shrink: 0;
-      align-items: center;
-      justify-content: center;
-      color: #1e81b0;
-      line-height: 1;
+    .pb-notification-popover__footer-icon {
+      display: none;
     }
 
     .pb-notification-popover__chevron {
-      color: #6b7280;
+      display: inline-flex;
+      width: 0.8rem;
+      height: 0.8rem;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      color: currentColor;
+      font-size: 0.7rem;
+      line-height: 1;
     }
 
     @media (max-width: 520px) {
       .pb-notification-popover {
         position: fixed;
-        top: max(4.6rem, calc(env(safe-area-inset-top) + 4.2rem));
-        left: 16px;
-        right: 16px;
-        width: auto;
-        max-height: calc(100vh - 7rem - env(safe-area-inset-bottom));
-      }
-
-      .pb-notification-popover__pointer {
-        right: 34px;
+        top: max(4.4rem, calc(env(safe-area-inset-top) + 4rem));
+        left: auto;
+        right: 12px;
+        width: min(calc(100vw - 24px), 340px);
+        max-height: calc(100vh - 6.5rem - env(safe-area-inset-bottom));
       }
 
       .pb-notification-popover--portal {
-        top: var(--pb-notification-popover-top, max(4.6rem, calc(env(safe-area-inset-top) + 4.2rem)));
-        left: var(--pb-notification-popover-left, 16px);
+        top: var(--pb-notification-popover-top, max(4.4rem, calc(env(safe-area-inset-top) + 4rem)));
+        left: var(--pb-notification-popover-left, 12px);
         right: auto;
-        width: var(--pb-notification-popover-width, calc(100vw - 2rem));
-        max-height: var(--pb-notification-popover-max-height, calc(100vh - 7rem - env(safe-area-inset-bottom)));
-      }
-    }
-
-    @media (max-width: 374px) {
-      .pb-notification-popover {
-        left: 8px;
-        right: 8px;
-      }
-
-      .pb-notification-popover__header,
-      .pb-notification-item__button,
-      .pb-notification-popover__footer {
-        padding-left: 18px;
-        padding-right: 18px;
-      }
-
-      .pb-notification-item__button {
-        grid-template-columns: 10px 50px minmax(0, 1fr) auto;
-        gap: 12px;
-      }
-
-      .pb-notification-icon {
-        width: 50px;
-        height: 50px;
+        width: var(--pb-notification-popover-width, min(calc(100vw - 24px), 340px));
+        max-height: var(--pb-notification-popover-max-height, calc(100vh - 6.5rem - env(safe-area-inset-bottom)));
       }
     }
   `;
