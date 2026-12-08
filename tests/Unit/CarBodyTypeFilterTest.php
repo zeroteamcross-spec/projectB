@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Modules\Cars\Repositories\CarRepository;
+use App\Modules\Cars\Services\CarBodyTypeService;
+use App\Modules\Cars\Services\CarService;
+use App\Modules\MasterData\Repositories\MasterDataRepository;
+use App\Modules\Showrooms\Repositories\ShowroomRepository;
+use Tests\TestCase;
+
+/**
+ * Tombol jenis mobil (SUV, MPV, ...) di katalog: jenis diambil dari master
+ * merek per model, dicocokkan ke mobil lewat nama merek+model tanpa
+ * membedakan huruf besar-kecil, dan "lainnya" menangkap model tanpa jenis.
+ */
+class CarBodyTypeFilterTest extends TestCase
+{
+    public function run(): void
+    {
+        $this->catalogFiltersByBodyTypeAndReportsCounts();
+        $this->otherTypeCatchesModelsWithoutType();
+        $this->typeWithoutModelsReturnsNothing();
+    }
+
+    private function catalogFiltersByBodyTypeAndReportsCounts(): void
+    {
+        $service = $this->service();
+        $result = $service->catalog(['body_type' => 'mpv', 'limit' => 20]);
+        $models = array_map(static fn (array $car): string => $car['model_name'], $result['cars']);
+        sort($models);
+
+        $this->assertSame(['Avanza', 'Xpander'], $models, 'MPV harus memuat Avanza (merek TOYOTA huruf besar) dan Xpander.');
+        $this->assertSame(2, $result['meta']['total']);
+        foreach ($result['cars'] as $car) {
+            $this->assertSame('mpv', $car['body_type']);
+        }
+
+        // Jumlah per jenis dihitung tanpa filter jenis itu sendiri; mobil
+        // draft tidak ikut karena katalog hanya published/view_sold.
+        $counts = $result['meta']['body_type_counts'];
+        ksort($counts);
+        $this->assertSame(['hatchback' => 1, 'lainnya' => 1, 'mpv' => 2], $counts);
+    }
+
+    private function otherTypeCatchesModelsWithoutType(): void
+    {
+        $result = $this->service()->catalog(['body_type' => 'lainnya', 'limit' => 20]);
+
+        $this->assertSame(1, count($result['cars']));
+        $this->assertSame('Cortez', $result['cars'][0]['model_name']);
+        $this->assertSame('lainnya', $result['cars'][0]['body_type']);
+    }
+
+    private function typeWithoutModelsReturnsNothing(): void
+    {
+        $result = $this->service()->catalog(['body_type' => 'sedan', 'limit' => 20]);
+
+        $this->assertSame(0, count($result['cars']));
+        $this->assertSame(0, $result['meta']['total']);
+    }
+
+    private function service(): CarService
+    {
+        $pdo = $this->sqlite();
+        $pdo->exec('CREATE TABLE cars (
+            id INTEGER PRIMARY KEY,
+            seller_user_id INTEGER, showroom_id INTEGER NULL, listing_status TEXT, stock INTEGER,
+            license_plate_number TEXT NULL, brand_name TEXT, model_name TEXT, sub_model_name TEXT NULL,
+            primary_color TEXT NULL, secondary_color TEXT NULL, color_variation TEXT NULL,
+            document_type TEXT NULL, registration_date TEXT NULL, transmission TEXT NULL,
+            engine_number TEXT NULL, chassis_number TEXT NULL, location_name TEXT NULL,
+            engine_capacity_cc INTEGER NULL, mileage_km INTEGER NULL, seat_count INTEGER NULL,
+            previous_owner_count INTEGER NULL, has_service_book INTEGER, key_count INTEGER,
+            description TEXT NULL, youtube_url TEXT NULL, price_cash INTEGER NULL, price_discount INTEGER NULL,
+            price_credit INTEGER NULL,
+            dp_amount INTEGER NULL, inspection_summary_status TEXT, published_at TEXT NULL,
+            external_sale_note TEXT NULL, external_sale_marked_at TEXT NULL, external_sale_marked_by INTEGER NULL,
+            created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL
+        )');
+        $pdo->exec('CREATE TABLE car_images (
+            id INTEGER PRIMARY KEY, car_id INTEGER, file_path TEXT, is_cover INTEGER,
+            sort_order INTEGER, deleted_at TEXT NULL
+        )');
+        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, name TEXT NULL, is_active INTEGER, deleted_at TEXT NULL)');
+        $pdo->exec('CREATE TABLE master_data (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, master_key TEXT NOT NULL, data_json TEXT NOT NULL,
+            api_version_id INTEGER NULL, created_at TEXT NOT NULL, updated_at TEXT NULL, deleted_at TEXT NULL
+        )');
+        $pdo->exec('CREATE TABLE api_versions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, resource_name TEXT NOT NULL, display_name TEXT NULL,
+            version_number INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NULL
+        )');
+
+        $brands = json_encode(['brands' => [
+            ['name' => 'Toyota', 'models' => [
+                ['name' => 'Avanza', 'body_type' => 'mpv'],
+                ['name' => 'Fortuner', 'body_type' => 'suv'],
+            ]],
+            ['name' => 'Mitsubishi', 'models' => [['name' => 'Xpander', 'body_type' => 'mpv']]],
+            ['name' => 'Honda', 'models' => [['name' => 'Brio', 'body_type' => 'hatchback']]],
+            ['name' => 'Wuling', 'models' => [['name' => 'Cortez']]],
+        ]]);
+        $stmt = $pdo->prepare("INSERT INTO master_data (master_key, data_json, created_at) VALUES ('cars.brands', :json, '2026-01-01 00:00:00')");
+        $stmt->execute(['json' => $brands]);
+
+        $cars = [
+            [1, 'published', 'TOYOTA', 'Avanza'],
+            [2, 'published', 'Mitsubishi', 'Xpander'],
+            [3, 'published', 'Honda', 'Brio'],
+            [4, 'view_sold', 'Wuling', 'Cortez'],
+            [5, 'draft', 'Toyota', 'Fortuner'],
+        ];
+        $insert = $pdo->prepare("INSERT INTO cars
+            (id, seller_user_id, showroom_id, listing_status, stock, brand_name, model_name,
+             has_service_book, key_count, inspection_summary_status, created_at)
+            VALUES (:id, 7, NULL, :status, 1, :brand, :model, 0, 1, 'not_checked', '2026-01-01 00:00:00')");
+        foreach ($cars as [$id, $status, $brand, $model]) {
+            $insert->execute(['id' => $id, 'status' => $status, 'brand' => $brand, 'model' => $model]);
+        }
+
+        return new CarService(
+            new CarRepository($pdo),
+            new ShowroomRepository($pdo),
+            null,
+            new CarBodyTypeService(new MasterDataRepository($pdo))
+        );
+    }
+}

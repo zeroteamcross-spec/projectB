@@ -26,6 +26,7 @@ import { tw } from "../../../theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { PublicMobileCatalog } from "../components/publicMobileCatalog.js";
+import { CAR_BODY_TYPE_OTHER } from "../../../core/carBodyTypes.js";
 import { BuyerCapsuleNavLinks } from "../../buyer/components/buyerCapsuleFooterNav.js";
 import { publicLoginPath } from "../../../layout/publicShell.js";
 
@@ -198,7 +199,10 @@ function render(root, context, flags) {
   const slidersBeforeRender = resolvePublicSliders();
 
   const isScopedRoute = isAffiliateRoute || isShowroomRoute;
-  const sliderNode = invalidAffiliateRoute || invalidShowroomRoute
+  // Katalog showroom/marketing di HP memakai tombol jenis mobil sebagai
+  // pengganti banner slider, jadi slider-nya tidak perlu dibuat sama sekali.
+  const useBodyTypes = isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute && isMobileViewport();
+  const sliderNode = invalidAffiliateRoute || invalidShowroomRoute || useBodyTypes
     ? null
     : publicCatalogSliderNode(root, slidersBeforeRender, context, {
         isAffiliateRoute,
@@ -220,6 +224,9 @@ function render(root, context, flags) {
       loading: !contextReady || (!workingHydratedAt && !cachedCatalog),
       affiliateSlug,
       showroomSlug,
+      bodyTypes: useBodyTypes
+        ? { active: String(filters.body_type ?? ""), counts: meta.body_type_counts ?? null }
+        : null,
     });
     return;
   }
@@ -344,6 +351,7 @@ function renderMobileCatalog(root, context, flags, {
   loading,
   affiliateSlug,
   showroomSlug,
+  bodyTypes = null,
 }) {
   const showroomData = activeContext?.showroom ?? null;
   const showroomId = Number(activeContext?.id ?? showroomData?.id ?? 0);
@@ -382,6 +390,7 @@ function renderMobileCatalog(root, context, flags, {
     sort: catalogState.quickFilter,
     canLoadMore,
     isLoadingMore: flags.isLoadingMore,
+    bodyTypes,
     // Layar lebar tidak punya menu kapsul bawah; menunya pindah ke header.
     // Seperti menu bawah, pengunjung yang belum login diarahkan ke login.
     headerNav: BuyerCapsuleNavLinks({
@@ -401,6 +410,7 @@ function renderMobileCatalog(root, context, flags, {
       login: () => router.navigate(publicLoginPath()),
       openCatalog: () => window.scrollTo({ top: 0, behavior: "smooth" }),
       search: (value) => publicCatalogState.setFilters({ ...filters, keyword: String(value ?? "").trim() }),
+      bodyType: (value) => publicCatalogState.setFilters({ ...filters, body_type: String(value ?? "") }),
       openFilter: () => publicCatalogState.setFilterOpen(true),
       sort: (value) => publicCatalogState.setQuickFilter(value),
       openCar,
@@ -1101,7 +1111,9 @@ function mergeCatalogForReturn(primary, cached, page) {
 
 function activeFilterCount(filters) {
   return Object.entries(filters).reduce((count, [key, value]) => {
-    if (key === "keyword" || key === "brand_name" || key === "location_name") return count;
+    // body_type sudah terlihat lewat tombol jenis, jadi tidak dihitung di
+    // lencana tombol filter.
+    if (key === "keyword" || key === "brand_name" || key === "location_name" || key === "body_type") return count;
     if (key === "brand_names" && Array.isArray(value)) return count + value.filter(Boolean).length;
     if (key === "location_names" && Array.isArray(value)) return count + value.filter(Boolean).length;
     return value !== "" && value !== null && value !== undefined ? count + 1 : count;
@@ -1177,6 +1189,7 @@ function applyLocalFilters(cars, filters = {}) {
   const locations = selectedLocations(filters).map(locationFilterKey);
   const minPrice = Number(filters.min_price_cash ?? 0);
   const maxPrice = Number(filters.max_price_cash ?? 0);
+  const bodyType = String(filters.body_type ?? "").trim().toLowerCase();
 
   return marketableCars(cars).filter((car) => {
     const searchable = [
@@ -1194,6 +1207,9 @@ function applyLocalFilters(cars, filters = {}) {
     if (locations.length > 0 && !locations.includes(locationFilterKey(car.location_name))) return false;
     if (minPrice > 0 && price < minPrice) return false;
     if (maxPrice > 0 && price > maxPrice) return false;
+    // Mobil tanpa jenis (model belum diberi jenis di master) = "lainnya",
+    // sama dengan aturan di API.
+    if (bodyType && String(car.body_type || CAR_BODY_TYPE_OTHER).toLowerCase() !== bodyType) return false;
     return true;
   });
 }

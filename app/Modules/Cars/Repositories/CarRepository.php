@@ -226,6 +226,46 @@ class CarRepository
         ]);
     }
 
+    /**
+     * Jumlah mobil per merek+model untuk filter yang sama (tanpa paging) --
+     * dipakai menghitung jumlah mobil per jenis bodi.
+     *
+     * @return list<array{brand_name:?string, model_name:?string, total:int|string}>
+     */
+    public function countByBrandModel(array $filters): array
+    {
+        [$where, $params] = $this->buildWhere($filters);
+        $stmt = $this->pdo->prepare(
+            'SELECT brand_name, model_name, COUNT(*) AS total FROM cars ' . $where . ' GROUP BY brand_name, model_name'
+        );
+
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value);
+        }
+
+        $stmt->execute();
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * @param list<array{0:string,1:string}> $pairs
+     */
+    private function brandModelPairCondition(array $pairs, string $prefix, array &$params): ?string
+    {
+        $parts = [];
+
+        foreach (array_values($pairs) as $index => $pair) {
+            $brandKey = $prefix . '_b' . $index;
+            $modelKey = $prefix . '_m' . $index;
+            $parts[] = '(LOWER(TRIM(brand_name)) = :' . $brandKey . ' AND LOWER(TRIM(model_name)) = :' . $modelKey . ')';
+            $params[$brandKey] = strtolower(trim((string) ($pair[0] ?? '')));
+            $params[$modelKey] = strtolower(trim((string) ($pair[1] ?? '')));
+        }
+
+        return $parts === [] ? null : '(' . implode(' OR ', $parts) . ')';
+    }
+
     private function buildWhere(array $filters): array
     {
         $conditions = ['deleted_at IS NULL'];
@@ -271,6 +311,21 @@ class CarRepository
         if (isset($filters['keyword']) && $filters['keyword'] !== '') {
             $conditions[] = '(brand_name LIKE :keyword OR model_name LIKE :keyword OR sub_model_name LIKE :keyword OR location_name LIKE :keyword)';
             $params['keyword'] = '%' . $filters['keyword'] . '%';
+        }
+
+        // Filter jenis bodi: pasangan merek+model (huruf kecil) hasil
+        // CarBodyTypeService. Daftar kosong untuk "harus cocok" berarti
+        // tidak ada model berjenis itu, jadi hasilnya memang kosong.
+        if (array_key_exists('brand_model_pairs', $filters) && is_array($filters['brand_model_pairs'])) {
+            $match = $this->brandModelPairCondition($filters['brand_model_pairs'], 'bmp', $params);
+            $conditions[] = $match ?? '1 = 0';
+        }
+
+        if (array_key_exists('exclude_brand_model_pairs', $filters) && is_array($filters['exclude_brand_model_pairs'])) {
+            $exclude = $this->brandModelPairCondition($filters['exclude_brand_model_pairs'], 'xbmp', $params);
+            if ($exclude !== null) {
+                $conditions[] = 'NOT ' . $exclude;
+            }
         }
 
         if (! empty($filters['active_showroom_only'])) {

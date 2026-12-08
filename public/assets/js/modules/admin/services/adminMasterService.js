@@ -1,3 +1,4 @@
+import { normalizeCarBodyType } from "../../../core/carBodyTypes.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { iconRegistry } from "../../../theme/iconRegistry.js";
 
@@ -536,6 +537,8 @@ function normalizeModels(models = []) {
     name: String(model.name ?? "").trim(),
     slug: slugify(model.slug || model.name || `model-${index + 1}`),
     status: ["active", "inactive"].includes(model.status) ? model.status : "active",
+    // Jenis bodi untuk tombol filter katalog; kosong = "Lainnya".
+    body_type: normalizeCarBodyType(model.body_type),
   })).filter((model) => model.name)
     .sort((left, right) => compareNamesAlphabetically(left.name, right.name));
 }
@@ -688,6 +691,7 @@ function createEmptyModel() {
     name: "",
     slug: "",
     status: "active",
+    body_type: "",
   };
 }
 

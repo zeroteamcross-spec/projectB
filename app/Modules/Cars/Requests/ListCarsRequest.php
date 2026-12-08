@@ -30,6 +30,7 @@ class ListCarsRequest extends FormRequest
             'min_price_cash' => 'nullable|integer',
             'max_price_cash' => 'nullable|integer',
             'keyword' => 'nullable|string|max:100',
+            'body_type' => 'nullable|string|in:suv,mpv,hatchback,sedan,pickup,lainnya',
         ];
     }
 }

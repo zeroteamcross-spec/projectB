@@ -11,6 +11,7 @@ use App\Modules\Auth\Policies\StaffAccessPolicy;
 use App\Modules\Cars\Mappers\CarMapper;
 use App\Modules\Cars\Policies\CarPolicy;
 use App\Modules\Cars\Repositories\CarRepository;
+use App\Modules\Cars\Support\CarBodyTypes;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 
@@ -22,11 +23,18 @@ class CarService
 
     private ?NotificationService $notificationService;
 
-    public function __construct(CarRepository $cars, ShowroomRepository $showrooms, ?NotificationService $notificationService = null)
-    {
+    private ?CarBodyTypeService $bodyTypes;
+
+    public function __construct(
+        CarRepository $cars,
+        ShowroomRepository $showrooms,
+        ?NotificationService $notificationService = null,
+        ?CarBodyTypeService $bodyTypes = null
+    ) {
         $this->cars = $cars;
         $this->showrooms = $showrooms;
         $this->notificationService = $notificationService;
+        $this->bodyTypes = $bodyTypes;
     }
 
     public function catalog(array $filters): array
@@ -42,7 +50,28 @@ class CarService
         // buyer masih bisa checkout dari showroom yang sudah "ditutup".
         $filters['active_showroom_only'] = true;
 
-        return $this->listWithMeta($filters, $pagination);
+        // Tombol jenis bodi (SUV, MPV, ...) di katalog. Jumlah per jenis
+        // dihitung dari cakupan yang sama tanpa filter jenis itu sendiri,
+        // supaya tombol jenis lain tetap tahu masih ada mobilnya.
+        $bodyType = isset($filters['body_type']) && $filters['body_type'] !== ''
+            ? CarBodyTypes::normalize($filters['body_type'])
+            : null;
+        unset($filters['body_type']);
+        $countFilters = $filters;
+
+        if ($bodyType !== null && $this->bodyTypes !== null) {
+            $filters += $this->bodyTypes->filtersFor($bodyType);
+        }
+
+        $result = $this->listWithMeta($filters, $pagination);
+
+        if ($this->bodyTypes !== null) {
+            $result['meta']['body_type_counts'] = $this->bodyTypes->countByType(
+                $this->cars->countByBrandModel($countFilters)
+            );
+        }
+
+        return $result;
     }
 
     public function sellerCars(array $user, array $filters): array
@@ -284,9 +313,17 @@ class CarService
     {
         $cars = $this->cars->list($filters, $pagination['limit'], $pagination['offset']);
         $total = $this->cars->count($filters);
+        $mapped = CarMapper::many($cars);
+
+        if ($this->bodyTypes !== null) {
+            foreach ($mapped as &$car) {
+                $car['body_type'] = $this->bodyTypes->typeFor($car['brand_name'] ?? '', $car['model_name'] ?? '');
+            }
+            unset($car);
+        }
 
         return [
-            'cars' => CarMapper::many($cars),
+            'cars' => $mapped,
             'meta' => [
                 'page' => $pagination['page'],
                 'limit' => $pagination['limit'],

@@ -965,6 +965,60 @@ function ensureMobileHomeStyles() {
 
     .byrm-card__heart--active { color: #e11d48; }
 
+    /* Tombol jenis mobil (katalog showroom versi HP, pengganti slider). */
+    .byrm-types {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 0 var(--byrm-gutter) 2px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .byrm-types::-webkit-scrollbar { display: none; }
+
+    .byrm-type {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 14px 0 5px;
+      border: 1px solid #e3e7ea;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #1f2937;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+
+    .byrm-type__icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      background: #e8f1f1;
+      color: var(--byrm-teal);
+      font-size: 11px;
+    }
+
+    .byrm-type--active {
+      border-color: var(--byrm-teal);
+      background: var(--byrm-teal);
+      color: #ffffff;
+    }
+
+    .byrm-type--active .byrm-type__icon {
+      background: rgba(255, 255, 255, 0.18);
+      color: #ffffff;
+    }
+
     .byrm-card__promo { background: #e11d48; }
 
     .byrm-sort {

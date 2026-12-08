@@ -2,6 +2,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../services/adminMasterService.js";
+import { CAR_BODY_TYPES, normalizeCarBodyType } from "../../../core/carBodyTypes.js";
 
 export function AdminMasterBrandForm({
   brand = null,
@@ -106,7 +107,8 @@ export function AdminMasterBrandForm({
     const valuesById = new Map(Array.from(modelRows.querySelectorAll("[data-model-id]")).map((row) => {
       const name = row.querySelector('[id^="admst_model_name_input_"]')?.value ?? "";
       const status = row.querySelector('[id^="admst_model_status_input_"]')?.value ?? "active";
-      return [String(row.dataset.modelId ?? ""), { name: name.trim(), slug: slugify(name), status }];
+      const bodyType = normalizeCarBodyType(row.querySelector('[id^="admst_model_body_type_input_"]')?.value);
+      return [String(row.dataset.modelId ?? ""), { name: name.trim(), slug: slugify(name), status, body_type: bodyType }];
     }));
 
     draft.models = draft.models.map((model) => ({
@@ -164,7 +166,7 @@ export function AdminMasterBrandForm({
 function modelRow({ model, index, onRemove }) {
   const row = document.createElement("section");
   row.id = `admst_model_row_${index}_section`;
-  row.className = "grid min-w-0 gap-3 rounded-[1.25rem] border border-[var(--pb-border)] bg-white/82 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(150px,0.42fr)]";
+  row.className = "grid min-w-0 gap-3 rounded-[1.25rem] border border-[var(--pb-border)] bg-white/82 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(130px,0.4fr)_minmax(130px,0.4fr)]";
 
   const name = inputField({
     id: `admst_model_name_input_${index}`,
@@ -181,13 +183,24 @@ function modelRow({ model, index, onRemove }) {
       ["inactive", "Nonaktif"],
     ],
   });
+  // Jenis bodi dipakai tombol filter jenis (SUV, MPV, ...) di katalog
+  // showroom. Kosong = mobil model ini masuk tombol "Lainnya".
+  const bodyType = selectField({
+    id: `admst_model_body_type_input_${index}`,
+    label: "Jenis mobil",
+    value: normalizeCarBodyType(model.body_type),
+    options: [
+      ["", "Belum diatur"],
+      ...CAR_BODY_TYPES.map((type) => [type.value, type.label]),
+    ],
+  });
   const remove = Button({ label: "Hapus", variant: "secondary", onClick: onRemove });
   remove.id = `admst_remove_model_button_${index}`;
   remove.type = "button";
-  remove.classList.add("w-full", "sm:col-span-2", "sm:w-auto", "sm:justify-self-start");
+  remove.classList.add("w-full", "sm:col-span-3", "sm:w-auto", "sm:justify-self-start");
 
   row.dataset.modelId = model.id;
-  row.append(name.wrap, status.wrap, remove);
+  row.append(name.wrap, bodyType.wrap, status.wrap, remove);
   return row;
 }
 
@@ -195,11 +208,13 @@ function readModelRows(modelRows) {
   return Array.from(modelRows.querySelectorAll("[data-model-id]")).map((row) => {
     const name = row.querySelector('[id^="admst_model_name_input_"]')?.value ?? "";
     const status = row.querySelector('[id^="admst_model_status_input_"]')?.value ?? "active";
+    const bodyType = normalizeCarBodyType(row.querySelector('[id^="admst_model_body_type_input_"]')?.value);
     return {
       id: row.dataset.modelId,
       name: name.trim(),
       slug: slugify(name),
       status,
+      body_type: bodyType,
     };
   }).filter((model) => model.name);
 }

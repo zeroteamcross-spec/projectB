@@ -6,6 +6,8 @@ import {
   MobileHomeSection,
   MobileHomeSkeletonGrid,
 } from "../../buyer/components/buyerMobileHome.js";
+import { CAR_BODY_TYPES, carBodyTypeLabel } from "../../../core/carBodyTypes.js";
+import { createIcon } from "../../../theme/iconRegistry.js";
 
 const SORT_OPTIONS = [
   { value: "newest", label: "Terbaru" },
@@ -34,6 +36,7 @@ export function PublicMobileCatalog({
   canLoadMore = false,
   isLoadingMore = false,
   headerNav = null,
+  bodyTypes = null,
   actions = {},
 } = {}) {
   const page = document.createElement("section");
@@ -44,7 +47,11 @@ export function PublicMobileCatalog({
   const top = document.createElement("section");
   top.className = "byrm-top";
   top.append(MobileHomeSearch({ search, actions, filterCount }));
-  if (slider) {
+  // Di HP banner slider diganti tombol jenis mobil (SUV, MPV, ...) yang
+  // langsung menyaring katalog; layar lebar tetap memakai slider.
+  if (bodyTypes) {
+    top.append(bodyTypeRow({ ...bodyTypes, onSelect: actions.bodyType }));
+  } else if (slider) {
     const sliderWrap = document.createElement("section");
     sliderWrap.className = "byrm-slider";
     sliderWrap.append(slider);
@@ -67,9 +74,12 @@ export function PublicMobileCatalog({
     body.append(section);
   }
 
+  const activeBodyType = String(bodyTypes?.active ?? "");
   const catalog = MobileHomeSection({
     id: "pubm_catalog_section",
-    title: search || filterCount ? "Hasil Pencarian" : "Koleksi Mobil",
+    title: search || filterCount
+      ? "Hasil Pencarian"
+      : (activeBodyType ? `Mobil ${carBodyTypeLabel(activeBodyType)}` : "Koleksi Mobil"),
   });
   catalog.querySelector(".byrm-section__head")?.append(sortControl({ sort, onSort: actions.sort }));
 
@@ -77,7 +87,7 @@ export function PublicMobileCatalog({
     catalog.append(MobileHomeSkeletonGrid(4));
   } else if (!cars.length) {
     catalog.append(MobileHomeEmpty(
-      search || filterCount
+      search || filterCount || activeBodyType
         ? "Mobil tidak ditemukan. Ubah kata kunci atau filter untuk melihat mobil lainnya."
         : "Belum ada mobil di katalog showroom ini."
     ));
@@ -89,6 +99,46 @@ export function PublicMobileCatalog({
 
   page.append(MobileHomeHeader({ user, showroom, actions, nav: headerNav }), top, body);
   return page;
+}
+
+/**
+ * Deretan tombol jenis mobil yang bisa digeser. "Semua" selalu ada; jenis
+ * lain hanya tampil bila showroom punya mobilnya (counts dari API), kecuali
+ * jenis yang sedang aktif supaya tetap bisa dimatikan.
+ */
+function bodyTypeRow({ active = "", counts = null, onSelect } = {}) {
+  const row = document.createElement("nav");
+  row.id = "pubm_body_type_row";
+  row.className = "byrm-types";
+  row.setAttribute("aria-label", "Filter jenis mobil");
+
+  const options = [
+    { value: "", label: "Semua", icon: "list" },
+    ...CAR_BODY_TYPES.filter((type) => (
+      type.value === active || !counts || Number(counts[type.value] ?? 0) > 0
+    )),
+  ];
+
+  options.forEach((option) => {
+    const selected = option.value === active;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = `pubm_body_type_${option.value || "semua"}`;
+    button.className = selected ? "byrm-type byrm-type--active" : "byrm-type";
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+    const icon = document.createElement("span");
+    icon.className = "byrm-type__icon";
+    icon.append(createIcon(option.icon));
+    const label = document.createElement("span");
+    label.textContent = option.label;
+    button.append(icon, label);
+    button.addEventListener("click", () => {
+      if (!selected) onSelect?.(option.value);
+    });
+    row.append(button);
+  });
+
+  return row;
 }
 
 function sortControl({ sort, onSort }) {
