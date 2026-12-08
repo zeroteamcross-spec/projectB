@@ -226,7 +226,11 @@ function syncPortalPopoverPosition(button, popover) {
   const width = Math.min(340, viewportWidth - (margin * 2));
   const buttonCenter = rect.left + (rect.width / 2);
   const top = Math.max(margin, rect.bottom + 10);
-  const left = clamp(rect.right + 4 - width, margin, Math.max(margin, viewportWidth - margin - width));
+  const maxLeft = Math.max(margin, viewportWidth - margin - width);
+  const preferredLeft = rect.right + 4 - width;
+  // Kalau tidak muat sejajar lonceng (layar HP), rapatkan ke sisi kanan
+  // supaya kartu tetap di bawah lonceng dengan jarak tepi yang sama.
+  const left = preferredLeft < margin ? maxLeft : clamp(preferredLeft, margin, maxLeft);
   const pointerRight = clamp((left + width) - buttonCenter - 6, 14, Math.max(14, width - 26));
   const maxHeight = Math.max(220, viewportHeight - top - margin);
 
