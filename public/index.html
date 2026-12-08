@@ -20,6 +20,20 @@
         var isMainCarlynkPage = (hostname === "carlynk.id" || hostname === "www.carlynk.id")
           && (pathname === "/" || pathname === "/daftar-showroom")
           && !legacyHashRoute;
+        // Judul showroom/afiliasi yang sudah dirender server untuk path ini.
+        // Dipertahankan selama pengguna masih di path itu, supaya tab tidak
+        // sempat berganti ke nama aplikasi sambil menunggu data showroom.
+        var serverTab = window.__PROJECTB_SERVER_TAB_TITLE__;
+        if (serverTab && serverTab.title) {
+          var currentPath = "/" + String(window.location.pathname || "/").replace(/^\/+|\/+$/g, "");
+          if (currentPath === serverTab.path && !legacyHashRoute) {
+            return serverTab.title;
+          }
+          if (fallback === serverTab.title) {
+            var theme = window.__PROJECTB_THEME__;
+            fallback = (theme && theme.brand && theme.brand.appName) || fallback;
+          }
+        }
         var customDomainShowroomSlug = String(window.__PROJECTB_CUSTOM_DOMAIN_SHOWROOM_SLUG__ || "").trim();
 
         if (customDomainShowroomSlug) {

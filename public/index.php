@@ -101,6 +101,7 @@ function serveSpaShell(string $basePath, string $publicPath, string $path): bool
             && isMainCarlynkHost()
             ? 'carlynk.id'
             : null;
+        $html = injectServerTabTitle($html, $normalizedPath, (string) ($ownBranding['app_name'] ?? ''));
         echo injectPublicMetadata($html, array_merge($metadata, $ownBranding), $tabTitleOverride);
     }
 
@@ -558,6 +559,36 @@ function loadPublicWebConfigMetadata(array $theme): array
         'tagline' => trim((string) ($brand['tagline'] ?? '')) ?: $defaults['tagline'],
         'icon_url' => isPublicShareableIconUrl($iconUrl) ? $iconUrl : '',
     ];
+}
+
+/**
+ * Simpan judul showroom/afiliasi yang dirender untuk path ini supaya skrip
+ * tema dan app.js tidak menimpanya dengan nama aplikasi selama halaman
+ * showroom itu masih terbuka (lihat __PROJECTB_RESOLVE_TAB_TITLE__).
+ */
+function injectServerTabTitle(string $html, string $path, string $title): string
+{
+    $title = trim($title);
+    if ($title === '') {
+        return $html;
+    }
+
+    $payload = json_encode(
+        ['path' => $path, 'title' => $title],
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
+    );
+    if ($payload === false) {
+        return $html;
+    }
+
+    $script = '<script>window.__PROJECTB_SERVER_TAB_TITLE__ = ' . $payload . ';</script>';
+
+    return preg_replace_callback(
+        '/<\/title>/i',
+        static fn (array $match): string => $match[0] . "\n    " . $script,
+        $html,
+        1
+    ) ?? $html;
 }
 
 function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOverride = null): string
