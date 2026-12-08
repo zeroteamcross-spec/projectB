@@ -31,6 +31,39 @@ function bareShowroomSlugFromPath(path) {
   return match && !RESERVED_ROOT_WORD_PATTERN.test(match[1]) ? match[1] : "";
 }
 
+// Segmen sesudah slug yang milik halaman showroom sendiri, bukan slug
+// marketing -- sama dengan SHOWROOM_SUBPATH_RESERVED di modules/public/routes.js.
+const SHOWROOM_SUBPATH_RESERVED = Object.freeze(["cars", "transactions", "login"]);
+
+/**
+ * Alamat katalog showroom/marketing: "/{slug}", "/{slug}/{marketingSlug}",
+ * atau root domain kustom showroom. Halaman ini menggambar header hijaunya
+ * sendiri, jadi header shell (logo + Login) disembunyikan sejak render
+ * pertama -- kalau tidak, header itu sempat tampil sebentar sebelum katalog
+ * selesai dimuat.
+ */
+function isShowroomCatalogPath(path) {
+  const value = String(path ?? "/").split("?", 1)[0];
+  if (value === "/" || value === "") {
+    return Boolean(publicContextService.customDomainShowroomSlug());
+  }
+  const segments = value.replace(/^\/+|\/+$/g, "").split("/");
+  if (segments.length > 2 || segments.some((segment) => segment === "")) {
+    return false;
+  }
+  if (!bareShowroomSlugFromPath(value)) {
+    return false;
+  }
+  if (segments.length === 2 && SHOWROOM_SUBPATH_RESERVED.includes(segments[1])) {
+    return false;
+  }
+  // Slug yang ternyata tidak ada tetap memakai tampilan lama ("Showroom
+  // tidak ditemukan"), jadi header shell -- jalan kembali ke beranda --
+  // dimunculkan lagi begitu slug-nya dinyatakan tidak valid.
+  const invalid = String(publicContextService.invalidSlug() ?? "").toLowerCase();
+  return !invalid || !segments.some((segment) => segment.toLowerCase() === invalid);
+}
+
 // Kotak lambang saat belum ada logo yang diunggah. Begitu logonya ada, kelas
 // ini tidak dipakai sama sekali -- gambarnya berdiri sendiri tanpa kotak.
 const PUBLIC_MARK_CLASS = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--pb-radius-xl)] bg-[linear-gradient(135deg,var(--pb-brand-primary),var(--pb-brand-accent),var(--pb-brand-secondary))] text-white leading-none shadow-[var(--pb-shadow-card)]";
@@ -182,7 +215,7 @@ export class PublicShell {
     const showMobileFooter = isBuyerLoggedIn || isShowroomPage;
 
     if (this.headerNode) {
-      this.headerNode.classList.toggle("hidden", isAuthenticated || isMainDomainLandingRoot);
+      this.headerNode.classList.toggle("hidden", isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath));
       this.headerNode.classList.toggle("sm:block", false);
     }
 
