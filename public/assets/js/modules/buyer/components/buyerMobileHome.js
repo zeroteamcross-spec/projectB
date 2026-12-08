@@ -286,7 +286,9 @@ function carCard(car, actions) {
 
   const meta = document.createElement("span");
   meta.className = "byrm-card__meta";
-  const year = car.year ?? car.production_year;
+  // Mobil tidak punya kolom tahun; seperti kartu katalog publik, tahun
+  // diambil dari tanggal registrasi.
+  const year = car.year ?? car.production_year ?? /^\d{4}/.exec(String(car.registration_date ?? ""))?.[0];
   if (year) {
     meta.append(metaItem("settings", String(year)));
   }
