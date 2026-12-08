@@ -33,6 +33,7 @@ export function PublicMobileCatalog({
   sort = "newest",
   canLoadMore = false,
   isLoadingMore = false,
+  headerNav = null,
   actions = {},
 } = {}) {
   const page = document.createElement("section");
@@ -86,7 +87,7 @@ export function PublicMobileCatalog({
   }
   body.append(catalog);
 
-  page.append(MobileHomeHeader({ user, showroom, actions }), top, body);
+  page.append(MobileHomeHeader({ user, showroom, actions, nav: headerNav }), top, body);
   return page;
 }
 

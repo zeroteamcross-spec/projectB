@@ -26,6 +26,7 @@ import { tw } from "../../../theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { PublicMobileCatalog } from "../components/publicMobileCatalog.js";
+import { BuyerCapsuleNavLinks } from "../../buyer/components/buyerCapsuleFooterNav.js";
 import { publicLoginPath } from "../../../layout/publicShell.js";
 
 // Di bawah breakpoint md, katalog showroom/marketing memakai tampilan yang
@@ -206,7 +207,7 @@ function render(root, context, flags) {
         showroomSlug,
         affiliate,
       });
-  if (isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute && isMobileViewport()) {
+  if (isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute) {
     renderMobileCatalog(root, context, flags, {
       activeContext,
       sliderNode,
@@ -381,6 +382,20 @@ function renderMobileCatalog(root, context, flags, {
     sort: catalogState.quickFilter,
     canLoadMore,
     isLoadingMore: flags.isLoadingMore,
+    // Layar lebar tidak punya menu kapsul bawah; menunya pindah ke header.
+    // Seperti menu bawah, pengunjung yang belum login diarahkan ke login.
+    headerNav: BuyerCapsuleNavLinks({
+      activePath: context?.path ?? window.location.pathname,
+      className: "byrm-header__nav",
+      resolveCatalogTarget: () => publicContextService.catalogPath(),
+      onNavigate: (path) => {
+        if (!isAuthenticated || authStore.role() !== "buyer") {
+          router.navigate(publicLoginPath());
+          return;
+        }
+        router.navigate(path);
+      },
+    }),
     actions: {
       navigate: (path) => router.navigate(path),
       login: () => router.navigate(publicLoginPath()),

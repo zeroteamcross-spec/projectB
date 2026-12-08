@@ -88,7 +88,7 @@ export function MobileHomeEmpty(text) {
   return emptyNote(text);
 }
 
-function header({ user, showroom, actions }) {
+function header({ user, showroom, actions, nav = null }) {
   const node = document.createElement("header");
   node.id = "byr_profile_header";
   node.className = "byrm-header";
@@ -138,7 +138,7 @@ function header({ user, showroom, actions }) {
     right.append(login);
   }
 
-  node.append(brand, right);
+  node.append(...[brand, nav, right].filter(Boolean));
   return node;
 }
 
@@ -1035,11 +1035,139 @@ function ensureMobileHomeStyles() {
       min-height: 100dvh;
     }
 
-    @media (max-width: 767px) {
-      body:has(.byrm--public) header[data-ds="shell.public.header"],
-      body:has(.byrm--public) [data-ds="shell.public.root"] > div:empty {
-        display: none !important;
+    body:has(.byrm--public) header[data-ds="shell.public.header"],
+    body:has(.byrm--public) [data-ds="shell.public.root"] > div:empty {
+      display: none !important;
+    }
+
+    .byrm-header__nav { display: none; }
+
+    /* Layar tablet/desktop: gaya yang sama, dilebarkan. Isi dibatasi 1200px
+       di tengah lewat --byrm-gutter, kartu 3-4 per baris, dan menu kapsul
+       bawah (tersembunyi mulai md) pindah ke header. */
+    @media (min-width: 768px) {
+      .byrm--public {
+        --byrm-gutter: max(32px, calc((100% - 1200px) / 2));
       }
+
+      .byrm--public .byrm-header {
+        height: 76px;
+        gap: 24px;
+      }
+
+      .byrm--public .byrm-brand { max-width: 260px; }
+      .byrm--public .byrm-brand__logo { height: 36px; }
+      .byrm--public .byrm-brand__name { font-size: 15px; max-width: 12em; }
+
+      .byrm--public .byrm-header__nav {
+        display: flex;
+        flex: 1;
+        justify-content: center;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .byrm--public .byrm-header__nav .byr-capsule-nav__item {
+        display: inline-flex;
+        grid-auto-flow: column;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 14px;
+        border-radius: 999px;
+        color: rgba(255, 255, 255, 0.86);
+      }
+
+      .byrm--public .byrm-header__nav .byr-capsule-nav__item:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      .byrm--public .byrm-header__nav .byr-capsule-nav__item--active {
+        background: rgba(255, 255, 255, 0.18);
+      }
+
+      .byrm--public .byrm-header__nav .byr-capsule-nav__icon {
+        width: auto;
+        height: auto;
+        font-size: 15px;
+        color: inherit;
+      }
+
+      .byrm--public .byrm-header__nav .byr-capsule-nav__label {
+        max-width: none;
+        overflow: visible;
+        font-size: 13px;
+        font-weight: 600;
+        color: inherit;
+      }
+
+      .byrm--public .byrm-avatar { width: 38px; height: 38px; font-size: 13px; }
+      .byrm--public .byrm-login { height: 36px; padding: 0 20px; font-size: 13px; }
+
+      .byrm--public .byrm-top {
+        gap: 24px;
+        padding: 26px 0 30px;
+      }
+
+      .byrm--public .byrm-search { height: 48px; }
+      .byrm--public .byrm-search__input { font-size: 14px; padding-left: 28px; }
+      .byrm--public .byrm-search__button { font-size: 20px; }
+      .byrm--public .byrm-search__button--filter { font-size: 17px; }
+
+      /* Rasio banner sama dengan di HP (344 x 144, sekitar 2,4 : 1) supaya
+         gambar slider tidak terpotong. */
+      .byrm--public .byrm-slider .pb-slider-banner {
+        height: calc(min(100vw - 64px, 1200px) / 2.39);
+        max-height: 470px;
+      }
+
+      .byrm--public .byrm-slider .pb-slider-banner .pb-slider-item,
+      .byrm--public .byrm-slider .pb-slider-banner .pb-slider-item-before-active,
+      .byrm--public .byrm-slider .pb-slider-banner .pb-slider-item-after-active {
+        border-radius: 18px;
+      }
+
+      .byrm--public .byrm-body {
+        gap: 32px;
+        padding-top: 32px;
+        padding-bottom: 64px;
+      }
+
+      .byrm--public .byrm-section { gap: 12px; }
+      .byrm--public .byrm-section__title { font-size: 18px; }
+      .byrm--public .byrm-section__link { font-size: 13px; }
+
+      .byrm--public .byrm-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+
+      .byrm--public .byrm-card { border-radius: 14px; transition: box-shadow 160ms ease, transform 160ms ease; }
+      .byrm--public .byrm-card:hover { box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1); transform: translateY(-2px); }
+      .byrm--public .byrm-card--skeleton { height: 260px; }
+      .byrm--public .byrm-card__body { gap: 3px; padding: 12px 16px 16px; }
+      .byrm--public .byrm-card__title { font-size: 16px; }
+      .byrm--public .byrm-card__meta { font-size: 11.5px; gap: 2px 12px; }
+      .byrm--public .byrm-card__meta-icon { font-size: 9px; }
+      .byrm--public .byrm-card__price { font-size: 18px; }
+      .byrm--public .byrm-card__sold { top: 10px; left: 10px; padding: 3px 10px; font-size: 11px; }
+      .byrm--public .byrm-card__heart { top: 10px; right: 10px; width: 34px; height: 34px; font-size: 15px; }
+      .byrm--public .byrm-empty { padding: 20px 22px; font-size: 13px; }
+      .byrm--public .byrm-more__button { height: 42px; padding: 0 28px; font-size: 13px; }
+      .byrm--public .byrm-more__note { font-size: 12px; }
+      .byrm--public .byrm-sort__option { font-size: 13px; }
+    }
+
+    @media (min-width: 768px) and (max-width: 1023px) {
+      .byrm--public .byrm-header { gap: 12px; }
+      .byrm--public .byrm-brand { max-width: 150px; }
+      .byrm--public .byrm-header__nav { gap: 0; }
+      .byrm--public .byrm-header__nav .byr-capsule-nav__item { gap: 6px; padding: 0 9px; }
+      .byrm--public .byrm-header__nav .byr-capsule-nav__label { font-size: 12px; }
+    }
+
+    @media (min-width: 1100px) {
+      .byrm--public .byrm-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
 
     @media (prefers-reduced-motion: reduce) {

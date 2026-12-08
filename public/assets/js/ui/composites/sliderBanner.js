@@ -176,10 +176,17 @@ export function SliderBanner({
     onPrevious: goPreviousFromInteraction,
   });
 
+  // Lebar slider bisa berubah tanpa jendela ikut berubah (mis. dipindah ke
+  // tata letak lain yang lebih lebar); posisi slide aktif dihitung ulang.
+  const sizeObserver = usesSidePeek && typeof ResizeObserver === "function"
+    ? new ResizeObserver(handleResize)
+    : null;
+  sizeObserver?.observe(section);
   section.dispose = () => {
     clearTimer();
     window.clearTimeout(resizeTimerId);
     window.removeEventListener("resize", handleResize);
+    sizeObserver?.disconnect();
   };
   section.addEventListener("pb-slider:pause", clearTimer);
   section.addEventListener("pb-slider:resume", scheduleNext);

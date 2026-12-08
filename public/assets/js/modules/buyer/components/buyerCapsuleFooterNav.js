@@ -39,11 +39,11 @@ export function BuyerCapsuleFooterNav({ activePath = "/buyer", onNavigate = null
   return nav;
 }
 
-function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget }) {
+function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPrefix = "byr_nav_mobile" }) {
   const active = isActiveCapsuleItem(item, activePath);
   const getTarget = () => (item.id === "catalog" ? resolveCatalogTarget() : item.path);
   const link = item.action ? document.createElement("button") : document.createElement("a");
-  link.id = `byr_nav_mobile_${item.id}`;
+  link.id = `${idPrefix}_${item.id}`;
   link.className = active ? "byr-capsule-nav__item byr-capsule-nav__item--active" : "byr-capsule-nav__item";
 
   if (item.action) {
@@ -89,6 +89,21 @@ function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget }) {
   link.setAttribute("aria-label", item.label);
   link.title = item.label;
   return link;
+}
+
+/**
+ * Menu yang sama dalam bentuk deretan link biasa, untuk header layar lebar
+ * (menu kapsul bawah disembunyikan mulai breakpoint md).
+ */
+export function BuyerCapsuleNavLinks({ activePath = "", onNavigate = null, resolveCatalogTarget = () => "/", className = "" } = {}) {
+  ensureCapsuleStyles();
+  const nav = document.createElement("nav");
+  nav.className = className;
+  nav.setAttribute("aria-label", "Navigasi buyer");
+  BUYER_MOBILE_CAPSULE_ITEMS.forEach((item) => {
+    nav.append(capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPrefix: "byr_nav_header" }));
+  });
+  return nav;
 }
 
 function focusFavorites(onNavigate) {
