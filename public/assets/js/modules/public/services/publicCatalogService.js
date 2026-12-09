@@ -46,6 +46,13 @@ export const publicCatalogService = {
     const cleanFilters = Object.fromEntries(
       Object.entries(filters).filter(([key, value]) => key !== "brand_names" && value !== "" && value !== null && value !== undefined)
     );
+    // Filter Merek dijalankan di server: beberapa merek dikirim dipisah koma.
+    const brandNames = Array.isArray(filters.brand_names)
+      ? [...new Set(filters.brand_names.map((name) => String(name ?? "").trim()).filter(Boolean))]
+      : [];
+    if (brandNames.length) {
+      cleanFilters.brand_names = brandNames.join(",");
+    }
 
     const scopedFilters = {
       page: positiveInteger(page, 1),

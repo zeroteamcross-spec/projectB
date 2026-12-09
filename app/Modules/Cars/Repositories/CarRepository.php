@@ -313,6 +313,18 @@ class CarRepository
             $params['keyword'] = '%' . $filters['keyword'] . '%';
         }
 
+        // Filter beberapa merek sekaligus (nilai sudah huruf kecil dari
+        // CarService), tanpa membedakan huruf besar-kecil di data mobil.
+        if (! empty($filters['brand_names_in']) && is_array($filters['brand_names_in'])) {
+            $placeholders = [];
+            foreach (array_values($filters['brand_names_in']) as $index => $name) {
+                $key = 'brand_in_' . $index;
+                $placeholders[] = ':' . $key;
+                $params[$key] = strtolower(trim((string) $name));
+            }
+            $conditions[] = 'LOWER(TRIM(brand_name)) IN (' . implode(', ', $placeholders) . ')';
+        }
+
         // Mobil tidak punya kolom tahun; tahun di kartu katalog diambil dari
         // tanggal registrasi, jadi filter Tahun memakai rentang tanggal itu.
         if (isset($filters['year']) && $filters['year'] !== '') {

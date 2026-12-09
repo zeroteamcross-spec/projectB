@@ -191,7 +191,10 @@ function render(root, context, flags) {
   const meta = working?.meta ?? {};
   const sourceCars = marketableCars(working?.cars ?? []);
   const allCars = applyQuickFilter(applyLocalFilters(sourceCars, filters), catalogState.quickFilter);
-  const filterOptions = buildFilterOptions(sourceCars, resolveLocationMaster());
+  const filterOptions = buildFilterOptions(sourceCars, resolveLocationMaster(), meta);
+  if (affiliateSlug || showroomSlug) {
+    syncServerBrandFilter(filters, working, { affiliateSlug, showroomSlug });
+  }
   const canLoadMore = canLoadMoreCatalog(meta, allCars.length, catalogState.page, catalogState.limit);
   const contextReady = (!isAffiliateRoute || (affiliate?.slug ?? "") === affiliateSlug)
     && (!isShowroomRoute || (showroom?.slug ?? "") === showroomSlug);
@@ -1077,6 +1080,7 @@ async function loadMore(root, context, flags) {
     publicCatalogState.setWorkingCatalog({
       cars: [...(current?.cars ?? []), ...(next?.cars ?? [])],
       meta: next?.meta ?? current?.meta ?? {},
+      brandKey: current?.brandKey ?? "",
     });
   } catch (error) {
     showToast(error.message || "Gagal memuat mobil tambahan.", { type: "error" });
@@ -1120,10 +1124,57 @@ function activeFilterCount(filters) {
   }, 0);
 }
 
-function buildFilterOptions(cars, locationMaster = null) {
+/**
+ * Filter Merek dijalankan di server: bila merek yang dipilih berbeda dari
+ * merek yang dipakai memuat halaman 1, halaman 1 dimuat ulang dari API
+ * dengan filter merek itu. Hanya merek yang dikirim, karena filter lain
+ * masih disaring di halaman dari mobil yang termuat. Kegagalan tidak
+ * dicoba ulang terus-menerus; daftar lama tetap disaring di halaman.
+ */
+let brandFetchKey = "";
+
+function brandFilterKey(filters) {
+  return selectedBrands(filters).map((name) => name.trim().toLowerCase()).filter(Boolean).sort().join(",");
+}
+
+function syncServerBrandFilter(filters, working, { affiliateSlug, showroomSlug }) {
+  const wanted = brandFilterKey(filters);
+  if (wanted === String(working?.brandKey ?? "")) {
+    return;
+  }
+  const fetchKey = `${showroomSlug}|${affiliateSlug}|${wanted}`;
+  if (brandFetchKey === fetchKey) {
+    return;
+  }
+  brandFetchKey = fetchKey;
+
+  publicCatalogService.list({
+    page: 1,
+    limit: publicCatalogState.limit(),
+    filters: { brand_names: selectedBrands(filters) },
+    affiliateSlug,
+    showroomSlug,
+  }).then((next) => {
+    // Abaikan jawaban yang sudah tidak relevan (merek diganti lagi).
+    if (brandFetchKey !== fetchKey || brandFilterKey(publicCatalogState.filters()) !== wanted) {
+      return;
+    }
+    publicCatalogState.setWorkingCatalog({ cars: next?.cars ?? [], meta: next?.meta ?? {}, brandKey: wanted });
+  }).catch((error) => {
+    if (error?.name === "AbortError") return;
+    showToast(error?.message || "Mobil untuk merek ini gagal dimuat.", { type: "error", key: "catalog-brand-filter" });
+  });
+}
+
+function buildFilterOptions(cars, locationMaster = null, meta = {}) {
   cars = marketableCars(cars);
+  // Merek dari API (seluruh mobil showroom, nama sesuai master merek);
+  // tanpa itu, dari mobil yang sudah termuat seperti sebelumnya.
+  const brandOptions = Array.isArray(meta?.brand_options)
+    ? meta.brand_options.map((option) => String(option?.name ?? "").trim()).filter(Boolean)
+    : [];
   return {
-    brands: unique(cars.map((car) => car.brand_name)),
+    brands: brandOptions.length ? brandOptions : unique(cars.map((car) => car.brand_name)),
     transmissions: unique(cars.map((car) => car.transmission)),
     locations: masterLocationOptions(locationMaster),
   };

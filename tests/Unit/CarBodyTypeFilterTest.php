@@ -24,6 +24,33 @@ class CarBodyTypeFilterTest extends TestCase
         $this->otherTypeCatchesModelsWithoutType();
         $this->typeWithoutModelsReturnsNothing();
         $this->yearFilterUsesRegistrationDate();
+        $this->brandOptionsUseMasterNamesFromAllCars();
+        $this->brandNamesFilterRunsOnServer();
+    }
+
+    private function brandOptionsUseMasterNamesFromAllCars(): void
+    {
+        // limit 1: pilihan merek tetap dari seluruh mobil, bukan halaman ini.
+        $result = $this->service()->catalog(['limit' => 1]);
+
+        $this->assertSame([
+            ['name' => 'Honda', 'total' => 1],
+            ['name' => 'Mitsubishi', 'total' => 1],
+            ['name' => 'Toyota', 'total' => 1],
+            ['name' => 'Wuling', 'total' => 1],
+        ], $result['meta']['brand_options'], 'Nama dari master (TOYOTA -> Toyota); mobil draft tidak dihitung.');
+    }
+
+    private function brandNamesFilterRunsOnServer(): void
+    {
+        $result = $this->service()->catalog(['brand_names' => 'toyota, HONDA', 'limit' => 20]);
+        $models = array_map(static fn (array $car): string => $car['model_name'], $result['cars']);
+        sort($models);
+
+        $this->assertSame(['Avanza', 'Brio'], $models);
+        $this->assertSame(2, $result['meta']['total']);
+        // Pilihan merek tidak ikut menyempit oleh merek yang dipilih.
+        $this->assertSame(4, count($result['meta']['brand_options']));
     }
 
     private function catalogFiltersByBodyTypeAndReportsCounts(): void

@@ -22,6 +22,9 @@ class CarBodyTypeService
     /** @var array<string, string>|null kunci "merek|model" => jenis */
     private ?array $map = null;
 
+    /** @var list<array<string, mixed>>|null isi `brands` master, dimuat sekali */
+    private ?array $brands = null;
+
     public function __construct(MasterDataRepository $masters)
     {
         $this->masters = $masters;
@@ -43,10 +46,8 @@ class CarBodyTypeService
         }
 
         $this->map = [];
-        $master = $this->masters->findByKey(self::MASTER_KEY);
-        $data = $master ? (json_decode((string) $master['data_json'], true) ?: []) : [];
 
-        foreach ($data['brands'] ?? [] as $brand) {
+        foreach ($this->masterBrands() as $brand) {
             foreach ($brand['models'] ?? [] as $model) {
                 $type = strtolower(trim((string) ($model['body_type'] ?? '')));
                 if ($type === '' || ! array_key_exists($type, CarBodyTypes::LABELS)) {
@@ -58,6 +59,58 @@ class CarBodyTypeService
         }
 
         return $this->map;
+    }
+
+    /**
+     * Pilihan Merek untuk filter katalog: merek dari mobil yang dijual
+     * (baris hasil countByBrandModel), ditulis sesuai nama di master merek.
+     * Merek yang tidak ada di master tetap tampil dengan tulisan dari data
+     * mobil. Pencocokan tanpa membedakan huruf besar-kecil.
+     *
+     * @param list<array{brand_name:?string, model_name:?string, total:int|string}> $rows
+     * @return list<array{name:string, total:int}>
+     */
+    public function brandOptions(array $rows): array
+    {
+        $masterNames = [];
+        foreach ($this->masterBrands() as $brand) {
+            $name = trim((string) ($brand['name'] ?? ''));
+            if ($name !== '') {
+                $masterNames[strtolower($name)] = $name;
+            }
+        }
+
+        $options = [];
+        foreach ($rows as $row) {
+            $raw = trim((string) ($row['brand_name'] ?? ''));
+            if ($raw === '') {
+                continue;
+            }
+            $key = strtolower($raw);
+            $options[$key] ??= ['name' => $masterNames[$key] ?? $raw, 'total' => 0];
+            $options[$key]['total'] += (int) ($row['total'] ?? 0);
+        }
+
+        $options = array_values(array_filter($options, static fn (array $option): bool => $option['total'] > 0));
+        usort($options, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+
+        return $options;
+    }
+
+    /**
+     * @return list<array<string, mixed>> isi `brands` di master cars.brands
+     */
+    private function masterBrands(): array
+    {
+        if ($this->brands !== null) {
+            return $this->brands;
+        }
+
+        $master = $this->masters->findByKey(self::MASTER_KEY);
+        $data = $master ? (json_decode((string) $master['data_json'], true) ?: []) : [];
+        $this->brands = is_array($data['brands'] ?? null) ? array_values($data['brands']) : [];
+
+        return $this->brands;
     }
 
     public function typeFor(?string $brand, ?string $model): string

@@ -22,6 +22,8 @@ class ListCarsRequest extends FormRequest
             'seller_user_id' => 'nullable|integer',
             'showroom_id' => 'nullable|integer',
             'brand_name' => 'nullable|string|max:100',
+            // Beberapa merek dipisah koma (filter Merek katalog).
+            'brand_names' => 'nullable|string|max:1000',
             'model_name' => 'nullable|string|max:100',
             'location_name' => 'nullable|string|max:225',
             'transmission' => 'nullable|string|max:50',

@@ -57,6 +57,22 @@ class CarService
             ? CarBodyTypes::normalize($filters['body_type'])
             : null;
         unset($filters['body_type']);
+
+        // Pilihan Merek di filter: semua merek yang dijual di cakupan ini
+        // (showroom/akun), dari seluruh mobilnya -- bukan hanya halaman
+        // yang termuat -- dan tidak menyempit oleh filter lain.
+        $scopeFilters = array_intersect_key($filters, array_flip([
+            'listing_status', 'active_showroom_only', 'showroom_id', 'seller_user_id',
+        ]));
+
+        // Filter merek (bisa lebih dari satu, dipisah koma), tanpa
+        // membedakan huruf besar-kecil.
+        $brandNames = $this->brandNameList($filters['brand_names'] ?? null);
+        unset($filters['brand_names']);
+        if ($brandNames !== []) {
+            $filters['brand_names_in'] = $brandNames;
+        }
+
         $countFilters = $filters;
 
         if ($bodyType !== null && $this->bodyTypes !== null) {
@@ -69,9 +85,31 @@ class CarService
             $result['meta']['body_type_counts'] = $this->bodyTypes->countByType(
                 $this->cars->countByBrandModel($countFilters)
             );
+            $result['meta']['brand_options'] = $this->bodyTypes->brandOptions(
+                $this->cars->countByBrandModel($scopeFilters)
+            );
         }
 
         return $result;
+    }
+
+    /**
+     * @param string|list<string>|null $value
+     * @return list<string> nama merek huruf kecil, unik
+     */
+    private function brandNameList($value): array
+    {
+        $parts = is_array($value) ? $value : explode(',', (string) ($value ?? ''));
+        $names = [];
+
+        foreach ($parts as $part) {
+            $name = strtolower(trim((string) $part));
+            if ($name !== '') {
+                $names[$name] = $name;
+            }
+        }
+
+        return array_values($names);
     }
 
     public function sellerCars(array $user, array $filters): array
