@@ -1,5 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { showToast } from "../../../ui/primitives/toast.js";
+import { closeModal, openModal } from "../../../ui/primitives/modal.js";
+import { authStore } from "../../../state/authStore.js";
 import { resolveBuyerWhatsAppTarget } from "../services/buyerHomeShowroomService.js";
 
 const STYLE_ID = "pb-buyer-capsule-footer-style";
@@ -58,7 +60,7 @@ function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPre
   link.addEventListener("click", (event) => {
     event.preventDefault();
     if (item.action === "whatsapp") {
-      openShowroomWhatsApp();
+      openWhatsAppForm();
       return;
     }
     const destination = getTarget();
@@ -100,30 +102,121 @@ export function BuyerCapsuleNavLinks({ activePath = "", onNavigate = null, resol
   return nav;
 }
 
-async function openShowroomWhatsApp() {
-  // Jendela dibuka langsung di dalam klik supaya tidak diblokir browser,
-  // lalu diarahkan setelah nomor showroom diketahui.
-  const popup = window.open("", "_blank");
-  try {
-    const target = await resolveBuyerWhatsAppTarget();
-    const phone = String(target?.phone ?? "").replace(/[^\d]/g, "").replace(/^0/, "62");
-    if (!phone) {
+const WHATSAPP_MODAL_KEY = "byr-whatsapp-form-modal";
+
+/**
+ * Tombol Pesan: popup kecil berisi Nama dan Nmr WA pengunjung, lalu
+ * WhatsApp showroom dibuka dengan pesan yang membawa data itu. Data tidak
+ * disimpan ke sistem. Buyer yang login langsung terisi dari profilnya.
+ */
+function openWhatsAppForm() {
+  ensureCapsuleStyles();
+  // Nomor showroom dicari sejak popup dibuka, supaya saat tombol ditekan
+  // jendela WhatsApp bisa langsung dibuka tanpa diblokir browser.
+  const targetPromise = resolveBuyerWhatsAppTarget().catch(() => null);
+  const user = authStore.isAuthenticated() ? authStore.user() : null;
+
+  const form = document.createElement("form");
+  form.id = "byr_whatsapp_form";
+  form.className = "byr-wa-form";
+  form.noValidate = true;
+
+  const name = waField({
+    id: "byr_whatsapp_name_input",
+    label: "Nama",
+    value: String(user?.name ?? user?.full_name ?? "").trim(),
+    placeholder: "Nama Anda",
+    autocomplete: "name",
+  });
+  const phone = waField({
+    id: "byr_whatsapp_phone_input",
+    label: "Nmr WA",
+    value: String(user?.phone_number ?? user?.phone ?? "").trim(),
+    placeholder: "Contoh: 0812 3456 7890",
+    autocomplete: "tel",
+    type: "tel",
+    inputMode: "tel",
+  });
+
+  const error = document.createElement("p");
+  error.id = "byr_whatsapp_form_error";
+  error.className = "byr-wa-form__error";
+  error.hidden = true;
+
+  const submit = document.createElement("button");
+  submit.id = "byr_whatsapp_submit_button";
+  submit.type = "submit";
+  submit.className = "byr-wa-form__submit";
+  submit.append(createIcon("whatsapp"), document.createTextNode("Lanjut ke WhatsApp"));
+
+  form.append(name.wrap, phone.wrap, error, submit);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const nameValue = name.input.value.trim();
+    const phoneDigits = phone.input.value.replace(/[^\d]/g, "");
+    const problem = !nameValue
+      ? "Nama wajib diisi."
+      : (phoneDigits.length < 9 || phoneDigits.length > 15 ? "Nmr WA belum benar (9-15 angka)." : "");
+    error.textContent = problem;
+    error.hidden = !problem;
+    if (problem) {
+      (nameValue ? phone.input : name.input).focus();
+      return;
+    }
+
+    // Dibuka di dalam klik supaya tidak diblokir, lalu diarahkan.
+    const popup = window.open("", "_blank");
+    const target = await targetPromise;
+    const showroomPhone = String(target?.phone ?? "").replace(/[^\d]/g, "").replace(/^0/, "62");
+    if (!showroomPhone) {
       popup?.close();
       showToast("Nomor WhatsApp showroom belum tersedia.", { type: "info", key: "buyer-whatsapp-missing" });
       return;
     }
-    const message = encodeURIComponent("Halo, saya ingin bertanya tentang mobil di showroom Anda.");
-    const url = `https://wa.me/${phone}?text=${message}`;
+    const message = [
+      "Halo, saya ingin bertanya tentang mobil di showroom Anda.",
+      "",
+      `Nama: ${nameValue}`,
+      `Nmr WA: ${phone.input.value.trim()}`,
+    ].join("\n");
+    const url = `https://wa.me/${showroomPhone}?text=${encodeURIComponent(message)}`;
+    closeModal({ notify: false });
     if (popup) {
       popup.opener = null;
       popup.location.href = url;
     } else {
       window.location.href = url;
     }
-  } catch (error) {
-    popup?.close();
-    showToast("WhatsApp showroom gagal dibuka.", { type: "error", key: "buyer-whatsapp-error" });
-  }
+  });
+
+  openModal(form, {
+    key: WHATSAPP_MODAL_KEY,
+    title: "Chat dengan Showroom",
+    description: "Isi nama dan nomor WhatsApp Anda, lalu lanjutkan ke WhatsApp.",
+    size: "sm",
+    footer: null,
+    panelId: "byr_whatsapp_modal_panel",
+  });
+  requestAnimationFrame(() => (name.input.value ? phone.input : name.input).focus());
+}
+
+function waField({ id, label, value = "", placeholder = "", autocomplete = "", type = "text", inputMode = "" }) {
+  const wrap = document.createElement("label");
+  wrap.className = "byr-wa-form__field";
+  wrap.htmlFor = id;
+  const caption = document.createElement("span");
+  caption.className = "byr-wa-form__label";
+  caption.textContent = label;
+  const input = document.createElement("input");
+  input.id = id;
+  input.type = type;
+  input.className = "byr-wa-form__input";
+  input.value = value;
+  input.placeholder = placeholder;
+  if (autocomplete) input.autocomplete = autocomplete;
+  if (inputMode) input.inputMode = inputMode;
+  wrap.append(caption, input);
+  return { wrap, input };
 }
 
 function isActiveCapsuleItem(item, activePath) {
@@ -232,6 +325,42 @@ function ensureCapsuleStyles() {
         display: none;
       }
     }
+
+    /* Popup tombol Pesan: form Nama + Nmr WA. */
+    .byr-wa-form { display: grid; gap: 14px; }
+    .byr-wa-form__field { display: grid; gap: 6px; }
+    .byr-wa-form__label { font-size: 12px; font-weight: 700; color: #1f2937; }
+    .byr-wa-form__input {
+      width: 100%;
+      min-height: 44px;
+      padding: 0 16px;
+      border: 1.5px solid #d1d5db;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #111111;
+      font: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    .byr-wa-form__input:focus { border-color: #1f5b60; box-shadow: 0 0 0 3px rgba(31, 91, 96, 0.15); }
+    .byr-wa-form__error { margin: -4px 0 0; font-size: 12px; font-weight: 600; color: #b91c1c; }
+    .byr-wa-form__submit {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      margin-top: 4px;
+      border: 0;
+      border-radius: 999px;
+      background: #1f9d55;
+      color: #ffffff;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .byr-wa-form__submit:hover { background: #188a49; }
   `;
   document.head.append(style);
 }
