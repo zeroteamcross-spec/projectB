@@ -109,6 +109,33 @@ const WHATSAPP_MODAL_KEY = "byr-whatsapp-form-modal";
  * WhatsApp showroom dibuka dengan pesan yang membawa data itu. Data tidak
  * disimpan ke sistem. Buyer yang login langsung terisi dari profilnya.
  */
+function isMobileDevice() {
+  const ua = navigator.userAgent || "";
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua)
+    || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
+}
+
+/**
+ * Buka aplikasi WhatsApp lewat skema whatsapp://. Bila aplikasi tidak
+ * terpasang (halaman tetap terlihat setelah jeda), arahkan ke wa.me.
+ */
+function openWhatsAppApp(phone, message, fallbackUrl) {
+  let left = false;
+  const markLeft = () => {
+    if (document.hidden) left = true;
+  };
+  document.addEventListener("visibilitychange", markLeft);
+  window.addEventListener("pagehide", markLeft);
+  window.location.href = `whatsapp://send?phone=${phone}&text=${encodeURIComponent(message)}`;
+  window.setTimeout(() => {
+    document.removeEventListener("visibilitychange", markLeft);
+    window.removeEventListener("pagehide", markLeft);
+    if (!left && !document.hidden) {
+      window.location.href = fallbackUrl;
+    }
+  }, 1600);
+}
+
 function openWhatsAppForm() {
   ensureCapsuleStyles();
   // Nomor showroom dicari sejak popup dibuka, supaya saat tombol ditekan
@@ -164,8 +191,10 @@ function openWhatsAppForm() {
       return;
     }
 
-    // Dibuka di dalam klik supaya tidak diblokir, lalu diarahkan.
-    const popup = window.open("", "_blank");
+    // HP: langsung buka aplikasi WhatsApp di tab ini (tanpa tab kosong).
+    // Desktop: tab baru dibuka di dalam klik supaya tidak diblokir.
+    const mobile = isMobileDevice();
+    const popup = mobile ? null : window.open("", "_blank");
     const target = await targetPromise;
     const showroomPhone = String(target?.phone ?? "").replace(/[^\d]/g, "").replace(/^0/, "62");
     if (!showroomPhone) {
@@ -181,7 +210,9 @@ function openWhatsAppForm() {
     ].join("\n");
     const url = `https://wa.me/${showroomPhone}?text=${encodeURIComponent(message)}`;
     closeModal({ notify: false });
-    if (popup) {
+    if (mobile) {
+      openWhatsAppApp(showroomPhone, message, url);
+    } else if (popup) {
       popup.opener = null;
       popup.location.href = url;
     } else {
