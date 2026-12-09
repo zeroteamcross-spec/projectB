@@ -40,7 +40,7 @@ export function BuyerCapsuleFooterNav({ activePath = "/buyer", onNavigate = null
 }
 
 function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPrefix = "byr_nav_mobile" }) {
-  const active = isActiveCapsuleItem(item, activePath);
+  const active = isActiveCapsuleItem(item, activePath, resolveCatalogTarget);
   const getTarget = () => (item.id === "catalog" ? resolveCatalogTarget() : item.path);
   const link = item.action ? document.createElement("button") : document.createElement("a");
   link.id = `${idPrefix}_${item.id}`;
@@ -250,7 +250,7 @@ function waField({ id, label, value = "", placeholder = "", autocomplete = "", t
   return { wrap, input };
 }
 
-function isActiveCapsuleItem(item, activePath) {
+function isActiveCapsuleItem(item, activePath, resolveCatalogTarget = null) {
   const path = String(activePath ?? "");
   if (item.id === "home") {
     return path === "/buyer";
@@ -262,9 +262,23 @@ function isActiveCapsuleItem(item, activePath) {
     return path === "/buyer/portfolio" || path.startsWith("/buyer/transactions");
   }
   if (item.id === "catalog") {
-    return path === "/" || path === "/buyer/cars";
+    return path === "/" || path === "/buyer/cars" || isCatalogTargetPath(path, resolveCatalogTarget);
   }
   return false;
+}
+
+// Katalog showroom (mis. /hakim-mobilindo) juga dihitung sebagai Katalog.
+function isCatalogTargetPath(path, resolveCatalogTarget) {
+  try {
+    const target = typeof resolveCatalogTarget === "function" ? resolveCatalogTarget() : "";
+    if (!target) {
+      return false;
+    }
+    const normalize = (value) => String(value || "/").replace(/\/+$/, "") || "/";
+    return normalize(new URL(target, window.location.origin).pathname) === normalize(path);
+  } catch {
+    return false;
+  }
 }
 
 function ensureCapsuleStyles() {
