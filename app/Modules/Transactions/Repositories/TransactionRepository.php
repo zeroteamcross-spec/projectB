@@ -588,6 +588,8 @@ class TransactionRepository
                        buyer.name AS buyer_name, buyer.email AS buyer_email,
                        seller.name AS seller_name, seller.email AS seller_email,
                        cars.brand_name, cars.model_name, cars.listing_status, cars.showroom_id,
+                       cars.sub_model_name AS car_sub_model_name, cars.registration_date AS car_registration_date,
+                       cars.mileage_km AS car_mileage_km,
                        cover_image.file_path AS car_cover_image,
                        showroom.name AS showroom_name,
                        showroom.bank_account_number AS showroom_bank_account_number,

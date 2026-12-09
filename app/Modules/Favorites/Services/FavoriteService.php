@@ -55,11 +55,13 @@ class FavoriteService
     /**
      * Favorited car ids stay in the table even when a car leaves the catalog,
      * but only cars that are still published are returned to the buyer.
+     * view_sold ikut dikembalikan: seperti di katalog, mobil itu sengaja
+     * tetap tampil dengan label "Terjual" (halaman Favorit buyer).
      */
     private function currentState(int $userId): array
     {
         $favoriteCarIds = $this->favorites->activeCarIds($userId);
-        $cars = $this->cars->listByIds($favoriteCarIds, ['listing_status' => 'published']);
+        $cars = $this->cars->listByIds($favoriteCarIds, ['listing_status' => ['published', 'view_sold']]);
         $carsById = [];
 
         foreach ($cars as $car) {

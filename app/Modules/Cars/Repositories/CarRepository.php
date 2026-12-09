@@ -313,6 +313,15 @@ class CarRepository
             $params['keyword'] = '%' . $filters['keyword'] . '%';
         }
 
+        // Mobil tidak punya kolom tahun; tahun di kartu katalog diambil dari
+        // tanggal registrasi, jadi filter Tahun memakai rentang tanggal itu.
+        if (isset($filters['year']) && $filters['year'] !== '') {
+            $year = (int) $filters['year'];
+            $conditions[] = 'registration_date >= :year_from AND registration_date < :year_to';
+            $params['year_from'] = sprintf('%04d-01-01', $year);
+            $params['year_to'] = sprintf('%04d-01-01', $year + 1);
+        }
+
         // Filter jenis bodi: pasangan merek+model (huruf kecil) hasil
         // CarBodyTypeService. Daftar kosong untuk "harus cocok" berarti
         // tidak ada model berjenis itu, jadi hasilnya memang kosong.

@@ -66,6 +66,11 @@ class TransactionMapper
                     'id' => (int) $transaction['car_id'],
                     'brand_name' => $transaction['brand_name'],
                     'model_name' => $transaction['model_name'],
+                    // Untuk kartu Riwayat Pembelian buyer: nama varian, tahun
+                    // (dari tanggal registrasi), dan KM seperti kartu katalog.
+                    'sub_model_name' => $transaction['car_sub_model_name'] ?? null,
+                    'registration_date' => $transaction['car_registration_date'] ?? null,
+                    'mileage_km' => isset($transaction['car_mileage_km']) ? (int) $transaction['car_mileage_km'] : null,
                     'listing_status' => $transaction['listing_status'],
                     'cover_image' => $transaction['car_cover_image'] ?? null,
                     'cover_image_url' => $transaction['car_cover_image'] ?? null,
