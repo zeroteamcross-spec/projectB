@@ -286,7 +286,7 @@ function ensureStyles() {
     body:has(.pcko) header[data-ds="shell.public.header"],
     body:has(.pcko) #byr_mobile_footer_nav { display: none !important; }
     body:has(.pcko) { background: #f3f3f3; }
-    .pcko { min-height: 100vh; background: #f3f3f3; color: #1f1f1f; padding-bottom: 96px; }
+    .pcko { min-height: 100vh; background: #f3f3f3; color: #1f1f1f; padding-bottom: 100px; }
     .pcko-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; background: #fff; padding: 12px 16px; }
     .pcko-back { display: inline-flex; width: 36px; height: 36px; margin-left: -8px; align-items: center; justify-content: center; border: 0; background: none; color: #0a9a0a; font-size: 20px; }
     .pcko-header h1 { margin: 0; font-size: 18px; font-weight: 600; }
@@ -320,12 +320,22 @@ function ensureStyles() {
     .pcko-option__desc { font-size: 12px; color: #6f6f6f; }
     .pcko-row--total strong { font-size: 15px; }
     .pcko-error { margin: 0; border-radius: 10px; background: #fdecec; color: #b42318; padding: 10px 12px; font-size: 13px; }
-    .pcko-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; justify-content: flex-end; gap: 12px;
-      background: #fff; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.06); }
-    .pcko-bar__total { display: flex; align-items: baseline; gap: 6px; font-size: 13px; }
-    .pcko-bar__total strong { font-size: 17px; color: #0a9a0a; font-weight: 600; }
-    .pcko-bar__button { min-height: 44px; border: 0; border-radius: 10px; background: #0a9a0a; color: #fff; padding: 0 18px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-    .pcko-bar__button:disabled { opacity: 0.6; }
+    .pcko-bar {
+      position: fixed; z-index: 30;
+      left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px;
+      padding: 8px 10px 8px 18px; background: #fff;
+      border: 1px solid #cfcfcf; border-radius: 999px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
+    }
+    .pcko-bar__total { display: grid; gap: 0; min-width: 0; font-size: 11px; color: #6f6f6f; line-height: 1.2; }
+    .pcko-bar__total strong { font-size: 15px; color: #0a9a0a; font-weight: 700; white-space: nowrap; }
+    .pcko-bar__button {
+      min-height: 40px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px;
+      background: #0a9a0a; color: #fff; border: 2px solid #0a9a0a;
+    }
+    .pcko-bar__button:disabled { background: #d9d9d9; border-color: #d9d9d9; color: #6b6b6b; }
   `;
   document.head.append(style);
 }

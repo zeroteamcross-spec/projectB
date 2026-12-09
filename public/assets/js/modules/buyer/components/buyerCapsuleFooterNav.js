@@ -339,6 +339,11 @@ function ensureCapsuleStyles() {
       color: #1f5b60;
     }
 
+    /* Favorit yang sedang dibuka: hati merah. */
+    #byr_nav_mobile_favorites.byr-capsule-nav__item--active .byr-capsule-nav__icon {
+      color: #e53935;
+    }
+
     .byr-capsule-nav__label {
       display: block;
       max-width: 100%;
