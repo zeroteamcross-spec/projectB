@@ -56,11 +56,15 @@ export function PublicMobileCatalog({
     withFilter: !filterRow,
   }));
   if (filterRow) {
-    top.append(MobileHomeFilterRow({ ...filterRow, onOpenFilter: actions.openFilter }));
-  }
-  // Di HP banner slider diganti tombol jenis mobil (SUV, MPV, ...) yang
-  // langsung menyaring katalog; layar lebar tetap memakai slider.
-  if (bodyTypes) {
+    // Tombol jenis mobil ikut digeser dalam baris filter yang sama.
+    top.append(MobileHomeFilterRow({
+      ...filterRow,
+      extra: bodyTypes ? bodyTypeRow({ ...bodyTypes, onSelect: actions.bodyType }) : null,
+      onOpenFilter: actions.openFilter,
+    }));
+  } else if (bodyTypes) {
+    // Di HP banner slider diganti tombol jenis mobil (SUV, MPV, ...) yang
+    // langsung menyaring katalog; layar lebar tetap memakai slider.
     top.append(bodyTypeRow({ ...bodyTypes, onSelect: actions.bodyType }));
   } else if (slider) {
     const sliderWrap = document.createElement("section");

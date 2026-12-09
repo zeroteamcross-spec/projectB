@@ -111,34 +111,45 @@ export function MobileHomeTitle({ id = "", title = "", subtitle = "" } = {}) {
 }
 
 /**
- * Baris filter katalog (desain Katalog buyer): ikon corong yang membuka
- * filter lengkap, lalu pil pilihan seperti Merk, Tahun, dan Transmisi.
- * Tiap pil memakai <select> asli supaya di HP muncul pemilih bawaan.
+ * Baris filter katalog: satu baris yang bisa digeser berisi pil Merk,
+ * Tahun, Transmisi, lalu pil tambahan (tombol jenis mobil), dengan tombol
+ * "Filter" yang diam di kanan untuk membuka filter lengkap. Tiap pil
+ * pilihan memakai <select> asli supaya di HP muncul pemilih bawaan.
  */
-export function MobileHomeFilterRow({ selects = [], hiddenCount = 0, onOpenFilter = null } = {}) {
+export function MobileHomeFilterRow({ selects = [], extra = null, hiddenCount = 0, onOpenFilter = null } = {}) {
   ensureMobileHomeStyles();
   const row = document.createElement("section");
   row.id = "byrm_filter_row";
   row.className = "byrm-filters";
 
+  const scroll = document.createElement("section");
+  scroll.className = "byrm-filters__scroll";
+  selects.forEach((item) => scroll.append(filterSelect(item)));
+  if (extra) scroll.append(extra);
+  row.append(scroll);
+
   if (onOpenFilter) {
-    const funnel = document.createElement("button");
-    funnel.id = "byrm_filter_button";
-    funnel.type = "button";
-    funnel.className = "byrm-filters__open";
-    funnel.setAttribute("aria-label", hiddenCount ? `Filter lainnya (${hiddenCount} aktif)` : "Filter lainnya");
-    funnel.append(createIcon("filter"));
+    const open = document.createElement("button");
+    open.id = "byrm_filter_button";
+    open.type = "button";
+    open.className = "byrm-filters__open";
+    open.setAttribute("aria-label", hiddenCount ? `Filter lengkap (${hiddenCount} aktif)` : "Filter lengkap");
+    const icon = document.createElement("span");
+    icon.className = "byrm-filters__open-icon";
+    icon.append(createIcon("filter"));
     if (hiddenCount) {
       const badge = document.createElement("span");
       badge.className = "byrm-search__badge";
       badge.textContent = String(hiddenCount);
-      funnel.append(badge);
+      icon.append(badge);
     }
-    funnel.addEventListener("click", () => onOpenFilter());
-    row.append(funnel);
+    const label = document.createElement("span");
+    label.textContent = "Filter";
+    open.append(icon, label);
+    open.addEventListener("click", () => onOpenFilter());
+    row.append(open);
   }
 
-  selects.forEach((item) => row.append(filterSelect(item)));
   return row;
 }
 
@@ -172,7 +183,7 @@ function filterSelect({ id, label, value = "", options = [], onChange }) {
   const caret = document.createElement("span");
   caret.className = "byrm-select__caret";
   caret.setAttribute("aria-hidden", "true");
-  caret.textContent = "▾";
+  caret.append(createIcon("chevron-down"));
 
   wrap.append(select, caret);
   return wrap;
@@ -1040,53 +1051,76 @@ function ensureMobileHomeStyles() {
       color: #222222;
     }
 
-    /* Baris filter katalog: corong + pil Merk/Tahun/Transmisi. */
+    /* Baris filter katalog: satu baris pil yang bisa digeser (Merk, Tahun,
+       Transmisi, lalu jenis mobil) dan tombol Filter yang diam di kanan. */
     .byrm-filters {
       display: flex;
-      align-items: center;
-      gap: 9px;
-      padding: 0 var(--byrm-gutter);
+      align-items: stretch;
+      min-width: 0;
+      padding-left: var(--byrm-gutter);
     }
 
+    .byrm-filters__scroll {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      overflow-x: auto;
+      padding: 2px 12px 2px 0;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .byrm-filters__scroll::-webkit-scrollbar { display: none; }
+
     .byrm-filters__open {
-      position: relative;
       display: inline-flex;
       flex: 0 0 auto;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      width: 24px;
-      height: 36px;
-      padding: 0;
+      gap: 3px;
+      width: 62px;
+      padding: 0 4px;
       border: 0;
-      background: transparent;
+      border-left: 1px solid #ececec;
+      border-radius: 10px 0 0 10px;
+      background: #ffffff;
+      box-shadow: -6px 0 10px -6px rgba(15, 23, 42, 0.18);
       color: var(--byrm-teal);
-      font-size: 17px;
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1;
       cursor: pointer;
     }
 
-    .byrm-filters__open .byrm-search__badge { top: 2px; right: -6px; background: #e11d48; }
+    .byrm-filters__open-icon { position: relative; display: inline-flex; font-size: 16px; }
+    .byrm-filters__open .byrm-search__badge { top: -5px; right: -10px; background: #e11d48; }
 
+    /* Pil pilihan (Merk/Tahun/Transmisi). */
     .byrm-select {
       position: relative;
       display: flex;
-      flex: 1 1 0;
+      flex: 0 0 auto;
       align-items: center;
-      min-width: 0;
       height: 36px;
-      border-radius: 999px;
-      background: #e9eff2;
-      color: #111111;
+      border-radius: 8px;
+      background: #f2f3f5;
+      color: #1f2937;
     }
 
-    .byrm-select--active { background: var(--byrm-teal); color: #ffffff; }
+    .byrm-select--active { background: #e6f0f0; color: var(--byrm-teal); }
 
     .byrm-select__input {
-      width: 100%;
-      min-width: 0;
+      width: auto;
+      min-width: 78px;
+      max-width: 140px;
       height: 100%;
-      padding: 0 24px 0 11px;
+      padding: 0 28px 0 13px;
       border: 0;
-      border-radius: 999px;
+      border-radius: 8px;
       background: transparent;
       color: inherit;
       font: inherit;
@@ -1095,19 +1129,48 @@ function ensureMobileHomeStyles() {
       text-overflow: ellipsis;
       outline: none;
       cursor: pointer;
+      field-sizing: content;
       -webkit-appearance: none;
       appearance: none;
     }
 
+    .byrm-select--active .byrm-select__input { font-weight: 700; }
     .byrm-select__input:focus-visible { box-shadow: 0 0 0 2px var(--byrm-teal); }
-    .byrm-select__input option { color: #111111; background: #ffffff; }
+    .byrm-select__input option { color: #111111; background: #ffffff; font-weight: 400; }
 
     .byrm-select__caret {
       position: absolute;
-      right: 10px;
-      font-size: 10px;
+      right: 11px;
+      display: inline-flex;
+      color: #6b7280;
+      font-size: 9px;
       line-height: 1;
       pointer-events: none;
+    }
+
+    .byrm-select--active .byrm-select__caret { color: var(--byrm-teal); }
+
+    /* Tombol jenis mobil di dalam baris filter: pil polos tanpa ikon,
+       bentuknya sama dengan pil pilihan. */
+    .byrm-filters .byrm-types { display: contents; }
+
+    .byrm-filters .byrm-type {
+      height: 36px;
+      padding: 0 15px;
+      border: 0;
+      border-radius: 8px;
+      background: #f2f3f5;
+      color: #1f2937;
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .byrm-filters .byrm-type__icon { display: none; }
+
+    .byrm-filters .byrm-type--active {
+      background: #e6f0f0;
+      color: var(--byrm-teal);
+      font-weight: 700;
     }
 
     /* Kartu Riwayat Pembelian. */
