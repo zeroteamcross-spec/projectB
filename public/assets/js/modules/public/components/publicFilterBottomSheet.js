@@ -3,11 +3,6 @@ import { Input } from "../../../ui/primitives/input.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { appStore } from "../../../state/store.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
-import {
-  PUBLIC_LOCATION_FILTER_INITIAL_CITY_COUNT,
-  publicLocationFilterView,
-  togglePublicLocationSelection,
-} from "./publicLocationFilterState.js";
 
 const FILTER_MODAL_KEY = "pub-local-filter-modal";
 
@@ -32,7 +27,6 @@ export function PublicFilterBottomSheet({
   content.className = "grid min-w-0 gap-5";
   const draft = {
     brands: selectedBrands(filters),
-    locations: selectedLocations(filters).map(locationDisplayName).filter(Boolean),
   };
 
   content.append(
@@ -57,7 +51,8 @@ export function PublicFilterBottomSheet({
       active: String(filters.transmission ?? "") === item.value,
       onClick: (button, siblings) => syncSingleOptionButtons(button, siblings),
     })), "transmission"),
-    locationFilterGroup(options.locations ?? [], draft),
+    // Filter Lokasi dihapus atas permintaan; filter lokasi lama ikut
+    // dikosongkan saat Terapkan (lihat location_names di bawah).
     numericFields(filters),
   );
 
@@ -86,7 +81,7 @@ export function PublicFilterBottomSheet({
         brand_name: "",
         brand_names: [...draft.brands],
         location_name: "",
-        location_names: [...draft.locations],
+        location_names: [],
       });
     },
     designHook: "shared.button.primary",
@@ -139,69 +134,6 @@ function numericFields(filters) {
       placeholder: "Contoh 300000000",
     }),
   );
-  return section;
-}
-
-function locationFilterGroup(locations, draft) {
-  const section = document.createElement("section");
-  section.id = "pub_filter_location_section";
-  section.className = "grid min-w-0 gap-3";
-  const heading = textNode("h3", "text-xs font-black text-[var(--pb-text)]", "Lokasi");
-  const search = document.createElement("input");
-  search.id = "pub_filter_location_search_input";
-  search.type = "search";
-  search.placeholder = "Cari kota";
-  search.setAttribute("aria-label", "Cari kota");
-  search.autocomplete = "off";
-  search.className = "min-h-10 w-full rounded-xl border border-[var(--pb-border)] bg-white px-3 py-2 text-xs text-[var(--pb-text-strong)] outline-none focus:border-[var(--pb-brand-primary)]";
-  const grid = document.createElement("div");
-  grid.id = "pub_filter_location_options";
-  grid.className = "grid grid-cols-2 gap-2 sm:grid-cols-3";
-  const toggle = Button({ label: "Tampilkan Semua Kota", variant: "netral" });
-  toggle.id = "pub_filter_location_show_all_button";
-  toggle.classList.add("w-fit", "min-h-9", "px-3", "text-xs");
-  let expanded = false;
-  const allLocations = [...new Set(locations.map(String).map((city) => city.trim()).filter(Boolean))];
-
-  function renderOptions() {
-    const { matches, cities } = publicLocationFilterView(allLocations, {
-      query: search.value,
-      expanded,
-      selected: draft.locations,
-    });
-    const choices = withEmptyOption(cities, "Semua lokasi");
-    grid.replaceChildren();
-    choices.forEach(({ value, label }) => {
-      const active = value === "" ? draft.locations.length === 0 : draft.locations.includes(value);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.active = String(active);
-      button.dataset.value = value;
-      button.setAttribute("aria-pressed", String(active));
-      button.className = optionButtonClassName(active);
-      button.append(iconBox({ icon: "location" }), textNode("span", "min-w-0 truncate text-left", label));
-      button.addEventListener("click", () => {
-        draft.locations = value === "" ? [] : togglePublicLocationSelection(draft.locations, value, cities);
-        renderOptions();
-      });
-      grid.append(button);
-    });
-    if (!matches.length) {
-      grid.append(textNode("p", "col-span-full text-xs text-[var(--pb-text-muted)]", "Kota tidak ditemukan."));
-    }
-    toggle.hidden = matches.length <= PUBLIC_LOCATION_FILTER_INITIAL_CITY_COUNT;
-    toggle.textContent = expanded ? "Tampilkan Lebih Sedikit" : "Tampilkan Semua Kota";
-    toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.setAttribute("aria-controls", grid.id);
-  }
-
-  search.addEventListener("input", renderOptions);
-  toggle.addEventListener("click", () => {
-    expanded = !expanded;
-    renderOptions();
-  });
-  section.append(heading, search, grid, toggle);
-  renderOptions();
   return section;
 }
 
@@ -288,18 +220,6 @@ function selectedBrands(filters) {
   }
   const legacyBrand = String(filters?.brand_name ?? "");
   return legacyBrand ? [legacyBrand] : [];
-}
-
-function selectedLocations(filters) {
-  if (Array.isArray(filters?.location_names)) {
-    return [...new Set(filters.location_names.map(String).filter(Boolean))];
-  }
-  const legacyLocation = String(filters?.location_name ?? "");
-  return legacyLocation ? [legacyLocation] : [];
-}
-
-function locationDisplayName(value) {
-  return String(value ?? "").trim().replace(/^kabupaten\s+/i, "");
 }
 
 function toggleValue(values, value) {
