@@ -19,8 +19,8 @@ const SORT_OPTIONS = [
 
 /**
  * Katalog showroom/marketing versi HP (desain "UI Buyer Carlynk", halaman
- * Katalog): header hijau, kolom cari bulat, baris filter Merk/Tahun/
- * Transmisi, tombol jenis mobil, lalu kartu 2 kolom. Layar lebar tanpa
+ * Katalog): header hijau, kolom cari bulat, baris filter Merk/Transmisi,
+ * tombol jenis mobil, lalu kartu 2 kolom. Layar lebar tanpa
  * baris filter dan tombol jenis memakai slider seperti Home. Komponen ini
  * hanya menggambar; data, filter, dan aksi tetap milik halaman katalog.
  */

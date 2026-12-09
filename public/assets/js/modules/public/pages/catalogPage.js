@@ -227,7 +227,7 @@ function render(root, context, flags) {
       bodyTypes: useBodyTypes
         ? { active: String(filters.body_type ?? ""), counts: meta.body_type_counts ?? null }
         : null,
-      // Baris Merk/Tahun/Transmisi (desain Katalog buyer) ikut tampil di HP
+      // Baris Merk/Transmisi (desain Katalog buyer) ikut tampil di HP
       // bersama tombol jenis.
       filterRow: useBodyTypes ? mobileFilterRow(filters, filterOptions) : null,
     });
@@ -1125,13 +1125,12 @@ function buildFilterOptions(cars, locationMaster = null) {
   return {
     brands: unique(cars.map((car) => car.brand_name)),
     transmissions: unique(cars.map((car) => car.transmission)),
-    years: unique(cars.map(carYear)).reverse(),
     locations: masterLocationOptions(locationMaster),
   };
 }
 
 /**
- * Pil Merk/Tahun/Transmisi di HP. Pilihan diambil dari mobil yang sudah
+ * Pil Merk/Transmisi di HP. Pilihan diambil dari mobil yang sudah
  * termuat, sama seperti filter lengkap. Merek yang lebih dari satu (dipilih
  * lewat filter lengkap) tidak muat di satu pil, jadi dihitung di lencana
  * corong bersama filter lain yang tidak punya pil.
@@ -1141,9 +1140,8 @@ const TRANSMISSION_LABELS = { automatic: "Otomatis", manual: "Manual" };
 function mobileFilterRow(filters, options) {
   const brands = selectedBrands(filters);
   const brand = brands.length === 1 ? brands[0] : "";
-  const year = String(filters.year ?? "");
   const transmission = String(filters.transmission ?? "");
-  const shown = (brand ? 1 : 0) + (year ? 1 : 0) + (transmission ? 1 : 0);
+  const shown = (brand ? 1 : 0) + (transmission ? 1 : 0);
 
   return {
     hiddenCount: Math.max(0, activeFilterCount(filters) - shown),
@@ -1156,13 +1154,6 @@ function mobileFilterRow(filters, options) {
         toFilters: (value) => ({ brand_name: "", brand_names: value ? [value] : [] }),
       },
       {
-        id: "pubm_filter_year_select",
-        label: "Tahun",
-        value: year,
-        options: (options.years ?? []).map((value) => [value, value]),
-        toFilters: (value) => ({ year: value }),
-      },
-      {
         id: "pubm_filter_transmission_select",
         label: "Transmisi",
         value: transmission,
@@ -1172,10 +1163,6 @@ function mobileFilterRow(filters, options) {
       },
     ],
   };
-}
-
-function carYear(car = {}) {
-  return /^\d{4}/.exec(String(car.registration_date ?? ""))?.[0] ?? "";
 }
 
 function unique(values) {
@@ -1239,7 +1226,6 @@ function applyLocalFilters(cars, filters = {}) {
   const minPrice = Number(filters.min_price_cash ?? 0);
   const maxPrice = Number(filters.max_price_cash ?? 0);
   const bodyType = String(filters.body_type ?? "").trim().toLowerCase();
-  const year = String(filters.year ?? "").trim();
 
   return marketableCars(cars).filter((car) => {
     const searchable = [
@@ -1259,7 +1245,6 @@ function applyLocalFilters(cars, filters = {}) {
     if (maxPrice > 0 && price > maxPrice) return false;
     // Mobil tanpa jenis (model belum diberi jenis di master) = "lainnya",
     // sama dengan aturan di API.
-    if (year && carYear(car) !== year) return false;
     if (bodyType && String(car.body_type || CAR_BODY_TYPE_OTHER).toLowerCase() !== bodyType) return false;
     return true;
   });

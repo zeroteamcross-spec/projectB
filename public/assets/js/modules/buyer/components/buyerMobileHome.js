@@ -112,7 +112,7 @@ export function MobileHomeTitle({ id = "", title = "", subtitle = "" } = {}) {
 
 /**
  * Baris filter katalog (desain Katalog buyer): ikon corong yang membuka
- * filter lengkap, lalu pil pilihan seperti Merk, Tahun, dan Transmisi.
+ * filter lengkap, lalu pil pilihan seperti Merk dan Transmisi.
  * Tiap pil memakai <select> asli supaya di HP muncul pemilih bawaan.
  */
 export function MobileHomeFilterRow({ selects = [], hiddenCount = 0, onOpenFilter = null } = {}) {
@@ -180,7 +180,8 @@ function filterSelect({ id, label, value = "", options = [], onChange }) {
 
 /**
  * Kartu Riwayat Pembelian: foto di kiri, lalu nomor transaksi, nama mobil,
- * tahun/KM, harga, tanggal, dan label status singkat.
+ * harga, tanggal, dan label status singkat. Data transaksi tidak membawa
+ * tahun/KM mobil, jadi baris itu tidak ditampilkan.
  */
 export function MobileHomeHistoryCard({ transaction = {}, status = null, onOpen = null } = {}) {
   ensureMobileHomeStyles();
@@ -213,13 +214,6 @@ export function MobileHomeHistoryCard({ transaction = {}, status = null, onOpen 
   title.className = "byrm-history__title";
   title.textContent = cardTitle(car);
 
-  const meta = document.createElement("span");
-  meta.className = "byrm-card__meta";
-  const year = /^\d{4}/.exec(String(car.registration_date ?? ""))?.[0];
-  if (year) meta.append(metaItem("settings", year));
-  const mileage = Number(car.mileage_km ?? 0);
-  if (mileage > 0) meta.append(metaItem("gauge", `${mileage.toLocaleString("id-ID")} KM`));
-
   const price = document.createElement("span");
   price.className = "byrm-history__price";
   price.textContent = `Rp${Math.round(Number(transaction.car_price ?? 0)).toLocaleString("id-ID")}`;
@@ -237,7 +231,7 @@ export function MobileHomeHistoryCard({ transaction = {}, status = null, onOpen 
     foot.append(pill);
   }
 
-  body.append(code, title, meta, price, foot);
+  body.append(code, title, price, foot);
   card.append(media, body);
   return card;
 }
@@ -1040,7 +1034,7 @@ function ensureMobileHomeStyles() {
       color: #222222;
     }
 
-    /* Baris filter katalog: corong + pil Merk/Tahun/Transmisi. */
+    /* Baris filter katalog: corong + pil Merk/Transmisi. */
     .byrm-filters {
       display: flex;
       align-items: center;

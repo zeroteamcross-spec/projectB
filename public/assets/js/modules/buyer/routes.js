@@ -84,8 +84,7 @@ export const buyerRoutes = [
       working: [
         {
           key: "transactions",
-          // Riwayat Pembelian di HP menampilkan semua transaksi buyer.
-          loader: ({ signal }) => transactionsResource.list({ limit: 50 }, { signal }).catch(() => ({ transactions: [] })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => ({ transactions: [] })),
         },
         {
           key: "profile",

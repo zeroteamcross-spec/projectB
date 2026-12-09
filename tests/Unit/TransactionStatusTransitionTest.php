@@ -462,7 +462,6 @@ class TransactionStatusTransitionTest extends TestCase
             id INTEGER PRIMARY KEY,
             seller_user_id INTEGER,
             showroom_id INTEGER NULL,
-            sub_model_name TEXT NULL, registration_date TEXT NULL, mileage_km INTEGER NULL,
             listing_status TEXT,
             brand_name TEXT,
             model_name TEXT,
