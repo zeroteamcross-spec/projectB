@@ -25,7 +25,14 @@ export function PublicMobileCarDetail({ car, images = [], inspection = null, onB
   back.append(createIcon("arrowLeft"));
   back.addEventListener("click", () => onBack?.());
 
-  root.append(back, gallery(car, images), titleBlock(car), specGrid(car), inspectionCard(inspection), actionBar(car, onBook, onInfo));
+  const topBar = document.createElement("div");
+  topBar.className = "pcdm-topbar";
+  const heading = document.createElement("p");
+  heading.className = "pcdm-topbar__title";
+  heading.textContent = "Deskripsi";
+  topBar.append(back, heading);
+
+  root.append(topBar, gallery(car, images), titleBlock(car), specGrid(car), inspectionCard(inspection), actionBar(car, onBook, onInfo));
   return root;
 }
 
@@ -229,6 +236,8 @@ function ensureStyles() {
       display: inline-flex; align-items: center; justify-content: center;
       color: #8a8a8a; font-size: 18px; background: none; border: 0;
     }
+    .pcdm-topbar { display: flex; align-items: center; gap: 4px; }
+    .pcdm-topbar__title { margin: 0; font-size: 16px; font-weight: 600; color: #1f1f1f; }
     .pcdm-gallery { display: grid; gap: 12px; min-width: 0; }
     .pcdm-gallery__main {
       width: 100%; aspect-ratio: 15 / 8; object-fit: cover;
