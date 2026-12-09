@@ -1,6 +1,7 @@
 import {
   MobileHomeCardGrid,
   MobileHomeEmpty,
+  MobileHomeFilterRow,
   MobileHomeHeader,
   MobileHomeSearch,
   MobileHomeSection,
@@ -15,19 +16,18 @@ const SORT_OPTIONS = [
   { value: "price-low", label: "Termurah" },
   { value: "mileage-low", label: "KM rendah" },
 ];
-const FAVORITE_PREVIEW = 2;
 
 /**
- * Katalog showroom/marketing versi HP dengan tampilan yang sama seperti Home
- * buyer (desain "Home Buyer Carlynk"): header hijau, kolom cari bulat,
- * slider, lalu kartu 2 kolom. Komponen ini hanya menggambar; data, filter,
- * dan aksi tetap milik halaman katalog.
+ * Katalog showroom/marketing versi HP (desain "UI Buyer Carlynk", halaman
+ * Katalog): header hijau, kolom cari bulat, baris filter Merk/Tahun/
+ * Transmisi, tombol jenis mobil, lalu kartu 2 kolom. Layar lebar tanpa
+ * baris filter dan tombol jenis memakai slider seperti Home. Komponen ini
+ * hanya menggambar; data, filter, dan aksi tetap milik halaman katalog.
  */
 export function PublicMobileCatalog({
   user = null,
   showroom = null,
   slider = null,
-  favorites = null,
   cars = [],
   loading = false,
   search = "",
@@ -37,6 +37,7 @@ export function PublicMobileCatalog({
   isLoadingMore = false,
   headerNav = null,
   bodyTypes = null,
+  filterRow = null,
   actions = {},
 } = {}) {
   const page = document.createElement("section");
@@ -46,7 +47,17 @@ export function PublicMobileCatalog({
 
   const top = document.createElement("section");
   top.className = "byrm-top";
-  top.append(MobileHomeSearch({ search, actions, filterCount }));
+  top.append(MobileHomeSearch({
+    search,
+    actions,
+    filterCount,
+    placeholder: filterRow ? "Cari merk, tipe, atau model mobil" : "Cari mobil impianmu",
+    // Dengan baris filter, tombol corong pindah ke baris itu.
+    withFilter: !filterRow,
+  }));
+  if (filterRow) {
+    top.append(MobileHomeFilterRow({ ...filterRow, onOpenFilter: actions.openFilter }));
+  }
   // Di HP banner slider diganti tombol jenis mobil (SUV, MPV, ...) yang
   // langsung menyaring katalog; layar lebar tetap memakai slider.
   if (bodyTypes) {
@@ -61,19 +72,8 @@ export function PublicMobileCatalog({
   const body = document.createElement("section");
   body.className = "byrm-body";
 
-  // Favorit hanya untuk buyer yang sudah login, dan hanya yang ada di
-  // katalog showroom ini.
-  if (Array.isArray(favorites) && favorites.length && !search) {
-    const section = MobileHomeSection({
-      id: "pubm_favorites_section",
-      title: "Mobil Favoritmu",
-      linkLabel: favorites.length > FAVORITE_PREVIEW ? "Lihat Semua" : "",
-      onLink: actions.openFavorites,
-    });
-    section.append(MobileHomeCardGrid("pubm_favorites_grid", favorites.slice(0, FAVORITE_PREVIEW), actions));
-    body.append(section);
-  }
-
+  // Favorit punya halaman sendiri (/buyer/favorites), jadi katalog tidak
+  // lagi menampilkan cuplikan Mobil Favoritmu.
   const activeBodyType = String(bodyTypes?.active ?? "");
   const catalog = MobileHomeSection({
     id: "pubm_catalog_section",

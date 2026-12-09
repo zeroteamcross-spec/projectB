@@ -23,6 +23,7 @@ class CarBodyTypeFilterTest extends TestCase
         $this->catalogFiltersByBodyTypeAndReportsCounts();
         $this->otherTypeCatchesModelsWithoutType();
         $this->typeWithoutModelsReturnsNothing();
+        $this->yearFilterUsesRegistrationDate();
     }
 
     private function catalogFiltersByBodyTypeAndReportsCounts(): void
@@ -60,6 +61,16 @@ class CarBodyTypeFilterTest extends TestCase
 
         $this->assertSame(0, count($result['cars']));
         $this->assertSame(0, $result['meta']['total']);
+    }
+
+    private function yearFilterUsesRegistrationDate(): void
+    {
+        // Tahun di kartu = tahun tanggal registrasi; filter Tahun memakai itu.
+        $result = $this->service()->catalog(['year' => 2021, 'limit' => 20]);
+        $models = array_map(static fn (array $car): string => $car['model_name'], $result['cars']);
+        sort($models);
+
+        $this->assertSame(['Brio', 'Xpander'], $models);
     }
 
     private function service(): CarService
@@ -107,18 +118,18 @@ class CarBodyTypeFilterTest extends TestCase
         $stmt->execute(['json' => $brands]);
 
         $cars = [
-            [1, 'published', 'TOYOTA', 'Avanza'],
-            [2, 'published', 'Mitsubishi', 'Xpander'],
-            [3, 'published', 'Honda', 'Brio'],
-            [4, 'view_sold', 'Wuling', 'Cortez'],
-            [5, 'draft', 'Toyota', 'Fortuner'],
+            [1, 'published', 'TOYOTA', 'Avanza', '2020-12-31'],
+            [2, 'published', 'Mitsubishi', 'Xpander', '2021-01-01'],
+            [3, 'published', 'Honda', 'Brio', '2021-12-31'],
+            [4, 'view_sold', 'Wuling', 'Cortez', '2022-01-01'],
+            [5, 'draft', 'Toyota', 'Fortuner', '2021-06-01'],
         ];
         $insert = $pdo->prepare("INSERT INTO cars
             (id, seller_user_id, showroom_id, listing_status, stock, brand_name, model_name,
-             has_service_book, key_count, inspection_summary_status, created_at)
-            VALUES (:id, 7, NULL, :status, 1, :brand, :model, 0, 1, 'not_checked', '2026-01-01 00:00:00')");
-        foreach ($cars as [$id, $status, $brand, $model]) {
-            $insert->execute(['id' => $id, 'status' => $status, 'brand' => $brand, 'model' => $model]);
+             has_service_book, key_count, inspection_summary_status, registration_date, created_at)
+            VALUES (:id, 7, NULL, :status, 1, :brand, :model, 0, 1, 'not_checked', :reg, '2026-01-01 00:00:00')");
+        foreach ($cars as [$id, $status, $brand, $model, $reg]) {
+            $insert->execute(['id' => $id, 'status' => $status, 'brand' => $brand, 'model' => $model, 'reg' => $reg]);
         }
 
         return new CarService(

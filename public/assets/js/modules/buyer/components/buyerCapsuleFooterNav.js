@@ -4,19 +4,17 @@ import { resolveBuyerWhatsAppTarget } from "../services/buyerHomeShowroomService
 
 const STYLE_ID = "pb-buyer-capsule-footer-style";
 
-// Menu bawah buyer versi mobile (desain "Home Buyer Carlynk"). Favorit dan
-// Pesan tidak punya halaman sendiri: Favorit menggulir ke bagian Mobil
-// Favoritmu di Home, Pesan membuka WhatsApp showroom buyer.
+// Menu bawah buyer versi mobile (desain "UI Buyer Carlynk"). Pesan tidak
+// punya halaman sendiri: tombolnya membuka WhatsApp showroom buyer.
 export const BUYER_MOBILE_CAPSULE_ITEMS = [
   { id: "home", label: "Home", icon: "home", path: "/buyer" },
   { id: "catalog", label: "Katalog", icon: "carFront", path: "/" },
-  { id: "favorites", label: "Favorit", icon: "heart", action: "favorites" },
+  { id: "favorites", label: "Favorit", icon: "heart", path: "/buyer/favorites" },
   { id: "history", label: "Riwayat", icon: "listCard", path: "/buyer/portfolio" },
   { id: "message", label: "Pesan", icon: "whatsapp", action: "whatsapp" },
 ];
 
 export const BUYER_FAVORITES_SECTION_ID = "byr_favorites_section";
-export const BUYER_FAVORITES_FOCUS_QUERY = "fokus=favorit";
 
 export function BuyerCapsuleFooterNav({ activePath = "/buyer", onNavigate = null, resolveCatalogTarget = () => "/" } = {}) {
   ensureCapsuleStyles();
@@ -59,10 +57,6 @@ function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPre
 
   link.addEventListener("click", (event) => {
     event.preventDefault();
-    if (item.action === "favorites") {
-      focusFavorites(onNavigate);
-      return;
-    }
     if (item.action === "whatsapp") {
       openShowroomWhatsApp();
       return;
@@ -106,15 +100,6 @@ export function BuyerCapsuleNavLinks({ activePath = "", onNavigate = null, resol
   return nav;
 }
 
-function focusFavorites(onNavigate) {
-  const section = typeof document === "undefined" ? null : document.getElementById(BUYER_FAVORITES_SECTION_ID);
-  if (section && window.location.pathname === "/buyer") {
-    section.scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
-  }
-  onNavigate?.(`/buyer?${BUYER_FAVORITES_FOCUS_QUERY}`);
-}
-
 async function openShowroomWhatsApp() {
   // Jendela dibuka langsung di dalam klik supaya tidak diblokir browser,
   // lalu diarahkan setelah nomor showroom diketahui.
@@ -145,6 +130,9 @@ function isActiveCapsuleItem(item, activePath) {
   const path = String(activePath ?? "");
   if (item.id === "home") {
     return path === "/buyer";
+  }
+  if (item.id === "favorites") {
+    return path === "/buyer/favorites";
   }
   if (item.id === "history") {
     return path === "/buyer/portfolio" || path.startsWith("/buyer/transactions");

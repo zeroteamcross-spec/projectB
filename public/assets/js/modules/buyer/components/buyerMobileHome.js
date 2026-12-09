@@ -88,6 +88,167 @@ export function MobileHomeEmpty(text) {
   return emptyNote(text);
 }
 
+/**
+ * Blok judul putih di bawah header (desain Favorit dan Riwayat Pembelian):
+ * judul tebal, keterangan kecil opsional.
+ */
+export function MobileHomeTitle({ id = "", title = "", subtitle = "" } = {}) {
+  ensureMobileHomeStyles();
+  const block = document.createElement("section");
+  if (id) block.id = id;
+  block.className = "byrm-title";
+  const heading = document.createElement("h1");
+  heading.className = "byrm-title__text";
+  heading.textContent = title;
+  block.append(heading);
+  if (subtitle) {
+    const note = document.createElement("p");
+    note.className = "byrm-title__note";
+    note.textContent = subtitle;
+    block.append(note);
+  }
+  return block;
+}
+
+/**
+ * Baris filter katalog (desain Katalog buyer): ikon corong yang membuka
+ * filter lengkap, lalu pil pilihan seperti Merk, Tahun, dan Transmisi.
+ * Tiap pil memakai <select> asli supaya di HP muncul pemilih bawaan.
+ */
+export function MobileHomeFilterRow({ selects = [], hiddenCount = 0, onOpenFilter = null } = {}) {
+  ensureMobileHomeStyles();
+  const row = document.createElement("section");
+  row.id = "byrm_filter_row";
+  row.className = "byrm-filters";
+
+  if (onOpenFilter) {
+    const funnel = document.createElement("button");
+    funnel.id = "byrm_filter_button";
+    funnel.type = "button";
+    funnel.className = "byrm-filters__open";
+    funnel.setAttribute("aria-label", hiddenCount ? `Filter lainnya (${hiddenCount} aktif)` : "Filter lainnya");
+    funnel.append(createIcon("filter"));
+    if (hiddenCount) {
+      const badge = document.createElement("span");
+      badge.className = "byrm-search__badge";
+      badge.textContent = String(hiddenCount);
+      funnel.append(badge);
+    }
+    funnel.addEventListener("click", () => onOpenFilter());
+    row.append(funnel);
+  }
+
+  selects.forEach((item) => row.append(filterSelect(item)));
+  return row;
+}
+
+function filterSelect({ id, label, value = "", options = [], onChange }) {
+  const wrap = document.createElement("label");
+  wrap.className = value ? "byrm-select byrm-select--active" : "byrm-select";
+
+  const select = document.createElement("select");
+  select.id = id;
+  select.className = "byrm-select__input";
+  select.setAttribute("aria-label", label);
+
+  // Pilihan pertama = judul pil ("Merk") dan sekaligus "semua".
+  const all = document.createElement("option");
+  all.value = "";
+  all.textContent = label;
+  select.append(all);
+  const values = options.map(([optionValue]) => String(optionValue));
+  // Nilai yang sedang aktif tetap dicantumkan walau tidak ada di daftar
+  // (mis. merek dari filter lengkap yang mobilnya belum termuat).
+  const list = value && !values.includes(String(value)) ? [[value, String(value)], ...options] : options;
+  list.forEach(([optionValue, optionLabel]) => {
+    const option = document.createElement("option");
+    option.value = String(optionValue);
+    option.textContent = optionLabel;
+    select.append(option);
+  });
+  select.value = String(value ?? "");
+  select.addEventListener("change", () => onChange?.(select.value));
+
+  const caret = document.createElement("span");
+  caret.className = "byrm-select__caret";
+  caret.setAttribute("aria-hidden", "true");
+  caret.textContent = "▾";
+
+  wrap.append(select, caret);
+  return wrap;
+}
+
+/**
+ * Kartu Riwayat Pembelian: foto di kiri, lalu nomor transaksi, nama mobil,
+ * tahun/KM, harga, tanggal, dan label status singkat.
+ */
+export function MobileHomeHistoryCard({ transaction = {}, status = null, onOpen = null } = {}) {
+  ensureMobileHomeStyles();
+  const car = { ...(transaction.car ?? {}) };
+  const card = document.createElement("button");
+  card.id = `byrm_history_${transaction.id ?? "unknown"}_card`;
+  card.type = "button";
+  card.className = "byrm-history";
+  card.addEventListener("click", () => onOpen?.(transaction));
+
+  const media = document.createElement("span");
+  media.className = "byrm-history__media";
+  const image = document.createElement("img");
+  image.src = carImageUrl(car) || fallbackImage();
+  image.alt = cardTitle(car);
+  image.loading = "lazy";
+  image.addEventListener("error", () => {
+    image.src = fallbackImage();
+  }, { once: true });
+  media.append(image);
+
+  const body = document.createElement("span");
+  body.className = "byrm-history__body";
+
+  const code = document.createElement("span");
+  code.className = "byrm-history__code";
+  code.textContent = transaction.transaction_code ? `#${transaction.transaction_code}` : `#${transaction.id ?? "-"}`;
+
+  const title = document.createElement("span");
+  title.className = "byrm-history__title";
+  title.textContent = cardTitle(car);
+
+  const meta = document.createElement("span");
+  meta.className = "byrm-card__meta";
+  const year = /^\d{4}/.exec(String(car.registration_date ?? ""))?.[0];
+  if (year) meta.append(metaItem("settings", year));
+  const mileage = Number(car.mileage_km ?? 0);
+  if (mileage > 0) meta.append(metaItem("gauge", `${mileage.toLocaleString("id-ID")} KM`));
+
+  const price = document.createElement("span");
+  price.className = "byrm-history__price";
+  price.textContent = `Rp${Math.round(Number(transaction.car_price ?? 0)).toLocaleString("id-ID")}`;
+
+  const foot = document.createElement("span");
+  foot.className = "byrm-history__foot";
+  const date = document.createElement("span");
+  date.className = "byrm-history__date";
+  date.append(createIcon("calendar"), document.createTextNode(longDate(transaction.created_at)));
+  foot.append(date);
+  if (status?.label) {
+    const pill = document.createElement("span");
+    pill.className = `byrm-history__status byrm-history__status--${status.tone ?? "neutral"}`;
+    pill.textContent = status.label;
+    foot.append(pill);
+  }
+
+  body.append(code, title, meta, price, foot);
+  card.append(media, body);
+  return card;
+}
+
+function longDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ""));
+  if (!match) return "-";
+  const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+  return `${Number(match[3])} ${months[Number(match[2]) - 1] ?? ""} ${match[1]}`;
+}
+
 function header({ user, showroom, actions, nav = null }) {
   const node = document.createElement("header");
   node.id = "byr_profile_header";
@@ -176,7 +337,7 @@ function avatarButton({ user, actions }) {
   return button;
 }
 
-function searchBar({ search, actions, filterCount = 0 }) {
+function searchBar({ search, actions, filterCount = 0, placeholder = "Cari mobil impianmu", withFilter = true }) {
   const form = document.createElement("form");
   form.id = "byrm_search_form";
   form.className = "byrm-search";
@@ -187,11 +348,11 @@ function searchBar({ search, actions, filterCount = 0 }) {
   input.type = "search";
   input.name = "keyword";
   input.className = "byrm-search__input";
-  input.placeholder = "Cari mobil impianmu";
+  input.placeholder = placeholder;
   input.autocomplete = "off";
   input.enterKeyHint = "search";
   input.value = search;
-  input.setAttribute("aria-label", "Cari mobil impianmu");
+  input.setAttribute("aria-label", placeholder);
 
   const button = document.createElement("button");
   button.id = "byrm_search_button";
@@ -213,7 +374,7 @@ function searchBar({ search, actions, filterCount = 0 }) {
   });
 
   form.append(input);
-  if (actions.openFilter) {
+  if (actions.openFilter && withFilter) {
     // Katalog publik masih butuh filter merek/lokasi/transmisi; tombolnya
     // dibuat sekecil ikon cari supaya kolomnya tetap seperti desain.
     const filter = document.createElement("button");
@@ -239,8 +400,12 @@ function favoritesSection({ cars, total, expanded, searching, actions }) {
   const section = sectionShell({
     id: BUYER_FAVORITES_SECTION_ID,
     title: "Mobil Favoritmu",
-    linkLabel: total > PREVIEW_COUNT && !searching ? (expanded ? "Ringkas" : "Lihat Semua") : "",
-    onLink: actions.toggleFavorites,
+    // Lihat Semua membuka halaman Favorit (desain baru); tanpa aksi itu
+    // daftar dibuka di tempat seperti sebelumnya.
+    linkLabel: total > PREVIEW_COUNT && !searching
+      ? (actions.openFavorites ? "Lihat Semua" : (expanded ? "Ringkas" : "Lihat Semua"))
+      : "",
+    onLink: actions.openFavorites ?? actions.toggleFavorites,
   });
 
   if (!total) {
@@ -340,6 +505,8 @@ function carCard(car, actions) {
   }, { once: true });
   media.append(image);
   if (String(car.listing_status ?? "").toLowerCase() === "view_sold") {
+    // Desain Favorit: foto jadi abu-abu dengan lingkaran "Terjual".
+    card.classList.add("byrm-card--sold");
     const sold = document.createElement("span");
     sold.className = "byrm-card__sold";
     sold.textContent = "Terjual";
@@ -501,7 +668,7 @@ function ensureMobileHomeStyles() {
 
     /* Wadah alert shell yang kosong masih memberi padding atas 12px; di Home
        mobile header harus menempel ke tepi atas layar seperti desain. */
-    main > div:empty:has(+ #page-outlet #byrm_page) {
+    main > div:empty:has(+ #page-outlet .byrm) {
       padding-top: 0;
     }
 
@@ -828,6 +995,206 @@ function ensureMobileHomeStyles() {
       font-weight: 700;
     }
 
+    /* Mobil terjual (desain Favorit): foto abu-abu dan lingkaran putih
+       "Terjual" di tengah foto. */
+    .byrm-card--sold .byrm-card__media img { filter: grayscale(1); }
+
+    .byrm-card--sold .byrm-card__sold {
+      top: 50%;
+      left: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 52px;
+      height: 52px;
+      padding: 0;
+      background: rgba(255, 255, 255, 0.78);
+      color: #111111;
+      font-size: 10px;
+      font-weight: 500;
+      transform: translate(-50%, -50%);
+    }
+
+    /* Blok judul putih (Favorit, Riwayat Pembelian). */
+    .byrm-title {
+      display: grid;
+      align-content: center;
+      gap: 2px;
+      min-height: 78px;
+      padding: 16px var(--byrm-gutter);
+      background: #ffffff;
+    }
+
+    .byrm-title__text {
+      margin: 0;
+      font-size: 16.5px;
+      font-weight: 800;
+      line-height: 1.2;
+      color: #111111;
+    }
+
+    .byrm-title__note {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.3;
+      color: #222222;
+    }
+
+    /* Baris filter katalog: corong + pil Merk/Tahun/Transmisi. */
+    .byrm-filters {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 0 var(--byrm-gutter);
+    }
+
+    .byrm-filters__open {
+      position: relative;
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 36px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: var(--byrm-teal);
+      font-size: 17px;
+      cursor: pointer;
+    }
+
+    .byrm-filters__open .byrm-search__badge { top: 2px; right: -6px; background: #e11d48; }
+
+    .byrm-select {
+      position: relative;
+      display: flex;
+      flex: 1 1 0;
+      align-items: center;
+      min-width: 0;
+      height: 36px;
+      border-radius: 999px;
+      background: #e9eff2;
+      color: #111111;
+    }
+
+    .byrm-select--active { background: var(--byrm-teal); color: #ffffff; }
+
+    .byrm-select__input {
+      width: 100%;
+      min-width: 0;
+      height: 100%;
+      padding: 0 24px 0 11px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 500;
+      text-overflow: ellipsis;
+      outline: none;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .byrm-select__input:focus-visible { box-shadow: 0 0 0 2px var(--byrm-teal); }
+    .byrm-select__input option { color: #111111; background: #ffffff; }
+
+    .byrm-select__caret {
+      position: absolute;
+      right: 10px;
+      font-size: 10px;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    /* Kartu Riwayat Pembelian. */
+    .byrm-history-list { display: grid; gap: 12px; }
+
+    .byrm-history {
+      display: grid;
+      grid-template-columns: 118px minmax(0, 1fr);
+      gap: 14px;
+      align-items: center;
+      width: 100%;
+      padding: 6px 12px 6px 6px;
+      border: 0;
+      border-radius: 9px;
+      background: #ffffff;
+      color: #111111;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .byrm-history:focus-visible { outline: 2px solid var(--byrm-teal); outline-offset: 2px; }
+
+    .byrm-history__media {
+      display: block;
+      aspect-ratio: 118 / 100;
+      overflow: hidden;
+      border-radius: 9px;
+      background: #e5e7eb;
+    }
+
+    .byrm-history__media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+    .byrm-history__body { display: grid; gap: 1px; min-width: 0; }
+
+    .byrm-history__code {
+      overflow: hidden;
+      margin-bottom: 4px;
+      color: #8a8a8a;
+      font-size: 9.5px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .byrm-history__title {
+      overflow: hidden;
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .byrm-history__price { font-size: 14px; font-weight: 800; line-height: 1.25; }
+
+    .byrm-history__foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 8px;
+      margin-top: 7px;
+    }
+
+    .byrm-history__date {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: #8a8a8a;
+      font-size: 10px;
+    }
+
+    .byrm-history__date i { font-size: 11px; }
+
+    .byrm-history__status {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .byrm-history__status--success { background: #e3f4ea; color: #166534; }
+    .byrm-history__status--warning { background: #fdf1d8; color: #92400e; }
+    .byrm-history__status--danger { background: #fde4e4; color: #b91c1c; }
+    .byrm-history__status--neutral { background: #eceff1; color: #475569; }
+
     .byrm-card__body {
       display: grid;
       align-content: start;
@@ -1103,6 +1470,23 @@ function ensureMobileHomeStyles() {
 
     .byrm-header__nav { display: none; }
 
+    /* Halaman Favorit dan Riwayat di layar lebar: menu desktop buyer yang
+       lama tetap dipakai (desain desktop menyusul), jadi header hijau
+       disembunyikan dan isinya ditaruh dalam kartu. */
+    @media (min-width: 768px) {
+      .byrm--app {
+        min-height: 0;
+        margin: 16px 0 0;
+        overflow: hidden;
+        border-radius: 24px;
+      }
+      .byrm--app .byrm-header { display: none; }
+      .byrm--app .byrm-title { padding: 20px 28px; }
+      .byrm--app .byrm-body { padding-left: 28px; padding-right: 28px; padding-bottom: 28px; }
+      .byrm--app .byrm-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+      .byrm--app .byrm-history-list { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+    }
+
     /* Layar tablet/desktop: gaya yang sama, dilebarkan. Isi dibatasi 1200px
        di tengah lewat --byrm-gutter, kartu 3-4 per baris, dan menu kapsul
        bawah (tersembunyi mulai md) pindah ke header. */
@@ -1212,6 +1596,10 @@ function ensureMobileHomeStyles() {
       .byrm--public .byrm-card__meta-icon { font-size: 9px; }
       .byrm--public .byrm-card__price { font-size: 18px; }
       .byrm--public .byrm-card__sold { top: 10px; left: 10px; padding: 3px 10px; font-size: 11px; }
+      .byrm--public .byrm-card--sold .byrm-card__sold { top: 50%; left: 50%; width: 72px; height: 72px; padding: 0; font-size: 13px; }
+      .byrm--public .byrm-filters { gap: 12px; }
+      .byrm--public .byrm-select { flex: 0 1 200px; height: 40px; }
+      .byrm--public .byrm-select__input { font-size: 13.5px; padding-left: 16px; }
       .byrm--public .byrm-card__heart { top: 10px; right: 10px; width: 34px; height: 34px; font-size: 15px; }
       .byrm--public .byrm-empty { padding: 20px 22px; font-size: 13px; }
       .byrm--public .byrm-more__button { height: 42px; padding: 0 28px; font-size: 13px; }

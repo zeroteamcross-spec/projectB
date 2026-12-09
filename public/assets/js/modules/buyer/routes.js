@@ -9,6 +9,7 @@ import { loadBuyerLatestCars } from "./services/buyerHomeShowroomService.js";
 import { BuyerAccountPage } from "./pages/accountPage.js";
 import { BuyerCarsPage } from "./pages/carsPage.js";
 import { BuyerDashboardPage } from "./pages/dashboardPage.js";
+import { BuyerFavoritesPage } from "./pages/favoritesPage.js";
 import { BuyerPortfolioPage } from "./pages/portfolioPage.js";
 import { BuyerTransactionsPage } from "./pages/transactionsPage.js";
 import { PaymentStatusPage } from "./pages/paymentStatusPage.js";
@@ -55,6 +56,24 @@ export const buyerRoutes = [
     },
   },
   {
+    // Halaman Favorit (desain "UI Buyer Carlynk"), dibuka dari menu bawah
+    // dan dari "Lihat Semua" Mobil Favoritmu di Home.
+    name: "buyer.favorites",
+    path: "/buyer/favorites",
+    shell: "app",
+    role: "buyer",
+    page: BuyerFavoritesPage,
+    workingStateKey: "buyerFavorites",
+    preload: {
+      working: [
+        {
+          key: "favorites",
+          loader: ({ signal }) => favoritesStore.load({ force: true, signal }).catch(() => null),
+        },
+      ],
+    },
+  },
+  {
     name: "buyer.portfolio",
     path: "/buyer/portfolio",
     shell: "app",
@@ -65,7 +84,8 @@ export const buyerRoutes = [
       working: [
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => ({ transactions: [] })),
+          // Riwayat Pembelian di HP menampilkan semua transaksi buyer.
+          loader: ({ signal }) => transactionsResource.list({ limit: 50 }, { signal }).catch(() => ({ transactions: [] })),
         },
         {
           key: "profile",

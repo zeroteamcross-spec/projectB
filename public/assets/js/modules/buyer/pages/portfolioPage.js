@@ -16,11 +16,25 @@ import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/b
 import { BuyerDesktopTopNav } from "../components/buyerDesktopTopNav.js";
 import { buyerState } from "../state/buyerState.js";
 import { buyerTransactionDetailPreloadService } from "../services/buyerTransactionDetailPreloadService.js";
+import { loadBuyerHomeShowroom } from "../services/buyerHomeShowroomService.js";
+import {
+  MobileHomeEmpty,
+  MobileHomeHeader,
+  MobileHomeHistoryCard,
+  MobileHomeTitle,
+} from "../components/buyerMobileHome.js";
+
+// Di HP halaman ini menjadi "Riwayat Pembelian" (desain "UI Buyer
+// Carlynk"); layar lebar tetap memakai halaman Portofolio lama.
+const MOBILE_QUERY = "(max-width: 767px)";
 
 export function BuyerPortfolioPage() {
   let root = null;
   let unsubscribe = null;
   let currentContext = null;
+  const view = { showroom: null };
+  const mobileMedia = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
+  const rerender = () => render(root, currentContext, actions, { view, isMobile: mobileMedia?.matches ?? false });
 
   const actions = {
     navigate(path) {
@@ -51,12 +65,17 @@ export function BuyerPortfolioPage() {
     mount(context) {
       currentContext = context;
       root = document.createElement("div");
-      render(root, currentContext, actions);
+      rerender();
+      loadBuyerHomeShowroom().then((showroom) => {
+        if (!root || !showroom) return;
+        view.showroom = showroom;
+        rerender();
+      });
       return root;
     },
     hydrate(context) {
       currentContext = context;
-      render(root, currentContext, actions);
+      rerender();
     },
     bindEvents(context) {
       currentContext = context;
@@ -64,9 +83,13 @@ export function BuyerPortfolioPage() {
         if (String(action ?? "").startsWith("ui:")) {
           return;
         }
-        render(root, currentContext, actions);
+        rerender();
       });
-      return () => unsubscribe?.();
+      mobileMedia?.addEventListener?.("change", rerender);
+      return () => {
+        unsubscribe?.();
+        mobileMedia?.removeEventListener?.("change", rerender);
+      };
     },
     dispose() {
       unsubscribe = null;
@@ -74,7 +97,7 @@ export function BuyerPortfolioPage() {
   });
 }
 
-function render(root, context, actions) {
+function render(root, context, actions, { view = {}, isMobile = false } = {}) {
   if (!root) {
     return;
   }
@@ -83,6 +106,11 @@ function render(root, context, actions) {
   const dashboardTransactions = buyerState.working("buyerDashboard", "transactions", snapshotTransactions);
   const portfolioTransactions = buyerState.working("buyerPortfolio", "transactions", dashboardTransactions ?? snapshotTransactions);
   const transactions = normalizeTransactions(portfolioTransactions ?? dashboardTransactions ?? snapshotTransactions);
+
+  if (isMobile) {
+    renderPurchaseHistory(root, context, actions, { transactions, showroom: view.showroom });
+    return;
+  }
   const summary = summarizeTransactions(transactions);
   const user = resolveBuyerUser();
   const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/buyer/portfolio");
@@ -115,6 +143,61 @@ function render(root, context, actions) {
   disposeChildren(root);
   root.replaceChildren(page);
   buyerTransactionDetailPreloadService.enqueueTransactions(transactions);
+}
+
+/**
+ * Riwayat Pembelian versi HP: header showroom, judul, lalu kartu transaksi
+ * (semua status, masing-masing dengan label status singkat).
+ */
+function renderPurchaseHistory(root, context, actions, { transactions, showroom }) {
+  const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/buyer/portfolio");
+  const loaded = appStore.get("working.buyerPortfolio.transactions.data", null) !== null;
+
+  const page = document.createElement("section");
+  page.id = "byrpf_history_page";
+  page.className = "byrm byrm--app";
+  page.dataset.ds = "buyer.portfolio.history";
+
+  const body = document.createElement("section");
+  body.className = "byrm-body";
+  if (!transactions.length) {
+    body.append(MobileHomeEmpty(loaded ? "Belum ada pembelian. Mobil yang Anda pesan dari katalog showroom akan tercatat di sini." : "Memuat riwayat pembelian..."));
+  } else {
+    const list = document.createElement("section");
+    list.id = "byrpf_history_list";
+    list.className = "byrm-history-list";
+    transactions.forEach((transaction) => {
+      const meta = getTransactionStatusMeta(transaction.transaction_status);
+      list.append(MobileHomeHistoryCard({
+        transaction,
+        status: { label: meta.shortLabel || meta.label, tone: historyTone(meta.variant) },
+        onOpen: actions.openTransaction,
+      }));
+    });
+    body.append(list);
+  }
+
+  page.append(
+    MobileHomeHeader({ user: authStore.user(), showroom, actions }),
+    MobileHomeTitle({ id: "byrpf_history_title", title: "Riwayat Pembelian" }),
+    body,
+  );
+
+  disposeChildren(root);
+  root.replaceChildren(
+    page,
+    BuyerMobileFooterNav({
+      activePath,
+      items: BUYER_MOBILE_FOOTER_ITEMS,
+      onNavigate: (path) => actions.navigate(path),
+    }),
+  );
+  buyerTransactionDetailPreloadService.enqueueTransactions(transactions);
+}
+
+function historyTone(variant) {
+  if (variant === "success" || variant === "warning" || variant === "danger") return variant;
+  return "neutral";
 }
 
 function disposeChildren(root) {

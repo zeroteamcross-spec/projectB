@@ -227,6 +227,9 @@ function render(root, context, flags) {
       bodyTypes: useBodyTypes
         ? { active: String(filters.body_type ?? ""), counts: meta.body_type_counts ?? null }
         : null,
+      // Baris Merk/Tahun/Transmisi (desain Katalog buyer) ikut tampil di HP
+      // bersama tombol jenis.
+      filterRow: useBodyTypes ? mobileFilterRow(filters, filterOptions) : null,
     });
     return;
   }
@@ -352,21 +355,13 @@ function renderMobileCatalog(root, context, flags, {
   affiliateSlug,
   showroomSlug,
   bodyTypes = null,
+  filterRow = null,
 }) {
   const showroomData = activeContext?.showroom ?? null;
   const showroomId = Number(activeContext?.id ?? showroomData?.id ?? 0);
   const isAuthenticated = authStore.isAuthenticated();
   const showFavorite = canUseFavorites();
   const router = context.router;
-
-  // Favorit buyer yang ada di showroom ini saja. Data favorit membawa
-  // showroom_id; kalau tidak ada, cocokkan dengan mobil di katalog ini.
-  const catalogIds = new Set(sourceCars.map((car) => Number(car.id)));
-  const favorites = showFavorite
-    ? marketableCars(favoritesStore.cars() ?? []).filter((car) => (
-      car.showroom_id != null ? Number(car.showroom_id) === showroomId : catalogIds.has(Number(car.id))
-    ))
-    : null;
 
   const openCar = (car) => {
     publicCatalogState.saveScrollPosition(window.scrollY);
@@ -382,7 +377,6 @@ function renderMobileCatalog(root, context, flags, {
       logoUrl: String(showroomData?.header_logo_url ?? "").trim(),
     },
     slider: sliderNode,
-    favorites,
     cars,
     loading,
     search: String(filters.keyword ?? ""),
@@ -391,6 +385,13 @@ function renderMobileCatalog(root, context, flags, {
     canLoadMore,
     isLoadingMore: flags.isLoadingMore,
     bodyTypes,
+    filterRow: filterRow ? {
+      ...filterRow,
+      selects: filterRow.selects.map((item) => ({
+        ...item,
+        onChange: (value) => publicCatalogState.setFilters(item.toFilters(value)),
+      })),
+    } : null,
     // Layar lebar tidak punya menu kapsul bawah; menunya pindah ke header.
     // Seperti menu bawah, pengunjung yang belum login diarahkan ke login.
     headerNav: BuyerCapsuleNavLinks({
@@ -414,7 +415,6 @@ function renderMobileCatalog(root, context, flags, {
       openFilter: () => publicCatalogState.setFilterOpen(true),
       sort: (value) => publicCatalogState.setQuickFilter(value),
       openCar,
-      openFavorites: () => router.navigate("/buyer?fokus=favorit"),
       loadMore: () => loadMore(root, context, flags),
       showPromo: true,
       ...(showFavorite ? {
@@ -1125,8 +1125,57 @@ function buildFilterOptions(cars, locationMaster = null) {
   return {
     brands: unique(cars.map((car) => car.brand_name)),
     transmissions: unique(cars.map((car) => car.transmission)),
+    years: unique(cars.map(carYear)).reverse(),
     locations: masterLocationOptions(locationMaster),
   };
+}
+
+/**
+ * Pil Merk/Tahun/Transmisi di HP. Pilihan diambil dari mobil yang sudah
+ * termuat, sama seperti filter lengkap. Merek yang lebih dari satu (dipilih
+ * lewat filter lengkap) tidak muat di satu pil, jadi dihitung di lencana
+ * corong bersama filter lain yang tidak punya pil.
+ */
+const TRANSMISSION_LABELS = { automatic: "Otomatis", manual: "Manual" };
+
+function mobileFilterRow(filters, options) {
+  const brands = selectedBrands(filters);
+  const brand = brands.length === 1 ? brands[0] : "";
+  const year = String(filters.year ?? "");
+  const transmission = String(filters.transmission ?? "");
+  const shown = (brand ? 1 : 0) + (year ? 1 : 0) + (transmission ? 1 : 0);
+
+  return {
+    hiddenCount: Math.max(0, activeFilterCount(filters) - shown),
+    selects: [
+      {
+        id: "pubm_filter_brand_select",
+        label: "Merk",
+        value: brand,
+        options: (options.brands ?? []).map((value) => [value, value]),
+        toFilters: (value) => ({ brand_name: "", brand_names: value ? [value] : [] }),
+      },
+      {
+        id: "pubm_filter_year_select",
+        label: "Tahun",
+        value: year,
+        options: (options.years ?? []).map((value) => [value, value]),
+        toFilters: (value) => ({ year: value }),
+      },
+      {
+        id: "pubm_filter_transmission_select",
+        label: "Transmisi",
+        value: transmission,
+        // Label sama dengan form mobil seller (automatic = Otomatis).
+        options: (options.transmissions ?? []).map((value) => [value, TRANSMISSION_LABELS[String(value).toLowerCase()] ?? value]),
+        toFilters: (value) => ({ transmission: value }),
+      },
+    ],
+  };
+}
+
+function carYear(car = {}) {
+  return /^\d{4}/.exec(String(car.registration_date ?? ""))?.[0] ?? "";
 }
 
 function unique(values) {
@@ -1190,6 +1239,7 @@ function applyLocalFilters(cars, filters = {}) {
   const minPrice = Number(filters.min_price_cash ?? 0);
   const maxPrice = Number(filters.max_price_cash ?? 0);
   const bodyType = String(filters.body_type ?? "").trim().toLowerCase();
+  const year = String(filters.year ?? "").trim();
 
   return marketableCars(cars).filter((car) => {
     const searchable = [
@@ -1209,6 +1259,7 @@ function applyLocalFilters(cars, filters = {}) {
     if (maxPrice > 0 && price > maxPrice) return false;
     // Mobil tanpa jenis (model belum diberi jenis di master) = "lainnya",
     // sama dengan aturan di API.
+    if (year && carYear(car) !== year) return false;
     if (bodyType && String(car.body_type || CAR_BODY_TYPE_OTHER).toLowerCase() !== bodyType) return false;
     return true;
   });

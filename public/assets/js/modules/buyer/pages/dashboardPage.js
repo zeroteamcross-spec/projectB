@@ -104,6 +104,9 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
       uiState.favoritesExpanded = !uiState.favoritesExpanded;
       rerender();
     },
+    openFavorites() {
+      currentContext?.router?.navigate("/buyer/favorites");
+    },
     openFilter(cars) {
       openBuyerFilterModal({
         cars,
