@@ -121,6 +121,10 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
         currentContext?.router?.navigate(publicContextService.carDetailPath(car.id));
       }
     },
+    // Hati merah pada kartu Home untuk mobil yang sudah difavoritkan.
+    isFavorite(car) {
+      return favoritesStore.isFavorited(car?.id);
+    },
     toggleFavorite(car) {
       return favoritesStore.toggle(car?.id).catch((error) => {
         showToast(error?.message || "Favorit gagal disimpan.", {
