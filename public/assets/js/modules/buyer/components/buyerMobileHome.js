@@ -31,7 +31,7 @@ export function BuyerMobileHome({
 
   const top = document.createElement("section");
   top.className = "byrm-top";
-  top.append(searchBar({ search, actions }));
+  top.append(searchBar({ search, actions, withFilter: false }));
   if (slider) {
     const sliderWrap = document.createElement("section");
     sliderWrap.className = "byrm-slider";
