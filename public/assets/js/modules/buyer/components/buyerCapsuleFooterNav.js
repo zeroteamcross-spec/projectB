@@ -339,16 +339,9 @@ function ensureCapsuleStyles() {
       color: #1f5b60;
     }
 
-    /* Favorit yang sedang dibuka: blok merah, ikon dan tulisan putih. */
-    #byr_nav_mobile_favorites.byr-capsule-nav__item--active {
-      background: #e53935;
-      border-radius: 16px;
-      height: 52px;
-      margin-inline: 2px;
-    }
-    #byr_nav_mobile_favorites.byr-capsule-nav__item--active .byr-capsule-nav__icon,
-    #byr_nav_mobile_favorites.byr-capsule-nav__item--active .byr-capsule-nav__label {
-      color: #ffffff;
+    /* Favorit yang sedang dibuka: hanya ikon hati yang merah. */
+    #byr_nav_mobile_favorites.byr-capsule-nav__item--active .byr-capsule-nav__icon {
+      color: #e53935;
     }
 
     .byr-capsule-nav__label {
