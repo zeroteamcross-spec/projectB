@@ -144,7 +144,14 @@ class CarService
             throw new NotFoundException('Mobil tidak ditemukan.');
         }
 
-        return CarMapper::toArray($car);
+        $mapped = CarMapper::toArray($car);
+
+        // Jenis mobil (SUV/MPV/...) dari Master Merek, sama seperti katalog.
+        if ($this->bodyTypes !== null) {
+            $mapped['body_type'] = $this->bodyTypes->typeFor($mapped['brand_name'] ?? '', $mapped['model_name'] ?? '');
+        }
+
+        return $mapped;
     }
 
     public function create(array $user, array $data): array

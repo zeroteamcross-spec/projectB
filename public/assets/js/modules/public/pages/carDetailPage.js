@@ -12,6 +12,7 @@ import { PublicPriceBlock } from "../components/publicPriceBlock.js";
 import { PublicSellerSummary } from "../components/publicSellerSummary.js";
 import { PublicSpecSummary } from "../components/publicSpecSummary.js";
 import { PublicStickyCta } from "../components/publicStickyCta.js";
+import { PublicMobileCarDetail } from "../components/publicMobileCarDetail.js";
 import { publicAffiliateTrackingService } from "../services/publicAffiliateTrackingService.js";
 import { publicContactService } from "../services/publicContactService.js";
 import { publicContextService } from "../services/publicContextService.js";
@@ -21,7 +22,13 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getListingLockStatus, getListingStatusMeta } from "../../../utils/transactionStatus.js";
 
-const PUBLIC_DETAIL_FALLBACK = "bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_18%,transparent),transparent_24%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_48%,var(--pb-public-canvas-end)_100%)]";
+const MOBILE_QUERY = "(max-width: 767px)";
+
+function isMobileViewport() {
+  return Boolean(window.matchMedia?.(MOBILE_QUERY).matches);
+}
+
+const PUBLIC_DETAIL_FALLBACK ="bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_18%,transparent),transparent_24%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_48%,var(--pb-public-canvas-end)_100%)]";
 
 export function PublicCarDetailPage({
   preview = false,
@@ -70,8 +77,15 @@ export function PublicCarDetailPage({
       render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath });
     },
     bindEvents(context) {
-      unsubscribe = appStore.subscribe(() => render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath }));
-      return () => unsubscribe?.();
+      const rerender = () => render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath });
+      unsubscribe = appStore.subscribe(rerender);
+      // Pindah antara tata letak HP dan desktop saat lebar layar berubah.
+      const media = window.matchMedia?.(MOBILE_QUERY);
+      media?.addEventListener?.("change", rerender);
+      return () => {
+        unsubscribe?.();
+        media?.removeEventListener?.("change", rerender);
+      };
     },
     unmount() {},
     dispose() {
@@ -137,6 +151,20 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
 
   if (!car) {
     root.replaceChildren(backgroundShell(backgroundVideoLayer, notFound(context, preview, previewBasePath)));
+    return;
+  }
+
+  // HP: desain detail mobil baru. Pratinjau seller/admin dan desktop tetap
+  // memakai tata letak lama di bawah.
+  if (!preview && isMobileViewport()) {
+    root.replaceChildren(PublicMobileCarDetail({
+      car,
+      images,
+      inspection,
+      onBack: () => context.router.navigate(publicContextService.catalogPath()),
+      onBook: (selectedCar) => startTransactionEntry(context, selectedCar),
+      onInfo: (selectedCar) => publicContactService.openWhatsAppConsultation(selectedCar),
+    }));
     return;
   }
 

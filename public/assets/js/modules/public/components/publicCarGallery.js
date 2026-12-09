@@ -90,7 +90,7 @@ function galleryCaption(car, count) {
   return floating;
 }
 
-function normalizeImages(car, images) {
+export function normalizeImages(car, images) {
   const source = [
     car?.cover_image,
     car?.cover_image_url,
@@ -131,7 +131,7 @@ function imageUrl(image) {
   return `/${value}`;
 }
 
-function fallbackCarImageUrl() {
+export function fallbackCarImageUrl() {
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620">
       <rect width="960" height="620" rx="48" fill="#faf4ed"/>
