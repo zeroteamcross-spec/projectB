@@ -18,6 +18,7 @@ final class CarBodyTypes
         'suv' => 'SUV',
         'mpv' => 'MPV',
         'hatchback' => 'Hatchback',
+        'citycar' => 'City Car',
         'sedan' => 'Sedan',
         'pickup' => 'Pick-up',
         self::OTHER => 'Lainnya',

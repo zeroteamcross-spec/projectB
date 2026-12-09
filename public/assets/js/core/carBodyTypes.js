@@ -4,10 +4,13 @@
  * `body_type` per mobil dan `meta.body_type_counts`. Daftar yang sama ada di
  * app/Modules/Cars/Support/CarBodyTypes.php.
  */
+// `always`: jenis utama yang selalu tampil di katalog meski showroom belum
+// punya mobilnya; jenis lain hanya tampil bila ada mobilnya.
 export const CAR_BODY_TYPES = Object.freeze([
-  { value: "suv", label: "SUV", icon: "carFront" },
-  { value: "mpv", label: "MPV", icon: "users" },
-  { value: "hatchback", label: "Hatchback", icon: "car" },
+  { value: "suv", label: "SUV", icon: "carFront", always: true },
+  { value: "mpv", label: "MPV", icon: "users", always: true },
+  { value: "hatchback", label: "Hatchback", icon: "car", always: true },
+  { value: "citycar", label: "City Car", icon: "car", always: true },
   { value: "sedan", label: "Sedan", icon: "carb" },
   { value: "pickup", label: "Pick-up", icon: "truck" },
   { value: "lainnya", label: "Lainnya", icon: "ellipsis" },

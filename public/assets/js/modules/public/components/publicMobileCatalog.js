@@ -106,9 +106,10 @@ export function PublicMobileCatalog({
 }
 
 /**
- * Deretan tombol jenis mobil yang bisa digeser. "Semua" selalu ada; jenis
- * lain hanya tampil bila showroom punya mobilnya (counts dari API), kecuali
- * jenis yang sedang aktif supaya tetap bisa dimatikan.
+ * Deretan tombol jenis mobil yang bisa digeser. "Semua" dan jenis utama
+ * (SUV, MPV, Hatchback, City Car) selalu ada; jenis lain hanya tampil bila
+ * showroom punya mobilnya (counts dari API), kecuali jenis yang sedang
+ * aktif supaya tetap bisa dimatikan.
  */
 function bodyTypeRow({ active = "", counts = null, onSelect } = {}) {
   const row = document.createElement("nav");
@@ -119,7 +120,7 @@ function bodyTypeRow({ active = "", counts = null, onSelect } = {}) {
   const options = [
     { value: "", label: "Semua", icon: "list" },
     ...CAR_BODY_TYPES.filter((type) => (
-      type.value === active || !counts || Number(counts[type.value] ?? 0) > 0
+      type.always || type.value === active || !counts || Number(counts[type.value] ?? 0) > 0
     )),
   ];
 
