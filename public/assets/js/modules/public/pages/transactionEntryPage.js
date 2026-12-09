@@ -11,6 +11,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { PublicAffiliateContextBanner } from "../components/publicAffiliateContextBanner.js";
 import { PublicCarTitleBlock } from "../components/publicCarTitleBlock.js";
+import { PublicMobileCheckout } from "../components/publicMobileCheckout.js";
 import { TransactionEntryForm } from "../components/transactionEntryForm.js";
 import { TransactionResultPanel } from "../components/transactionResultPanel.js";
 import { markGopayAutoOpened, resolvePaymentArtifacts, shouldAutoOpenGopay } from "../../transactions/paymentMethodSupport.js";
@@ -24,6 +25,12 @@ import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { googleLoginService } from "../../auth/services/googleLoginService.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
+
+const MOBILE_QUERY = "(max-width: 767px)";
+
+function isMobileViewport() {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(MOBILE_QUERY).matches;
+}
 
 const PUBLIC_TRANSACTION_FALLBACK = "bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_18%,transparent),transparent_24%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_48%,var(--pb-public-canvas-end)_100%)]";
 
@@ -101,7 +108,14 @@ export function TransactionEntryPage() {
     },
     bindEvents(context) {
       unsubscribe = appStore.subscribe(() => render(root, context, getBackgroundVideoLayer, paymentBanks));
-      return () => unsubscribe?.();
+      // Ganti tata letak HP/desktop saat lebar layar berubah.
+      const media = typeof window.matchMedia === "function" ? window.matchMedia(MOBILE_QUERY) : null;
+      const onMedia = () => render(root, context, getBackgroundVideoLayer, paymentBanks);
+      media?.addEventListener?.("change", onMedia);
+      return () => {
+        unsubscribe?.();
+        media?.removeEventListener?.("change", onMedia);
+      };
     },
     unmount() {
       unsubscribe?.();
@@ -161,6 +175,36 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
     root.replaceChildren(backgroundShell(backgroundVideoLayer, emptyState(context, lock.label || "Mobil tidak tersedia", "Mobil ini sudah dikunci transaksi dan tidak bisa dibeli ulang.")));
     return;
   }
+
+  // HP: desain Checkout untuk tamu dan buyer yang belum mengirim form.
+  // Hasil transaksi dan akun non-buyer tetap memakai tata letak lama.
+  if (isMobileViewport() && !entry.result && (!authStore.isAuthenticated() || isBuyer)) {
+    root.classList.remove("pb-24");
+    root.replaceChildren(PublicMobileCheckout({
+      car,
+      banner: affiliate
+        ? PublicAffiliateContextBanner({
+          affiliate,
+          onClear: () => {
+            publicContextService.clear();
+            context.router.navigate(`/transactions/new?car_id=${encodeURIComponent(car.id)}`);
+          },
+        })
+        : null,
+      form: transactionEntryState.form(),
+      paymentMode: transactionEntryState.paymentMode(),
+      banks: paymentBanks,
+      isGuest: !authStore.isAuthenticated(),
+      isSubmitting: Boolean(entry.isSubmitting),
+      error: entry.error ?? "",
+      onBack: () => context.router.navigate(publicContextService.carDetailPath(car.id)),
+      onChange: (values) => transactionEntryState.patchForm(values),
+      onSubmit: (values) => submitTransaction(car, values),
+      onGuestLogin: redirectToGoogleLogin,
+    }));
+    return;
+  }
+  root.classList.add("pb-24");
 
   const page = document.createElement("main");
   const hasRightPanel = Boolean(entry.result) || authStore.isAuthenticated();
