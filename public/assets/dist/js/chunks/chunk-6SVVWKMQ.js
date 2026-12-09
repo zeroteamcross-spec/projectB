@@ -526,9 +526,16 @@ import{E as yt,F as wt,a as et,e as nt,g as f,k as ht,l as gt,n as y,p as D,r as
       color: #1f5b60;
     }
 
-    /* Favorit yang sedang dibuka: hati merah. */
-    #byr_nav_mobile_favorites.byr-capsule-nav__item--active .byr-capsule-nav__icon {
-      color: #e53935;
+    /* Favorit yang sedang dibuka: blok merah, ikon dan tulisan putih. */
+    #byr_nav_mobile_favorites.byr-capsule-nav__item--active {
+      background: #e53935;
+      border-radius: 16px;
+      height: 52px;
+      margin-inline: 2px;
+    }
+    #byr_nav_mobile_favorites.byr-capsule-nav__item--active .byr-capsule-nav__icon,
+    #byr_nav_mobile_favorites.byr-capsule-nav__item--active .byr-capsule-nav__label {
+      color: #ffffff;
     }
 
     .byr-capsule-nav__label {

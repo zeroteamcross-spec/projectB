@@ -22,6 +22,7 @@ export function PublicFilterBottomSheet({
     return host;
   }
 
+  ensureFilterSheetStyles();
   const content = document.createElement("section");
   content.id = "pub_filter_modal_content";
   content.className = "grid min-w-0 gap-5";
@@ -57,6 +58,7 @@ export function PublicFilterBottomSheet({
   );
 
   const actions = document.createElement("section");
+  actions.id = "pub_filter_modal_actions";
   actions.className = "grid grid-cols-2 gap-3";
 
   const resetButton = Button({
@@ -95,7 +97,6 @@ export function PublicFilterBottomSheet({
   openModal(content, {
     key: FILTER_MODAL_KEY,
     title: "Filter Mobil",
-    description: "Filter lokal dari data mobil yang sudah tersedia di halaman.",
     size: "lg",
     footer: null,
     panelId: "pub_filter_modal",
@@ -106,6 +107,41 @@ export function PublicFilterBottomSheet({
   });
 
   return host;
+}
+
+const FILTER_STYLE_ID = "pb-public-filter-sheet-style";
+
+/**
+ * Tinggi modal mengikuti isi: tidak ada ruang kosong, tidak lebih tinggi
+ * dari layar yang benar-benar terlihat (dvh), dan tombol Reset/Terapkan
+ * selalu terlihat di bawah walau isinya perlu digulir.
+ */
+function ensureFilterSheetStyles() {
+  if (document.getElementById(FILTER_STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = FILTER_STYLE_ID;
+  style.textContent = `
+    #pub_filter_modal { height: auto; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); }
+    #pub_filter_modal_body { padding-bottom: 0; }
+    #pub_filter_modal_actions {
+      position: sticky; bottom: 0; z-index: 1;
+      margin: 0 -20px; padding: 12px 20px 16px;
+      background: rgba(255, 255, 255, 0.94);
+      border-top: 1px solid var(--pb-border);
+    }
+    @media (max-width: 767px) {
+      #pub_filter_modal_header { padding-top: 14px; padding-bottom: 12px; }
+      #pub_filter_modal_header p { line-height: 1.45; }
+      #pub_filter_modal_body { padding-top: 14px; }
+      #pub_filter_modal_content { gap: 16px; }
+      #pub_filter_modal_content > section { gap: 8px; }
+      #pub_filter_modal_content button[data-active] { min-height: 40px; padding-top: 4px; padding-bottom: 4px; }
+      #pub_filter_modal_content button[data-active] > span:first-child { width: 24px; height: 24px; }
+    }
+  `;
+  document.head.append(style);
 }
 
 function closePublicFilterModal() {
