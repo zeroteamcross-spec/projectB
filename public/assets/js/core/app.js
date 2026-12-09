@@ -391,6 +391,10 @@ export class ProjectBApp {
     } catch (error) {
       authStore.setContext({ user: null, actor: null, impersonation: null });
       return null;
+    } finally {
+      // Header publik menunggu tanda ini supaya tombol Login tidak sempat
+      // tampil sebentar untuk pengguna yang ternyata sudah login.
+      appStore.patchState("auth.checked", true, "auth:checked");
     }
   }
 

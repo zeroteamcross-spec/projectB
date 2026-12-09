@@ -30,6 +30,8 @@ export const appStore = new StateEngine({
     impersonation: null,
     isAuthenticated: false,
     role: "public",
+    // true setelah autologin pertama dijawab (berhasil atau tidak).
+    checked: false,
   },
   ui: {
     loading: false,

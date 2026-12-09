@@ -215,7 +215,11 @@ export class PublicShell {
     const showMobileFooter = isBuyerLoggedIn || isShowroomPage;
 
     if (this.headerNode) {
-      this.headerNode.classList.toggle("hidden", isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath));
+      // Selama status login belum dicek, header (logo + Login) belum
+      // ditampilkan: bagi yang sudah login header ini disembunyikan, jadi
+      // menampilkannya dulu membuatnya berkedip.
+      const authChecked = this.store?.get("auth.checked", true) ?? true;
+      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath));
       this.headerNode.classList.toggle("sm:block", false);
     }
 
