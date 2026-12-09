@@ -227,9 +227,9 @@ function render(root, context, flags) {
       bodyTypes: useBodyTypes
         ? { active: String(filters.body_type ?? ""), counts: meta.body_type_counts ?? null }
         : null,
-      // Baris Merk/Tahun/Transmisi (desain Katalog buyer) ikut tampil di HP
+      // Baris filter (tombol jenis + Filter) tampil di HP
       // bersama tombol jenis.
-      filterRow: useBodyTypes ? mobileFilterRow(filters, filterOptions) : null,
+      filterRow: useBodyTypes ? mobileFilterRow(filters) : null,
     });
     return;
   }
@@ -1125,52 +1125,19 @@ function buildFilterOptions(cars, locationMaster = null) {
   return {
     brands: unique(cars.map((car) => car.brand_name)),
     transmissions: unique(cars.map((car) => car.transmission)),
-    years: unique(cars.map(carYear)).reverse(),
     locations: masterLocationOptions(locationMaster),
   };
 }
 
 /**
- * Pil Merk/Tahun/Transmisi di HP. Pilihan diambil dari mobil yang sudah
- * termuat, sama seperti filter lengkap. Merek yang lebih dari satu (dipilih
- * lewat filter lengkap) tidak muat di satu pil, jadi dihitung di lencana
- * corong bersama filter lain yang tidak punya pil.
+ * Baris filter di HP: hanya tombol jenis mobil dan tombol Filter (pil
+ * Merk/Tahun/Transmisi tidak ditampilkan atas permintaan). Semua filter
+ * aktif dihitung di lencana tombol Filter.
  */
-const TRANSMISSION_LABELS = { automatic: "Otomatis", manual: "Manual" };
-
-function mobileFilterRow(filters, options) {
-  const brands = selectedBrands(filters);
-  const brand = brands.length === 1 ? brands[0] : "";
-  const year = String(filters.year ?? "");
-  const transmission = String(filters.transmission ?? "");
-  const shown = (brand ? 1 : 0) + (year ? 1 : 0) + (transmission ? 1 : 0);
-
+function mobileFilterRow(filters) {
   return {
-    hiddenCount: Math.max(0, activeFilterCount(filters) - shown),
-    selects: [
-      {
-        id: "pubm_filter_brand_select",
-        label: "Merk",
-        value: brand,
-        options: (options.brands ?? []).map((value) => [value, value]),
-        toFilters: (value) => ({ brand_name: "", brand_names: value ? [value] : [] }),
-      },
-      {
-        id: "pubm_filter_year_select",
-        label: "Tahun",
-        value: year,
-        options: (options.years ?? []).map((value) => [value, value]),
-        toFilters: (value) => ({ year: value }),
-      },
-      {
-        id: "pubm_filter_transmission_select",
-        label: "Transmisi",
-        value: transmission,
-        // Label sama dengan form mobil seller (automatic = Otomatis).
-        options: (options.transmissions ?? []).map((value) => [value, TRANSMISSION_LABELS[String(value).toLowerCase()] ?? value]),
-        toFilters: (value) => ({ transmission: value }),
-      },
-    ],
+    hiddenCount: activeFilterCount(filters),
+    selects: [],
   };
 }
 

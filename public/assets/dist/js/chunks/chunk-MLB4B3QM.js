@@ -1,0 +1,889 @@
+import{a as U}from"./chunk-ZJKH5Z2O.js";import{b as ue,c as W,d as Ma,h as Pa,i as Be,j as Ra,l as Ia,m as za,n as Oa,o as Fa,p as Da,q as Ha,s as Ua}from"./chunk-2MJKUIJ6.js";import{b as re}from"./chunk-LNOD7UU6.js";import{a as va,b as wa,c as de,d as $a,e as Ta,f as b,g as Ba,h as Te}from"./chunk-PK32TN5U.js";import{b as Sa,c as Ea,e as Aa,g as ce,h as Y}from"./chunk-VMARMLMK.js";import{b as ne,i as Ca,m as Na,o as ja}from"./chunk-2GRJHTG4.js";import{a as _a}from"./chunk-3Q62TT5B.js";import{a as $e}from"./chunk-U6Q637LZ.js";import{A as J,D as T,E as La,F as pe,H as O,a as le,b as ba,c as je,d as ha,e as ka,f as xa,g as y,h as ya,n as j,p as S,s as Me,u as E,v as g,w as $,y as M}from"./chunk-NHWBAYEB.js";import{c as A}from"./chunk-DJQM5VBU.js";var me={get(e,a=null){return y.get(`snapshot.${e}`,a)},set(e,a,t={}){y.patchState(`snapshot.${e}`,{data:a,fetchedAt:Date.now(),ttl:t.ttl??300,version:t.version??e,stale:!1},"snapshot:set")},markStale(e){let a=this.get(e,{});y.patchState(`snapshot.${e}`,{...a,stale:!0},"snapshot:stale")},clearRole(e){y.patchState(`snapshot.${e}`,{},"snapshot:clear-role")}};var Ga={async listUsers(e={},a={}){let t=new URLSearchParams;Object.entries(e).forEach(([o,i])=>{i!=null&&i!==""&&t.set(o,String(i))});let n=t.toString()?`?${t.toString()}`:"",r=await A.get(`/admin/users${n}`,a);return{users:r.data?.users??[],meta:r.meta??{}}},async pendingUsers(e={},a={}){let t=new URLSearchParams;Object.entries(e).forEach(([o,i])=>{i!=null&&i!==""&&t.set(o,String(i))});let n=t.toString()?`?${t.toString()}`:"",r=await A.get(`/auth/pending-users${n}`,a);return{users:r.data?.users??[],meta:r.meta??{}}},async userDetail(e,a={}){return(await A.get(`/users/${encodeURIComponent(e)}`,a)).data?.user??null},async approveUsers(e=[],a={}){let t=await A.post("/auth/approve-users",{user_ids:e.map(n=>Number(n)).filter(n=>Number.isInteger(n)&&n>0)},a);return{approvedCount:t.data?.approved_count??0,userIds:t.data?.user_ids??[],blocked:t.data?.blocked??[]}},async listSettlements(e={},a={}){let t=new URLSearchParams;Object.entries(e).forEach(([o,i])=>{i!=null&&i!==""&&t.set(o,String(i))});let n=t.toString()?`?${t.toString()}`:"",r=await A.get(`/admin/affiliate-settlements${n}`,a);return{settlements:r.data?.settlements??[],meta:r.meta??{}}},async settlementDetail(e,a={}){return(await A.get(`/admin/affiliate-settlements/${encodeURIComponent(e)}`,a)).data?.settlement??null},async listAffiliateLedgers(e={},a={}){let t=new URLSearchParams;Object.entries(e).forEach(([o,i])=>{i!=null&&i!==""&&t.set(o,String(i))});let n=t.toString()?`?${t.toString()}`:"",r=await A.get(`/admin/affiliate-ledgers${n}`,a);return{ledgers:r.data?.ledgers??[],meta:r.meta??{}}},async createSettlement(e={},a={}){return(await A.post("/admin/affiliate-settlements",e,a)).data?.settlement??null},async updateSettlementStatus(e,a={},t={}){return(await A.patch(`/admin/affiliate-settlements/${encodeURIComponent(e)}/status`,a,t)).data?.settlement??null},async settleSettlement(e,a={},t={}){return(await A.post(`/admin/affiliate-settlements/${encodeURIComponent(e)}/settle`,a,t)).data?.settlement??null},async cancelSettlement(e,a={},t={}){return(await A.post(`/admin/affiliate-settlements/${encodeURIComponent(e)}/cancel`,a,t)).data?.settlement??null},async startAffiliateImpersonation(e,a={}){let t=await A.post(`/admin/affiliates/${encodeURIComponent(e)}/impersonate`,{reason:typeof a?.reason=="string"?a.reason.trim():""});return this.applyImpersonationContext(t.data),t},async startSellerImpersonation(e,a={}){let t=await A.post(`/admin/sellers/${encodeURIComponent(e)}/impersonate`,{reason:typeof a?.reason=="string"?a.reason.trim():""});return this.applyImpersonationContext(t.data),t},async startImpersonation(e,a={}){let t=String(a?.targetRole??"").trim();if(t==="seller")return this.startSellerImpersonation(e,a);if(t==="affiliate_admin")return this.startAffiliateImpersonation(e,a);let n=await A.post("/admin/impersonations",{target_user_id:Number(e),reason:typeof a?.reason=="string"?a.reason.trim():""});return this.applyImpersonationContext(n.data),n},async stopImpersonation(){let e=await A.post("/admin/impersonations/stop",{});return this.applyImpersonationContext(e.data),e},applyImpersonationContext(e={}){y.destroyWorkingState(),me.clearRole("admin"),me.clearRole("seller"),me.clearRole("affiliate_admin"),y.patchState("app.routeHydrateError",null,"impersonation:clear-hydrate-error"),y.patchState("ui.sidebarOpen",!1,"impersonation:close-sidebar"),y.patchState("ui.sidebarCollapsed",!1,"impersonation:expand-sidebar"),S.setContext({user:e?.user??null,actor:e?.actor??null,impersonation:e?.impersonation??null})}};var mn=Object.freeze({googleLoginDefaultEnabled:!0,showLegacyLoginLinks:!1});function Pe(e="buyer"){return`/google-login/${{buyer:"buyer",seller:"seller",admin:"admin",affiliate_admin:"affiliate",affiliate:"affiliate",public:"buyer"}[e]??"buyer"}`}function Re(e="buyer"){return mn.googleLoginDefaultEnabled?Pe(e):"/auth"}var F="public",gn="admin",Ie="super_admin",Ka={public:"/",buyer:"/buyer",seller:"/seller",admin:"/admin",super_admin:"/super-admin",affiliate_admin:"/affiliate",seller_staff:"/seller"};function Zo({auth:e}={}){return function({route:t,location:n}){if(!t)return oe(t);let r=e?.isAuthenticated?.()??!1,o=e?.user?.()??{},i=e?.role?.()??F;if(r&&!o.is_approved&&i==="seller"&&n.path!=="/google-login/complete"&&n.path!=="/daftar-showroom")return{type:"redirect",path:"/google-login/complete?status=pending_approval&role=seller",meta:{reason:"unapproved-seller-redirect"}};if(n.path==="/google-login")return i===Ie?oe(t):{type:"redirect",path:ze(),meta:{currentRole:i,blockedRouteName:t.name,blockedPath:n.path,reason:"google-login-chooser-restricted"}};if(t.authRequired)return!r||i===F?qa({route:t,location:n,requiredRole:t.role??i??F}):oe(t);let s=t.role??F;return s===F?oe(t):!r||i===F?qa({route:t,location:n,requiredRole:s}):t.ownerOnly&&i!=="seller"?Ja({route:t,currentRole:i,requiredRole:"seller",fromPath:n.path}):!fn(i,s)&&!bn(i,s)?Ja({route:t,currentRole:i,requiredRole:s,fromPath:n.path}):oe(t)}}function fn(e,a){return Array.isArray(a)?a.includes(e):e===a}function bn(e,a){return e===Ie||e===gn&&a!==F}function oe(e){return{type:"allow",route:e}}function qa({route:e,location:a,requiredRole:t}){return{type:"redirect",path:xn(t,a.path),meta:{requiredRole:t,blockedRouteName:e.name,blockedPath:a.path,reason:"unauthenticated"}}}function Ja({route:e,currentRole:a,requiredRole:t,fromPath:n}){return{type:"redirect",path:kn(a),meta:{currentRole:a,requiredRole:t,blockedRouteName:e.name,blockedPath:n,reason:"role-mismatch",message:hn(a,t)}}}function hn(e,a){let t=Array.isArray(a)?a[0]:a;return`Akun ${re(e)} tidak dapat membuka area ${re(t)}.`}function kn(e){return Ka[e]??Ka.public}function xn(e,a){let t=Array.isArray(e)?e[0]:e,n=t===F?Re("buyer"):yn(t),r=new URLSearchParams;return r.set("from",a),`${n}?${r.toString()}`}function yn(e){return je()===Wa(e)?`/login/${Wa(e)}`:Pe(e)}function Wa(e){return e==="affiliate_admin"?"affiliate":e===Ie?"admin":e}var _n=["admin","seller","affiliate"];function ze(){let e=je();return _n.includes(e)?`/login/${e}`:Re("buyer")}var vn=3e4,Oe=new Map,ge=new Map,fe={async list({page:e=1,limit:a=12,filters:t={},affiliateSlug:n="",showroomSlug:r=""}={},o={}){let i=Ya(n),s=Ya(r),l=null,c=null;if(i){let v=await g.activateAffiliateBySlug(i,o);if(!v)return{cars:[],meta:{}};l=v.sellerUserId}if(s){let v=await g.activateShowroomBySlug(s,o);if(!v)return{cars:[],meta:{}};c=v.id}let d=Object.fromEntries(Object.entries(t).filter(([v,w])=>v!=="brand_names"&&w!==""&&w!==null&&w!==void 0)),p={page:Va(e,1),limit:Va(a,12),...d,listing_status:"published"};l?p.seller_user_id=l:c&&(p.showroom_id=c);let u=l||c?p:g.applyCatalogFilters(p),m=wn({affiliateSlug:i,showroomSlug:s,filters:u}),f=Sn(m);if(f)return f;let _=ge.get(m);if(_)return _;let x=Me.list(u,o).then(v=>(Oe.set(m,{data:v,expiresAt:Date.now()+vn}),v));return o.signal||(ge.set(m,x),x.then(()=>ge.delete(m),()=>ge.delete(m))),x},async detail(e,a={}){let t=null,n=null;if(a.affiliateSlug){let p=await g.activateAffiliateBySlug(a.affiliateSlug,a);if(!p)return null;t=p.sellerUserId}if(a.showroomSlug){let p=await g.activateShowroomBySlug(a.showroomSlug,a);if(!p)return null;n=p.id}let r=null;try{r=await Me.detail(e,a)}catch(p){if(p.status===404)return null;throw p}if(!r||t&&Number(r.seller_user_id)!==Number(t)||n&&Number(r.showroom_id)!==Number(n))return null;let o=String(r.listing_status??"").toLowerCase()==="published",i=["partial","completed"].includes(String(r.inspection_summary_status??"").toLowerCase()),[s,l]=await Promise.allSettled([o?va.listByCar(e,a):Promise.resolve([]),o&&i?wa.byCar(e,a):Promise.resolve(null)]),c=s.status==="fulfilled"?s.value:[],d=l.status==="fulfilled"?l.value:null;return{car:{...r,images:c.length?c:r.images??[]},images:c,inspection:d}}};function Ya(e){return String(e??"").trim().toLowerCase()}function Va(e,a){let t=Number(e);return Number.isFinite(t)&&t>0?Math.floor(t):a}function wn({affiliateSlug:e="",showroomSlug:a="",filters:t={}}={}){return JSON.stringify({affiliateSlug:e,showroomSlug:a,filters:Fe(t)})}function Fe(e){return Array.isArray(e)?e.map(a=>Fe(a)):e&&typeof e=="object"?Object.fromEntries(Object.keys(e).sort().map(a=>[a,Fe(e[a])])):e}function Sn(e){let a=Oe.get(e);return a?a.expiresAt<=Date.now()?(Oe.delete(e),null):a.data:null}var En={brand:{logoMark:"",logoWordmark:""},placeholders:{carCard:"",showroom:""},illustrations:{emptyState:""}};function be(e,a=""){let t=String(e??"").trim();return/^(https?:|data:|blob:)/.test(t)||t.startsWith("/")?t:t.split(".").reduce((n,r)=>n&&r in n?n[r]:a,En)}var An="/admin/design-studio-v2";function si({store:e=null,currentUser:a=null}={}){let n=(a??e?.get?.("auth.user",null)??null)?.role??e?.get?.("auth.role","public")??"public",r=!!e?.get?.("runtime.designStudioV2.enabled",!1),o=!!e?.get?.("runtime.designStudioV2.designMode",!1);return r&&o&&n==="super_admin"}function li(){return{href:An,label:"Design Studio V2",icon:"sparkles"}}var Cn="block h-auto w-auto max-h-12 max-w-[200px] object-contain";function Xa(e,a=[],{markClass:t="",imageClass:n=Cn,markLogoClass:r="flex w-full min-w-0 flex-1 items-center",iconName:o=null,iconClass:i="block h-5 w-5 leading-none",pakaiLogo:s=!0,logoUrlOverride:l=""}={}){if(!e)return!1;e.replaceChildren();let c=l||E.uploadedLogoUrl,d=s?be(c):"",p=a.filter(Boolean);if(d){e.className=r,he(e);let u=document.createElement("img");return u.src=d,u.alt=E.appName,u.className=n,u.addEventListener("error",()=>{e.className=t,e.replaceChildren(j(o??E.logoIcon,{className:i})),p.forEach(he)},{once:!0}),e.append(u),p.forEach(Ln),!0}return e.className=t,he(e),e.append(j(o??E.logoIcon,{className:i})),p.forEach(he),!1}function Ln(e){e.hidden=!0,e.style.display="none"}function he(e){e.hidden=!1,e.style.removeProperty("display")}function Qa({error:e=null,onDismiss:a=null}={}){if(!e)return null;let t=document.createElement("section");t.className=$.alert.error;let n=document.createElement("div");n.className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between";let r=document.createElement("div");r.className="grid gap-1";let o=document.createElement("p");o.className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]",o.textContent="Route hydrate";let i=document.createElement("strong");i.className="text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]",i.textContent="Hydrate route gagal";let s=document.createElement("p");s.className=$.alert.errorMeta,s.textContent=e.path?`Route: ${e.path}${e.routeName?` | ${e.routeName}`:""}`:"Route aktif gagal dihydrate.";let l=document.createElement("p");if(l.className="text-xs text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]",l.textContent=e.message||"Terjadi kegagalan saat menyiapkan data page.",r.append(o,i,s,l),n.append(r),typeof a=="function"){let c=T({label:"Tutup",variant:"secondary",onClick:a});c.classList.add("w-fit"),n.append(c)}return t.append(n),t}function Za(e,a,{redirectTo:t="/admin"}={}){if(!e)return;let n=a?.get("auth.impersonation",null)??null;if(!n?.is_impersonating){e.classList.add("hidden"),e.replaceChildren();return}e.classList.remove("hidden");let r=document.createElement("div");r.id="global_impersonation_banner",r.className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--pb-warning)_42%,white)] bg-[color-mix(in_srgb,var(--pb-warning)_8%,white)] px-4 py-3 text-xs text-[color-mix(in_srgb,var(--pb-warning)_84%,black)] shadow-sm md:flex-row md:items-center md:justify-between";let o=document.createElement("div");o.className="grid min-w-0 gap-1";let s=String(n.impersonated_role??n.target?.role??"").trim()==="seller"?"Seller":"Marketing",l=n.target?.name??n.target?.email??s,c=n.actor?.name??n.actor?.email??"Admin",d=document.createElement("strong");d.className="break-words",d.textContent=`Anda sedang login sebagai ${s}: ${l}`;let p=document.createElement("span");p.className="break-words text-[color-mix(in_srgb,var(--pb-warning)_84%,black)]",p.textContent=`Admin asli: ${c}`;let u=document.createElement("button");u.id="global_impersonation_return_button",u.type="button",u.className=`${$.button.base} ${$.button.secondary}`,u.textContent="Kembali ke Admin",u.addEventListener("click",async()=>{u.disabled=!0,u.textContent="Memproses...";try{await Ga.stopImpersonation(),M("Kembali ke akun admin.",{type:"success"}),ne(t)}catch(m){M(m.message||"Gagal menghentikan impersonation.",{type:"error"}),u.disabled=!1,u.textContent="Kembali ke Admin"}}),o.append(d,p),r.append(o,u),e.replaceChildren(r)}var Nn=Object.freeze(["/daftar-showroom","/login/seller","/google-login/buyer"]),Ue=new RegExp(`^(?:${ya.join("|")})$`);function Ge(e){let a=String(e??"").match(/^\/([^/]+)/);return a&&!Ue.test(a[1])?a[1]:""}var jn=Object.freeze(["cars","transactions","login"]);function Mn(e){let a=String(e??"/").split("?",1)[0];if(a==="/"||a==="")return!!g.customDomainShowroomSlug();let t=a.replace(/^\/+|\/+$/g,"").split("/");if(t.length>2||t.some(r=>r==="")||!Ge(a)||t.length===2&&jn.includes(t[1]))return!1;let n=String(g.invalidSlug()??"").toLowerCase();return!n||!t.some(r=>r.toLowerCase()===n)}var et="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--pb-radius-xl)] bg-[linear-gradient(135deg,var(--pb-brand-primary),var(--pb-brand-accent),var(--pb-brand-secondary))] text-white leading-none shadow-[var(--pb-shadow-card)]",ke=class{constructor({store:a}={}){this.store=a,this.root=null,this.outlet=document.createElement("main"),this.outlet.className=$.brand.page,this.headerNode=null,this.actionLink=null,this.bannerHost=null,this.alertHost=document.createElement("div"),this.alertHost.className="mx-auto w-full max-w-[1200px] px-4 pt-4 sm:px-6 2xl:max-w-[1240px]",this.unsubscribe=null}render(){return this.root||(this.root=document.createElement("div"),this.root.className=$.layout.publicRoot,J(this.root,"shell.public.root"),this.headerNode=this.header(),this.outlet.className=$.layout.publicMain,this.mobileFooterContainer=document.createElement("div"),this.root.append(this.headerNode,this.alertHost,this.outlet,this.mobileFooterContainer),this.unsubscribe=this.store?.subscribe?.(()=>this.syncActionLink())??null,window.addEventListener("popstate",()=>this.syncActionLink())),this.syncActionLink(),this.renderHydrateAlert(),this.root}header(){let a=document.createElement("header");a.className="sticky top-0 z-30 border-b border-[var(--pb-border)] bg-[var(--pb-shell-public-header)] shadow-[var(--pb-shadow-soft)] backdrop-blur-xl",J(a,"shell.public.header");let t=document.createElement("div");t.className="mx-auto flex min-w-0 w-full max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-6 2xl:max-w-[1240px]";let n=document.createElement("a");n.href="/",n.className="flex min-w-0 flex-1 items-center gap-2.5 no-underline",this.brandLinkNode=n;let r=document.createElement("span"),o=document.createElement("span");o.className="grid min-w-0";let i=document.createElement("strong");i.className=`min-w-0 truncate text-sm font-bold tracking-normal ${$.text.gradientBrand}`,i.textContent=E.appName;let s=document.createElement("span");s.className="hidden text-[10px] font-medium text-[var(--pb-text-muted)] sm:block",s.textContent="Showroom mobil pilihan",o.append(i,s);let l=window.location.pathname||"/";at(r,[o],l),n.append(r,o);let c=document.createElement("div");c.className="flex shrink-0 items-center gap-1.5 sm:gap-2";let d=document.createElement("a");return this.actionLink=d,d.className="inline-flex h-10 shrink-0 items-center justify-center rounded-[var(--pb-radius-xl)] border border-[var(--pb-border)] bg-[var(--pb-btn-secondary-bg)] px-3 text-xs font-semibold text-[var(--pb-btn-secondary-text)] leading-none shadow-[var(--pb-shadow-soft)] transition hover:brightness-95",d.setAttribute("aria-label","Akun"),this.syncActionLink(),c.append(d),t.append(n,c),this.bannerHost=document.createElement("div"),this.bannerHost.id="public_impersonation_banner_host",this.bannerHost.className="mx-auto hidden w-full max-w-[1200px] px-4 pb-3 pt-2 sm:px-6 2xl:max-w-[1240px]",this.brandTitleNode=i,this.brandSubtitleNode=s,this.brandMarkNode=r,this.brandCopyNode=o,a.append(t),a.append(this.bannerHost),a}contentOutlet(){return this.outlet}syncActionLink(){let a=window.location.pathname||"/";if(g.syncBrandingFromPath(a),!this.actionLink)return;let t=this.store?.get("auth.isAuthenticated",!1)??!1,n=this.store?.get("auth.role","public")??"public",r=t?zn(n):De()??He();this.actionLink.style.display=!t&&$n()?"none":"",this.brandTitleNode&&(this.brandTitleNode.textContent=E.appName),this.brandSubtitleNode&&(this.brandSubtitleNode.textContent=E.appTagline||"Showroom mobil pilihan"),at(this.brandMarkNode,[this.brandCopyNode],a),this.brandLinkNode&&(this.brandLinkNode.href=In(a)),this.actionLink.href=r,this.actionLink.title=t?"Dashboard akun":"Masuk";let o=t&&r==="/buyer";this.actionLink.classList.toggle("w-10",t&&!o),this.actionLink.classList.toggle("px-0",t&&!o),this.actionLink.classList.toggle("px-3",!t||o),this.actionLink.replaceChildren(t?o?document.createTextNode("Back To Home"):j("user",{className:"block h-4 w-4 leading-none"}):document.createTextNode("Login")),this.renderImpersonationBanner();let i=t&&n==="buyer",s=g.customDomainShowroomSlug()&&g.isCustomDomainShowroomPath(a),l=a==="/"&&!g.customDomainShowroomSlug(),c=/^\/(?:s|showrooms)\/[^/]+/.test(a)||!!Ge(a)||!!s,d=i||c;if(this.headerNode&&(this.headerNode.classList.toggle("hidden",t||l||Mn(a)),this.headerNode.classList.toggle("sm:block",!1)),this.mobileFooterContainer)if(this.mobileFooterContainer.replaceChildren(),d){let p=window.location.pathname||"/",u=ja({activePath:p,onNavigate:f=>{if(!i){ne(De()??He());return}ne(f)}});this.mobileFooterContainer.append(u);let m=u.getBoundingClientRect().height;document.documentElement.style.setProperty("--pb-mobile-footer-height",`${m}px`)}else document.documentElement.style.setProperty("--pb-mobile-footer-height","0px")}dispose(){this.unsubscribe?.()}};function $n(){let e=window.location.pathname||"/",a=e.length>1?e.replace(/\/$/,""):e;return Nn.includes(a)}function Tn(){return E.logoIcon==="bell"?"brandMark":E.logoIcon}function Bn(){let e=g.activeShowroom(),a=String(e?.showroom?.header_logo_url??"").trim();if(a)return a;let t=g.activeAffiliate();return String(t?.showroom?.header_logo_url??"").trim()}var tt=new Set(["cars","transactions","login"]);function Pn(e){let a=String(e??""),t=g.customDomainShowroomSlug();if(t&&g.isCustomDomainShowroomPath(a))return t;let n=a.match(/^\/(?:showrooms|s)\/([^/]+)/);if(n)return n[1];let r=a.match(/^\/([^/]+)(?:\/([^/]+))?/);return r&&(!r[2]||tt.has(r[2]))?Ge(a):""}function Rn(e){let a=String(e??""),t=a.match(/^\/(?:af|a)\/([^/]+)/);if(t)return t[1];let n=a.match(/^\/([^/]+)\/([^/]+)/);return n&&!Ue.test(n[1])&&!tt.has(n[2])?n[2]:""}function nt(e){let a=Pn(e).toLowerCase();if(a)return g.activeShowroom()?.slug?.toLowerCase?.()===a;let t=Rn(e).toLowerCase();return t?g.activeAffiliate()?.slug?.toLowerCase?.()===t:!0}function at(e,a,t){if(!e)return;let n=!nt(t);if(a.forEach(r=>{r&&(r.hidden=n,n?r.style.display="none":r.style.removeProperty("display"))}),n){e.className=et,e.replaceChildren(),e.style.visibility="hidden";return}e.style.removeProperty("visibility"),Xa(e,a,{markClass:et,iconName:Tn(),logoUrlOverride:Bn()})}function In(e){return nt(e)?g.catalogPath():"/public"}function zn(e){return e==="admin"?"/admin":e==="affiliate_admin"?"/affiliate":e==="seller"?"/seller":e==="buyer"?"/buyer":"/"}function De(){let e=window.location.pathname||"/",a=g.customDomainShowroomSlug();if(a&&g.isCustomDomainShowroomPath(e))return`/${encodeURIComponent(a)}/login`;let t=e.match(/^\/(?:s|showrooms)\/([^/]+)$/);if(t)return`/${t[1]}/login`;let n=e.match(/^\/([^/]+)$/);return n&&!Ue.test(n[1])?`/${n[1]}/login`:null}function He(){return ze()}function Ke(){return De()??He()}ke.prototype.renderImpersonationBanner=function(){Za(this.bannerHost,this.store,{redirectTo:"/admin"})};ke.prototype.renderHydrateAlert=function(){if(!this.alertHost)return;let a=this.store?.get("app.routeHydrateError",null)??null,t=Qa({error:a,onDismiss:()=>this.store?.patchState("app.routeHydrateError",null,"route:hydrate-error-dismiss")});this.alertHost.classList.toggle("hidden",!t),this.alertHost.replaceChildren(...t?[t]:[])};var On=500,ve=[],Je=new Set,ie=new Set,rt=new Map,xe=new Map,qe=null,ye=!1,Xe={enqueueCars(e=[],a={}){let t=String(a.affiliateSlug??"").trim(),n=String(a.showroomSlug??"").trim();(Array.isArray(e)?e:[]).forEach(o=>{let i=Ve(o?.id);!i||Je.has(i)||ie.has(i)||We(i)||(Je.add(i),ve.push({id:i,affiliateSlug:t,showroomSlug:n}))}),_e()},async detailOrFetch(e,a={}){let t=Ve(e),n=We(t);if(n)return Ye(t,n),n;let r=await ot(t,e,a);return ie.add(t),it(t,r),Ye(t,r),r}};function _e(){qe||ye||ve.length===0||(qe=window.setTimeout(()=>{qe=null,Fn()},On))}async function Fn(){if(ye||ve.length===0){_e();return}let e=ve.shift();if(Je.delete(e.id),ie.has(e.id)||We(e.id)){_e();return}ye=!0;try{if(e.affiliateSlug&&!Dn(e.affiliateSlug)||e.showroomSlug&&!Hn(e.showroomSlug))return;let a=await ot(e.id,e.id,{affiliateSlug:e.affiliateSlug,showroomSlug:e.showroomSlug});ie.add(e.id),it(e.id,a),Ye(e.id,a)}catch{}finally{ye=!1,_e()}}function ot(e,a,t={}){if(xe.has(e))return xe.get(e);let n=fe.detail(a,t).finally(()=>{xe.delete(e)});return xe.set(e,n),n}function it(e,a){!e||!a||(ie.add(e),rt.set(e,a))}function We(e){return e?rt.get(e)??null:null}function Ye(e,a){if(!e||!a)return;let t=y.get("app.currentRoute",null),n=Ve(t?.params?.id),r=String(t?.name??"");n!==e||!r.includes("car-detail")||y.patchState("working.publicCarDetail.detail",{data:a,hydratedAt:Date.now()},"public:car-detail-preload-hit")}function Ve(e){return String(e??"").trim()||""}function Dn(e){let a=y.get("app.currentRoute",null),t=String(e??"").trim().toLowerCase();return t?String(a?.name??"").includes("affiliate")?String(a?.params?.marketingSlug??a?.params?.slug??"").trim().toLowerCase()===t:!1:!0}function Hn(e){let a=y.get("app.currentRoute",null),t=String(e??"").trim().toLowerCase();return t?String(a?.name??"").includes("affiliate")?!1:String(a?.params?.slug??"").trim().toLowerCase()===t:!0}function st(e,{query:a="",expanded:t=!1,selected:n=[]}={}){let r=[...new Set((Array.isArray(e)?e:[]).map(u=>String(u??"").trim()).filter(Boolean))],o=String(a??"").trim().toLocaleLowerCase("id-ID"),i=o?r.filter(u=>u.toLocaleLowerCase("id-ID").includes(o)):r;if(t)return{matches:i,cities:i,hasMore:!1};let s=8,l=[...new Set((Array.isArray(n)?n:[]).map(u=>String(u??"").trim()).filter(u=>u&&i.includes(u)))].slice(0,s),c=new Set(l),d=i.filter(u=>!c.has(u)),p=[...l,...d.slice(0,Math.max(0,s-l.length))];return{matches:i,cities:p,hasMore:i.length>p.length}}function lt(e,a,t=[]){let n=String(a??"");if(!n||!t.includes(n))return[...Array.isArray(e)?e:[]];let r=new Set((Array.isArray(e)?e:[]).map(String).filter(Boolean));return r.has(n)?r.delete(n):r.add(n),[...r]}var dt="pub-local-filter-modal";function Ze({open:e=!1,filters:a={},options:t={},onApply:n=null,onClose:r=null,onReset:o=null}={}){let i=document.createElement("span");if(i.hidden=!0,!e)return Gn(),i;let s=document.createElement("section");s.id="pub_filter_modal_content",s.className="grid min-w-0 gap-5";let l={brands:Vn(a),locations:Xn(a).map(Qn).filter(Boolean)};s.append(ct("Merek",Qe(t.brands??[],"Semua merek").map(u=>({label:u.label,value:u.value,icon:"car",active:u.value===""?l.brands.length===0:l.brands.includes(u.value),onClick:(m,f)=>{u.value===""?l.brands=[]:l.brands=Zn(l.brands,u.value),Wn(f,l.brands)}}))),ct("Transmisi",Qe(t.transmissions??[],"Semua transmisi").map(u=>({label:u.label,value:u.value,icon:"sort",active:String(a.transmission??"")===u.value,onClick:(m,f)=>Yn(m,f)})),"transmission"),qn(t.locations??[],l),Kn(a));let c=document.createElement("section");c.className="grid grid-cols-2 gap-3";let d=T({label:"Reset",variant:"secondary",onClick:()=>{pe({notify:!1}),o?.()},designHook:"shared.button.secondary"});d.id="pub_filter_reset_button",d.classList.add("w-full","min-h-11","px-4","py-2","text-xs");let p=T({label:"Terapkan",onClick:()=>{pe({notify:!1});let u=Jn(s);n?.({...u,brand_name:"",brand_names:[...l.brands],location_name:"",location_names:[...l.locations]})},designHook:"shared.button.primary"});return p.id="pub_filter_apply_button",p.classList.add("w-full","min-h-11","px-4","py-2","text-xs"),c.append(d,p),s.append(c),La(s,{key:dt,title:"Filter Mobil",description:"Filter lokal dari data mobil yang sudah tersedia di halaman.",size:"lg",footer:null,panelId:"pub_filter_modal",headerId:"pub_filter_modal_header",bodyId:"pub_filter_modal_body",closeButtonId:"pub_filter_modal_close_button",onClose:r}),i}function Gn(){y.get("ui.modal",null)?.key===dt&&pe({notify:!1})}function Kn(e){let a=document.createElement("section");return a.className="grid gap-4",a.append(Te({name:"min_price_cash",type:"number",label:"Harga minimum",value:e.min_price_cash??"",placeholder:"Contoh 100000000"}),Te({name:"max_price_cash",type:"number",label:"Harga maksimum",value:e.max_price_cash??"",placeholder:"Contoh 300000000"})),a}function qn(e,a){let t=document.createElement("section");t.id="pub_filter_location_section",t.className="grid min-w-0 gap-3";let n=we("h3","text-xs font-black text-[var(--pb-text)]","Lokasi"),r=document.createElement("input");r.id="pub_filter_location_search_input",r.type="search",r.placeholder="Cari kota",r.setAttribute("aria-label","Cari kota"),r.autocomplete="off",r.className="min-h-10 w-full rounded-xl border border-[var(--pb-border)] bg-white px-3 py-2 text-xs text-[var(--pb-text-strong)] outline-none focus:border-[var(--pb-brand-primary)]";let o=document.createElement("div");o.id="pub_filter_location_options",o.className="grid grid-cols-2 gap-2 sm:grid-cols-3";let i=T({label:"Tampilkan Semua Kota",variant:"netral"});i.id="pub_filter_location_show_all_button",i.classList.add("w-fit","min-h-9","px-3","text-xs");let s=!1,l=[...new Set(e.map(String).map(d=>d.trim()).filter(Boolean))];function c(){let{matches:d,cities:p}=st(l,{query:r.value,expanded:s,selected:a.locations}),u=Qe(p,"Semua lokasi");o.replaceChildren(),u.forEach(({value:m,label:f})=>{let _=m===""?a.locations.length===0:a.locations.includes(m),x=document.createElement("button");x.type="button",x.dataset.active=String(_),x.dataset.value=m,x.setAttribute("aria-pressed",String(_)),x.className=Se(_),x.append(pt({icon:"location"}),we("span","min-w-0 truncate text-left",f)),x.addEventListener("click",()=>{a.locations=m===""?[]:lt(a.locations,m,p),c()}),o.append(x)}),d.length||o.append(we("p","col-span-full text-xs text-[var(--pb-text-muted)]","Kota tidak ditemukan.")),i.hidden=d.length<=8,i.textContent=s?"Tampilkan Lebih Sedikit":"Tampilkan Semua Kota",i.setAttribute("aria-expanded",String(s)),i.setAttribute("aria-controls",o.id)}return r.addEventListener("input",c),i.addEventListener("click",()=>{s=!s,c()}),t.append(n,r,o,i),c(),t}function Jn(e){let a={transmission:"",location_name:"",min_price_cash:"",max_price_cash:""};return e.querySelectorAll("[data-filter-name]").forEach(t=>{t.dataset.active==="true"&&(a[t.dataset.filterName]=t.dataset.value??"")}),e.querySelectorAll("input").forEach(t=>{a[t.name]=t.value??""}),a}function ct(e,a,t=""){let n=document.createElement("section");n.className="grid min-w-0 gap-3";let r=document.createElement("h3");r.className="text-xs font-black text-[var(--pb-text)]",r.textContent=e;let o=document.createElement("section");o.className="grid grid-cols-2 gap-2 sm:grid-cols-3";let i=[];return a.forEach(s=>{let l=document.createElement("button");l.type="button",l.className=Se(s.active),l.dataset.active=s.active?"true":"false",l.dataset.value=s.value??"",t&&(l.dataset.filterName=t),l.append(pt({icon:s.icon}),we("span","min-w-0 truncate text-left",s.label)),l.addEventListener("click",()=>s.onClick(l,i)),i.push(l),o.append(l)}),n.append(r,o),n}function Se(e){return e?"inline-flex min-w-0 items-center gap-2 rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-brand-primary)_30%,var(--pb-border))] bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-3 py-2 text-xs font-black text-[var(--pb-brand-secondary)]":"inline-flex min-w-0 items-center gap-2 rounded-[1rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] px-3 py-2 text-xs font-bold text-[var(--pb-text-strong)] transition hover:bg-[var(--pb-surface-muted)]"}function Wn(e,a){let t=new Set(a.map(String));e.forEach(n=>{let r=String(n.dataset.value??""),o=r===""?t.size===0:t.has(r);n.dataset.active=o?"true":"false",n.className=Se(o)})}function Yn(e,a){a.forEach(t=>{let n=t===e;t.dataset.active=n?"true":"false",t.className=Se(n)})}function Vn(e){if(Array.isArray(e?.brand_names))return[...new Set(e.brand_names.map(String).filter(Boolean))];let a=String(e?.brand_name??"");return a?[a]:[]}function Xn(e){if(Array.isArray(e?.location_names))return[...new Set(e.location_names.map(String).filter(Boolean))];let a=String(e?.location_name??"");return a?[a]:[]}function Qn(e){return String(e??"").trim().replace(/^kabupaten\s+/i,"")}function Zn(e,a){let t=new Set((Array.isArray(e)?e:[]).map(String).filter(Boolean));return t.has(a)?t.delete(a):t.add(a),[...t]}function pt({icon:e="info"}={}){let a=document.createElement("span");return a.className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--pb-brand-secondary)]",a.append(j(e,{className:"h-4 w-4"})),a}function we(e,a,t){let n=document.createElement(e);return n.className=a,n.textContent=t,n}function Qe(e,a){return[{value:"",label:a},...e.filter(Boolean).map(t=>({value:t,label:t}))]}var ea=[{value:"newest",label:"Terbaru"},{value:"promo",label:"Promo"},{value:"price-low",label:"Termurah"},{value:"mileage-low",label:"KM rendah"}];function mt({user:e=null,showroom:a=null,slider:t=null,cars:n=[],loading:r=!1,search:o="",filterCount:i=0,sort:s="newest",canLoadMore:l=!1,isLoadingMore:c=!1,headerNav:d=null,bodyTypes:p=null,filterRow:u=null,actions:m={}}={}){let f=document.createElement("section");f.id="pubm_page",f.className="byrm byrm--public",f.dataset.ds="catalog.mobile";let _=document.createElement("section");if(_.className="byrm-top",_.append(za({search:o,actions:m,filterCount:i,placeholder:u?"Cari merk, tipe, atau model mobil":"Cari mobil impianmu",withFilter:!u})),u)_.append(Ua({...u,extra:p?ut({...p,onSelect:m.bodyType}):null,onOpenFilter:m.openFilter}));else if(p)_.append(ut({...p,onSelect:m.bodyType}));else if(t){let K=document.createElement("section");K.className="byrm-slider",K.append(t),_.append(K)}let x=document.createElement("section");x.className="byrm-body";let v=String(p?.active??""),w=Oa({id:"pubm_catalog_section",title:o||i?"Hasil Pencarian":v?`Mobil ${Aa(v)}`:"Koleksi Mobil"});return w.querySelector(".byrm-section__head")?.append(er({sort:s,onSort:m.sort})),r&&!n.length?w.append(Da(4)):n.length?(w.append(Fa("pubm_catalog_grid",n,m)),w.append(ar({canLoadMore:l,isLoadingMore:c,onLoadMore:m.loadMore}))):w.append(Ha(o||i||v?"Mobil tidak ditemukan. Ubah kata kunci atau filter untuk melihat mobil lainnya.":"Belum ada mobil di katalog showroom ini.")),x.append(w),f.append(Ia({user:e,showroom:a,actions:m,nav:d}),_,x),f}function ut({active:e="",counts:a=null,onSelect:t}={}){let n=document.createElement("nav");return n.id="pubm_body_type_row",n.className="byrm-types",n.setAttribute("aria-label","Filter jenis mobil"),[{value:"",label:"Semua",icon:"list"},...Sa.filter(o=>o.value===e||!a||Number(a[o.value]??0)>0)].forEach(o=>{let i=o.value===e,s=document.createElement("button");s.type="button",s.id=`pubm_body_type_${o.value||"semua"}`,s.className=i?"byrm-type byrm-type--active":"byrm-type",s.setAttribute("aria-pressed",i?"true":"false");let l=document.createElement("span");l.className="byrm-type__icon",l.append(j(o.icon));let c=document.createElement("span");c.textContent=o.label,s.append(l,c),s.addEventListener("click",()=>{i||t?.(o.value)}),n.append(s)}),n}function er({sort:e,onSort:a}){let t=document.createElement("section");t.className="byrm-sort";let n=ea.find(l=>l.value===e)??ea[0],r=document.createElement("button");r.id="pubm_sort_button",r.type="button",r.className="byrm-section__link",r.textContent=`${n.label} >`,r.setAttribute("aria-haspopup","menu"),r.setAttribute("aria-expanded","false"),r.setAttribute("aria-label",`Urutkan: ${n.label}`);let o=document.createElement("section");o.className="byrm-sort__menu",o.setAttribute("role","menu"),o.hidden=!0;let i=()=>{o.hidden=!0,r.setAttribute("aria-expanded","false"),document.removeEventListener("pointerdown",s,!0)},s=l=>{t.contains(l.target)||i()};return ea.forEach(l=>{let c=document.createElement("button");c.type="button",c.className="byrm-sort__option",c.setAttribute("role","menuitemradio"),c.setAttribute("aria-checked",l.value===n.value?"true":"false"),c.textContent=l.label,c.addEventListener("click",()=>{i(),l.value!==n.value&&a?.(l.value)}),o.append(c)}),r.addEventListener("click",()=>{if(!o.hidden){i();return}o.hidden=!1,r.setAttribute("aria-expanded","true"),document.addEventListener("pointerdown",s,!0)}),t.append(r,o),t}function ar({canLoadMore:e,isLoadingMore:a,onLoadMore:t}){let n=document.createElement("section");if(n.className="byrm-more",!e){let o=document.createElement("p");return o.className="byrm-more__note",o.textContent="Semua mobil sudah ditampilkan.",n.append(o),n}let r=document.createElement("button");return r.id="pubm_load_more_button",r.type="button",r.className="byrm-more__button",r.disabled=a,r.textContent=a?"Memuat...":"Muat lebih banyak",r.addEventListener("click",()=>t?.()),n.append(r),n}var _t="(max-width: 767px)";function vt(){return typeof window<"u"&&!!window.matchMedia?.(_t).matches}var oa="bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_22%,transparent),transparent_22%),radial-gradient(circle_at_top_right,rgba(255,255,255,0.08),transparent_12%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_45%,var(--pb-public-canvas-end)_100%)]",gt=[];function wt({notFound:e=!1}={}){let a=null,t=null,n=null,r=!1,o=!1,i=()=>(n??(n=de({id:"public_catalog_background_video_layer",fallbackClassName:oa,overlayClassName:"bg-black/35"})),n);return O({async bootstrap(s){g.syncRouteContext(s);let l=g.routeAffiliateSlug(s),c=g.routeShowroomSlug(s);l&&await g.activateAffiliateBySlug(l).catch(()=>null),c&&await g.activateShowroomBySlug(c).catch(()=>null),(l||c)&&ue()&&await W.load().catch(()=>null)},mount(s){return a=document.createElement("div"),a.className="min-h-screen",V(a,s,{notFound:e,isLoadingMore:r,isRefreshing:o,getBackgroundVideoLayer:i}),$a.trackCurrentPage(),mr(s),a},hydrate(s){V(a,s,{notFound:e,isLoadingMore:r,isRefreshing:o,getBackgroundVideoLayer:i})},bindEvents(s){t=y.subscribe((d,p)=>{tr(p)&&V(a,s,{notFound:e,isLoadingMore:r,isRefreshing:o,getBackgroundVideoLayer:i})});let l=window.matchMedia?.(_t),c=()=>V(a,s,{notFound:e,isLoadingMore:r,isRefreshing:o,getBackgroundVideoLayer:i});return l?.addEventListener?.("change",c),()=>{t?.(),l?.removeEventListener?.("change",c)}},unmount(){b.setFilterOpen(!1)},dispose(){na(a),n?.dispose?.(),n=null,t=null}})}function tr(e){let a=String(e??"");return a?a.startsWith("ui:")||a==="public:selected-car"||a==="public:scroll-save"||a==="public:scroll-consume"?!1:["auth.","auth:","favorites:","public:","public-context:","working:","snapshot:set","route:","app.route"].some(t=>a.startsWith(t)||a.includes(t)):!0}function V(e,a,t){if(!e)return;let n=pr(a,t);if(e.__catalogRenderSignature===n)return;e.__catalogRenderSignature=n;let r=g.activeAffiliate(),o=g.activeShowroom(),i=g.routeAffiliateSlug(a),s=g.routeShowroomSlug(a),l=!!i,c=!!s,d=l&&g.invalidSlug()===i,p=c&&g.invalidSlug()===s,u=r||o;if(l||c){let B=g.inactiveShowroomContext();if(B.isInactive){na(e),e.replaceChildren(Ta({showroomName:B.showroomName}));return}}let m=b.get(),f=m.filters??{},_={affiliateSlug:i,showroomSlug:s,filters:f,page:m.page},x=b.cachedCatalog(_),v=b.snapshotCatalog({cars:[],meta:{}}),w=b.workingCatalog(null),P=Mt(w??x??(l||c?{cars:[],meta:{}}:v),x,m.page),ee=y.get("working.publicCatalog.catalog.hydratedAt",0)??0;ee&&P&&b.rememberCatalog(P,_);let q=P?.meta??{},ae=ia(P?.cars??[]),k=_r(vr(ae,f),m.quickFilter),z=fr(ae,kr()),ga=yr(q,k.length,m.page,m.limit),fa=(!l||(r?.slug??"")===i)&&(!c||(o?.slug??"")===s),se=xt(a),cn=St(),Ce=l||c,Le=Ce&&!d&&!p&&vt(),Ne=d||p||Le?null:dr(e,cn,a,{isAffiliateRoute:l,isShowroomRoute:c,affiliateSlug:i,showroomSlug:s,affiliate:r});if(Ce&&!d&&!p){nr(e,a,t,{activeContext:u,sliderNode:Ne,filters:f,catalogState:m,cars:k,sourceCars:ae,filterOptions:z,canLoadMore:ga,loading:!fa||!ee&&!x,affiliateSlug:i,showroomSlug:s,bodyTypes:Le?{active:String(f.body_type??""),counts:q.body_type_counts??null}:null,filterRow:Le?br(f):null});return}if(Ce&&!d&&!p&&(!fa||!ee&&!x)){e.replaceChildren(cr(f,m.quickFilter,z,se?t.getBackgroundVideoLayer?.():null,se,u,{root:e,context:a,sliderNode:Ne}));return}let te=document.createElement("div");te.className=se?"relative isolate min-h-screen overflow-x-clip bg-transparent":`relative isolate min-h-screen overflow-x-clip ${oa}`,J(te,"catalog.page"),Nt(te,se?t.getBackgroundVideoLayer?.():null,Lt());let dn=S.isAuthenticated(),pn=S.role(),un=dn&&pn==="buyer"&&xt(a)||c||l,R=document.createElement("div");if(R.className=un?"relative z-10 mx-auto grid w-full max-w-[1200px] gap-5 px-3 pb-28 pt-4 sm:gap-6 sm:px-6 sm:pb-32 sm:pt-6 md:pb-6 2xl:max-w-[1240px]":"relative z-10 mx-auto grid w-full max-w-[1200px] gap-5 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 2xl:max-w-[1240px]",At(R,e,a),u){let B=Ba({affiliate:u,onClear:()=>{g.clear(),a.router.navigate("/public")}});B&&R.append(B)}d||p?R.append($e({title:p?"Showroom tidak ditemukan":"Marketing tidak ditemukan",description:"Slug ini tidak aktif atau tidak tersedia lagi. Kembali ke landing utama untuk melihat katalog publik."})):(R.append(Be({filters:f,quickFilter:m.quickFilter,activeFilterCount:Ee(f),options:z,onSearch:B=>b.setFilters(B),onQuickFilter:B=>b.setQuickFilter(B),onOpenFilter:()=>b.setFilterOpen(!0)})),R.append(Ne),R.append(Ct({count:k.length,meta:q,affiliate:u})),R.append(sr(k.length,q,u),lr({cars:k,router:a.router,isRefreshing:t.isRefreshing,showFavorite:(c||l)&&ue()}),gr({canLoadMore:ga,isLoadingMore:t.isLoadingMore,onLoadMore:()=>jt(e,a,t)}))),te.append(R,Ze({open:!!m.isFilterOpen,filters:f,options:z,onApply:B=>{b.setFilterOpen(!1),b.setFilters(B)},onReset:()=>{b.resetFilters(),b.setFilterOpen(!1)},onClose:()=>b.setFilterOpen(!1)})),na(e),e.replaceChildren(te),Xe.enqueueCars(k,{affiliateSlug:i,showroomSlug:s})}function nr(e,a,t,{activeContext:n,sliderNode:r,filters:o,catalogState:i,cars:s,sourceCars:l,filterOptions:c,canLoadMore:d,loading:p,affiliateSlug:u,showroomSlug:m,bodyTypes:f=null,filterRow:_=null}){let x=n?.showroom??null,v=Number(n?.id??x?.id??0),w=S.isAuthenticated(),K=ue(),P=a.router,ee=k=>{b.saveScrollPosition(window.scrollY),b.setSelectedCar(k.id),P.navigate(g.carDetailPath(k.id))},q=mt({user:w?S.user():null,showroom:{id:v,name:String(x?.name??n?.name??"").trim(),logoUrl:String(x?.header_logo_url??"").trim()},slider:r,cars:s,loading:p,search:String(o.keyword??""),filterCount:Ee(o),sort:i.quickFilter,canLoadMore:d,isLoadingMore:t.isLoadingMore,bodyTypes:f,filterRow:_?{..._,selects:_.selects.map(k=>({...k,onChange:z=>b.setFilters(k.toFilters(z))}))}:null,headerNav:Na({activePath:a?.path??window.location.pathname,className:"byrm-header__nav",resolveCatalogTarget:()=>g.catalogPath(),onNavigate:k=>{if(!w||S.role()!=="buyer"){P.navigate(Ke());return}P.navigate(k)}}),actions:{navigate:k=>P.navigate(k),login:()=>P.navigate(Ke()),openCatalog:()=>window.scrollTo({top:0,behavior:"smooth"}),search:k=>b.setFilters({...o,keyword:String(k??"").trim()}),bodyType:k=>b.setFilters({...o,body_type:String(k??"")}),openFilter:()=>b.setFilterOpen(!0),sort:k=>b.setQuickFilter(k),openCar:ee,loadMore:()=>jt(e,a,t),showPromo:!0,...K?{isFavorite:k=>W.isFavorited(k.id),toggleFavorite:k=>W.toggle(k.id).catch(z=>{M(z?.message||"Favorit gagal disimpan.",{type:"error",key:"favorite-toggle-error",dedupeMs:3e3})})}:{}}}),ae=Ze({open:!!i.isFilterOpen,filters:o,options:c,onApply:k=>{b.setFilterOpen(!1),b.setFilters(k)},onReset:()=>{b.resetFilters(),b.setFilterOpen(!1)},onClose:()=>b.setFilterOpen(!1)});e.querySelectorAll(".pb-slider-banner").forEach(k=>{k!==r&&k.dispose?.()}),e.replaceChildren(q,ae),p||Xe.enqueueCars(s,{affiliateSlug:u,showroomSlug:m})}function St(){let e=y.get("working.publicCatalog.sliders.data",null),a=y.get("snapshot.public.slidersPublicHome.data",null),t=y.get("snapshot.public.slidersLandingHero.data",null),n=[...aa(e),...aa(a),...aa(t)],r=new Set,o=n.filter(i=>{let s=String(i?.id??i?.code??"");return!s||r.has(s)?!1:(r.add(s),!0)}).slice(0,5);return o.length?(gt=o,o):gt}function rr(e,a,t=""){let n=t?`/${encodeURIComponent(t)}/${encodeURIComponent(a)}`:`/af/${encodeURIComponent(a)}`,r=String(e||"").trim();if(!r)return n;let o=Et(r);return!o||o==="/"||o==="/public"?n:o.startsWith("/cars/")||o.startsWith("/transactions/")?`${n}${o}`:o.startsWith("/af/")||o.startsWith("/a/")?o:n}function or(e,a){let t=`/${encodeURIComponent(a)}`,n=String(e||"").trim();if(!n)return t;let r=Et(n);return!r||r==="/"||r==="/public"?t:r.startsWith("/cars/")||r.startsWith("/transactions/")?`/${encodeURIComponent(a)}${r}`:r.startsWith("/showrooms/")||r.startsWith("/s/")?r:t}function Et(e){let a=String(e||"").trim();if(a.startsWith("#/"))return a.slice(1);if(a.startsWith("/#/"))return a.slice(2);if(a.startsWith("/"))return a.replace(/\/$/,"")||"/";try{let t=new URL(a,window.location.origin);if(t.hash.startsWith("#/"))return t.hash.slice(1);if(t.origin===window.location.origin||ir(t.hostname))return t.pathname.replace(/\/$/,"")||"/"}catch{}return""}function ir(e){let a=ka(e),t=le(),n=t.default;return a?Object.keys(t).some(r=>t[r]===a)?!0:!!n&&a.endsWith(`.${n}`):!1}function aa(e){return Array.isArray(e)?e.filter(Boolean):Array.isArray(e?.sliders)?e.sliders.filter(Boolean):Array.isArray(e?.data?.sliders)?e.data.sliders.filter(Boolean):[]}function sr(e,a,t=null){let n=document.createElement("div");n.className="mt-1 rounded-[24px] border border-white/16 bg-white/10 px-4 py-3 backdrop-blur md:flex md:items-center md:justify-between xl:px-5",J(n,"catalog.filter.toolbar");let r=document.createElement("div");r.className="";let o=document.createElement("h2");o.className="break-words text-xs font-bold tracking-normal text-[var(--pb-text-strong)]",o.textContent=t?.showroom?.name?`Mobil Pilihan ${t.showroom.name}`:"Mobil Pilihan Terbaik";let i=document.createElement("p");i.className="text-xs font-medium text-[var(--pb-text-muted)]";let s=document.createElement("a");return s.href=g.catalogPath(),s.className="hidden inline-flex w-fit items-center gap-1 text-xs font-semibold text-[var(--pb-brand-accent)] no-underline",s.textContent="Semua >",r.append(o,i),n.append(r,s),n}function lr({cars:e,router:a,isRefreshing:t,showFavorite:n=!1}){if(t){let o=document.createElement("div");return o.className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3",o.append(Y({lines:4}),Y({lines:4}),Y({lines:4}),Y({lines:4})),o}if(!e.length)return $e({title:"Mobil tidak ditemukan",description:"Ubah kata kunci atau filter untuk melihat katalog lainnya."});let r=document.createElement("div");return r.className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3",e.forEach(o=>{r.append(Pa({car:o,showFavorite:n,isFavorite:n&&W.isFavorited(o.id),onToggleFavorite:i=>W.toggle(i.id).catch(s=>{M(s?.message||"Favorit gagal disimpan.",{type:"error",key:"favorite-toggle-error",dedupeMs:3e3})}),onOpenDetail:i=>{b.saveScrollPosition(window.scrollY),b.setSelectedCar(i.id),a.navigate(g.carDetailPath(i.id))}}))}),r}function cr(e={},a="newest",t={},n=null,r=!1,o=null,{root:i=null,context:s=null,sliderNode:l=null}={}){let c=document.createElement("div");c.className=r?"relative isolate min-h-screen overflow-x-clip bg-transparent":`relative isolate min-h-screen overflow-x-clip ${oa}`,Nt(c,n,Lt());let d=document.createElement("div");return d.className="relative z-10 mx-auto grid w-full max-w-[1200px] gap-5 px-4 py-4 sm:px-6 sm:py-6 2xl:max-w-[1240px]",At(d,i,s),d.append(Be({filters:e,quickFilter:a,options:t,activeFilterCount:Ee(e)}),l??ta(),Ct({count:0,meta:{},affiliate:o}),Y({lines:8})),c.append(d),c}function At(e,a,t){let n=S.isAuthenticated(),r=S.role();if(!n||!["buyer","seller"].includes(r))return;let o=t?.path??"/",i=S.user(),s=JSON.stringify({activePath:o,role:r,user:[i?.id,i?.name,i?.full_name,i?.username,i?.email,i?.avatar_url,i?.photo_url,i?.profile_photo_url]}),l=a?.querySelector?.("#byrtx_desktop_top_nav"),c=l?.dataset.catalogHeaderSignature===s?l:Ra({activePath:o,brandLabel:r==="seller"?"Marketing":sa(i),brandIcon:r==="seller"?"showroom":"car",user:i,onNavigate:m=>t?.router?.navigate(m)});c.dataset.catalogHeaderSignature=s;let d={navigate:m=>t?.router?.navigate(m)},p=a?.querySelector?.("#byr_profile_header"),u=p?.dataset.catalogHeaderSignature===s?p:Er({user:i,actions:d});u.dataset.catalogHeaderSignature=s,e.append(c,u)}function dr(e,a,t,{isAffiliateRoute:n,isShowroomRoute:r,affiliateSlug:o,showroomSlug:i,affiliate:s}={}){let l=JSON.stringify(a),c=e?.querySelector?.("#pubcat_slider_banner, #pubcat_slider_skeleton");if(c?.dataset.renderSignature===l)return c;c?.classList.contains("pb-slider-banner")&&c.dispose?.(),c?.remove?.();let d=a.length?Ma({sliders:a,idPrefix:"pubcat",context:"public",onNavigate:p=>t?.router?.navigate(p),resolveCtaUrl:p=>n?rr(p,o,s?.showroom?.slug??""):r?or(p,i):p,fallback:()=>ta()}):ta();return d.dataset.renderSignature=l,d}function pr(e,a={}){let t=y.getState(),n=t.modules?.public?.catalog??{},r=t.modules?.public?.context??{},o=t.auth?.user??null;return JSON.stringify({path:e?.path,route:e?.name??e?.route?.name,auth:[t.auth?.isAuthenticated,t.auth?.role,o],publicContext:[r.mode,r.affiliate,r.showroom,r.invalidSlug],filters:[n.filters,n.quickFilter,n.page,n.limit,n.isFilterOpen],catalogData:[t.working?.publicCatalog?.catalog?.data,t.snapshot?.public?.catalog?.data],sliders:St(),favorites:t.runtime?.favorites,locations:[t.working?.publicCatalog?.masterLocation?.data,t.snapshot?.public?.masterLocation?.data],flags:[!!a.notFound,!!a.isLoadingMore,!!a.isRefreshing],mobile:vt()})}function ta(){let e=document.createElement("section");e.id="pubcat_slider_skeleton",e.className="relative overflow-hidden rounded-[24px] border border-white/45 bg-white/20 shadow-[0_22px_58px_rgba(15,23,42,.10)] backdrop-blur",e.style.aspectRatio="16 / 5",e.setAttribute("aria-hidden","true");let a=document.createElement("span");a.className="absolute inset-0 -translate-x-full bg-[linear-gradient(90deg,transparent,rgba(255,255,255,.58),transparent)] animate-[pbPublicSliderShimmer_1.2s_infinite]";let t=document.createElement("span");t.className="absolute inset-4 grid grid-cols-[minmax(0,1fr)_34%] items-center gap-4";let n=document.createElement("span");n.className="grid gap-3",["h-4 w-24","h-8 w-3/4","h-4 w-1/2"].forEach(o=>{let i=document.createElement("span");i.className=`${o} rounded-full bg-white/55`,n.append(i)});let r=document.createElement("span");return r.className="h-full min-h-0 rounded-[18px] bg-white/45",t.append(n,r),e.append(a,t),ur(),e}var ft=!1;function ur(){if(ft||typeof document>"u")return;ft=!0;let e=document.createElement("style");e.id="pubcat-slider-skeleton-style",e.textContent="@keyframes pbPublicSliderShimmer{100%{transform:translateX(100%)}}",document.head.append(e)}function mr(e){let a=b.consumeScrollPosition();a!==null&&(e?.router?.tahanGulirSekali?.(),requestAnimationFrame(()=>{window.scrollTo({top:a,left:0,behavior:"instant"})}))}function gr({canLoadMore:e,isLoadingMore:a,onLoadMore:t}){let n=document.createElement("div");if(n.className="mt-6 grid gap-4 place-items-center",!e){let o=document.createElement("p");return o.className="text-xs text-[var(--pb-text-muted)]",o.textContent="Semua mobil yang cocok sudah ditampilkan.",n.append(o,bt()),n}let r=T({label:a?"Memuat...":"Muat lebih banyak",variant:"secondary",disabled:a,onClick:t,designHook:"catalog.load_more.button"});return r.classList.add("w-full","xsm:w-auto","px-6","py-3"),n.append(r,bt()),n}function Ct({count:e,meta:a,affiliate:t}){return""}function Lt(){let e=document.createElement("div");return e.className="pointer-events-none absolute inset-0",e.innerHTML=`
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_15%_12%,rgba(255,255,255,0.18)_0,transparent_2px),radial-gradient(circle_at_72%_18%,rgba(255,255,255,0.14)_0,transparent_2px),radial-gradient(circle_at_36%_42%,rgba(255,255,255,0.12)_0,transparent_2px),radial-gradient(circle_at_83%_34%,rgba(255,255,255,0.14)_0,transparent_2px),radial-gradient(circle_at_22%_62%,rgba(255,255,255,0.12)_0,transparent_2px),radial-gradient(circle_at_64%_72%,rgba(255,255,255,0.12)_0,transparent_2px),radial-gradient(circle_at_48%_88%,rgba(255,255,255,0.14)_0,transparent_2px)] bg-[length:100%_100%] opacity-70"></div>
+  `,e}function Nt(e,...a){a.filter(Boolean).forEach(t=>e.append(t))}function na(e){Array.from(e?.querySelectorAll?.(".pb-slider-banner")??[]).forEach(t=>t.dispose?.())}function bt(){let e=document.createElement("div");return e.className="flex flex-wrap items-center justify-center gap-4 text-[10px] font-medium text-[var(--pb-text-muted)]",["Inspeksi jelas","Harga terarah","Support cepat"].forEach(a=>{let t=document.createElement("span");t.className="inline-flex items-center gap-2";let n=document.createElement("span");n.className="h-2 w-2 rounded-full bg-[var(--pb-brand-primary)]";let r=document.createElement("span");r.textContent=a,t.append(n,r),e.append(t)}),e}async function jt(e,a,t){t.isLoadingMore=!0,V(e,a,t);try{let n=g.routeAffiliateSlug(a),r=g.routeShowroomSlug(a),o=b.page()+1,i={affiliateSlug:n,showroomSlug:r,filters:b.filters(),page:b.page()},s=b.cachedCatalog(i),l=Mt(b.workingCatalog(null)??s??{cars:[],meta:{}},s,b.page()),c=await fe.list({page:o,limit:b.limit(),filters:b.filters(),affiliateSlug:n,showroomSlug:r});b.incrementPage(),b.setWorkingCatalog({cars:[...l?.cars??[],...c?.cars??[]],meta:c?.meta??l?.meta??{}})}catch(n){M(n.message||"Gagal memuat mobil tambahan.",{type:"error"})}finally{t.isLoadingMore=!1,V(e,a,t)}}function Mt(e,a,t){if(!e||!a||Number(t)<=1)return e;let n=Array.isArray(e.cars)?e.cars:[],r=Array.isArray(a.cars)?a.cars:[];if(r.length<=n.length)return e;let o=new Set(n.map(i=>String(i?.id??"")));return{...a,...e,cars:[...n,...r.filter(i=>!o.has(String(i?.id??"")))]}}function Ee(e){return Object.entries(e).reduce((a,[t,n])=>t==="keyword"||t==="brand_name"||t==="location_name"||t==="body_type"?a:t==="brand_names"&&Array.isArray(n)||t==="location_names"&&Array.isArray(n)?a+n.filter(Boolean).length:n!==""&&n!==null&&n!==void 0?a+1:a,0)}function fr(e,a=null){return e=ia(e),{brands:ht(e.map(t=>t.brand_name)),transmissions:ht(e.map(t=>t.transmission)),locations:xr(a)}}function br(e){return{hiddenCount:Ee(e),selects:[]}}function hr(e={}){return/^\d{4}/.exec(String(e.registration_date??""))?.[0]??""}function ht(e){return[...new Set(e.filter(Boolean))].sort()}function kr(){return ce.normalizeLocationMaster(y.get("working.publicCatalog.masterLocation.data",null)??y.get("snapshot.public.masterLocation.data",null))}function xr(e){return(e?.data?.cities??[]).filter(a=>a.status==="active").map(a=>$t(a.name)).filter(Boolean).sort((a,t)=>a.localeCompare(t))}function $t(e){return String(e??"").trim().replace(/^kabupaten\s+/i,"")}function yr(e,a,t,n){return e?.total?a<Number(e.total):a>=t*n}function _r(e,a){let t=[...e];return a==="promo"?t.filter(n=>Number(n.price_discount??0)>0&&Number(n.price_discount)<Number(n.price_cash??0)):a==="price-low"?t.sort((n,r)=>ra(n)-ra(r)):a==="mileage-low"?t.sort((n,r)=>Number(n.mileage_km??999999999)-Number(r.mileage_km??999999999)):t.sort((n,r)=>{let o=Date.parse(n.published_at??n.created_at??"")||Number(n.id??0);return(Date.parse(r.published_at??r.created_at??"")||Number(r.id??0))-o})}function vr(e,a={}){let t=String(a.keyword??"").trim().toLowerCase(),n=wr(a).map(d=>d.toLowerCase()),r=String(a.transmission??"").trim().toLowerCase(),o=Sr(a).map(kt),i=Number(a.min_price_cash??0),s=Number(a.max_price_cash??0),l=String(a.body_type??"").trim().toLowerCase(),c=String(a.year??"").trim();return ia(e).filter(d=>{let p=[d.brand_name,d.model_name,d.sub_model_name,d.location_name,d.transmission].filter(Boolean).join(" ").toLowerCase(),u=ra(d);return!(t&&!p.includes(t)||n.length>0&&!n.includes(String(d.brand_name??"").toLowerCase())||r&&String(d.transmission??"").toLowerCase()!==r||o.length>0&&!o.includes(kt(d.location_name))||i>0&&u<i||s>0&&u>s||c&&hr(d)!==c||l&&String(d.body_type||Ea).toLowerCase()!==l)})}function wr(e){if(Array.isArray(e?.brand_names))return[...new Set(e.brand_names.map(String).filter(Boolean))];let a=String(e?.brand_name??"");return a?[a]:[]}function Sr(e){if(Array.isArray(e?.location_names))return[...new Set(e.location_names.map(String).filter(Boolean))];let a=String(e?.location_name??"");return a?[a]:[]}function kt(e){return $t(e).replace(/^kota\s+/i,"").toLowerCase()}function ia(e=[]){return(Array.isArray(e)?e:[]).filter(a=>["published","view_sold"].includes(String(a?.listing_status??"").toLowerCase()))}function ra(e){let a=Number(e.price_discount??0),t=Number(e.price_cash??0);return a>0&&a<t?a:t}function xt(e){let a=String(e?.name??e?.route?.name??""),t=String(e?.path??"");return a==="public.catalog"||a==="public.catalog-alias"||t==="/"&&!g.customDomainShowroomSlug()||t==="/public"}function Er({user:e,actions:a}){let t=document.createElement("header");t.id="byr_profile_header",t.className="relative flex min-w-0 items-start justify-between gap-3 px-1 py-1 md:hidden",t.dataset.ds="buyer.dashboard.profile_header";let n=document.createElement("section");n.className="flex min-w-0 flex-1 items-start gap-3";let r=document.createElement("button");r.id="byr_mobile_menu_button",r.type="button",r.hidden=!0,r.className="hidden",r.setAttribute("aria-hidden","true"),r.setAttribute("aria-label","Open menu"),r.append(j("bars",{className:"block h-5 w-5 leading-none"})),n.append(r,Ar(e));let o=document.createElement("section");return o.className="relative z-20 inline-flex shrink-0 items-center justify-end gap-2",o.append(Ca({idPrefix:"byr_mobile",compact:!0,onNavigate:a.navigate,withBackdrop:!0}),Cr({user:e,actions:a,compact:!0})),t.append(n,o),t}function Ar(e){let a=sa(e)||"User",t=document.createElement("section");t.className="grid min-w-0 gap-0.5";let n=document.createElement("h1");return n.className="truncate text-lg font-black leading-tight tracking-normal text-[var(--pb-text-strong)]",n.textContent=` ${a}`,t.append(n,Nr("p","truncate text-[5] font-semibold text-[var(--pb-text-muted)]","Selamat datang kembali!")),t}function sa(e={}){return e.name??e.full_name??e.username??e.email?.split("@")[0]??"User"}function yt(e={}){return sa(e).split(/\s+/).filter(Boolean).slice(0,2).map(a=>a[0]?.toUpperCase()).join("")||"U"}function Cr({user:e,actions:a,compact:t=!1}={}){let n=document.createElement("button");n.type="button",n.className=t?"inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]":"inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]",n.setAttribute("aria-label","Buka profil buyer"),n.title="Profil",n.addEventListener("click",()=>a?.navigate?.("/profile"));let r=e?.avatar_url??e?.photo_url??e?.profile_photo_url??"";if(r){let o=document.createElement("img");return o.src=Lr(r),o.alt="Avatar buyer",o.loading="lazy",o.className="block h-full w-full object-cover",o.addEventListener("error",()=>{n.textContent=yt(e)},{once:!0}),n.append(o),n}return n.textContent=yt(e),n}function Lr(e){let a=String(e??"").trim();return a?/^(https?:|data:|blob:)/.test(a)||a.startsWith("/")?a:`/storage/${a.replace(/^\/+/,"")}`:""}function Nr(e,a,t){let n=document.createElement(e);return n.className=a,n.textContent=t??"",n}var jr={brand:{appName:"BeliMobil",shortMark:"BM",tagline:"Jual beli mobil terpercaya",logoIcon:"brandMark",logoMarkAsset:"brand.logoMark"},contact:{whatsapp:""},colors:{primary:"#1e81b0",secondary:"#17698f",accent:"#eab676",pageBg:"#faf4ed",surface:"#ffffff",surfaceMuted:"#faf4ed",inset:"#f5ece1",text:"#1c1917",textStrong:"#2f2a26",textMuted:"#6f665e",border:"#e7dccd",borderStrong:"#d8c9b4",overlay:"rgba(28, 25, 23, 0.55)",success:"#15803d",warning:"#b45309",danger:"#b91c1c",info:"#1e81b0",publicCanvasStart:"#ffffff",publicCanvasMid:"#faf4ed",publicCanvasEnd:"#f5ece1"},shell:{publicHeaderBg:"rgba(255, 255, 255, 0.92)",appHeaderBg:"rgba(255, 255, 255, 0.95)",sidebarStart:"#1e81b0",sidebarEnd:"#17698f",navActiveBg:"rgba(255, 255, 255, 0.18)",navText:"#ffffff"},button:{primaryFrom:"#15803d",primaryTo:"#1a9a49",secondaryBg:"#ffffff",secondaryText:"#17698f",ghostText:"#17698f"},surface:{cardBg:"#ffffff",cardBorder:"#e7dccd",panelBg:"#ffffff",insetBg:"#faf4ed"},form:{searchBg:"#ffffff",inputBg:"#ffffff",controlBorder:"#d8c9b4",focus:"#1e81b0",chipBg:"#ffffff",chipText:"#4a423b",chipActiveFrom:"#1e81b0",chipActiveTo:"#17698f"},state:{emptyBg:"#ffffff",errorBg:"#ffffff",errorBorder:"#f0c9c9",badgeNeutralBg:"#f3ece3"},layout:{spacingScale:1,radiusScale:1,shadowDepth:1}},Tt=globalThis.__PROJECTB_THEME_DEFAULTS__?typeof structuredClone=="function"?structuredClone(globalThis.__PROJECTB_THEME_DEFAULTS__):JSON.parse(JSON.stringify(globalThis.__PROJECTB_THEME_DEFAULTS__)):jr;function Bt(){return xa(globalThis.__PROJECTB_GET_THEME__?.()??globalThis.__PROJECTB_THEME__??Tt)}var Pt={public:"/",buyer:"/buyer",seller:"/seller",admin:"/admin",affiliate_admin:"/affiliate"},L={async loginForRole(e,a){let t=await U.login(a),n=U.user()?.role??"public";if(n!==e){await U.logout();let r=new Error(this.roleMismatchMessage(e,n));throw r.code="ROLE_MISMATCH",r.selectedRole=e,r.actualRole=n,r}return t},login(e){return U.login(e)},async registerForRole(e,a){if(!this.canRegisterRole(e))throw new Error(`Registrasi ${this.roleLabel(e)} tidak tersedia dari halaman ini.`);return await U.register({...a,role:e}),e!=="buyer"?{authenticated:!1}:(await this.loginForRole(e,{email:a.email,password:a.password}),{authenticated:!0})},logout(){return U.logout()},supportedRoles(){return["buyer","seller","admin","affiliate_admin"]},normalizeRole(e){return this.supportedRoles().includes(e)?e:"buyer"},normalizeAuthMode(e){return e==="register"?"register":"login"},canRegisterRole(e){return e==="buyer"},registerPathForRole(e){return e==="seller"?"/daftar-showroom":null},homeForRole(e){return Pt[e]??Pt.public},canOpenPath(e,a){return!a||typeof a!="string"?!1:e==="admin"?a==="/admin"||a.startsWith("/admin/"):e==="affiliate_admin"?a==="/affiliate"||a.startsWith("/affiliate/"):e==="buyer"?a==="/buyer"||a.startsWith("/buyer/"):e==="seller"?a==="/seller"||a.startsWith("/seller/"):a==="/"||a.startsWith("/cars/")||a.startsWith("/transactions/")},resolveAfterLogin({selectedRole:e,actualRole:a,fromPath:t}){return a===e&&this.canOpenPath(a,t)?t:this.homeForRole(a)},roleMismatchMessage(e,a){return`Akun ${this.roleLabel(a)} tidak bisa masuk lewat jalur ${this.roleLabel(e)}.`},roleLabel(e){return re(e)},roleCopy(e){return e==="seller"?{title:"Masuk sebagai showroom",description:"Kelola showroom, listing, dan transaksi."}:e==="admin"?{title:"Masuk sebagai admin",description:"Pantau user, approval, dan operasional."}:e==="affiliate_admin"?{title:"Masuk sebagai marketing",description:"Pantau aktivitas, ledger, dan settlement."}:{title:"Masuk sebagai buyer",description:"Lanjutkan transaksi dan pembayaran."}}};function Rt(e,a){let t=String(e??"").trim();return t.includes("@")?{email:t,password:a}:{buyer_username:t.toLowerCase(),password:a}}var Mr=[{role:"buyer",label:"Buyer",icon:"transaction",futureCopy:"Transaksi dan pembayaran."},{role:"seller",label:"Showroom",icon:"showroom",futureCopy:"Showroom dan listing."},{role:"admin",label:"Admin",icon:"dashboard",futureCopy:"Operasi dan approval."},{role:"affiliate_admin",label:"Marketing",icon:"affiliate",futureCopy:"Aktivitas dan komisi."}],$r=Object.freeze({seller:"seller",admin:"admin",affiliate_admin:"affiliate"}),I=!1,Tr="bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fafc_44%,#eaf4f9)]";function Ot(){let e=null,a=null,t={selectedRole:"buyer",authMode:"login",isSubmitting:!1,error:""},n=()=>(a??(a=de({id:"auth_background_video_layer",fallbackClassName:Tr,overlayClassName:"bg-white/42"})),a);return t.getBackgroundVideoLayer=n,O({bootstrap(r){t.selectedRole=L.normalizeRole(r.query.role),t.authMode=L.normalizeAuthMode(r.query.mode),t.error="",t.isSubmitting=!1},mount(r){return e=document.createElement("div"),e.className="relative isolate min-h-screen overflow-hidden bg-transparent",D(e,r,t,n),e},hydrate(r){D(e,r,t,n)},dispose(){a?.dispose?.(),a=null}})}function D(e,a,t,n=null){if(!e)return;let r=S.role(),o=la(a.query.from),i=$r[t.selectedRole];if(i&&!S.isAuthenticated()&&le()[i]){a.router.navigate(`/login/${i}`);return}let s=document.createElement("main");s.id="hr_auth_frame",s.className=I?"relative z-10 mx-auto grid min-h-screen w-full max-w-6xl gap-6 px-4 py-6 sm:px-6 sm:py-10 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)] lg:items-center":"relative z-10 mx-auto grid min-h-screen w-full items-center justify-items-center px-4 py-6 sm:px-6 sm:py-10 lg:justify-items-end lg:px-10";let l=document.createElement("div");l.className=I?"grid gap-5":"hidden",I||l.setAttribute("aria-hidden","true"),l.append(Rr({requestedPath:o}),Ir({selectedRole:t.selectedRole,onChange:p=>{t.selectedRole=p,L.canRegisterRole(p)||(t.authMode="login"),t.error="",D(e,a,t)}}));let c=document.createElement("aside");if(c.className="grid w-full max-w-[460px] gap-4",c.append(Pr(a.router)),S.isAuthenticated()){let p=L.resolveAfterLogin({selectedRole:r,actualRole:r,fromPath:o});c.append(Br(L.roleLabel(r))),window.setTimeout(()=>{S.isAuthenticated()&&a.router.navigate(p)},0)}else c.append(zr({selectedRole:t.selectedRole,authMode:t.authMode,requestedPath:o,isSubmitting:t.isSubmitting,error:t.error,onModeChange:p=>{t.authMode=p,t.error="",D(e,a,t)},onLogin:p=>Ur(p,a,t,e),onRegister:p=>Gr(p,a,t,e),onNavigate:p=>a?.router?.navigate(p)}));s.append(l,c);let d=n?.()??t.getBackgroundVideoLayer?.();e.replaceChildren(...[d,s].filter(Boolean)),Hr(s)}function Br(e){let a=document.createElement("section");a.id="hr_auth_redirecting_section",a.className="grid gap-2 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 px-5 py-6 text-center shadow-[0_24px_70px_rgba(15,23,42,0.12)] backdrop-blur-xl";let t=document.createElement("p");t.className="text-xs font-black text-gray-900",t.textContent="Sesi Anda masih aktif";let n=document.createElement("p");return n.className="text-xs leading-6 text-gray-600",n.textContent=`Mengarahkan ke dashboard ${e}...`,a.append(t,n),a}function Pr(e){let a=T({label:"Kembali ke landing page",variant:"secondary",onClick:()=>e.navigate("/")});return a.id="hr_auth_back_landing_button",a.classList.add("justify-self-start","rounded-full","px-4","shadow-sm","backdrop-blur","transition","duration-200","hover:-translate-y-0.5"),a}function Rr({requestedPath:e}){let a=document.createElement("section");a.id="hr_auth_brand_section",a.hidden=!I,a.setAttribute("aria-hidden",String(!I)),a.className=I?"relative overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/70 p-6 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-8":"hidden";let t=document.createElement("div");t.className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_20%,transparent)] blur-3xl";let n=document.createElement("div");n.className="relative grid max-w-xl gap-5";let r=document.createElement("div");r.className="grid h-14 w-14 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-primary),var(--pb-brand-accent))] text-base font-black text-white shadow-[0_16px_40px_rgba(30,129,176,0.28)] transition duration-200 hover:scale-[1.02]",r.textContent="BM";let o=document.createElement("h1");o.className="max-w-lg text-3xl font-black leading-[0.98] tracking-[-0.04em] text-gray-950 sm:text-4xl",o.textContent="Masuk dengan akun yang tepat.";let i=document.createElement("p");i.className="max-w-md text-xs leading-6 text-gray-600 sm:text-sm",i.textContent=e?"Pilih level user, lalu lanjutkan ke halaman tujuan.":"Satu pintu untuk buyer, showroom, admin, dan marketing.";let s=document.createElement("div");return s.className="flex flex-wrap gap-2 text-[10px] font-semibold text-gray-600",["Cepat","Aman","Ringkas"].forEach((l,c)=>{let d=document.createElement("span");d.className="rounded-full border border-[var(--pb-card-border)] bg-white/75 px-3 py-1 shadow-sm",d.textContent=l,d.id=`hr_auth_brand_pill_${c+1}`,s.append(d)}),n.append(r,o,i,s),a.append(t,n),a}function Ir({selectedRole:e,onChange:a}){let t=document.createElement("section");return t.id="hr_auth_role_section",t.hidden=!I,t.setAttribute("aria-hidden",String(!I)),t.className=I?"grid gap-3 sm:grid-cols-2":"hidden",Mr.forEach(n=>{let r=document.createElement("button");r.id=`hr_auth_role_${n.role}_button`,r.type="button",r.className=n.role===e?"group grid gap-3 rounded-[1.35rem] border border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] bg-white/90 p-4 text-left shadow-[0_18px_45px_rgba(30,129,176,0.16)] ring-2 ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)] transition duration-200 hover:-translate-y-0.5":"group grid gap-3 rounded-[1.35rem] border border-[var(--pb-card-border)] bg-white/65 p-4 text-left shadow-sm backdrop-blur transition duration-200 hover:-translate-y-0.5 hover:bg-white/90 hover:shadow-[0_18px_45px_rgba(15,23,42,0.08)]",r.addEventListener("click",()=>a(n.role));let o=document.createElement("div");o.className="flex items-center gap-3";let i=document.createElement("div");i.className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-primary)_12%,white),color-mix(in_srgb,var(--pb-brand-accent)_16%,white))] text-[var(--pb-brand-secondary)] shadow-sm transition duration-200 group-hover:scale-105",i.append(j(n.icon,{className:"h-5 w-5"}));let s=document.createElement("div");s.className="grid gap-1";let l=document.createElement("strong");l.className="text-xs font-black text-gray-950",l.textContent=n.label;let c=document.createElement("span");c.className="text-[10px] leading-5 text-gray-500",c.textContent=n.futureCopy,s.append(l,c),o.append(i,s);let d=document.createElement("span");d.className=n.role===e?"w-fit rounded-full bg-[color-mix(in_srgb,var(--pb-brand-accent)_28%,white)] px-2.5 py-1 text-[10px] font-bold text-[var(--pb-brand-secondary)]":"w-fit rounded-full bg-white/70 px-2.5 py-1 text-[10px] font-semibold text-gray-500",d.textContent=n.role===e?"Aktif":"Pilih",r.append(o,d),t.append(r)}),t}function zr({selectedRole:e,authMode:a,requestedPath:t,isSubmitting:n,error:r,onModeChange:o,onLogin:i,onRegister:s,onNavigate:l}){let c=L.roleCopy(e),d=L.canRegisterRole(e),p=d?a:"login",u=document.createElement("section");u.id="hr_auth_panel_section",u.className="relative grid gap-5 overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/80 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl transition duration-300 sm:p-6";let m=document.createElement("div");m.className="grid gap-1.5";let f=document.createElement("h2");f.className="text-xl font-black tracking-[-0.03em] text-gray-950",f.textContent=p==="register"?`Daftar ${L.roleLabel(e)}`:"Masuk ke akun";let _=document.createElement("p");if(_.className="text-xs leading-6 text-gray-600",_.textContent=t?"Masuk, lalu kembali ke halaman tujuan.":e==="buyer"&&p==="login"?"Gunakan username atau email beserta password akun Buyer Anda.":"Gunakan email dan password sesuai akun Anda.",m.append(f,_),u.append(m),d&&u.append(Or({activeMode:p,onModeChange:o})),!d){let x=L.registerPathForRole(e),v=document.createElement("p");if(v.id=`hr_auth_${e}_no_register_note`,v.className="rounded-2xl bg-[var(--pb-surface-muted)] px-3 py-2 text-xs leading-6 text-gray-600",x){v.append(document.createTextNode("Belum punya showroom? Pendaftaran ada di halaman terpisah."));let w=document.createElement("button");w.id="hr_auth_seller_register_link",w.type="button",w.className="ml-1 font-bold text-[var(--pb-brand-secondary)] underline underline-offset-2",w.textContent="Daftarkan showroom",w.addEventListener("click",()=>l?.(x)),v.append(w)}else v.textContent="Level User ini memakai akun dari admin.";u.append(v)}return u.append(p==="register"?Dr({selectedRole:e,isSubmitting:n,error:r,onSubmit:s}):Fr({selectedRole:e,isSubmitting:n,error:r,onSubmit:i})),u}function Or({activeMode:e,onModeChange:a}){let t=document.createElement("div");return t.className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-gray-100/80 p-1",t.append(It("login","Masuk",e,a),It("register","Daftar",e,a)),t}function It(e,a,t,n){let r=document.createElement("button");return r.id=`hr_auth_tab_${e}_button`,r.type="button",r.className=e===t?"rounded-xl bg-white px-3 py-2.5 text-xs font-black text-gray-950 shadow-sm transition duration-200":"rounded-xl px-3 py-2.5 text-xs font-bold text-gray-500 transition duration-200 hover:bg-white/70 hover:text-gray-800",r.textContent=a,r.addEventListener("click",()=>n?.(e)),r}function Fr({selectedRole:e,isSubmitting:a,error:t,onSubmit:n}){let r=document.createElement("form");r.className="grid gap-3";let o=e==="buyer";if(r.append(G({id:`hr_auth_login_${e}_email_input`,name:o?"identifier":"email",label:o?"Username atau email":"Email",type:o?"text":"email",placeholder:Kr(e)}),G({id:`hr_auth_login_${e}_password_input`,name:"password",label:"Password",type:"password",placeholder:"Password akun"})),t){let s=document.createElement("p");s.className="rounded-lg border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-3 py-2 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]",s.textContent=t,r.append(s)}let i=T({label:a?"Memproses...":`Masuk ${e}`,variant:"primary",disabled:a});return i.id=`hr_auth_login_${e}_submit_button`,i.type="submit",i.classList.add("w-full","shadow-[0_16px_34px_rgba(30,129,176,0.24)]","transition","duration-200","hover:-translate-y-0.5","active:translate-y-0"),r.append(i),r.addEventListener("submit",s=>{s.preventDefault();let l=Object.fromEntries(new FormData(r));n?.(o?Rt(l.identifier,l.password):{email:l.email,password:l.password})}),r}function Dr({selectedRole:e,isSubmitting:a,error:t,onSubmit:n}){let r=document.createElement("form");if(r.className="grid gap-3",r.append(G({id:`hr_auth_register_${e}_name_input`,name:"name",label:"Nama",placeholder:e==="seller"?"Nama pemilik showroom":"Nama buyer"}),G({id:`hr_auth_register_${e}_phone_input`,name:"phone_number",label:"Nomor WhatsApp",placeholder:"081234567890",required:!1}),G({id:`hr_auth_register_${e}_email_input`,name:"email",label:"Email",type:"email",placeholder:qr(e)}),G({id:`hr_auth_register_${e}_password_input`,name:"password",label:"Password",type:"password",placeholder:"Minimal 6 karakter"}),zt({id:`hr_auth_register_${e}_address_input`,name:"address",label:"Alamat",placeholder:"Alamat domisili",required:!1})),e==="seller"&&r.append(G({id:"hr_auth_register_seller_showroom_name_input",name:"showroom_name",label:"Nama showroom",placeholder:"Nama showroom"}),zt({id:"hr_auth_register_seller_showroom_address_input",name:"showroom_address",label:"Alamat showroom",placeholder:"Alamat showroom",required:!1})),t){let s=document.createElement("p");s.className="rounded-lg border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-3 py-2 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]",s.textContent=t,r.append(s)}let o=T({label:a?"Mendaftarkan...":Jr(e),variant:"primary",disabled:a});o.id=`hr_auth_register_${e}_submit_button`,o.type="submit",o.classList.add("w-full","shadow-[0_16px_34px_rgba(30,129,176,0.24)]","transition","duration-200","hover:-translate-y-0.5","active:translate-y-0"),r.append(o);let i=document.createElement("p");return i.className="text-xs leading-6 text-gray-600",i.textContent=e==="seller"?"Akun showroom akan masuk antrean approval admin sebelum bisa login.":"Akun buyer aktif setelah registrasi dan akan langsung diarahkan ke area buyer.",r.append(i),r.addEventListener("submit",s=>{s.preventDefault();let l=Object.fromEntries(new FormData(r)),c={name:l.name,phone_number:l.phone_number,email:l.email,password:l.password,address:l.address};e==="seller"&&(c.showroom={name:l.showroom_name,address:l.showroom_address,phone_number:l.phone_number}),n?.(c)}),r}function G({id:e,name:a,label:t,type:n="text",placeholder:r="",required:o=!0}){let i=document.createElement("label");i.className="grid gap-1.5 text-xs font-semibold text-gray-700",i.textContent=t;let s=document.createElement("input");return s.id=e,s.name=a,s.type=n,s.required=o,s.placeholder=r,s.className="min-h-11 min-w-0 w-full rounded-2xl border border-gray-200 bg-white/90 px-4 py-2.5 text-xs text-gray-950 outline-none transition duration-200 placeholder:text-[var(--pb-text-muted)] focus:border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] focus:bg-white focus:ring-4 focus:ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]",i.append(s),i}function zt({id:e,name:a,label:t,placeholder:n="",required:r=!0}){let o=document.createElement("label");o.className="grid gap-1.5 text-xs font-semibold text-gray-700",o.textContent=t;let i=document.createElement("textarea");return i.id=e,i.name=a,i.required=r,i.placeholder=n,i.rows=3,i.className="min-h-24 min-w-0 w-full resize-y rounded-2xl border border-gray-200 bg-white/90 px-4 py-2.5 text-xs text-gray-950 outline-none transition duration-200 placeholder:text-[var(--pb-text-muted)] focus:border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] focus:bg-white focus:ring-4 focus:ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]",o.append(i),o}function Hr(e){!e||typeof e.animate!="function"||e.animate([{opacity:0,transform:"translateY(10px)"},{opacity:1,transform:"translateY(0)"}],{duration:240,easing:"cubic-bezier(0.22, 1, 0.36, 1)"})}async function Ur(e,a,t,n){t.isSubmitting=!0,t.error="",D(n,a,t);try{await L.login(e);let r=S.role(),o=la(a.query.from),i=L.resolveAfterLogin({selectedRole:r,actualRole:r,fromPath:o});M(`Login ${r} berhasil.`,{type:"success",key:"auth-login-success",dedupeMs:3e3}),a.router.navigate(i);return}catch(r){t.error=r.message||"Login gagal.",M(t.error,{type:"error",key:"auth-login-error",dedupeMs:3e3})}t.isSubmitting=!1,D(n,a,t)}async function Gr(e,a,t,n){t.isSubmitting=!0,t.error="",D(n,a,t);try{if((await L.registerForRole(t.selectedRole,e))?.authenticated){let o=S.role(),i=t.selectedRole,s=la(a.query.from),l=L.resolveAfterLogin({selectedRole:i,actualRole:o,fromPath:s});M(`Registrasi ${i} berhasil.`,{type:"success"}),a.router.navigate(l);return}t.authMode="login",M("Registrasi showroom berhasil. Tunggu approval admin sebelum login.",{type:"success"})}catch(r){t.error=r.message||"Registrasi gagal.",M(t.error,{type:"error"})}finally{t.isSubmitting=!1,D(n,a,t)}}function la(e){return!e||typeof e!="string"||!e.startsWith("/")?"":e}function Kr(e){return e==="seller"?"seller@projectb.local":e==="admin"?"admin@projectb.local":e==="affiliate_admin"?"affiliate@projectb.local":"Username atau buyer@projectb.local"}function qr(e){return e==="seller"?"seller-baru@projectb.local":"buyer-baru@projectb.local"}function Jr(e){return e==="seller"?"Daftar showroom":"Daftar buyer"}function ca(e=[]){return(Array.isArray(e)?e:[]).filter(a=>(a?.status??"active")==="active").sort((a,t)=>Number(a?.price??0)-Number(t?.price??0))}function qs(e=[],a=""){let t=String(a??"").trim().toLocaleLowerCase("id-ID");return t?ca(e).find(n=>String(n?.name??"").trim().toLocaleLowerCase("id-ID")===t)??null:null}function Ft(e,a){let t=String(e??""),n=t.includes("?")?"&":"?";return`${t}${n}paket=${encodeURIComponent(String(a?.name??""))}`}var C=`${/^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1]??""}images/landing/`,N=Object.freeze({nav:{logoTeal:`${C}logo-carlynk-teal.webp`,logoPutih:`${C}logo-carlynk-putih.webp`,daftar:"Daftar",masuk:"Masuk"},hero:{judul:"Bikin Showroom Digital Profesional *Dalam Hitungan Menit*",deskripsi:"Kelola katalog, jangkau pembeli nasional serta terima DP otomatis dalam satu platform terpadu.",gambar:`${C}hero-showroom-digital.webp`,alt:"Katalog mobil showroom tampil di layar ponsel",tombolUtama:"Buat Showroom Sekarang",tombolKedua:"Contoh Katalog"},masalah:{judul:"*Masih Mengandalkan* Jualan Mobil Hanya Lewat Media Sosial & Brosur?",subjudul:"Hambatan utama dalam meningkatkan omzet penjualan di era digital",latar:`${C}bg-showroom-teal.jpg`,slides:[[{teks:"Calon pembeli sering *bingung mencari stok* mobil yang masih ready karena *postingan tertimbun*.",gambar:`${C}masalah-bingung-cari-stok.webp`,alt:"Pembeli kebingungan mencari stok mobil"},{teks:"Harus *membalas chat satu per satu* untuk menanyakan spesifikasi, harga, atau kondisi unit.",gambar:`${C}masalah-balas-chat.webp`,alt:"Penjual membalas chat satu per satu"}]]},fitur:{judul:"Semua Fitur yang Dibutuhkan Showroom Mobil Anda Ada di Carlynk",slides:[[{ikon:`${C}ikon-katalog.webp`,judul:"Katalog Digital Interaktif & Real-Time",deskripsi:"Upload foto HD, detail spesifikasi, jarak tempuh (KM), status unit (Ready/Sold/Booked) dengan mudah."},{ikon:`${C}ikon-pembayaran.webp`,judul:"Sistem Pembayaran & DP Otomatis",deskripsi:"Terima pembayaran DP/Tanda Jadi secara aman menggunakan Payment Gateway."}]]},kenapa:{judul:"Kenapa Harus Carlynk?",gambar:`${C}kenapa-carlynk-orang.webp`,alt:"Pemilik showroom menunjukkan halaman Carlynk di ponsel",poin:[{judul:"Tanpa Perlu Coding / Keahlian IT",deskripsi:"Siapa pun bisa mengoperasikannya, upload unit semudah bikin status di media sosial."},{judul:"Website Mobile-Friendly",deskripsi:"Didesain khusus agar nyaman dibuka di HP pembeli dengan koneksi apa saja."},{judul:"Transaksi Transparan",deskripsi:"Meningkatkan kepercayaan (trust rate) pembeli luar kota untuk bertransaksi."}]},testimoni:{judul:"Review Jujur Pengguna Carlynk",bintang:5,slides:[[{kutipan:"Dulu sering kehilangan pembeli luar kota karena ragu mau DP. Sekarang pakai Carlynk, showroom kelihatan jauh lebih profesional dan closing DP jadi lebih cepat.",nama:"Randy Utama",jabatan:"Owner AutoMobil, Jakarta",foto:`${C}testimoni-randy-utama.jpg`},{kutipan:"Manajemen stok jadi rapi banget. Pembeli tinggal saya kasih link website, langsung bisa pilih unit, cek harga, dan langsung WhatsApp unit yang ditaksir.",nama:"Ridwan Widada",jabatan:"Owner GibranAuto, Solo",foto:`${C}testimoni-ridwan-widada.jpg`}]]},partner:{label:"Our Partner",latar:`${C}bg-partner.jpg`,logo:[{nama:"KT88 Cars",gambar:`${C}partner-kt88cars.webp`},{nama:"Garasi.id",gambar:`${C}partner-garasi-id.webp`},{nama:"Kacunk Motor",gambar:""}]},penutup:{judul:"Siap Bikin Showroom Mobil Anda *Naik Kelas* dan *Jual Lebih Banyak* Unit?",deskripsi:"Bergabunglah dengan puluhan showroom digital lainnya di seluruh Indonesia sekarang.",tombolUtama:"Buat Showroom Sekarang",tombolKedua:"Chat Konsultasi"},footer:{latar:`${C}bg-footer.jpg`,kolom:[[{label:"Tentang Carlynk",kunci:"tentang"},{label:"Fitur",kunci:"fitur"},{label:"Harga",kunci:"harga"}],[{label:"Demo Showroom",kunci:"demo"},{label:"Syarat & Ketentuan",kunci:"syarat"},{label:"Kebijakan Privasi",kunci:"privasi"}]],sosial:[{label:"Facebook",ikon:"facebook",kunci:"facebook"},{label:"Instagram",ikon:"instagram",kunci:"instagram"},{label:"WhatsApp",ikon:"whatsapp",kunci:"konsultasi"}],hakCipta:"Copyright \xA9 2026 Carlynk"}});function Dt(e="",a=""){let t=e||"#";return Object.freeze({daftar:"/daftar-showroom",masuk:a||"/login/seller",demo:"/contoh-katalog",konsultasi:t,tentang:t,fitur:"#fitur",harga:"#harga",syarat:"/syarat-ketentuan",privasi:"/kebijakan-privasi",facebook:null,instagram:null})}function Ut({rute:e,plans:a=[],pricingLoading:t=!1,pricingError:n=!1}){return[Wr(e),Vr(e),Xr(),Zr(),ao(),to(),ro(),io(a,e,{loading:t,error:n}),oo(e),so(e)].join("")}function Wr({daftar:e,masuk:a}){let{logoTeal:t}=N.nav;return`
+<header class="ck-nav" data-nav style="--ck-latar:url('${N.masalah.latar}')">
+  ${Yr()}
+  <div class="ck-lajur ck-nav__isi">
+    <a href="/" aria-label="Carlynk">
+      <img class="ck-nav__logo" src="${t}" alt="Carlynk" width="1930" height="365">
+    </a>
+    <div class="ck-nav__aksi">
+      <a class="ck-tombol ck-tombol--emas" href="${e}">${h(N.nav.daftar)}</a>
+      <a class="ck-tombol ck-tombol--putih" href="${a}">${h(N.nav.masuk)}</a>
+    </div>
+  </div>
+</header>`}function Yr(){return`
+<div class="ck-nav__putih" aria-hidden="true"></div>
+<svg class="ck-nav__lengkung" viewBox="0 0 308 318" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+  <path d="M0 0 C12 110 85 315 308 318 H0 Z" fill="#ffffff"/>
+</svg>`}function Vr({daftar:e,demo:a}){let t=N.hero;return`
+<section class="ck-hero">
+  <div class="ck-lajur ck-hero__kisi">
+    <div class="ck-hero__teks">
+      <h1 data-reveal>${Ae(t.judul)}</h1>
+      <p class="ck-hero__deskripsi" data-reveal>${h(t.deskripsi)}</p>
+      <div class="ck-hero__aksi" data-reveal>
+        <a class="ck-tombol ck-tombol--emas" href="${e}">${h(t.tombolUtama)}</a>
+        <a class="ck-tombol ck-tombol--abu" href="${a}">${h(t.tombolKedua)}</a>
+      </div>
+    </div>
+    <img class="ck-hero__gambar" src="${t.gambar}" alt="${h(t.alt)}" width="894" height="745" fetchpriority="high">
+  </div>
+</section>`}function Xr(){let e=N.masalah,a=e.slides.map(t=>t.map(Qr).join("")).join("|");return`
+<section class="ck-masalah" style="--ck-latar:url('${e.latar}')">
+  <div class="ck-lajur">
+    <h2 data-reveal>${Ae(e.judul)}</h2>
+    <p class="ck-masalah__subjudul" data-reveal>${h(e.subjudul)}</p>
+    ${ua({nama:"masalah",slides:a,gelap:!0})}
+  </div>
+</section>`}function Qr(e){return`
+<article class="ck-masalah__kartu" data-reveal>
+  <p>${uo(e.teks)}</p>
+  <img class="ck-masalah__foto" src="${e.gambar}" alt="${h(e.alt)}" loading="lazy">
+</article>`}function Zr(){let e=N.fitur,a=e.slides.map(t=>t.map(eo).join("")).join("|");return`
+<section class="ck-fitur" id="fitur">
+  <div class="ck-lajur">
+    <h2 data-reveal>${Ae(e.judul)}</h2>
+    ${ua({nama:"fitur",slides:a,satuLajur:!0})}
+  </div>
+</section>`}function eo(e){return`
+<article class="ck-fitur__kartu" data-reveal>
+  <img class="ck-fitur__ikon" src="${e.ikon}" alt="" aria-hidden="true" loading="lazy" width="604" height="604">
+  <div>
+    <h3>${h(e.judul)}</h3>
+    <p>${h(e.deskripsi)}</p>
+  </div>
+</article>`}function ao(){let e=N.kenapa;return`
+<section class="ck-kenapa">
+  <div class="ck-kenapa__hias" aria-hidden="true">
+    <div class="ck-kenapa__busur"></div>
+    <div class="ck-kenapa__kotak"></div>
+  </div>
+  <div class="ck-lajur ck-kenapa__kisi">
+    <div class="ck-kenapa__kiri">
+      <h2 data-reveal>${h(e.judul)}</h2>
+      <img class="ck-kenapa__foto" src="${e.gambar}" alt="${h(e.alt)}" loading="lazy" width="1000" height="1568">
+    </div>
+    <ul class="ck-kenapa__poin">
+      ${e.poin.map(a=>`
+      <li data-reveal>
+        <h3>${h(a.judul)}</h3>
+        <p>${h(a.deskripsi)}</p>
+      </li>`).join("")}
+    </ul>
+  </div>
+</section>`}function to(){let e=N.testimoni,a=e.slides.map(t=>t.map(no).join("")).join("|");return`
+<section class="ck-testimoni">
+  ${po()}
+  <div class="ck-lajur">
+    <h2 data-reveal>${h(e.judul)}</h2>
+    <div class="ck-testimoni__bintang" data-reveal aria-label="${e.bintang} dari 5">
+      ${Array.from({length:e.bintang},co).join("")}
+    </div>
+    ${ua({nama:"testimoni",slides:a,berpanah:!0})}
+  </div>
+</section>`}function no(e){return`
+<figure class="ck-testimoni__kartu" data-reveal>
+  <img class="ck-testimoni__foto" src="${e.foto}" alt="${h(e.nama)}" loading="lazy" width="310" height="310">
+  <blockquote class="ck-testimoni__kutipan">&ldquo;${h(e.kutipan)}&rdquo;</blockquote>
+  <figcaption>
+    <div class="ck-testimoni__nama">${h(e.nama)}</div>
+    <div class="ck-testimoni__jabatan">${h(e.jabatan)}</div>
+  </figcaption>
+</figure>`}function ro(){let e=N.partner;return`
+<section class="ck-partner" style="--ck-latar:url('${e.latar}')">
+  <div class="ck-lajur">
+    <div class="ck-partner__label">${h(e.label)}</div>
+    <div class="ck-partner__daftar" data-reveal>
+      ${e.logo.map(a=>a.gambar?`<img src="${a.gambar}" alt="${h(a.nama)}" loading="lazy">`:`<div class="ck-partner__teks">${h(a.nama).replace(" ","<br>")}</div>`).join("")}
+    </div>
+  </div>
+</section>`}function oo({daftar:e,konsultasi:a}){let t=N.penutup;return`
+<section class="ck-penutup">
+  <div class="ck-lajur">
+    <h2 data-reveal>${Ae(t.judul)}</h2>
+    <p data-reveal>${h(t.deskripsi)}</p>
+    <div class="ck-penutup__aksi" data-reveal>
+      <a class="ck-tombol ck-tombol--emas" href="${e}">${h(t.tombolUtama)}</a>
+      <a class="ck-tombol ck-tombol--teal" href="${a}">${da("whatsapp")}${h(t.tombolKedua)}</a>
+    </div>
+  </div>
+</section>`}function pa(e,a,{loading:t=!1,error:n=!1}={}){return t?'<p class="ck-harga__belum" role="status">Memuat harga paket terbaru...</p>':n?'<p class="ck-harga__belum" role="status">Harga paket belum dapat dimuat. Silakan muat ulang halaman.</p>':e.length?e.map(r=>{let o=!!r.is_recommended,i=Ft(a.daftar,r);return`<article class="ck-harga__kartu${o?" ck-harga__kartu--utama":""}">
+          ${o?'<span class="ck-harga__rekomendasi">Paling diminati</span>':""}
+          <h3>${h(r.name)}</h3>
+          <p class="ck-harga__nominal">${h(_a(r.price))}</p>
+          <p class="ck-harga__periode">${h(r.billing_period||"per bulan")}</p>
+          ${Array.isArray(r.features)&&r.features.length?`<ul>${r.features.map(s=>`<li>${h(s)}</li>`).join("")}</ul>`:'<p class="ck-harga__kosong">Fitur paket dapat dilihat saat pendaftaran.</p>'}
+          <a class="ck-harga__pilih" href="${i}">Pilih Paket ${h(r.name)}</a>
+        </article>`}).join(""):'<p class="ck-harga__belum">Paket aktif sedang disiapkan. Hubungi tim Carlynk untuk informasi harga terbaru.</p>'}function io(e,a,{loading:t=!1,error:n=!1}={}){let r=pa(e,a,{loading:t,error:n});return`<section class="ck-harga" id="harga" aria-labelledby="ck_harga_title">
+    <div class="ck-lajur">
+      <div class="ck-harga__kepala">
+        <p>PILIH PAKET SHOWROOM</p>
+        <h2 id="ck_harga_title">Harga yang jelas untuk showroom Anda</h2>
+        <span>Semua paket aktif diambil dari daftar harga Carlynk saat ini.</span>
+      </div>
+      <div class="ck-harga__kisi" id="ck_harga_grid" aria-live="polite" aria-busy="${t}">${r}</div>
+    </div>
+  </section>`}function so(e){let a=N.footer;return`
+<footer class="ck-footer" style="--ck-latar:url('${a.latar}')">
+  <div class="ck-lajur ck-footer__kisi">
+    <div>
+      <img class="ck-footer__logo" src="${N.nav.logoPutih}" alt="Carlynk" loading="lazy" width="1412" height="267">
+    </div>
+    ${a.kolom.map(t=>`
+    <nav class="ck-footer__kolom">
+      ${t.map(n=>`<a href="${e[n.kunci]??"#"}">${h(n.label)}</a>`).join("")}
+    </nav>`).join("")}
+    <div>
+      <div class="ck-footer__sosial">
+        ${a.sosial.map(t=>e[t.kunci]?`<a href="${e[t.kunci]}" aria-label="${h(t.label)}" rel="noopener">${da(t.ikon)}</a>`:`<button type="button" disabled aria-label="${h(t.label)} \u2014 segera hadir" title="Segera hadir">${da(t.ikon)}</button>`).join("")}
+      </div>
+      <div class="ck-footer__hak">${h(a.hakCipta)}</div>
+    </div>
+  </div>
+</footer>`}function ua({nama:e,slides:a,gelap:t=!1,berpanah:n=!1,satuLajur:r=!1}){let o=a.split("|").filter(Boolean),i=o.length>1,s=["ck-korsel",t?"ck-korsel--gelap":"",i&&n?"ck-korsel--berpanah":""].filter(Boolean).join(" "),l=r?' style="grid-template-columns:1fr"':"";return`
+<div class="${s}" data-korsel="${e}">
+  ${i&&n?Ht("kiri"):""}
+  <div class="ck-korsel__bingkai">
+    <div class="ck-korsel__rel" data-korsel-rel>
+      ${o.map(c=>`<div class="ck-korsel__slide"${l}>${c}</div>`).join("")}
+    </div>
+  </div>
+  ${i&&n?Ht("kanan"):""}
+  ${i?lo(o.length):""}
+</div>`}function lo(e){return`
+<div class="ck-korsel__titik" role="tablist">
+  ${Array.from({length:e},(a,t)=>`
+  <button type="button" role="tab" data-korsel-titik="${t}"
+          aria-label="Slide ${t+1}" aria-current="${t===0}"></button>`).join("")}
+</div>`}function Ht(e){return`
+<button type="button" class="ck-korsel__panah ck-korsel__panah--${e}"
+        data-korsel-panah="${e}" aria-label="${e==="kiri"?"Sebelumnya":"Berikutnya"}">
+  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+    <path d="${e==="kiri"?"M10 3 L4 8 L10 13":"M6 3 L12 8 L6 13"}" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</button>`}function co(){return`
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  <path d="M12 2.2l2.9 6.2 6.8.8-5 4.6 1.3 6.7L12 17.2 6 20.5l1.3-6.7-5-4.6 6.8-.8z"/>
+</svg>`}function po(){let e="M12 2.2l2.9 6.2 6.8.8-5 4.6 1.3 6.7L12 17.2 6 20.5l1.3-6.7-5-4.6 6.8-.8z";return`
+<div class="ck-testimoni__latar" aria-hidden="true">
+  <svg viewBox="0 0 24 24" style="right:-6%;top:6%;width:min(34vw,420px)"><path d="${e}"/></svg>
+  <svg viewBox="0 0 24 24" style="left:-8%;bottom:-6%;width:min(26vw,320px)"><path d="${e}"/></svg>
+</div>`}function da(e){return`
+<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${{facebook:"M13.5 21v-8h2.7l.4-3.1h-3.1V7.9c0-.9.25-1.5 1.55-1.5H16.7V3.6A21 21 0 0 0 14.3 3.5c-2.4 0-4 1.45-4 4.1v2.3H7.6V13h2.7v8z",instagram:"M12 2.2c3.2 0 3.6 0 4.85.07 1.17.05 1.8.25 2.23.42.56.22.96.48 1.38.9.42.42.68.82.9 1.38.17.42.37 1.06.42 2.23C21.8 8.4 21.8 8.8 21.8 12s0 3.6-.07 4.85c-.05 1.17-.25 1.8-.42 2.23a3.7 3.7 0 0 1-.9 1.38c-.42.42-.82.68-1.38.9-.42.17-1.06.37-2.23.42-1.25.07-1.65.07-4.85.07s-3.6 0-4.85-.07c-1.17-.05-1.8-.25-2.23-.42a3.7 3.7 0 0 1-1.38-.9 3.7 3.7 0 0 1-.9-1.38c-.17-.42-.37-1.06-.42-2.23C2.2 15.6 2.2 15.2 2.2 12s0-3.6.07-4.85c.05-1.17.25-1.8.42-2.23.22-.56.48-.96.9-1.38.42-.42.82-.68 1.38-.9.42-.17 1.06-.37 2.23-.42C8.4 2.2 8.8 2.2 12 2.2m0 2.15c-3.14 0-3.5.01-4.74.07-1.14.05-1.76.24-2.17.4-.55.21-.94.47-1.35.88-.41.41-.67.8-.88 1.35-.16.41-.35 1.03-.4 2.17-.06 1.24-.07 1.6-.07 4.78s.01 3.54.07 4.78c.05 1.14.24 1.76.4 2.17.21.55.47.94.88 1.35.41.41.8.67 1.35.88.41.16 1.03.35 2.17.4 1.24.06 1.6.07 4.74.07s3.5-.01 4.74-.07c1.14-.05 1.76-.24 2.17-.4.55-.21.94-.47 1.35-.88.41-.41.67-.8.88-1.35.16-.41.35-1.03.4-2.17.06-1.24.07-1.6.07-4.78s-.01-3.54-.07-4.78c-.05-1.14-.24-1.76-.4-2.17a3.6 3.6 0 0 0-.88-1.35 3.6 3.6 0 0 0-1.35-.88c-.41-.16-1.03-.35-2.17-.4-1.24-.06-1.6-.07-4.74-.07m0 3.65a5.99 5.99 0 1 1 0 11.98 5.99 5.99 0 0 1 0-11.98m0 2.15a3.84 3.84 0 1 0 0 7.68 3.84 3.84 0 0 0 0-7.68m6.24-3.87a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8",whatsapp:"M12.04 2.2a9.7 9.7 0 0 0-8.3 14.7L2.2 22l5.25-1.37A9.7 9.7 0 1 0 12.04 2.2m0 1.77a7.93 7.93 0 1 1-4.03 14.76l-.29-.17-3.1.81.83-3.03-.19-.3A7.93 7.93 0 0 1 12.04 3.97m-3.6 4.1c-.17 0-.44.06-.67.31-.23.25-.88.86-.88 2.1s.9 2.43 1.03 2.6c.13.17 1.76 2.8 4.32 3.8 2.13.84 2.56.67 3.02.63.46-.04 1.5-.61 1.71-1.2.21-.6.21-1.1.15-1.2-.06-.11-.23-.17-.48-.29-.25-.13-1.5-.74-1.73-.82-.23-.09-.4-.13-.57.12-.17.25-.65.82-.8.99-.14.17-.29.19-.54.06-.25-.12-1.07-.39-2.04-1.25-.75-.67-1.26-1.5-1.41-1.75-.15-.25-.02-.38.11-.5.11-.11.25-.29.38-.44.12-.15.16-.25.25-.42.08-.17.04-.31-.02-.44-.06-.12-.56-1.36-.77-1.86-.2-.49-.4-.42-.55-.43z"}[e]??""}"/></svg>`}function Ae(e){return h(e).replace(/\*([^*]+)\*/g,(a,t)=>`<span class="ck-emas">${t}</span>`)}function uo(e){return h(e).replace(/\*([^*]+)\*/g,(a,t)=>`<b>${t}</b>`)}function h(e){return String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}function Gt(e){let a=Array.from(e.querySelectorAll("[data-korsel]")).map(mo).filter(Boolean);return()=>a.splice(0).forEach(t=>t())}function mo(e){let a=e.querySelector("[data-korsel-rel]"),t=a?Array.from(a.children):[];if(!a||t.length<2)return null;let n=Array.from(e.querySelectorAll("[data-korsel-titik]")),r=Array.from(e.querySelectorAll("[data-korsel-panah]")),o=0,i=c=>{o=(c+t.length)%t.length,a.style.transform=`translateX(-${o*100}%)`,n.forEach((d,p)=>d.setAttribute("aria-current",String(p===o))),t.forEach((d,p)=>d.setAttribute("aria-hidden",String(p!==o)))},s=[];n.forEach((c,d)=>{let p=()=>i(d);c.addEventListener("click",p),s.push(()=>c.removeEventListener("click",p))}),r.forEach(c=>{let d=c.dataset.korselPanah==="kiri"?-1:1,p=()=>i(o+d);c.addEventListener("click",p),s.push(()=>c.removeEventListener("click",p))});let l=c=>{if(c.key==="ArrowLeft")i(o-1);else if(c.key==="ArrowRight")i(o+1);else return;c.preventDefault()};return e.addEventListener("keydown",l),s.push(()=>e.removeEventListener("keydown",l)),s.push(go(e,{maju:()=>i(o+1),mundur:()=>i(o-1),posisi:()=>o,rel:a,jumlah:t.length})),i(0),()=>s.splice(0).forEach(c=>c())}function go(e,{maju:a,mundur:t,posisi:n,rel:r,jumlah:o}){let i=0,s=0,l=!1,c=null,d=m=>{m.isPrimary&&(l=!0,c=null,i=m.clientX,s=m.clientY)},p=m=>{if(!l)return;let f=m.clientX-i,_=m.clientY-s;if(c===null){if(Math.abs(f)<5&&Math.abs(_)<5)return;c=Math.abs(f)>Math.abs(_),c&&(e.setPointerCapture?.(m.pointerId),r.style.transition="none")}if(!c)return;let v=n()===0&&f>0||n()===o-1&&f<0?f*.32:f;r.style.transform=`translateX(calc(-${n()*100}% + ${v}px))`},u=m=>{if(!l||(l=!1,r.style.transition="",!c))return;e.releasePointerCapture?.(m.pointerId);let f=m.clientX-i;f<=-48?a():f>=48?t():r.style.transform=`translateX(-${n()*100}%)`};return e.addEventListener("pointerdown",d),e.addEventListener("pointermove",p),e.addEventListener("pointerup",u),e.addEventListener("pointercancel",u),()=>{e.removeEventListener("pointerdown",d),e.removeEventListener("pointermove",p),e.removeEventListener("pointerup",u),e.removeEventListener("pointercancel",u)}}function Kt(e){let a=[fo(e),ho(e),Gt(e),ko(e)];return()=>a.splice(0).forEach(t=>t?.())}function fo(e){let a=Array.from(e.querySelectorAll("[data-reveal]"));if(!a.length)return()=>{};if(typeof IntersectionObserver!="function")return a.forEach(n=>n.classList.add("ck-tampil")),()=>{};let t=new IntersectionObserver(n=>{n.forEach(r=>{r.isIntersecting&&(r.target.style.transitionDelay=`${Math.min(bo(r.target),4)*70}ms`,r.target.classList.add("ck-tampil"),t.unobserve(r.target))})},{threshold:.12,rootMargin:"0px 0px -8% 0px"});return a.forEach(n=>t.observe(n)),()=>t.disconnect()}function bo(e){return Array.from(e.parentElement?.children??[]).indexOf(e)}function ho(e){let a=e.querySelector("[data-nav]");if(!a)return()=>{};let t=!1,n=()=>{t=!1,a.classList.toggle("ck-nav--kecil",window.scrollY>40)},r=()=>{t||(t=!0,requestAnimationFrame(n))};return n(),window.addEventListener("scroll",r,{passive:!0}),()=>window.removeEventListener("scroll",r)}function ko(e){let a=t=>{let r=t.target.closest?.('a[href^="#"]')?.getAttribute("href").slice(1);if(!r||r.startsWith("/"))return;let o=e.querySelector(`#${CSS.escape(r)}`);o&&(t.preventDefault(),o.scrollIntoView({behavior:"smooth",block:"start"}))};return e.addEventListener("click",a),()=>e.removeEventListener("click",a)}var X="carlynk-landing-active",qt="carlynk_landing_style",Jt="carlynk_landing_font",Wt="carlynk_landing_font_preconnect",xo="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap",yo=["https://fonts.googleapis.com","https://fonts.gstatic.com"],_o=`
+#carlynk_landing_root{
+  --ck-teal:#004950;
+  --ck-teal-judul:#006069;
+  --ck-teal-terang:#00707a;
+  --ck-emas:#b09b77;
+  --ck-emas-tombol:#bda67e;
+  --ck-emas-band:#9a886a;
+  --ck-langit-1:#f3fafc;
+  --ck-langit-2:#eaf5f9;
+  --ck-kartu:#fbfdfe;
+  --ck-kartu-gelap:#002023;
+  --ck-abu:#cccccc;
+  --ck-tinta:#16211f;
+  --ck-tinta-lembut:#4a5a58;
+  --ck-garis:#d8e7ea;
+  --ck-lajur:1160px;
+  --ck-nav:104px;
+  /* Tempat tepi lurus bidang putih berhenti dan bajinya mulai.
+
+     Dihitung mundur dari tepi kanan lajur isi, bukan sebagai persentase lebar
+     layar: yang harus tetap adalah jarak lengkung ke tombol Daftar, dan tombol
+     itu menempel di kanan lajur. Kalau dipatok dari kiri, jaraknya menyempit
+     sendiri begitu layar melebar.
+
+     --ck-nav-kanan menampung padding lajur, lebar dua tombol, dan jarak
+     lengkung ke tombol. Lebar bajinya sendiri lahir dari tinggi navbar
+     (86,5% tinggi pita putih, dikali perbandingan 308/318). */
+  --ck-nav-kanan:294px;
+  --ck-nav-belok:calc(
+    min(100%,calc(50% + var(--ck-lajur) / 2)) - var(--ck-nav-kanan) - var(--ck-nav) * .837
+  );
+
+  color:var(--ck-tinta);
+  font-family:"Plus Jakarta Sans",system-ui,-apple-system,Segoe UI,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  background:var(--ck-langit-1);
+}
+#carlynk_landing_root,#carlynk_landing_root *{box-sizing:border-box}
+#carlynk_landing_root img{max-width:100%;display:block}
+#carlynk_landing_root a{text-decoration:none;color:inherit}
+#carlynk_landing_root ::selection{background:var(--ck-teal-judul);color:#fff}
+html.${X}{scroll-behavior:smooth}
+body.${X}{background:#f3fafc;overflow-x:clip}
+
+#carlynk_landing_root .ck-lajur{max-width:var(--ck-lajur);margin:0 auto;padding:0 24px}
+#carlynk_landing_root .ck-emas{color:var(--ck-emas)}
+
+/* --- Tipografi -------------------------------------------------------
+   Ukuran memakai clamp karena desainnya berproporsi A4: kalau judulnya
+   diskalakan lurus terhadap lebar, di layar lebar jadi raksasa dan di HP
+   jadi tidak terbaca. */
+#carlynk_landing_root h1,#carlynk_landing_root h2,#carlynk_landing_root h3{
+  margin:0;font-weight:800;letter-spacing:-.02em;line-height:1.14;color:var(--ck-teal-judul);
+}
+#carlynk_landing_root h1{font-size:clamp(32px,4.2vw,56px)}
+#carlynk_landing_root h2{font-size:clamp(26px,3.6vw,44px)}
+#carlynk_landing_root h3{font-size:clamp(19px,1.8vw,26px);font-weight:700;line-height:1.25}
+#carlynk_landing_root p{margin:0;line-height:1.62}
+
+/* --- Tombol ---------------------------------------------------------- */
+#carlynk_landing_root .ck-tombol{
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  font-weight:700;font-size:15.5px;line-height:1;
+  padding:16px 26px;border-radius:8px;border:1px solid transparent;
+  transition:transform .14s ease,box-shadow .28s ease,background .22s ease,color .22s ease;
+  cursor:pointer;white-space:nowrap;
+}
+#carlynk_landing_root .ck-tombol:active{transform:translateY(1px)}
+#carlynk_landing_root .ck-tombol--emas{background:var(--ck-emas-tombol);color:#fff;box-shadow:0 10px 26px rgba(176,155,119,.34)}
+#carlynk_landing_root .ck-tombol--emas:hover{background:#c9b28a;box-shadow:0 16px 36px rgba(176,155,119,.46)}
+#carlynk_landing_root .ck-tombol--abu{background:var(--ck-abu);color:#5c5c5c}
+#carlynk_landing_root .ck-tombol--abu:hover{background:#dcdcdc;color:#3f3f3f}
+#carlynk_landing_root .ck-tombol--teal{background:var(--ck-teal);color:#fff;box-shadow:0 10px 26px rgba(0,73,80,.3)}
+#carlynk_landing_root .ck-tombol--teal:hover{background:var(--ck-teal-terang);box-shadow:0 16px 36px rgba(0,73,80,.42)}
+#carlynk_landing_root .ck-tombol--putih{background:#fff;color:var(--ck-teal-judul)}
+#carlynk_landing_root .ck-tombol--putih:hover{background:#eaf5f9}
+
+/* --- Navbar ----------------------------------------------------------
+   Pita teal memakai foto showroom yang sudah ditint, dan bidang putihnya
+   adalah satu SVG selebar header dengan preserveAspectRatio="none" supaya
+   lengkungnya ikut melar mengikuti lebar layar. Dicoba dengan border-radius
+   lebih dulu, tapi tepi kanannya bukan busur tunggal. */
+#carlynk_landing_root .ck-nav{
+  position:sticky;top:0;z-index:70;height:var(--ck-nav);
+  background:var(--ck-latar,none) var(--ck-teal) center/cover no-repeat;
+  transition:height .28s ease;
+}
+/* Kotak putih dan bajinya.
+
+   Lebar kotak diukur dari tepi kanan lajur isi, bukan tepi layar: tombol
+   Daftar/Masuk berhenti di situ juga, jadi keduanya tidak saling kejar
+   berapa pun lebar layarnya -- tanpa itu putihnya terus melar dan menelan
+   tombol di 1920 px ke atas.
+
+   Baji lengkungnya tidak ikut melar. Tingginya mengikuti navbar, lebarnya
+   lahir dari aspect-ratio, jadi perbandingan aslinya terjaga. Itu pokok
+   soalnya: dulu baji dan kotak jadi satu SVG yang dibentangkan, dan
+   lengkungnya terbaca melar. */
+#carlynk_landing_root .ck-nav__putih,
+#carlynk_landing_root .ck-nav__lengkung{
+  position:absolute;top:13.5%;bottom:0;pointer-events:none;
+}
+#carlynk_landing_root .ck-nav__putih{
+  left:0;width:var(--ck-nav-belok);background:#fff;
+}
+/* Tingginya dipatok, lebarnya dibiarkan lahir dari aspect-ratio. Dipasang
+   dengan top+bottom sekaligus, peramban justru menghitung lebarnya dulu
+   (mengisi sampai tepi kanan) lalu tingginya ikut aspect-ratio -- bajinya
+   membengkak jadi 731 px. */
+#carlynk_landing_root .ck-nav__lengkung{
+  left:var(--ck-nav-belok);bottom:auto;
+  height:86.5%;width:auto;aspect-ratio:308 / 318;
+}
+#carlynk_landing_root .ck-nav__isi{
+  position:relative;height:100%;display:flex;align-items:center;justify-content:space-between;gap:24px;
+}
+#carlynk_landing_root .ck-nav__logo{height:clamp(30px,3.4vw,50px);width:auto}
+#carlynk_landing_root .ck-nav__aksi{display:flex;align-items:center;gap:12px}
+#carlynk_landing_root .ck-nav .ck-tombol{padding:13px 30px;font-size:15px}
+#carlynk_landing_root .ck-nav--kecil{--ck-nav:74px}
+
+/* --- Hero ------------------------------------------------------------ */
+#carlynk_landing_root .ck-hero{
+  background:linear-gradient(118deg,var(--ck-langit-1) 0%,var(--ck-langit-2) 55%,#e4f2f7 100%);
+  padding:clamp(40px,5vw,72px) 0 clamp(48px,6vw,88px);
+}
+#carlynk_landing_root .ck-hero__kisi{
+  display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);
+  gap:clamp(24px,4vw,56px);align-items:center;
+}
+#carlynk_landing_root .ck-hero__teks{display:grid;gap:22px;justify-items:start}
+#carlynk_landing_root .ck-hero__deskripsi{font-size:clamp(15px,1.25vw,18px);color:var(--ck-tinta);max-width:30em}
+#carlynk_landing_root .ck-hero__aksi{display:flex;flex-wrap:wrap;gap:14px}
+#carlynk_landing_root .ck-hero__gambar{width:100%;height:auto;filter:drop-shadow(0 30px 60px rgba(0,73,80,.16))}
+
+/* --- Bagian masalah --------------------------------------------------- */
+#carlynk_landing_root .ck-masalah{
+  position:relative;background:var(--ck-latar,none) var(--ck-teal) center/cover no-repeat;
+  padding:clamp(52px,6vw,86px) 0 clamp(44px,5vw,72px);color:#fff;
+}
+#carlynk_landing_root .ck-masalah h2{color:#fff;text-align:center;max-width:18em;margin:0 auto}
+#carlynk_landing_root .ck-masalah__subjudul{
+  text-align:center;margin-top:16px;font-weight:700;font-size:clamp(14px,1.2vw,17px);color:rgba(255,255,255,.9);
+}
+#carlynk_landing_root .ck-masalah__kartu{
+  position:relative;overflow:hidden;border-radius:18px;background:var(--ck-kartu-gelap);
+  min-height:250px;display:flex;align-items:flex-start;
+}
+#carlynk_landing_root .ck-masalah__kartu p{
+  position:relative;z-index:2;padding:30px 30px 30px;max-width:62%;
+  font-size:clamp(15.5px,1.6vw,19px);color:rgba(255,255,255,.92);
+}
+#carlynk_landing_root .ck-masalah__kartu p b{color:#fff;font-weight:700}
+#carlynk_landing_root .ck-masalah__foto{
+  position:absolute;right:0;bottom:0;height:100%;width:auto;max-width:none;
+  object-fit:contain;object-position:bottom right;z-index:1;
+}
+
+/* --- Bagian fitur ----------------------------------------------------- */
+#carlynk_landing_root .ck-fitur{
+  background:linear-gradient(180deg,var(--ck-langit-2),var(--ck-langit-1));
+  padding:clamp(52px,6vw,88px) 0 clamp(40px,5vw,64px);
+}
+#carlynk_landing_root .ck-fitur h2{text-align:center;max-width:20em;margin:0 auto}
+#carlynk_landing_root .ck-fitur__kartu{
+  display:flex;gap:22px;align-items:flex-start;
+  background:var(--ck-kartu);border:1px solid rgba(176,155,119,.45);border-radius:16px;
+  padding:22px 26px;box-shadow:0 12px 30px rgba(0,73,80,.05);
+}
+#carlynk_landing_root .ck-fitur__ikon{width:clamp(56px,5vw,76px);height:auto;flex:none}
+#carlynk_landing_root .ck-fitur__kartu p{margin-top:6px;font-size:clamp(14.5px,1.15vw,17px);color:var(--ck-tinta)}
+
+/* --- Kenapa Carlynk ----------------------------------------------------
+   Blob dan kotak teal di sisi kiri digambar di sini, bukan diambil dari
+   desain: di PDF bentuk-bentuk itu menempel jadi satu bitmap dengan orangnya. */
+#carlynk_landing_root .ck-kenapa{position:relative;overflow:hidden;background:var(--ck-langit-1);padding:clamp(40px,5vw,64px) 0 0}
+#carlynk_landing_root .ck-kenapa__kisi{
+  position:relative;z-index:2;display:grid;
+  grid-template-columns:minmax(0,.46fr) minmax(0,.54fr);
+  gap:clamp(20px,3vw,44px);align-items:end;
+}
+/* Judulnya duduk di pojok kiri-atas lajur dan orangnya di sebelah kanannya,
+   persis seperti desain. Ditumpuk lewat position:absolute, bukan didorong
+   dengan margin, supaya tinggi lajur tetap ditentukan fotonya saja. */
+#carlynk_landing_root .ck-kenapa__kiri{position:relative}
+#carlynk_landing_root .ck-kenapa__kiri h2{position:absolute;top:0;left:0;z-index:2;max-width:5.4em}
+#carlynk_landing_root .ck-kenapa__foto{width:100%;height:auto;display:block}
+#carlynk_landing_root .ck-kenapa__poin{display:grid;gap:16px;padding-bottom:clamp(28px,4vw,56px)}
+#carlynk_landing_root .ck-kenapa__poin li{
+  list-style:none;background:var(--ck-kartu);border:1px solid var(--ck-garis);
+  border-radius:14px;padding:18px 22px;box-shadow:0 10px 26px rgba(0,73,80,.04);
+}
+#carlynk_landing_root .ck-kenapa__poin p{margin-top:5px;font-size:clamp(14px,1.1vw,16.5px);color:var(--ck-tinta)}
+#carlynk_landing_root .ck-kenapa__hias{position:absolute;left:0;bottom:0;z-index:1;pointer-events:none}
+#carlynk_landing_root .ck-kenapa__busur{
+  width:clamp(220px,26vw,420px);aspect-ratio:1;border-radius:50%;
+  border:clamp(30px,3.4vw,54px) solid var(--ck-teal);
+  transform:translate(-42%,34%);
+}
+#carlynk_landing_root .ck-kenapa__kotak{
+  position:absolute;left:clamp(96px,11vw,176px);bottom:0;
+  width:clamp(52px,6vw,96px);aspect-ratio:1;background:var(--ck-teal);
+}
+
+/* --- Testimoni -------------------------------------------------------- */
+#carlynk_landing_root .ck-testimoni{position:relative;overflow:hidden;background:var(--ck-langit-1);padding:clamp(48px,6vw,80px) 0}
+#carlynk_landing_root .ck-testimoni h2{text-align:center}
+#carlynk_landing_root .ck-testimoni__bintang{display:flex;justify-content:center;gap:6px;margin-top:14px}
+#carlynk_landing_root .ck-testimoni__bintang svg{width:clamp(20px,2vw,28px);height:auto;fill:var(--ck-emas)}
+#carlynk_landing_root .ck-testimoni__latar{position:absolute;inset:0;z-index:0;pointer-events:none}
+#carlynk_landing_root .ck-testimoni__latar svg{position:absolute;fill:var(--ck-emas);opacity:.22}
+#carlynk_landing_root .ck-testimoni__kartu{
+  position:relative;background:var(--ck-kartu);border:1px solid rgba(176,155,119,.4);
+  border-radius:14px;padding:70px 26px 28px;text-align:center;
+  box-shadow:0 14px 34px rgba(0,73,80,.05);margin-top:56px;
+}
+#carlynk_landing_root .ck-testimoni__foto{
+  position:absolute;top:-56px;left:50%;transform:translateX(-50%);
+  width:112px;height:112px;border-radius:50%;object-fit:cover;
+  border:5px solid #fff;box-shadow:0 10px 24px rgba(0,73,80,.16);
+}
+#carlynk_landing_root .ck-testimoni__kutipan{font-size:clamp(14.5px,1.15vw,17px);color:var(--ck-tinta)}
+#carlynk_landing_root .ck-testimoni__nama{margin-top:14px;font-weight:700;color:var(--ck-tinta)}
+#carlynk_landing_root .ck-testimoni__jabatan{color:var(--ck-tinta-lembut);font-size:15px}
+
+/* --- Partner ---------------------------------------------------------- */
+#carlynk_landing_root .ck-partner{
+  background:var(--ck-latar,none) var(--ck-emas-band) center/cover no-repeat;
+  padding:clamp(28px,3.4vw,44px) 0;text-align:center;
+}
+#carlynk_landing_root .ck-partner__label{
+  color:#fff;font-weight:500;letter-spacing:.42em;text-transform:uppercase;
+  font-size:clamp(12px,1.1vw,15px);
+}
+#carlynk_landing_root .ck-partner__daftar{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-around;
+  gap:clamp(20px,4vw,56px);margin-top:clamp(18px,2.4vw,30px);
+}
+#carlynk_landing_root .ck-partner__daftar img{height:clamp(44px,6.4vw,92px);width:auto}
+#carlynk_landing_root .ck-partner__teks{
+  color:#fff;font-weight:800;font-size:clamp(20px,2.4vw,34px);line-height:1.05;
+  letter-spacing:-.02em;text-transform:uppercase;
+}
+
+/* --- Harga paket aktif ------------------------------------------------ */
+#carlynk_landing_root .ck-harga{padding:clamp(56px,7vw,96px) 0;background:linear-gradient(145deg,#003f46,#00636b 60%,#004950);color:#fff;scroll-margin-top:88px}
+#carlynk_landing_root .ck-harga__kepala{text-align:center;max-width:650px;margin:0 auto 30px}
+#carlynk_landing_root .ck-harga__kepala p{font-size:12px;font-weight:800;letter-spacing:.17em;color:#e7d1a9}
+#carlynk_landing_root .ck-harga__kepala h2{margin:10px 0;color:#fff}
+#carlynk_landing_root .ck-harga__kepala span{font-size:14px;line-height:1.7;color:#d7f0f1}
+#carlynk_landing_root .ck-harga__kisi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px;align-items:stretch}
+#carlynk_landing_root .ck-harga__kartu{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0;padding:26px;border:1px solid #93babb;border-radius:24px;background:#f8fcfb;color:#123f43;box-shadow:0 18px 36px rgba(0,27,31,.16)}
+#carlynk_landing_root .ck-harga__kartu--utama{border:3px solid #dbbb81;padding:24px;box-shadow:0 20px 42px rgba(0,25,28,.28)}
+#carlynk_landing_root .ck-harga__rekomendasi{align-self:flex-start;padding:5px 10px;border-radius:99px;background:#c1a372;color:#092d32;font-size:11px;font-weight:800}
+#carlynk_landing_root .ck-harga__kartu h3{margin-top:4px;font-size:20px;color:#003f46}
+#carlynk_landing_root .ck-harga__nominal{font-size:clamp(24px,2.4vw,32px);font-weight:800;color:#006069;overflow-wrap:anywhere}
+#carlynk_landing_root .ck-harga__periode{font-size:12px;font-weight:700;color:#5b6d6d}
+#carlynk_landing_root .ck-harga__kartu ul{display:grid;gap:10px;margin:14px 0 24px;padding:0;list-style:none;font-size:13px;line-height:1.5}
+#carlynk_landing_root .ck-harga__kartu li{display:flex;gap:9px;align-items:flex-start}
+#carlynk_landing_root .ck-harga__kartu li::before{content:"\u2713";font-weight:800;color:#087466}
+#carlynk_landing_root .ck-harga__kosong{margin:15px 0 25px;font-size:13px;color:#5b6d6d}
+#carlynk_landing_root .ck-harga__pilih{display:flex;align-items:center;justify-content:center;min-height:46px;margin-top:auto;padding:9px 16px;border-radius:12px;background:#00545d;color:#fff!important;font-size:13px;font-weight:800;text-align:center;transition:background .2s ease,transform .2s ease}
+#carlynk_landing_root .ck-harga__pilih:hover{background:#00747a;transform:translateY(-2px)}
+#carlynk_landing_root .ck-harga__belum{grid-column:1/-1;text-align:center;padding:26px;border:1px solid #93babb;border-radius:20px;background:#f8fcfb;color:#123f43}
+
+/* --- Penutup ---------------------------------------------------------- */
+#carlynk_landing_root .ck-penutup{
+  background:linear-gradient(180deg,var(--ck-langit-1),var(--ck-langit-2));
+  padding:clamp(52px,6vw,86px) 0;text-align:center;
+}
+#carlynk_landing_root .ck-penutup h2{max-width:13em;margin:0 auto}
+#carlynk_landing_root .ck-penutup p{margin:18px auto 0;max-width:34em;font-size:clamp(15px,1.2vw,17.5px)}
+#carlynk_landing_root .ck-penutup__aksi{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:30px}
+
+/* --- Footer ----------------------------------------------------------- */
+#carlynk_landing_root .ck-footer{
+  background:var(--ck-latar,none) var(--ck-teal) center/cover no-repeat;color:#fff;
+  padding:clamp(34px,4vw,52px) 0;
+}
+#carlynk_landing_root .ck-footer__kisi{
+  display:grid;grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr)) minmax(0,1.1fr);
+  gap:clamp(20px,3vw,40px);align-items:start;
+}
+#carlynk_landing_root .ck-footer__logo{height:clamp(30px,2.6vw,42px);width:auto}
+#carlynk_landing_root .ck-footer__kolom{display:grid;gap:10px;font-weight:700;font-size:15px}
+#carlynk_landing_root .ck-footer__kolom a{opacity:.92;transition:opacity .2s ease}
+#carlynk_landing_root .ck-footer__kolom a:hover{opacity:1;text-decoration:underline}
+#carlynk_landing_root .ck-footer__sosial{display:flex;gap:12px}
+#carlynk_landing_root .ck-footer__sosial a,#carlynk_landing_root .ck-footer__sosial button{
+  width:34px;height:34px;border-radius:50%;background:#fff;color:var(--ck-teal);
+  display:grid;place-items:center;transition:transform .2s ease;border:0;padding:0;
+}
+#carlynk_landing_root .ck-footer__sosial a:hover{transform:translateY(-2px)}
+#carlynk_landing_root .ck-footer__sosial button:disabled{opacity:.55;cursor:not-allowed}
+#carlynk_landing_root .ck-footer__sosial svg{width:19px;height:19px;fill:currentColor}
+#carlynk_landing_root .ck-footer__hak{margin-top:16px;font-size:14.5px;opacity:.88}
+
+/* --- Korsel -----------------------------------------------------------
+   Satu slide berisi sepasang kartu. Titik dan panah hanya dirender kalau
+   slide-nya lebih dari satu, jadi selama konten slide kedua belum datang
+   tampilannya persis seperti bagian statis biasa. */
+#carlynk_landing_root .ck-korsel{margin-top:clamp(24px,3vw,40px)}
+#carlynk_landing_root .ck-korsel__bingkai{overflow:hidden}
+#carlynk_landing_root .ck-korsel__rel{
+  display:flex;transition:transform .5s cubic-bezier(.22,.9,.28,1);will-change:transform;
+}
+#carlynk_landing_root .ck-korsel__slide{
+  flex:0 0 100%;min-width:100%;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2vw,28px);
+  align-items:stretch;
+}
+#carlynk_landing_root .ck-korsel__titik{display:flex;justify-content:center;gap:9px;margin-top:26px}
+#carlynk_landing_root .ck-korsel__titik button{
+  width:9px;height:9px;padding:0;border:0;border-radius:50%;cursor:pointer;
+  background:rgba(0,73,80,.24);transition:background .22s ease,transform .22s ease;
+}
+#carlynk_landing_root .ck-korsel__titik button[aria-current="true"]{background:var(--ck-teal);transform:scale(1.25)}
+#carlynk_landing_root .ck-korsel--gelap .ck-korsel__titik button{background:rgba(255,255,255,.34)}
+#carlynk_landing_root .ck-korsel--gelap .ck-korsel__titik button[aria-current="true"]{background:#fff}
+#carlynk_landing_root .ck-korsel__panah{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:3;
+  width:42px;height:42px;border-radius:50%;border:0;cursor:pointer;
+  background:rgba(255,255,255,.9);color:var(--ck-teal);
+  display:grid;place-items:center;box-shadow:0 8px 20px rgba(0,73,80,.14);
+  transition:background .2s ease,transform .2s ease;
+}
+#carlynk_landing_root .ck-korsel__panah:hover{background:#fff;transform:translateY(-50%) scale(1.06)}
+#carlynk_landing_root .ck-korsel__panah--kiri{left:-8px}
+#carlynk_landing_root .ck-korsel__panah--kanan{right:-8px}
+#carlynk_landing_root .ck-korsel__panah svg{width:17px;height:17px;fill:currentColor}
+#carlynk_landing_root .ck-korsel--berpanah{position:relative}
+
+/* --- Animasi masuk ---------------------------------------------------- */
+#carlynk_landing_root [data-reveal]{opacity:0;transform:translateY(24px)}
+#carlynk_landing_root [data-reveal].ck-tampil{
+  opacity:1;transform:none;
+  transition:opacity .8s cubic-bezier(.22,.9,.28,1),transform .8s cubic-bezier(.22,.9,.28,1);
+}
+
+@media (prefers-reduced-motion:reduce){
+  #carlynk_landing_root *,#carlynk_landing_root *::before,#carlynk_landing_root *::after{
+    animation-duration:.01ms !important;transition-duration:.01ms !important;
+  }
+  #carlynk_landing_root [data-reveal]{opacity:1;transform:none}
+}
+
+@media (max-width:1024px){
+  #carlynk_landing_root{--ck-nav:88px}
+  #carlynk_landing_root .ck-nav--kecil{--ck-nav:70px}
+  #carlynk_landing_root .ck-hero__kisi{grid-template-columns:1fr;gap:28px}
+  #carlynk_landing_root .ck-hero__gambar{max-width:540px;margin:0 auto}
+  #carlynk_landing_root .ck-kenapa__kisi{grid-template-columns:1fr;align-items:start}
+  /* Di layar sempit tidak ada ruang kosong di samping orangnya, jadi judulnya
+     kembali mengalir di atas foto. */
+  #carlynk_landing_root .ck-kenapa__kiri{display:grid;gap:16px}
+  #carlynk_landing_root .ck-kenapa__kiri h2{position:static;max-width:none}
+  #carlynk_landing_root .ck-kenapa__foto{max-width:420px;margin:0 auto}
+  #carlynk_landing_root .ck-kenapa__poin{padding-bottom:36px}
+  #carlynk_landing_root .ck-footer__kisi{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+}
+
+/* Di bawah 355 px lengkungnya sudah tidak mungkin: menyeberang dari 56% ke
+   67% lebar butuh 39 px, dan logo beserta dua tombol sudah menghabiskan
+   seluruh baris. Daripada memaksakannya sampai saling tindih, pitanya dibuat
+   putih polos. Tombol Masuk yang tadinya putih di atas teal diberi garis tepi
+   supaya tetap terbaca. */
+@media (max-width:355px){
+  #carlynk_landing_root .ck-nav{background:#fff}
+  #carlynk_landing_root .ck-nav__putih,
+  #carlynk_landing_root .ck-nav__lengkung{display:none}
+  #carlynk_landing_root .ck-nav__logo{height:22px}
+  #carlynk_landing_root .ck-tombol--putih{border-color:var(--ck-teal-judul)}
+}
+
+@media (max-width:680px){
+  #carlynk_landing_root{--ck-nav:72px}
+  #carlynk_landing_root .ck-nav--kecil{--ck-nav:62px}
+  /* Lengkungnya memakan 11% lebar untuk menyeberang dari 56% ke 67%. Di 390 px
+     itu 43 px yang tidak boleh ditempati logo maupun tombol, dan ketiganya
+     tidak muat. Jadi di sini bidang putihnya dipersempit, logonya dikecilkan,
+     dan tombolnya dirapatkan -- ketiganya sekaligus. Menyempitkan yang putih
+     saja membuat ekor logo jatuh di atas teal dan hilang, karena warnanya
+     sama. */
+  #carlynk_landing_root{--ck-nav-kanan:193px}
+  #carlynk_landing_root .ck-nav__logo{height:clamp(25px,4.4vw,34px)}
+  #carlynk_landing_root .ck-nav__aksi{gap:8px}
+  #carlynk_landing_root .ck-lajur{padding:0 18px}
+  #carlynk_landing_root .ck-nav .ck-tombol{padding:9px 14px;font-size:13px}
+  #carlynk_landing_root .ck-korsel__slide{grid-template-columns:1fr;gap:16px}
+  /* Kartunya menumpuk jadi satu lajur di sini, jadi lebarnya melar dan
+     teksnya cukup dua-tiga baris. Tanpa tinggi minimum kartunya jadi pendek
+     sekali dan fotonya -- yang tingginya mengikuti kartu -- terjepit di pojok.
+     190 px cukup untuk orangnya tetap terbaca. */
+  #carlynk_landing_root .ck-masalah__kartu{min-height:190px}
+  #carlynk_landing_root .ck-masalah__kartu p{max-width:58%;padding:22px 20px}
+  #carlynk_landing_root .ck-fitur__kartu{gap:16px;padding:18px}
+  #carlynk_landing_root .ck-hero__aksi .ck-tombol{flex:1 1 auto}
+  #carlynk_landing_root .ck-footer__kisi{grid-template-columns:1fr;text-align:left}
+  #carlynk_landing_root .ck-korsel__panah{display:none}
+}
+
+/* Baji lengkungnya memakan 60 px yang tidak boleh ditempati apa pun. Di lebar
+   ini logo dan dua tombol sudah menghabiskan barisnya, jadi keduanya
+   dirapatkan lagi -- kalau tidak, logo jatuh di atas teal dan tombol Daftar
+   tertindih lengkungnya. */
+@media (max-width:420px){
+  /* Di lebar ini menghitung mundur dari kanan membuat belok jatuh di kiri
+     logo. Diambil sebagai rasio lebar saja, lalu logo dan tombol dirapatkan
+     supaya tetap muat. */
+  #carlynk_landing_root{--ck-nav-belok:calc(100% * .40)}
+  #carlynk_landing_root .ck-nav__logo{height:22px}
+  #carlynk_landing_root .ck-nav__aksi{gap:6px}
+  #carlynk_landing_root .ck-nav .ck-tombol{padding:8px 11px;font-size:12.5px}
+}
+`;function Yt(){if(!document.getElementById(qt)){let e=document.createElement("style");e.id=qt,e.textContent=_o,document.head.append(e)}if(document.getElementById(Wt)||yo.forEach((e,a)=>{let t=document.createElement("link");a===0&&(t.id=Wt),t.rel="preconnect",t.href=e,t.crossOrigin="anonymous",document.head.append(t)}),!document.getElementById(Jt)){let e=document.createElement("link");e.id=Jt,e.rel="stylesheet",e.href=xo,document.head.append(e)}document.documentElement.classList.add(X),document.body.classList.add(X)}function Vt(){document.documentElement.classList.remove(X),document.body.classList.remove(X)}function Xt(){let e=null,a=null,t=null,n=null;return O({mount(){e=document.createElement("div"),e.id="carlynk_landing_root",e.className="relative w-full";let l=Dt(wo(),vo());return e.innerHTML=Ut({rute:l,pricingLoading:!0}),Yt(),r(),i(e,l),e},bindEvents(){!e||a||(a=Kt(e))},unmount(){a?.(),a=null},dispose(){a?.(),a=null,Vt(),o(),e=null}});function r(){t=document.querySelector("#app header"),t&&(n=t.style.display,t.style.display="none")}function o(){if(!t)return;let l=t,c=n??"",d=e,p=d?.parentNode,u=()=>{p?.querySelector("#carlynk_landing_root")||(l.style.display=c)};if(d?.isConnected&&p){let m=new MutationObserver(()=>{d.isConnected||(m.disconnect(),u())});m.observe(p,{childList:!0})}else u();t=null,n=null}async function i(l,c){try{let d=await ce.getPricingMaster();s(l,c,ca(d?.data?.plans))}catch{s(l,c,[],{error:!0})}}function s(l,c,d,p={}){if(e!==l)return;let u=l.querySelector("#ck_harga_grid");u&&(u.innerHTML=pa(d,c,p),u.setAttribute("aria-busy","false"))}}function vo(){let e=ba("seller");return e&&e!==ha()?`${window.location.protocol}//${e}/login/seller`:""}function wo(){let e=String(E.contact?.whatsapp??"").replace(/\D/g,"").replace(/^0/,"62");return e?`https://wa.me/${e}`:""}var H=Object.freeze({daftar:"/daftar-showroom",masuk:"/login/seller"});function Zt({namaMerek:e,tagline:a,tautanWhatsapp:t,alamatEtalase:n,logoUrl:r=""}){let o=Q(e),i=Qt(r,o,24,18),s=Qt(r,o,22,17);return`
+<div style="position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(70% 55% at 18% 8%,rgba(30,129,176,.10),transparent 62%),radial-gradient(60% 50% at 88% 22%,rgba(234,182,118,.12),transparent 60%),linear-gradient(180deg,#ffffff,#fdfdfc 55%,#fbfaf8)"></div>
+
+<div style="position:relative;z-index:2">
+
+<div style="position:sticky;top:0;z-index:60;backdrop-filter:blur(18px);background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.5));border-bottom:1px solid rgba(28,25,23,.06)">
+  <div style="max-width:1180px;margin:0 auto;padding:15px 24px;display:flex;align-items:center;gap:36px">
+    <div style="display:flex;align-items:center;gap:11px">
+      ${i}
+    </div>
+    <div data-navlinks="" style="display:flex;gap:26px;font-size:12px;margin-left:8px">
+      <a href="#halaman" data-scroll="halaman" data-navlink="" style="color:#1c1917;transition:color .25s" style-hover="color:#1c1917">Halaman showroom</a>
+      <a href="#listing" data-scroll="listing" data-navlink="" style="color:#1c1917;transition:color .25s" style-hover="color:#1c1917">Kelola listing</a>
+      <a href="#marketing" data-scroll="marketing" data-navlink="" style="color:#1c1917;transition:color .25s" style-hover="color:#1c1917">Marketing</a>
+    </div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:14px">
+      <a href="${H.masuk}" id="saas_landing_nav_login_button" style="font-size:12px;color:#1c1917;transition:color .25s" style-hover="color:#1c1917">Masuk</a>
+      <a href="${H.daftar}" id="saas_landing_nav_register_button" data-magnet="" style="display:inline-flex;align-items:center;background:#1e81b0;color:#ffffff;font-weight:700;font-size:11.6px;padding:10px 18px;border-radius:999px;transition:box-shadow .3s,transform .12s linear" style-hover="box-shadow:0 10px 26px rgba(30,129,176,.4);color:#ffffff">Daftar</a>
+    </div>
+  </div>
+  <div style="height:2px;background:rgba(28,25,23,.05)"><div data-progress="" style="height:100%;width:0%;background:linear-gradient(90deg,#1e81b0,#eab676);box-shadow:0 0 12px rgba(30,129,176,.7)"></div></div>
+</div>
+
+<div data-hero="" style="position:relative;min-height:100vh;display:flex;align-items:center;padding:80px 0 60px">
+  <div style="position:relative;max-width:1180px;margin:0 auto;padding:0 24px;width:100%">
+    <div data-reveal="" style="display:inline-flex;align-items:center;gap:11px;border:1px solid rgba(30,129,176,.22);background:rgba(30,129,176,.07);border-radius:999px;padding:7px 15px 7px 9px;font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.03em;color:#17698f;margin-bottom:28px">
+      <span style="position:relative;display:inline-flex;width:7px;height:7px"><span style="position:absolute;inset:0;border-radius:50%;background:#1e81b0"></span><span style="position:absolute;inset:0;border-radius:50%;background:#1e81b0;animation:pulseRing 2s ease-out infinite"></span></span>
+      PENDAFTARAN MITRA SHOWROOM DIBUKA
+    </div>
+
+    <h1 style="font-family:Sora,sans-serif;font-weight:800;font-size:clamp(33.2px,6.4vw,73px);line-height:1.02;letter-spacing:-.04em;margin:0 0 26px;max-width:17ch;text-wrap:balance">
+      <span data-word="">Setiap</span> <span data-word="">showroom</span> <span data-word="">berhak</span> <span data-word="">punya</span> <span data-word="" style="color:#1e81b0">etalase</span> <span data-word="" style="color:#1e81b0">digitalnya</span> <span data-word="" style="color:#1e81b0">sendiri.</span>
+    </h1>
+
+    <p data-reveal="" style="font-size:clamp(13.7px,1.4vw,16.6px);line-height:1.6;color:#1c1917;max-width:48ch;margin:0 0 38px;text-wrap:pretty">
+      Platform jual beli mobil untuk showroom di seluruh Indonesia. Bergabung sebagai mitra, kelola stok unit Anda, dan jalankan pemasaran dari satu dashboard. Pendaftaran gratis.
+    </p>
+
+    <div data-reveal="" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">
+      <a href="${H.daftar}" id="saas_landing_hero_register_button" data-magnet="" style="display:inline-flex;align-items:center;gap:10px;background:#1e81b0;color:#ffffff;font-weight:700;font-size:13.3px;padding:17px 30px;border-radius:999px;box-shadow:0 14px 44px rgba(30,129,176,.3);transition:box-shadow .3s,transform .12s linear" style-hover="box-shadow:0 22px 62px rgba(30,129,176,.5);color:#ffffff">Buat Showroom Anda <span style="font-size:14.1px;line-height:1">&rarr;</span></a>
+      <a href="#halaman" data-scroll="halaman" id="saas_landing_hero_platform_button" style="display:inline-flex;align-items:center;gap:10px;border:1px solid rgba(28,25,23,.18);color:#1c1917;font-weight:600;font-size:13.3px;padding:17px 28px;border-radius:999px;transition:border-color .3s,background .3s" style-hover="border-color:#1e81b0;background:rgba(30,129,176,.08);color:#1c1917">Lihat platformnya</a>
+    </div>
+
+    <div data-reveal="" data-heromono="" style="display:flex;flex-wrap:wrap;gap:26px;margin-top:42px;font-family:'JetBrains Mono',monospace;font-size:10px;color:#1c1917;letter-spacing:.02em">
+      <span>GRATIS UNTUK PAKET DASAR</span><span>TANPA KARTU KREDIT</span><span>VERIFIKASI 1x24 JAM</span>
+    </div>
+  </div>
+  <div data-scrollhint="" style="position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:9px;font-family:'JetBrains Mono',monospace;font-size:8.7px;letter-spacing:.16em;color:#1c1917">
+    GULIR
+    <span style="width:1px;height:38px;background:linear-gradient(180deg,#1e81b0,transparent)"></span>
+  </div>
+</div>
+
+<div data-pita="" style="position:relative;border-top:1px solid rgba(28,25,23,.07);border-bottom:1px solid rgba(28,25,23,.07);overflow:hidden">
+  <div style="position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(90deg,#fdfdfc,transparent 14%,transparent 86%,#fdfdfc)"></div>
+  <div style="display:flex;width:max-content;animation:tick 38s linear infinite">
+    <div style="display:flex;align-items:center;gap:40px;padding:18px 40px 18px 0;font-family:'JetBrains Mono',monospace;font-size:10.4px;color:#1c1917;white-space:nowrap"><span>HALAMAN SHOWROOM SENDIRI</span><span style="color:#1e81b0">/</span><span>KELOLA LISTING SENDIRI</span><span style="color:#1e81b0">/</span><span>MARKETING SENDIRI</span><span style="color:#1e81b0">/</span><span>DAFTAR GRATIS</span><span style="color:#1e81b0">/</span></div>
+    <div style="display:flex;align-items:center;gap:40px;padding:18px 40px 18px 0;font-family:'JetBrains Mono',monospace;font-size:10.4px;color:#1c1917;white-space:nowrap"><span>HALAMAN SHOWROOM SENDIRI</span><span style="color:#1e81b0">/</span><span>KELOLA LISTING SENDIRI</span><span style="color:#1e81b0">/</span><span>MARKETING SENDIRI</span><span style="color:#1e81b0">/</span><span>DAFTAR GRATIS</span><span style="color:#1e81b0">/</span></div>
+  </div>
+</div>
+
+<div id="saas_landing_halaman" data-bagian="" style="position:relative;padding:150px 0 60px">
+  <div data-lajur="kiri">
+   <div data-kolom="">
+    <div data-panel="">
+      <div data-reveal="" style="font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.14em;color:#1e81b0;margin-bottom:20px">01 &mdash; HALAMAN SHOWROOM</div>
+      <h2 data-reveal="" style="font-family:Sora,sans-serif;font-weight:700;font-size:clamp(24.9px,3.8vw,41.5px);line-height:1.06;letter-spacing:-.035em;margin:0 0 20px;text-wrap:balance">Alamat resmi showroom Anda di internet.</h2>
+      <p data-reveal="" style="color:#1c1917;font-size:14.1px;line-height:1.65;margin:0 0 30px;max-width:44ch;text-wrap:pretty">Setiap mitra memperoleh halaman publik sendiri dengan alamat khusus, identitas showroom, katalog unit, dan kanal kontak langsung ke tim penjualan Anda. Pembeli menghubungi Anda, bukan perantara.</p>
+      <div data-reveal="" style="display:grid;gap:14px;max-width:46ch">
+        <div style="display:flex;gap:13px;align-items:flex-start"><span style="margin-top:7px;width:6px;height:6px;border-radius:50%;background:#1e81b0;flex:none"></span><span style="font-size:12.9px;color:#1c1917;line-height:1.55">Alamat khusus <span style="font-family:'JetBrains Mono',monospace;color:#17698f">${Q(n)}</span></span></div>
+        <div style="display:flex;gap:13px;align-items:flex-start"><span style="margin-top:7px;width:6px;height:6px;border-radius:50%;background:#1e81b0;flex:none"></span><span style="font-size:12.9px;color:#1c1917;line-height:1.55">Logo, foto lokasi, jam operasional, dan peta</span></div>
+        <div style="display:flex;gap:13px;align-items:flex-start"><span style="margin-top:7px;width:6px;height:6px;border-radius:50%;background:#1e81b0;flex:none"></span><span style="font-size:12.9px;color:#1c1917;line-height:1.55">Tombol WhatsApp dan telepon langsung ke sales</span></div>
+      </div>
+    </div>
+
+    <div data-reveal="" data-tilt="" style="position:relative;transition:transform .5s cubic-bezier(.22,.9,.28,1)">
+      <div style="position:absolute;inset:-40px;background:radial-gradient(60% 60% at 50% 45%,rgba(30,129,176,.16),transparent 70%);filter:blur(20px);pointer-events:none"></div>
+      <div style="position:relative;border:1px solid rgba(28,25,23,.12);border-radius:16px;overflow:hidden;background:#ffffff;box-shadow:0 40px 90px rgba(28,25,23,.14)">
+        <div style="display:flex;align-items:center;gap:9px;padding:11px 14px;background:#faf4ed;border-bottom:1px solid rgba(28,25,23,.07)">
+          <span style="width:9px;height:9px;border-radius:50%;background:#d8c9b4"></span><span style="width:9px;height:9px;border-radius:50%;background:#d8c9b4"></span><span style="width:9px;height:9px;border-radius:50%;background:#d8c9b4"></span>
+          <div style="margin-left:8px;flex:1;background:#f5ece1;border-radius:6px;padding:5px 11px;font-family:'JetBrains Mono',monospace;font-size:9.1px;color:#1c1917;display:flex"><span data-type="${Q(n.replace("showroom-anda","auto-prima-motor"))}"></span><span style="width:6px;background:#1e81b0;margin-left:2px;animation:caret 1s step-end infinite"></span></div>
+        </div>
+        <div style="padding:20px">
+          <div style="display:flex;align-items:center;gap:13px;margin-bottom:18px">
+            <div style="width:44px;height:44px;border-radius:11px;background:linear-gradient(135deg,#1e81b0,#eab676)"></div>
+            <div>
+              <div style="font-family:Sora,sans-serif;font-weight:600;font-size:13.3px;letter-spacing:-.02em">Auto Prima Motor</div>
+              <div style="font-size:10.4px;color:#1c1917">Jakarta Selatan &middot; Mitra terverifikasi</div>
+            </div>
+            <div style="margin-left:auto;background:rgba(30,129,176,.13);border:1px solid rgba(30,129,176,.3);color:#17698f;font-size:9.5px;font-weight:600;padding:6px 12px;border-radius:999px">Hubungi</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+            <div data-pop="" style="border-radius:10px;overflow:hidden;border:1px solid rgba(28,25,23,.08);transition:transform .3s,border-color .3s" style-hover="transform:translateY(-4px);border-color:rgba(30,129,176,.45)">
+              <div style="aspect-ratio:4/3;background:repeating-linear-gradient(135deg,#efe3d5 0 7px,#e2d5c3 7px 14px);display:flex;align-items:center;justify-content:center"><span style="font-family:'JetBrains Mono',monospace;font-size:8px;color:#1c1917">foto unit</span></div>
+              <div style="padding:8px 9px"><div style="font-size:9.5px;color:#1c1917">Avanza 1.5 G</div><div style="font-size:9.5px;color:#1e81b0;font-weight:600">Rp 189 jt</div></div>
+            </div>
+            <div data-pop="" style="border-radius:10px;overflow:hidden;border:1px solid rgba(28,25,23,.08);transition:transform .3s,border-color .3s" style-hover="transform:translateY(-4px);border-color:rgba(30,129,176,.45)">
+              <div style="aspect-ratio:4/3;background:repeating-linear-gradient(135deg,#efe3d5 0 7px,#e2d5c3 7px 14px);display:flex;align-items:center;justify-content:center"><span style="font-family:'JetBrains Mono',monospace;font-size:8px;color:#1c1917">foto unit</span></div>
+              <div style="padding:8px 9px"><div style="font-size:9.5px;color:#1c1917">Fortuner VRZ</div><div style="font-size:9.5px;color:#1e81b0;font-weight:600">Rp 465 jt</div></div>
+            </div>
+            <div data-pop="" style="border-radius:10px;overflow:hidden;border:1px solid rgba(28,25,23,.08);transition:transform .3s,border-color .3s" style-hover="transform:translateY(-4px);border-color:rgba(30,129,176,.45)">
+              <div style="aspect-ratio:4/3;background:repeating-linear-gradient(135deg,#efe3d5 0 7px,#e2d5c3 7px 14px);display:flex;align-items:center;justify-content:center"><span style="font-family:'JetBrains Mono',monospace;font-size:8px;color:#1c1917">foto unit</span></div>
+              <div style="padding:8px 9px"><div style="font-size:9.5px;color:#1c1917">Brio RS</div><div style="font-size:9.5px;color:#1e81b0;font-weight:600">Rp 172 jt</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+   </div>
+  </div>
+</div>
+
+<div id="saas_landing_listing" data-bagian="" style="position:relative;padding:120px 0 60px">
+  <div data-lajur="kanan">
+   <div data-kolom="">
+    <div data-panel="">
+      <div data-reveal="" style="font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.14em;color:#1e81b0;margin-bottom:20px">02 &mdash; KELOLA LISTING</div>
+      <h2 data-reveal="" style="font-family:Sora,sans-serif;font-weight:700;font-size:clamp(24.9px,3.8vw,41.5px);line-height:1.06;letter-spacing:-.035em;margin:0 0 20px;text-wrap:balance">Stok mobil Anda, di bawah kendali Anda.</h2>
+      <p data-reveal="" style="color:#1c1917;font-size:14.1px;line-height:1.65;margin:0 0 30px;max-width:44ch;text-wrap:pretty">Tambah unit, perbarui harga, atur status tayang, dan tandai terjual langsung dari dashboard. Perubahan tampil di halaman showroom Anda secara langsung, tanpa menunggu persetujuan.</p>
+      <div data-reveal="" style="display:grid;gap:14px;max-width:46ch">
+        <div style="display:flex;gap:13px;align-items:flex-start"><span style="margin-top:7px;width:6px;height:6px;border-radius:50%;background:#1e81b0;flex:none"></span><span style="font-size:12.9px;color:#1c1917;line-height:1.55">Unggah foto massal dan salin data unit sejenis</span></div>
+        <div style="display:flex;gap:13px;align-items:flex-start"><span style="margin-top:7px;width:6px;height:6px;border-radius:50%;background:#1e81b0;flex:none"></span><span style="font-size:12.9px;color:#1c1917;line-height:1.55">Akses tim: setiap sales punya login sendiri</span></div>
+        <div style="display:flex;gap:13px;align-items:flex-start"><span style="margin-top:7px;width:6px;height:6px;border-radius:50%;background:#1e81b0;flex:none"></span><span style="font-size:12.9px;color:#1c1917;line-height:1.55">Riwayat perubahan harga per unit</span></div>
+      </div>
+    </div>
+
+    <div data-reveal="" style="position:relative">
+      <div style="position:absolute;inset:-40px;background:radial-gradient(60% 60% at 50% 50%,rgba(30,129,176,.13),transparent 70%);filter:blur(20px);pointer-events:none"></div>
+      <div style="position:relative;border:1px solid rgba(28,25,23,.12);border-radius:16px;overflow:hidden;background:#ffffff;box-shadow:0 40px 90px rgba(28,25,23,.14)">
+        <div style="display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(28,25,23,.07)">
+          <span style="font-family:Sora,sans-serif;font-weight:600;font-size:12px">Stok unit</span>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:9.1px;color:#1c1917;background:#f5ece1;padding:3px 8px;border-radius:5px">36 aktif</span>
+          <span style="margin-left:auto;background:#1e81b0;color:#ffffff;font-size:9.5px;font-weight:700;padding:6px 12px;border-radius:7px">+ Tambah unit</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1.7fr .8fr .8fr;gap:10px;padding:11px 18px;font-family:'JetBrains Mono',monospace;font-size:8.7px;letter-spacing:.06em;color:#1c1917;border-bottom:1px solid rgba(28,25,23,.05)"><span>UNIT</span><span>HARGA</span><span>STATUS</span></div>
+        <div data-row="" style="display:grid;grid-template-columns:1.7fr .8fr .8fr;gap:10px;padding:13px 18px;align-items:center;border-bottom:1px solid rgba(28,25,23,.05);transition:background .25s" style-hover="background:rgba(30,129,176,.06)">
+          <span style="font-size:11.2px;color:#1c1917">Toyota Avanza 1.5 G &middot; 2021</span><span style="font-size:10.8px;color:#1c1917">Rp 189 jt</span><span style="font-size:9.5px;color:#15803d;background:rgba(21,128,61,.12);padding:4px 9px;border-radius:5px;justify-self:start">Tayang</span>
+        </div>
+        <div data-row="" style="display:grid;grid-template-columns:1.7fr .8fr .8fr;gap:10px;padding:13px 18px;align-items:center;border-bottom:1px solid rgba(28,25,23,.05);transition:background .25s" style-hover="background:rgba(30,129,176,.06)">
+          <span style="font-size:11.2px;color:#1c1917">Toyota Fortuner VRZ &middot; 2020</span><span style="font-size:10.8px;color:#1c1917">Rp 465 jt</span><span style="font-size:9.5px;color:#15803d;background:rgba(21,128,61,.12);padding:4px 9px;border-radius:5px;justify-self:start">Tayang</span>
+        </div>
+        <div data-row="" style="display:grid;grid-template-columns:1.7fr .8fr .8fr;gap:10px;padding:13px 18px;align-items:center;border-bottom:1px solid rgba(28,25,23,.05);transition:background .25s" style-hover="background:rgba(30,129,176,.06)">
+          <span style="font-size:11.2px;color:#1c1917">Honda Brio RS &middot; 2022</span><span style="font-size:10.8px;color:#1c1917">Rp 172 jt</span><span data-status="" style="font-size:9.5px;color:#17698f;background:rgba(234,182,118,.12);padding:4px 9px;border-radius:5px;justify-self:start;transition:color .4s,background .4s">Draf</span>
+        </div>
+        <div data-row="" style="display:grid;grid-template-columns:1.7fr .8fr .8fr;gap:10px;padding:13px 18px;align-items:center;transition:background .25s" style-hover="background:rgba(30,129,176,.06)">
+          <span style="font-size:11.2px;color:#1c1917">Mitsubishi Xpander Ultimate &middot; 2021</span><span style="font-size:10.8px;color:#1c1917">Rp 235 jt</span><span style="font-size:9.5px;color:#1c1917;background:rgba(28,25,23,.06);padding:4px 9px;border-radius:5px;justify-self:start">Terjual</span>
+        </div>
+      </div>
+    </div>
+   </div>
+  </div>
+</div>
+
+<div id="saas_landing_marketing" data-bagian="" style="position:relative;padding:120px 0 60px">
+  <div data-lajur="kiri">
+   <div data-kolom="">
+    <div data-panel="">
+      <div data-reveal="" style="font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:.14em;color:#1e81b0;margin-bottom:20px">03 &mdash; PEMASARAN</div>
+      <h2 data-reveal="" style="font-family:Sora,sans-serif;font-weight:700;font-size:clamp(24.9px,3.8vw,41.5px);line-height:1.06;letter-spacing:-.035em;margin:0 0 20px;max-width:20ch;text-wrap:balance">Perangkat promosi yang dijalankan tim Anda sendiri.</h2>
+      <p data-reveal="" style="color:#1c1917;font-size:14.1px;line-height:1.65;margin:0;max-width:52ch;text-wrap:pretty">Semua terhubung ke katalog unit yang sudah Anda kelola, sehingga tim penjualan dapat menjangkau pembeli tanpa menyewa agensi.</p>
+    </div>
+
+    <div style="display:grid;gap:18px">
+      <div data-reveal="" data-tilt="" style="border:1px solid rgba(28,25,23,.1);border-radius:20px;padding:28px 26px 30px;background:#ffffff;transition:border-color .35s,transform .5s cubic-bezier(.22,.9,.28,1)" style-hover="border-color:rgba(30,129,176,.5)">
+        <div style="display:flex;gap:6px;margin-bottom:22px">
+          <div style="width:30px;height:38px;border-radius:5px;background:repeating-linear-gradient(135deg,#efe3d5 0 5px,#e2d5c3 5px 10px);border:1px solid rgba(30,129,176,.3)"></div>
+          <div style="width:30px;height:38px;border-radius:5px;background:repeating-linear-gradient(135deg,#efe3d5 0 5px,#e2d5c3 5px 10px);border:1px solid rgba(28,25,23,.1)"></div>
+          <div style="width:30px;height:38px;border-radius:5px;background:repeating-linear-gradient(135deg,#efe3d5 0 5px,#e2d5c3 5px 10px);border:1px solid rgba(28,25,23,.1)"></div>
+        </div>
+        <h3 style="font-family:Sora,sans-serif;font-size:15.8px;font-weight:600;margin:0 0 10px;letter-spacing:-.02em">Materi promosi otomatis</h3>
+        <p style="color:#1c1917;font-size:12.5px;line-height:1.6;margin:0">Gambar iklan dan katalog PDF dibuat dari data unit Anda, siap dibagikan ke WhatsApp, Instagram, dan kanal lain.</p>
+      </div>
+
+      <div data-reveal="" data-tilt="" style="border:1px solid rgba(28,25,23,.1);border-radius:20px;padding:28px 26px 30px;background:#ffffff;transition:border-color .35s,transform .5s cubic-bezier(.22,.9,.28,1)" style-hover="border-color:rgba(30,129,176,.5)">
+        <div data-leads="" style="display:grid;gap:6px;margin-bottom:22px;min-height:38px">
+          <div data-lead="" style="display:flex;align-items:center;gap:8px;background:rgba(28,25,23,.04);border:1px solid rgba(28,25,23,.08);border-radius:8px;padding:6px 9px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s"><span style="width:5px;height:5px;border-radius:50%;background:#1e81b0"></span><span style="font-size:9.5px;color:#1c1917">Budi &middot; Fortuner VRZ</span></div>
+          <div data-lead="" style="display:flex;align-items:center;gap:8px;background:rgba(28,25,23,.04);border:1px solid rgba(28,25,23,.08);border-radius:8px;padding:6px 9px;opacity:0;transform:translateY(8px);transition:opacity .5s,transform .5s"><span style="width:5px;height:5px;border-radius:50%;background:#1e81b0"></span><span style="font-size:9.5px;color:#1c1917">Sari &middot; Avanza 1.5 G</span></div>
+        </div>
+        <h3 style="font-family:Sora,sans-serif;font-size:15.8px;font-weight:600;margin:0 0 10px;letter-spacing:-.02em">Lead masuk ke satu kotak</h3>
+        <p style="color:#1c1917;font-size:12.5px;line-height:1.6;margin:0">Setiap permintaan dari halaman showroom tercatat lengkap dengan unit yang diminati dan dapat ditugaskan ke sales tertentu.</p>
+      </div>
+
+      <div data-reveal="" data-tilt="" style="border:1px solid rgba(28,25,23,.1);border-radius:20px;padding:28px 26px 30px;background:#ffffff;transition:border-color .35s,transform .5s cubic-bezier(.22,.9,.28,1)" style-hover="border-color:rgba(30,129,176,.5)">
+        <div style="display:flex;align-items:flex-end;gap:5px;height:38px;margin-bottom:22px">
+          <span data-bar="" style="width:9px;height:38%;background:rgba(30,129,176,.3);border-radius:2px;transform-origin:bottom"></span>
+          <span data-bar="" style="width:9px;height:58%;background:rgba(30,129,176,.45);border-radius:2px;transform-origin:bottom"></span>
+          <span data-bar="" style="width:9px;height:74%;background:rgba(30,129,176,.65);border-radius:2px;transform-origin:bottom"></span>
+          <span data-bar="" style="width:9px;height:100%;background:#1e81b0;border-radius:2px;transform-origin:bottom"></span>
+        </div>
+        <h3 style="font-family:Sora,sans-serif;font-size:15.8px;font-weight:600;margin:0 0 10px;letter-spacing:-.02em">Laporan performa</h3>
+        <p style="color:#1c1917;font-size:12.5px;line-height:1.6;margin:0">Lihat unit mana yang paling banyak dilihat dan ditanyakan, lalu sesuaikan harga dan prioritas stok berdasarkan data.</p>
+      </div>
+    </div>
+   </div>
+  </div>
+</div>
+
+<div id="saas_landing_daftar" data-bagian="" style="position:relative;padding:150px 0 130px">
+  <div data-lajur="kanan">
+   <div data-kolom="">
+    <div data-reveal="" data-panel="" style="position:relative;border:1px solid rgba(30,129,176,.25);border-radius:28px;overflow:hidden;background:linear-gradient(150deg,rgba(30,129,176,.22),rgba(255,255,255,.72) 55%,rgba(255,255,255,.78));padding:clamp(40px,6vw,72px) clamp(28px,5vw,56px)">
+      <div style="position:absolute;inset:0;pointer-events:none;background:radial-gradient(70% 120% at 85% 20%,rgba(30,129,176,.22),transparent 60%)"></div>
+      <div style="position:relative;max-width:36ch">
+        <h2 style="font-family:Sora,sans-serif;font-weight:800;font-size:clamp(26.6px,4.6vw,48.1px);line-height:1.03;letter-spacing:-.04em;margin:0 0 20px;text-wrap:balance">Daftarkan showroom Anda hari ini. Gratis.</h2>
+        <p style="color:#1c1917;font-size:14.5px;line-height:1.6;margin:0 0 34px;text-wrap:pretty">Siapa pun pemilik showroom dapat bergabung. Isi data showroom, tim kami memverifikasi dalam 1x24 jam, dan halaman Anda siap tayang.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+          <a href="${H.daftar}" id="saas_landing_bottom_register_button" data-magnet="" style="display:inline-flex;align-items:center;gap:10px;background:#1e81b0;color:#ffffff;font-weight:700;font-size:13.7px;padding:17px 30px;border-radius:999px;box-shadow:0 14px 44px rgba(30,129,176,.35);transition:box-shadow .3s,transform .12s linear" style-hover="box-shadow:0 22px 64px rgba(30,129,176,.5);color:#ffffff">Buat akun mitra <span style="font-size:14.1px;line-height:1">&rarr;</span></a>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#1c1917">TANPA BIAYA PENDAFTARAN</span>
+        </div>
+      </div>
+    </div>
+   </div>
+  </div>
+</div>
+
+<div data-kaki="" style="position:relative;border-top:1px solid rgba(28,25,23,.07)">
+  <div style="max-width:1180px;margin:0 auto;padding:56px 24px 40px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:40px">
+    <div style="min-width:200px">
+      <div style="display:flex;align-items:center;gap:11px;margin-bottom:14px">
+        ${s}
+      </div>
+      <p style="color:#1c1917;font-size:11.6px;line-height:1.6;margin:0;max-width:30ch">${Q(a)}</p>
+    </div>
+    <div style="display:grid;gap:11px;align-content:start">
+      <span style="font-family:'JetBrains Mono',monospace;font-size:9.1px;letter-spacing:.12em;color:#1c1917">PLATFORM</span>
+      <a href="#halaman" data-scroll="halaman" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Halaman showroom</a>
+      <a href="#listing" data-scroll="listing" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Kelola listing</a>
+      <a href="#marketing" data-scroll="marketing" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Perangkat pemasaran</a>
+    </div>
+    <div style="display:grid;gap:11px;align-content:start">
+      <span style="font-family:'JetBrains Mono',monospace;font-size:9.1px;letter-spacing:.12em;color:#1c1917">MITRA</span>
+      <a href="${H.daftar}" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Daftar gratis</a>
+      <a href="${H.masuk}" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Masuk dashboard</a>
+      <a href="#halaman" data-scroll="halaman" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Panduan mitra</a>
+    </div>
+    <div style="display:grid;gap:11px;align-content:start">
+      <span style="font-family:'JetBrains Mono',monospace;font-size:9.1px;letter-spacing:.12em;color:#1c1917">KONTAK</span>
+      <a href="${H.daftar}" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Formulir pendaftaran mitra</a>
+      ${t?`<a href="${Q(t)}" target="_blank" rel="noopener noreferrer" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">WhatsApp bisnis</a>`:`<a href="${H.masuk}" style="color:#1c1917;font-size:12px" style-hover="color:#1e81b0">Masuk ke dashboard</a>`}
+    </div>
+  </div>
+  <div style="max-width:1180px;margin:0 auto;padding:0 24px 40px;border-top:1px solid rgba(28,25,23,.05)">
+    <div style="padding-top:22px;display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;font-size:10.8px;color:#1c1917">
+      <span>&copy; ${new Date().getFullYear()} ${o}</span><span>Syarat layanan &middot; Kebijakan privasi</span>
+    </div>
+  </div>
+</div>
+
+</div>
+`}function Qt(e,a,t,n){let r=String(e||"").trim();return r!==""?`<img data-logo="" src="${Q(r)}" alt="${a}" style="height:${t+8}px;width:auto;max-width:190px;object-fit:contain;display:block;transition:transform .5s cubic-bezier(.22,.9,.28,1)">`:`<div data-logo="" style="width:${t}px;height:${t}px;border-radius:7px;background:linear-gradient(135deg,#1e81b0,#eab676);box-shadow:0 0 20px rgba(30,129,176,.5);transition:transform .5s cubic-bezier(.22,.9,.28,1)"></div><span style="font-family:Sora,sans-serif;font-weight:700;font-size:${n}px;letter-spacing:-.03em">${a}</span>`}function Q(e){return String(e??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}var So=Object.freeze(["halaman","listing","marketing"]);function en(e){let a=[],t=r=>Array.from(e.querySelectorAll(r)),n=r=>e.querySelector(r);return a.push(Eo(t)),a.push(Ao(t)),a.push(Lo(t)),a.push(No(t)),a.push($o(n,t)),a.push(jo(t)),a.push(To(e)),()=>a.splice(0).forEach(r=>r())}function Eo(e){let a=[];return e("[data-word]").forEach((t,n)=>{t.style.display="inline-block",t.style.opacity="0",t.style.filter="blur(10px)",t.style.transform="translateY(28px) rotateX(-40deg)",t.style.transition="opacity .8s cubic-bezier(.22,.9,.28,1), transform .9s cubic-bezier(.22,.9,.28,1), filter .8s ease",t.style.transitionDelay=`${200+n*75}ms`,a.push(setTimeout(()=>{t.style.opacity="1",t.style.filter="none",t.style.transform="none"},60))}),()=>a.forEach(t=>clearTimeout(t))}function Ao(e){let a=e("[data-reveal]"),t=[];if(!a.length)return()=>{};a.forEach((r,o)=>{r.style.opacity="0",r.style.transform="translateY(26px)",r.style.transition="opacity .9s cubic-bezier(.22,.9,.28,1), transform .9s cubic-bezier(.22,.9,.28,1)",r.style.transitionDelay=`${Math.min(o,4)*80}ms`});let n=new IntersectionObserver(r=>{r.forEach(o=>{if(!o.isIntersecting)return;let i=o.target;i.style.opacity="1",i.style.transform="none",i.querySelectorAll("[data-bar]").forEach((c,d)=>{c.style.animation=`barGrow .85s cubic-bezier(.22,.9,.28,1) ${d*110}ms both`}),i.querySelectorAll("[data-lead]").forEach((c,d)=>{t.push(setTimeout(()=>{c.style.opacity="1",c.style.transform="none"},300+d*420))}),i.querySelectorAll("[data-pop]").forEach((c,d)=>{c.style.opacity="0",c.style.transform="translateY(14px) scale(.96)",t.push(setTimeout(()=>{c.style.opacity="1",c.style.transform="none"},260+d*130))});let s=i.querySelector("[data-type]");s&&Co(s,t);let l=i.querySelector("[data-status]");l&&t.push(setTimeout(()=>{l.textContent="Tayang",l.style.color="#15803d",l.style.background="rgba(21,128,61,.12)"},1600)),i.querySelectorAll("[data-row]").forEach((c,d)=>{c.style.opacity="0",c.style.transform="translateX(-14px)",c.style.transition=`opacity .5s ease ${d*90}ms, transform .5s cubic-bezier(.22,.9,.28,1) ${d*90}ms, background .25s`,requestAnimationFrame(()=>{c.style.opacity="1",c.style.transform="none"})}),n.unobserve(i)})},{threshold:.14,rootMargin:"0px 0px -6% 0px"});return a.forEach(r=>n.observe(r)),()=>{n.disconnect(),t.forEach(r=>clearTimeout(r))}}function Co(e,a){let t=e.getAttribute("data-type")||"",n=0,r=()=>{e.textContent=t.slice(0,n++),n<=t.length&&a.push(setTimeout(r,42))};r()}function Lo(e){let a=[];return e("[data-tilt]").forEach(t=>{let n=o=>{let i=t.getBoundingClientRect(),s=(o.clientX-i.left)/i.width-.5,l=(o.clientY-i.top)/i.height-.5;t.style.transform=`perspective(1000px) rotateY(${(s*6).toFixed(2)}deg) rotateX(${(-l*6).toFixed(2)}deg) translateY(-5px)`,t.style.transitionDuration=".12s"},r=()=>{t.style.transitionDuration=".5s",t.style.transform="none"};t.addEventListener("pointermove",n),t.addEventListener("pointerleave",r),a.push(()=>{t.removeEventListener("pointermove",n),t.removeEventListener("pointerleave",r)})}),()=>a.forEach(t=>t())}function No(e){let a=[];return e("[data-magnet]").forEach(t=>{let n=o=>{let i=t.getBoundingClientRect(),s=(o.clientX-(i.left+i.width/2))*.22,l=(o.clientY-(i.top+i.height/2))*.3;t.style.transform=`translate(${s.toFixed(1)}px,${l.toFixed(1)}px)`},r=()=>{t.style.transform="none"};t.addEventListener("pointermove",n),t.addEventListener("pointerleave",r),a.push(()=>{t.removeEventListener("pointermove",n),t.removeEventListener("pointerleave",r)})}),()=>a.forEach(t=>t())}function jo(e){let a=[];return e("[style-hover]").forEach(t=>{let n=Mo(t.getAttribute("style-hover"));if(!n.length)return;let r=null,o=()=>{r=n.map(([s])=>[s,t.style.getPropertyValue(s)]),n.forEach(([s,l])=>t.style.setProperty(s,l))},i=()=>{(r||[]).forEach(([s,l])=>{l?t.style.setProperty(s,l):t.style.removeProperty(s)}),r=null};t.addEventListener("pointerenter",o),t.addEventListener("pointerleave",i),a.push(()=>{t.removeEventListener("pointerenter",o),t.removeEventListener("pointerleave",i)})}),()=>a.forEach(t=>t())}function Mo(e){return String(e||"").split(";").map(a=>a.trim()).filter(Boolean).map(a=>{let t=a.indexOf(":");return t===-1?null:[a.slice(0,t).trim(),a.slice(t+1).trim()]}).filter(Boolean)}function $o(e,a){let t=e("[data-progress]"),n=e("[data-scrollhint]"),r=a("[data-navlink]"),o=!1,i=()=>{o||(o=!0,requestAnimationFrame(()=>{o=!1;let s=window.scrollY,l=Math.max(document.body.scrollHeight-window.innerHeight,1),c=Math.min(s/l,1);t&&(t.style.width=`${(c*100).toFixed(2)}%`),n&&(n.style.opacity=s>120?"0":"1");let d=-1;So.forEach((p,u)=>{let m=document.getElementById(`saas_landing_${p}`);m&&m.getBoundingClientRect().top<window.innerHeight*.45&&(d=u)}),r.forEach((p,u)=>{p.style.color=u===d?"#17698F":"rgba(28,25,23,.62)"})}))};return window.addEventListener("scroll",i,{passive:!0}),i(),()=>window.removeEventListener("scroll",i)}function To(e){let a=t=>{let n=t.target.closest("[data-scroll]");!n||!e.contains(n)||(t.preventDefault(),Bo(n.getAttribute("data-scroll")))};return e.addEventListener("click",a),()=>e.removeEventListener("click",a)}function Bo(e){let a=document.getElementById(`saas_landing_${e}`);a&&a.scrollIntoView({behavior:document.hidden?"instant":"smooth",block:"start"})}var Z="saas-landing-active",an="saas_landing_style",tn="saas_landing_font",nn="saas_landing_font_preconnect",Po="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap",Ro=["https://fonts.googleapis.com","https://fonts.gstatic.com"],Io=`
+#saas_landing_root, #saas_landing_root *{box-sizing:border-box}
+html.${Z}{scroll-behavior:smooth}
+body.${Z}{background:#fdfdfc;overflow-x:clip}
+#saas_landing_root{color:#1c1917;font-family:"DM Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#saas_landing_root a{color:#1e81b0;text-decoration:none}
+#saas_landing_root a:hover{color:#17698f}
+#saas_landing_root ::selection{background:#1e81b0;color:#ffffff}
+
+/* --- Tata letak lajur -------------------------------------------------
+   Semua bagian isi memakai model yang sama dengan showcase 01/02/03: satu
+   lajur konten menempel di salah satu sisi, sisi lain dibiarkan kosong
+   supaya mobil dan panorama tetap terlihat sepanjang halaman. Sisi lajur
+   berselang-seling, dan kamera diarahkan ke sisi yang kosong. */
+#saas_landing_root [data-lajur]{max-width:1180px;margin:0 auto;padding:0 24px;display:flex}
+#saas_landing_root [data-lajur="kiri"]{justify-content:flex-start}
+#saas_landing_root [data-lajur="kanan"]{justify-content:flex-end}
+#saas_landing_root [data-kolom]{width:min(600px,100%);display:grid;gap:30px;align-content:start}
+
+/* Panel teks. Latar bagian dibuat tembus pandang, jadi keterbacaan teks
+   ditopang panel ini, bukan lagi blok #faf4ed penuh selebar layar. */
+#saas_landing_root [data-panel]{
+  background:rgba(255,255,255,.62);
+  -webkit-backdrop-filter:blur(18px);
+  backdrop-filter:blur(18px);
+  border:1px solid rgba(28,25,23,.09);
+  border-radius:24px;
+  padding:34px 32px 36px;
+  box-shadow:0 30px 80px rgba(28,25,23,.12);
+}
+#saas_landing_root [data-pita]{background:rgba(255,255,255,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#saas_landing_root [data-kaki]{background:rgba(255,255,255,.78);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+
+@keyframes pulseRing{0%{transform:scale(.9);opacity:.6}100%{transform:scale(2.2);opacity:0}}
+@keyframes tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@keyframes barGrow{from{transform:scaleY(.12)}to{transform:scaleY(1)}}
+@keyframes caret{0%,100%{opacity:1}50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#saas_landing_root *{animation-duration:.01ms !important;transition-duration:.01ms !important}}
+@media (max-width:760px){
+  #saas_landing_root [data-navlinks]{display:none !important}
+  #saas_landing_root [data-scrollhint]{display:none !important}
+  #saas_landing_root [data-hero]{min-height:88vh !important;padding:56px 0 40px !important}
+  #saas_landing_root [data-heromono]{gap:10px 18px !important;font-size:9.1px !important;margin-top:30px !important}
+  #saas_landing_halaman,#saas_landing_listing,#saas_landing_marketing{padding:72px 0 20px !important}
+  #saas_landing_daftar{padding:80px 0 72px !important}
+  /* Tidak ada sisi kosong yang berarti di layar sempit, jadi lajur memenuhi
+     lebar penuh. */
+  #saas_landing_root [data-lajur]{justify-content:center !important}
+  #saas_landing_root [data-kolom]{width:100% !important}
+  #saas_landing_root [data-panel]{padding:26px 22px 28px !important}
+}
+`;function rn(){if(!document.getElementById(an)){let e=document.createElement("style");e.id=an,e.textContent=Io,document.head.append(e)}if(document.getElementById(nn)||Ro.forEach((e,a)=>{let t=document.createElement("link");a===0&&(t.id=nn),t.rel="preconnect",t.href=e,t.crossOrigin="anonymous",document.head.append(t)}),!document.getElementById(tn)){let e=document.createElement("link");e.id=tn,e.rel="stylesheet",e.href=Po,document.head.append(e)}document.documentElement.classList.add(Z),document.body.classList.add(Z)}function on(){document.documentElement.classList.remove(Z),document.body.classList.remove(Z)}function sn(){let e=null,a=null,t=null,n=null;return O({mount(){return e=document.createElement("div"),e.id="saas_landing_root",e.className="relative w-full overflow-x-clip",e.style.overflowX="clip",e.style.background="#FDFDFC",e.innerHTML=Zt({namaMerek:E.appName,tagline:E.appTagline,tautanWhatsapp:zo(),alamatEtalase:Fo(),logoUrl:be(E.uploadedLogoUrl)}),rn(),r(),e},bindEvents(){!e||a||(a=en(e))},unmount(){a?.(),a=null},dispose(){a?.(),a=null,on(),o(),e=null}});function r(){t=document.querySelector("#app header"),t&&(n=t.style.display,t.style.display="none")}function o(){t&&(t.style.display=n??"",t=null,n=null)}}function zo(){let e=String(E.contact?.whatsapp??"").replace(/\D/g,"").replace(/^0/,"62");return e?`https://wa.me/${e}`:""}var Oo="carlynk.id";function Fo(){return`${Oo}/s/showroom-anda`}var ln="public.carlynk-landing",ma=Object.freeze([{name:"public.carlynk-landing",label:"Landing Carlynk",path:"/carlynk-landing",description:"Halaman marketing Carlynk mengikuti berkas desain, menyasar pemilik showroom.",page:Xt},{name:"public.saas-landing",label:"Landing SaaS Jual Beli Mobil",path:"/saas-landing",description:"Halaman marketing SaaS untuk showroom, marketing, dan buyer.",page:sn},{name:"public.catalog-alias",label:"Katalog Mobil Publik",path:"/public",description:"Halaman katalog mobil lama yang tetap tersedia di #/public.",page:wt},{name:"public.auth-landing",label:"Login / Register",path:"/auth",description:"Halaman autentikasi publik untuk buyer, showroom, admin, dan marketing.",page:Ot}]);function Nl(){return ma.map(({name:e,label:a,path:t,description:n})=>({name:e,label:a,path:t,description:n}))}function Do(e=""){return ma.find(a=>a.name===e)??ma.find(a=>a.name===ln)}function jl(){let e=y.get("working.adminWebConfig.config.data",null),a=y.get("snapshot.admin.webConfig.data",null),t=Bt(),n=e?.landing_page_route_name??a?.landing_page_route_name??t?.landingPage?.routeName??t?.landing_page_route_name??"";return Do(n)?.name??ln}export{Ga as a,fe as b,be as c,Cn as d,Xa as e,si as f,li as g,Qa as h,Za as i,mn as j,Re as k,Zo as l,ke as m,Rt as n,Xe as o,wt as p,Ot as q,ca as r,qs as s,Xt as t,sn as u,Nl as v,Do as w,jl as x};
