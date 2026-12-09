@@ -17,7 +17,7 @@ const STEP_META = [
 
 const REQUIRED_FIELDS = {
   1: ["license_plate_number", "brand_name", "model_name"],
-  2: ["registration_date"],
+  2: ["registration_date", "fuel_type"],
   3: ["price_cash", "dp_amount"],
 };
 
@@ -27,6 +27,15 @@ const STATUS_OPTIONS = [
   { value: "sold", label: "Sold" },
   { value: "view_sold", label: "View Sold" },
   { value: "archived", label: "Archived" },
+];
+
+// Bahan bakar wajib diisi (lihat REQUIRED_FIELDS dan CarPayloadRules).
+const FUEL_TYPE_OPTIONS = [
+  { value: "", label: "Pilih bahan bakar" },
+  { value: "bensin", label: "Bensin" },
+  { value: "solar", label: "Solar" },
+  { value: "hybrid", label: "Hybrid" },
+  { value: "listrik", label: "Listrik" },
 ];
 
 const TRANSMISSION_OPTIONS = [
@@ -131,6 +140,7 @@ export function SellerCarForm({
     Select({ id: "slrc_has_service_book_input", name: "has_service_book", label: "Buku servis", value: serviceBookValue(values.has_service_book), options: SERVICE_BOOK_OPTIONS }),
     NumericInput({ id: "slrc_key_count_input", name: "key_count", label: "Jumlah kunci", value: values.key_count ?? "", placeholder: "2" }),
     Select({ id: "slrc_transmission_input", name: "transmission", label: "Transmisi", value: values.transmission ?? "", options: TRANSMISSION_OPTIONS }),
+    Select({ id: "slrc_fuel_type_input", name: "fuel_type", label: "Bahan bakar", value: values.fuel_type ?? "", options: FUEL_TYPE_OPTIONS }),
     // Master Lokasi bisa memuat ratusan kota, jadi ini satu-satunya kolom di
     // form yang perlu dicari, bukan digulir.
     SearchableSelect({
@@ -560,6 +570,7 @@ function normalizeCarPayload(formData, originalRegistrationDate = null) {
     has_service_book: booleanValue(formData, "has_service_book"),
     key_count: numberValue(formData, "key_count"),
     transmission: nullableText(formData, "transmission"),
+    fuel_type: nullableText(formData, "fuel_type"),
     location_name: nullableText(formData, "location_name"),
     stock: numberValue(formData, "stock") ?? 1,
     price_cash: numberValue(formData, "price_cash"),

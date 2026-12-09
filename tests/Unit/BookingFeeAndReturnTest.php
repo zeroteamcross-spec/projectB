@@ -75,6 +75,7 @@ class BookingFeeAndReturnTest extends TestCase
             'model_name' => 'Avanza',
             'price_cash' => 200000000,
             'dp_amount' => 5000000,
+            'fuel_type' => 'bensin',
         ]);
 
         $payload = (new CreateCarRequest($request))->validate();

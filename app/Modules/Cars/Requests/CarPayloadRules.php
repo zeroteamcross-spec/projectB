@@ -25,6 +25,9 @@ trait CarPayloadRules
             'document_type' => 'nullable|string|in:new,old',
             'registration_date' => 'nullable|date|max:10',
             'transmission' => 'nullable|string|max:50',
+            // Bahan bakar wajib untuk mobil baru; mobil lama boleh kosong
+            // sampai diedit (form seller mewajibkannya).
+            'fuel_type' => $required . '|string|in:bensin,solar,hybrid,listrik',
             'engine_number' => 'nullable|string|max:100',
             'chassis_number' => 'nullable|string|max:100',
             'location_name' => 'nullable|string|max:225',
@@ -64,7 +67,7 @@ trait CarPayloadRules
             }
         }
 
-        foreach (['brand_name', 'model_name'] as $field) {
+        foreach (['brand_name', 'model_name', 'fuel_type'] as $field) {
             if (! $creating && array_key_exists($field, $data) && ($data[$field] === null || $data[$field] === '')) {
                 $errors[$field] = 'The ' . $field . ' field cannot be empty.';
             }

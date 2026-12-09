@@ -403,6 +403,7 @@ class CarService
             'document_type' => $data['document_type'] ?? null,
             'registration_date' => $data['registration_date'] ?? null,
             'transmission' => $data['transmission'] ?? null,
+            'fuel_type' => ($data['fuel_type'] ?? '') !== '' ? $data['fuel_type'] : null,
             'engine_number' => $data['engine_number'] ?? null,
             'chassis_number' => $data['chassis_number'] ?? null,
             'location_name' => $data['location_name'] ?? null,

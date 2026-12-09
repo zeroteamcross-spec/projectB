@@ -25,6 +25,7 @@ class CarMapper
             'document_type' => $car['document_type'],
             'registration_date' => $car['registration_date'],
             'transmission' => $car['transmission'],
+            'fuel_type' => $car['fuel_type'] ?? null,
             'engine_number' => $car['engine_number'],
             'chassis_number' => $car['chassis_number'],
             'location_name' => $car['location_name'],

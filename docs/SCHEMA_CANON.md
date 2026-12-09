@@ -243,6 +243,7 @@ Field:
 - `document_type` enum(`new`, `old`) null
 - `registration_date` date null
 - `transmission` varchar(50) null
+- `fuel_type` enum(`bensin`, `solar`, `hybrid`, `listrik`) null -- wajib saat membuat mobil baru (validasi request), null untuk mobil lama
 - `engine_number` varchar(100) null
 - `chassis_number` varchar(100) null
 - `location_name` varchar(225) null

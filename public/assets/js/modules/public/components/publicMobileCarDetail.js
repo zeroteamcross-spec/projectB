@@ -93,7 +93,6 @@ function specGrid(car) {
   grid.id = "pcdm_specs";
   grid.className = "pcdm-specs";
   const year = String(car?.registration_date ?? "").slice(0, 4);
-  // Bahan Bakar belum ada datanya di mobil, jadi belum ditampilkan.
   [
     ["Tahun", /^\d{4}$/.test(year) ? year : ""],
     ["Transmisi", transmissionLabel(car?.transmission)],
@@ -102,6 +101,7 @@ function specGrid(car) {
     ["Tipe", carBodyTypeLabel(String(car?.body_type ?? ""))],
     ["Kursi", Number(car?.seat_count) > 0 ? `${car.seat_count} Kursi` : ""],
     ["Warna", String(car?.primary_color ?? "").trim()],
+    ["Bahan Bakar", fuelTypeLabel(car?.fuel_type)],
   ].forEach(([label, value]) => {
     const box = document.createElement("div");
     box.className = "pcdm-spec";
@@ -113,6 +113,10 @@ function specGrid(car) {
     grid.append(box);
   });
   return grid;
+}
+
+function fuelTypeLabel(value) {
+  return { bensin: "Bensin", solar: "Solar", hybrid: "Hybrid", listrik: "Listrik" }[String(value ?? "").toLowerCase()] ?? "";
 }
 
 function inspectionCard(inspection) {

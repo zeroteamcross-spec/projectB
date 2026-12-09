@@ -10,7 +10,7 @@ class CarRepository
 {
     private const SELECT_COLUMNS = 'id, seller_user_id, showroom_id, listing_status, stock,
         license_plate_number, brand_name, model_name, sub_model_name, primary_color,
-        secondary_color, color_variation, document_type, registration_date, transmission,
+        secondary_color, color_variation, document_type, registration_date, transmission, fuel_type,
         engine_number, chassis_number, location_name, engine_capacity_cc, mileage_km,
         seat_count, previous_owner_count, has_service_book, key_count, description,
         youtube_url, price_cash, price_discount, price_credit, dp_amount,
