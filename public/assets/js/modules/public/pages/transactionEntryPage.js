@@ -7,6 +7,7 @@ import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVideo.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { createIcon } from "../../../theme/iconRegistry.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { PublicAffiliateContextBanner } from "../components/publicAffiliateContextBanner.js";
 import { PublicCarTitleBlock } from "../components/publicCarTitleBlock.js";
@@ -303,13 +304,16 @@ function priceRow(car) {
   return row;
 }
 
+// Panah kembali polos, sama seperti di detail mobil HP.
 function backButton(context, car) {
-  const button = Button({
-    label: "Kembali ke detail",
-    variant: "secondary",
-    onClick: () => context.router.navigate(publicContextService.carDetailPath(car.id)),
-  });
-  button.classList.add("w-fit");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "trx_entry_back_button";
+  button.setAttribute("aria-label", "Kembali ke detail mobil");
+  button.title = "Kembali ke detail mobil";
+  button.style.cssText = "display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin-left:-8px;background:none;border:0;color:#8a8a8a;font-size:18px;";
+  button.append(createIcon("arrowLeft"));
+  button.addEventListener("click", () => context.router.navigate(publicContextService.carDetailPath(car.id)));
   return button;
 }
 
