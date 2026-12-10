@@ -2,6 +2,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
 import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { DEFAULT_SHOWROOM_HEADER_COLOR, SHOWROOM_HEADER_COLOR_PRESETS, headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 export function SellerShowroomForm({ showroom = null, saving = false, error = "", bankOptions = [], cityOptions = [], uploadingIcon = false, uploadingLogo = false, onUploadIcon = null, onUploadLogo = null, onSubmit = null } = {}) {
   const form = document.createElement("form");
@@ -111,6 +112,7 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
       onFile: (nextFile) => onUploadLogo?.(nextFile, headerLogoUrlInput, headerLogoPreview),
     }),
     headerLogoUrlInput,
+    headerColorField(showroom?.header_color ?? ""),
     inputField({ id: "slrsr_tab_title_input", name: "tab_title", label: "Judul tab browser", value: showroom?.tab_title ?? "", placeholder: "Contoh: Metro Auto Jakarta - Jual Beli Mobil" })
   );
 
@@ -143,11 +145,112 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
       bank_account_name: String(formData.get("bank_account_name") ?? "").trim(),
       icon_url: String(formData.get("icon_url") ?? "").trim(),
       header_logo_url: String(formData.get("header_logo_url") ?? "").trim(),
+      header_color: String(formData.get("header_color") ?? "").trim(),
       tab_title: String(formData.get("tab_title") ?? "").trim(),
     });
   });
 
   return form;
+}
+
+/**
+ * Warna header showroom: pilihan warna siap pakai + pemilih warna bebas,
+ * dengan contoh header di atasnya. Kosong = warna bawaan.
+ */
+function headerColorField(value = "") {
+  const initial = normalizeHeaderColor(value);
+  const wrap = document.createElement("section");
+  wrap.id = "slrsr_header_color_section";
+  wrap.className = "grid min-w-0 gap-3";
+
+  const label = document.createElement("p");
+  label.className = "text-xs font-bold text-gray-700";
+  label.textContent = "Warna header";
+
+  const hint = document.createElement("p");
+  hint.className = "text-[11px] font-medium leading-5 text-[var(--pb-text-muted)]";
+  hint.textContent = "Dipakai di header halaman pembeli dan katalog showroom, serta sidebar dan header atas dasbor showroom.";
+
+  const hidden = document.createElement("input");
+  hidden.type = "hidden";
+  hidden.id = "slrsr_header_color_input";
+  hidden.name = "header_color";
+  hidden.value = initial;
+
+  const preview = document.createElement("div");
+  preview.id = "slrsr_header_color_preview";
+  preview.className = "flex h-12 min-w-0 items-center justify-between gap-3 rounded-[1rem] px-4 text-xs font-bold shadow-[var(--pb-shadow-soft)]";
+  const previewName = document.createElement("span");
+  previewName.className = "truncate";
+  previewName.textContent = "Contoh header";
+  const previewMenu = document.createElement("span");
+  previewMenu.className = "shrink-0 opacity-90";
+  previewMenu.textContent = "Home  Katalog  Favorit";
+  preview.append(previewName, previewMenu);
+
+  const swatches = document.createElement("div");
+  swatches.id = "slrsr_header_color_presets";
+  swatches.className = "flex min-w-0 flex-wrap gap-2";
+  const swatchButtons = SHOWROOM_HEADER_COLOR_PRESETS.map((preset) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "h-9 w-9 shrink-0 rounded-full border-2 border-white shadow-[var(--pb-shadow-soft)] ring-1 ring-[var(--pb-border)] transition focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+    button.style.background = headerColorGradient(preset.value, "135deg");
+    button.title = preset.label;
+    button.setAttribute("aria-label", `Warna ${preset.label}`);
+    button.dataset.color = preset.value;
+    button.addEventListener("click", () => setColor(preset.value));
+    swatches.append(button);
+    return button;
+  });
+
+  const custom = document.createElement("div");
+  custom.className = "flex min-w-0 flex-wrap items-center gap-2";
+  const picker = document.createElement("input");
+  picker.type = "color";
+  picker.id = "slrsr_header_color_picker";
+  picker.className = "h-10 w-14 shrink-0 cursor-pointer rounded-xl border border-[var(--pb-border)] bg-white p-1";
+  picker.setAttribute("aria-label", "Pilih warna sendiri");
+  picker.addEventListener("input", () => setColor(picker.value));
+  const code = document.createElement("input");
+  code.type = "text";
+  code.id = "slrsr_header_color_code_input";
+  code.maxLength = 7;
+  code.placeholder = DEFAULT_SHOWROOM_HEADER_COLOR;
+  code.setAttribute("aria-label", "Kode warna");
+  code.className = "h-10 w-28 min-w-0 rounded-xl border border-[var(--pb-border)] bg-white px-3 text-xs font-semibold uppercase text-gray-950 outline-none focus:border-[var(--pb-form-focus)]";
+  code.addEventListener("input", () => {
+    const next = normalizeHeaderColor(code.value.startsWith("#") ? code.value : `#${code.value}`);
+    if (next) setColor(next, { keepCode: true });
+  });
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.id = "slrsr_header_color_reset_button";
+  reset.className = "inline-flex h-10 items-center rounded-xl border border-[var(--pb-border)] bg-white px-3 text-xs font-semibold text-gray-700 transition hover:bg-[var(--pb-surface-muted)]";
+  reset.textContent = "Pakai warna bawaan";
+  reset.addEventListener("click", () => setColor(""));
+  custom.append(picker, code, reset);
+
+  function setColor(next, { keepCode = false } = {}) {
+    const color = normalizeHeaderColor(next);
+    const shown = color || DEFAULT_SHOWROOM_HEADER_COLOR;
+    hidden.value = color;
+    picker.value = shown;
+    if (!keepCode) code.value = color ? color.toUpperCase() : "";
+    preview.style.background = headerColorGradient(shown);
+    preview.style.color = headerColorText(shown);
+    reset.hidden = !color;
+    swatchButtons.forEach((button) => {
+      const active = button.dataset.color === shown;
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      button.classList.toggle("ring-2", active);
+      button.classList.toggle("ring-gray-900", active);
+    });
+  }
+
+  setColor(initial);
+  wrap.append(label, hint, preview, swatches, custom, hidden);
+  return wrap;
 }
 
 function fieldGroup(id, title, iconName) {

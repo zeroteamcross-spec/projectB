@@ -580,6 +580,9 @@ class ShowroomService
             'header_logo_url' => array_key_exists('header_logo_url', $data)
                 ? $data['header_logo_url']
                 : $existing['header_logo_url'],
+            'header_color' => array_key_exists('header_color', $data)
+                ? (($data['header_color'] ?? '') !== '' ? strtolower((string) $data['header_color']) : null)
+                : ($existing['header_color'] ?? null),
             'tab_title' => array_key_exists('tab_title', $data) ? $data['tab_title'] : $existing['tab_title'],
             // Paket harga dipilih persis sekali, sesaat setelah showroom
             // mendaftar (lihat routes.js public.showroom-register alur
@@ -1358,6 +1361,7 @@ class ShowroomService
                 'phone_number' => $showroom['phone_number'] ?? null,
                 'icon_url' => $showroom['icon_url'] ?? null,
                 'header_logo_url' => $showroom['header_logo_url'] ?? null,
+                'header_color' => $showroom['header_color'] ?? null,
                 'tab_title' => $showroom['tab_title'] ?? null,
                 // Dipakai buat mengalihkan halaman showroom publik ke halaman
                 // maintenance -- alasannya sengaja tidak disertakan di sini,
@@ -1491,6 +1495,7 @@ class ShowroomService
             'bank_account_name' => $showroom['bank_account_name'],
             'icon_url' => $showroom['icon_url'] ?? null,
             'header_logo_url' => $showroom['header_logo_url'] ?? null,
+            'header_color' => $showroom['header_color'] ?? null,
             'tab_title' => $showroom['tab_title'] ?? null,
             'selected_plan_name' => $showroom['selected_plan_name'] ?? null,
             'selected_plan_price' => isset($showroom['selected_plan_price']) ? (float) $showroom['selected_plan_price'] : null,

@@ -181,6 +181,7 @@ Field:
 - `bank_account_number` varchar(50) null
 - `bank_type` varchar(100) null
 - `bank_account_name` varchar(225) null
+- `header_color` varchar(7) null -- warna header showroom format `#rrggbb`; null = warna bawaan
 - `created_at` datetime not null
 - `updated_at` datetime null
 - `deleted_at` datetime null

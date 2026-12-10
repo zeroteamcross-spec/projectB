@@ -1,4 +1,5 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
 
@@ -265,6 +266,12 @@ function header({ user, showroom, actions, nav = null }) {
   node.id = "byr_profile_header";
   node.className = "byrm-header";
   node.dataset.ds = "buyer.dashboard.profile_header";
+  // Warna header pilihan showroom (kosong = hijau tua bawaan).
+  const headerColor = normalizeHeaderColor(showroom?.headerColor);
+  if (headerColor) {
+    node.style.setProperty("--byrm-header-bg", headerColorGradient(headerColor));
+    node.style.setProperty("--byrm-header-fg", headerColorText(headerColor));
+  }
 
   const brand = document.createElement("button");
   brand.id = "byrm_brand_button";
@@ -692,8 +699,8 @@ function ensureMobileHomeStyles() {
       gap: 12px;
       height: 65px;
       padding: 0 var(--byrm-gutter);
-      background: linear-gradient(90deg, #2d6d70 0%, #235a5f 55%, #183f45 100%);
-      color: #ffffff;
+      background: var(--byrm-header-bg, linear-gradient(90deg, #2d6d70 0%, #235a5f 55%, #183f45 100%));
+      color: var(--byrm-header-fg, #ffffff);
     }
 
     .byrm-brand {
@@ -705,7 +712,7 @@ function ensureMobileHomeStyles() {
       padding: 0;
       border: 0;
       background: transparent;
-      color: #ffffff;
+      color: var(--byrm-header-fg, #ffffff);
       cursor: pointer;
     }
 
@@ -758,14 +765,14 @@ function ensureMobileHomeStyles() {
       border-radius: 0;
       background: transparent;
       box-shadow: none;
-      color: #ffffff;
+      color: var(--byrm-header-fg, #ffffff);
     }
 
     .byrm-header .pb-notification-bell__icon {
       font-size: 18px;
       width: auto;
       height: auto;
-      color: #ffffff;
+      color: var(--byrm-header-fg, #ffffff);
     }
 
     .byrm-header .pb-notification-bell__badge {
@@ -1583,15 +1590,16 @@ function ensureMobileHomeStyles() {
         height: 38px;
         padding: 0 14px;
         border-radius: 999px;
-        color: rgba(255, 255, 255, 0.86);
+        color: var(--byrm-header-fg, #ffffff);
+        opacity: 0.9;
       }
 
       .byrm--public .byrm-header__nav .byr-capsule-nav__item:hover {
-        background: rgba(255, 255, 255, 0.12);
+        background: color-mix(in srgb, var(--byrm-header-fg, #ffffff) 12%, transparent);
       }
 
       .byrm--public .byrm-header__nav .byr-capsule-nav__item--active {
-        background: rgba(255, 255, 255, 0.18);
+        background: color-mix(in srgb, var(--byrm-header-fg, #ffffff) 18%, transparent);
       }
 
       .byrm--public .byrm-header__nav .byr-capsule-nav__icon {

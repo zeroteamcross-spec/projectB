@@ -378,6 +378,7 @@ function renderMobileCatalog(root, context, flags, {
       id: showroomId,
       name: String(showroomData?.name ?? activeContext?.name ?? "").trim(),
       logoUrl: String(showroomData?.header_logo_url ?? "").trim(),
+      headerColor: String(showroomData?.header_color ?? "").trim(),
     },
     slider: sliderNode,
     cars,

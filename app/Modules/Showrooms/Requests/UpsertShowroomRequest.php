@@ -19,6 +19,8 @@ class UpsertShowroomRequest extends FormRequest
             'bank_account_name' => 'nullable|string|max:225',
             'icon_url' => 'nullable|string|max:255',
             'header_logo_url' => 'nullable|string|max:255',
+            // Warna header showroom (#RRGGBB); kosong = warna bawaan.
+            'header_color' => 'nullable|string|max:7',
             'tab_title' => 'nullable|string|max:70',
             // Harga & periode tagihan sengaja TIDAK diterima dari klien --
             // keduanya selalu diambil ulang dari Master Harga berdasarkan
@@ -39,9 +41,15 @@ class UpsertShowroomRequest extends FormRequest
             'bank_account_name',
             'icon_url',
             'header_logo_url',
+            'header_color',
             'tab_title',
             'selected_plan_name',
         ];
+
+        $headerColor = $data['header_color'] ?? null;
+        if ($headerColor !== null && $headerColor !== '' && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $headerColor) !== 1) {
+            $errors['header_color'] = 'Warna header harus berupa kode warna seperti #1f5b60.';
+        }
 
         if (array_intersect(array_keys($data), $allowedFields) === []) {
             $errors['payload'] = 'At least one showroom field must be provided.';

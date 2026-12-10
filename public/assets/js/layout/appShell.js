@@ -9,6 +9,7 @@ import { createIcon } from "../theme/iconRegistry.js";
 import { uiStore } from "../state/uiStore.js";
 import { renderImpersonationBanner as mountImpersonationBanner } from "./impersonationBanner.js";
 import { publicContextService } from "../modules/public/services/publicContextService.js";
+import { createSellerHeaderColorSync } from "./sellerHeaderColorSync.js";
 
 export class AppShell {
   constructor({ store } = {}) {
@@ -52,6 +53,7 @@ export class AppShell {
       this.mobileSidebarNode = this.mobileDrawer();
       this.mobileToggleNode = this.mobileToggle();
       this.root.append(this.backgroundVideoNode, this.sidebarNode, this.main(), this.mobileBackdropNode, this.mobileSidebarNode, this.mobileToggleNode);
+      this.disposeSellerHeaderColor = createSellerHeaderColorSync(this.store);
       this.unsubscribe = this.store?.subscribe?.(() => {
         this.syncBuyerShell();
         this.syncMobileSidebar();
@@ -86,6 +88,7 @@ export class AppShell {
     this.mobileSidebarNode?.dispose?.();
     this.headerNode?.dispose?.();
     this.backgroundVideoNode?.dispose?.();
+    this.disposeSellerHeaderColor?.();
     this.unsubscribe?.();
   }
 

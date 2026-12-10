@@ -118,6 +118,7 @@ export function sidebar(store = null, options = {}) {
 
   const brandCopy = document.createElement("div");
   brandCopy.className = brandCopyClassName(collapsed);
+  brandCopy.dataset.shellBrand = "1";
 
   const brandName = document.createElement("div");
   brandName.className = mode === "drawer" ? tw.layout.brand : brandNameClassName(collapsed);
@@ -332,7 +333,10 @@ function renderLinks(nav, store, options = {}) {
   const visibleLinks = userRealRole === "super_admin"
     ? links
     : withAdminTasksMenu(withDesignStudioV2Menu(links, role, store), role);
-  nav.replaceChildren(...visibleLinks.map((link) => renderSidebarNode(link, path, options)));
+  // Sidebar showroom: parent dari Master Sidebar tampil sebagai judul bagian
+  // (bukan dropdown); role lain tetap dropdown seperti sebelumnya.
+  const nodeOptions = { ...options, sectionParents: userRealRole !== "super_admin" && role === "seller" };
+  nav.replaceChildren(...visibleLinks.map((link) => renderSidebarNode(link, path, nodeOptions)).filter(Boolean));
 }
 
 function resolveSidebarRole(store) {
@@ -397,7 +401,8 @@ function getSidebarLinksForRole(role, store, fallbackLinks) {
   // memuat Konfigurasi WEB, jadi tidak ada yang benar-benar terkunci.
   const tree = buildSidebarTree(items);
   if (normalizedRole === "seller" && role === "seller"
-    && !tree.some((item) => String(item.href ?? "") === "/seller/master-inspection")) {
+    && !tree.some((item) => String(item.href ?? "") === "/seller/master-inspection"
+      || (item.children ?? []).some((child) => String(child.href ?? "") === "/seller/master-inspection"))) {
     tree.push({ href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard", children: [] });
   }
 
@@ -473,6 +478,7 @@ function buildSidebarTree(items) {
     href: item.route || "#",
     label: item.label,
     icon: item.icon || "sort",
+    isParent: Boolean(item.is_parent),
     children: sortItems(byParent.get(item.key) ?? []).map((child) => ({
       href: child.route || "#",
       label: child.label,
@@ -483,6 +489,10 @@ function buildSidebarTree(items) {
 }
 
 function renderSidebarNode(link, path, options = {}) {
+  if (options.sectionParents && link.isParent) {
+    return renderSidebarSection(link, path, options);
+  }
+
   if (Array.isArray(link.children) && link.children.length) {
     const group = document.createElement("div");
     group.className = options.mode === "drawer" ? "grid w-full gap-1" : "grid w-full gap-1";
@@ -517,6 +527,35 @@ function renderSidebarNode(link, path, options = {}) {
   }
 
   return renderSidebarAnchor(link, path, false, false, false, options);
+}
+
+/**
+ * Parent bergaya judul bagian (sidebar showroom): label kecil kapital yang
+ * tidak bisa diklik, menu di bawahnya selalu terlihat dengan gaya menu biasa.
+ * Saat sidebar diciutkan judulnya disembunyikan, ikon menunya tetap ada.
+ * Bagian tanpa menu terlihat tidak ditampilkan.
+ */
+function renderSidebarSection(link, path, options = {}) {
+  const children = Array.isArray(link.children) ? link.children : [];
+  if (!children.length) {
+    return null;
+  }
+
+  const collapsed = options.mode !== "drawer" && isSidebarCollapsed(options.store, options.mode);
+  const section = document.createElement("div");
+  section.className = "grid w-full gap-1";
+  section.setAttribute("role", "group");
+  section.setAttribute("aria-label", link.label ?? "");
+
+  const heading = document.createElement("p");
+  heading.className = collapsed
+    ? "sr-only"
+    : "m-0 px-3 pb-1 pt-3 text-[11px] font-semibold uppercase leading-4 tracking-[0.04em] text-[var(--pb-shell-nav-text)] opacity-75";
+  heading.textContent = link.label ?? "";
+  section.append(heading);
+
+  children.forEach((child) => section.append(renderSidebarAnchor(child, path, false, false, false, options)));
+  return section;
 }
 
 function syncSidebarGroup(childWrap, arrow, parent, expanded = false, options = {}) {

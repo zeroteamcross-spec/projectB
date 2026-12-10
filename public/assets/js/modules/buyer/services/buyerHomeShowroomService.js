@@ -36,6 +36,7 @@ export function loadBuyerHomeShowroom({ signal } = {}) {
         id: Number(result.showroom.id ?? 0),
         name: String(result.showroom.name ?? "").trim(),
         logoUrl: String(result.showroom.header_logo_url ?? "").trim(),
+        headerColor: String(result.showroom.header_color ?? "").trim(),
         whatsapp: String(result.contact_whatsapp ?? result.showroom.phone_number ?? result.seller?.phone_number ?? "").trim(),
       };
     })

@@ -27,7 +27,7 @@ class ShowroomRepository
             'SELECT id, user_id, slug, custom_domain, custom_domain_status, custom_domain_requested_at,
                     custom_domain_verified_at, custom_domain_activated_at,
                     name, address, city_name, phone_number, bank_account_number,
-                    bank_type, bank_account_name, icon_url, header_logo_url, tab_title,
+                    bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
                     selected_plan_name, selected_plan_price, selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
@@ -59,7 +59,7 @@ class ShowroomRepository
             'SELECT id, user_id, slug, custom_domain, custom_domain_status, custom_domain_requested_at,
                     custom_domain_verified_at, custom_domain_activated_at,
                     name, address, city_name, phone_number, bank_account_number,
-                    bank_type, bank_account_name, icon_url, header_logo_url, tab_title,
+                    bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
                     selected_plan_name, selected_plan_price, selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
@@ -88,7 +88,7 @@ class ShowroomRepository
             'SELECT id, user_id, slug, custom_domain, custom_domain_status, custom_domain_requested_at,
                     custom_domain_verified_at, custom_domain_activated_at,
                     name, address, city_name, phone_number, bank_account_number,
-                    bank_type, bank_account_name, icon_url, header_logo_url, tab_title,
+                    bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
                     selected_plan_name, selected_plan_price, selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
@@ -114,7 +114,7 @@ class ShowroomRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT sh.id, sh.user_id, sh.slug, sh.name, sh.address, sh.city_name, sh.phone_number,
-                    sh.icon_url, sh.header_logo_url, sh.tab_title, sh.is_active,
+                    sh.icon_url, sh.header_logo_url, sh.header_color, sh.tab_title, sh.is_active,
                     u.name AS seller_name, u.email AS seller_email, u.phone_number AS seller_phone_number
              FROM showrooms AS sh
              INNER JOIN users AS u ON u.id = sh.user_id
@@ -246,10 +246,10 @@ class ShowroomRepository
         $stmt = $this->pdo->prepare(
             'INSERT INTO showrooms
                 (user_id, slug, name, address, city_name, phone_number, bank_account_number,
-                 bank_type, bank_account_name, icon_url, header_logo_url, tab_title, created_at, updated_at)
+                 bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title, created_at, updated_at)
              VALUES
                 (:user_id, :slug, :name, :address, :city_name, :phone_number, :bank_account_number,
-                 :bank_type, :bank_account_name, :icon_url, :header_logo_url, :tab_title, :created_at, :updated_at)'
+                 :bank_type, :bank_account_name, :icon_url, :header_logo_url, :header_color, :tab_title, :created_at, :updated_at)'
         );
 
         $stmt->execute([
@@ -264,6 +264,7 @@ class ShowroomRepository
             'bank_account_name' => $data['bank_account_name'] ?? null,
             'icon_url' => $data['icon_url'] ?? null,
             'header_logo_url' => $data['header_logo_url'] ?? null,
+            'header_color' => $data['header_color'] ?? null,
             'tab_title' => $data['tab_title'] ?? null,
             'created_at' => date('Y-m-d H:i:s'),
             'updated_at' => null,
@@ -286,6 +287,7 @@ class ShowroomRepository
                  bank_account_name = :bank_account_name,
                  icon_url = :icon_url,
                  header_logo_url = :header_logo_url,
+                 header_color = :header_color,
                  tab_title = :tab_title,
                  selected_plan_name = :selected_plan_name,
                  selected_plan_price = :selected_plan_price,
@@ -326,6 +328,7 @@ class ShowroomRepository
             'bank_account_name' => $data['bank_account_name'] ?? null,
             'icon_url' => $data['icon_url'] ?? null,
             'header_logo_url' => $data['header_logo_url'] ?? null,
+            'header_color' => $data['header_color'] ?? null,
             'tab_title' => $data['tab_title'] ?? null,
             'selected_plan_name' => $data['selected_plan_name'] ?? null,
             'selected_plan_price' => $data['selected_plan_price'] ?? null,
@@ -529,7 +532,7 @@ class ShowroomRepository
         $stmt = $this->pdo->prepare(
             'SELECT sh.id, sh.user_id, sh.slug, sh.name, sh.address, sh.city_name, sh.phone_number,
                     sh.bank_account_number, sh.bank_type, sh.bank_account_name,
-                    sh.icon_url, sh.header_logo_url, sh.tab_title,
+                    sh.icon_url, sh.header_logo_url, sh.header_color, sh.tab_title,
                     sh.selected_plan_name, sh.selected_plan_price, sh.selected_plan_billing_period, sh.selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
                     sh.is_active, sh.deactivated_reason, sh.deactivated_by,

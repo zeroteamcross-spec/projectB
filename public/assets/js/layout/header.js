@@ -19,6 +19,7 @@ export function header(store) {
 
   const titleWrap = document.createElement("div");
   titleWrap.className = "flex min-w-0 flex-1 items-center gap-3";
+  titleWrap.dataset.shellBrand = "1";
 
   const mark = document.createElement("div");
 
