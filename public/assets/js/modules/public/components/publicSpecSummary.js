@@ -17,6 +17,7 @@ export function PublicSpecSummary({ car } = {}) {
   grid.append(
     specItem("Tahun", car?.year ?? yearFromDate(car?.registration_date)),
     specItem("Transmisi", normalize(car?.transmission)),
+    specItem("Bahan bakar", normalize(car?.fuel_type)),
     specItem("Kilometer", car?.mileage_km ? `${Number(car.mileage_km).toLocaleString("id-ID")} km` : "-"),
     specItem("Kursi", car?.seat_count ? `${car.seat_count} kursi` : "-"),
     specItem("Dokumen", normalize(car?.document_type)),

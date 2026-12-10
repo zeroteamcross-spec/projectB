@@ -878,6 +878,7 @@ function openBuyerCarModal(car) {
       ["Tahun", car.year ?? car.production_year ?? "-"],
       ["Kilometer", mileageLabel(car)],
       ["Transmisi", car.transmission ?? "-"],
+      ["Bahan bakar", car.fuel_type ? String(car.fuel_type).replace(/^\w/, (letter) => letter.toUpperCase()) : "-"],
     ]),
     detailCard("Harga", [
       ["Harga", formatCurrency(carPrice(car))],
