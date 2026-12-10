@@ -55,6 +55,7 @@ $tests = [
     Tests\Unit\CarBodyTypeFilterTest::class,
     Tests\Unit\CarFuelTypeTest::class,
     Tests\Unit\ShowroomHeaderColorTest::class,
+    Tests\Unit\TransactionSummaryTest::class,
 ];
 
 $passed = 0;

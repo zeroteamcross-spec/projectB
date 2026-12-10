@@ -1895,6 +1895,21 @@ class TransactionService
         ];
     }
 
+    /**
+     * Jumlah transaksi per kelompok status untuk Dashboard showroom:
+     * - waiting_dp: menunggu pembayaran booking fee (pending_payment)
+     * - needs_follow_up: booking fee sudah dibayar, showroom perlu menindaklanjuti (dp_paid)
+     * - deal_this_month: lunas/selesai yang dibayar pada bulan berjalan
+     */
+    public function summary(array $user): array
+    {
+        $scopedFilters = TransactionPolicy::scopeFilters($user, []);
+        $monthStart = date('Y-m-01 00:00:00');
+        $monthEnd = date('Y-m-01 00:00:00', strtotime('first day of next month'));
+
+        return $this->transactions->statusSummary($scopedFilters, $monthStart, $monthEnd);
+    }
+
     public function detail(array $user, int $transactionId): array
     {
         $transaction = $this->requireTransaction($transactionId);

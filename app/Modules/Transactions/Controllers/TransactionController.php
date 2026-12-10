@@ -78,6 +78,19 @@ class TransactionController extends Controller
         ], 'Daftar transaksi berhasil diambil.', $result['meta']);
     }
 
+    /**
+     * Ringkasan jumlah transaksi untuk Dashboard showroom (semua transaksi
+     * dalam cakupan user, bukan hanya halaman pertama daftar).
+     */
+    public function summary(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+
+        return JsonResponse::success([
+            'summary' => $this->service->summary($user),
+        ], 'Ringkasan transaksi berhasil diambil.');
+    }
+
     public function detail(Request $request): JsonResponse
     {
         $user = $this->user($request);

@@ -15,6 +15,12 @@ export const transactionsResource = {
     };
   },
 
+  /** Jumlah transaksi per kelompok status (Dashboard showroom). */
+  async summary(options = {}) {
+    const response = await apiClient.get("/transactions/summary", options);
+    return response.data?.summary ?? null;
+  },
+
   async detail(id, options = {}) {
     const response = await apiClient.get(`/transactions/${encodeURIComponent(id)}`, options);
     return response.data?.transaction ?? null;

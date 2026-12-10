@@ -212,6 +212,38 @@ class TransactionRepository
         return (int) ($stmt->fetch()['total'] ?? 0);
     }
 
+    public function statusSummary(array $filters, string $monthStart, string $monthEnd): array
+    {
+        [$where, $params] = $this->buildWhere($filters);
+        $dealDate = 'COALESCE(t.paid_at, t.updated_at, t.created_at)';
+        $stmt = $this->pdo->prepare(
+            "SELECT
+                SUM(CASE WHEN t.transaction_status = 'pending_payment' THEN 1 ELSE 0 END) AS waiting_dp,
+                SUM(CASE WHEN t.transaction_status = 'dp_paid' THEN 1 ELSE 0 END) AS needs_follow_up,
+                SUM(CASE WHEN t.transaction_status IN ('paid', 'completed')
+                          AND {$dealDate} >= :month_start AND {$dealDate} < :month_end
+                         THEN 1 ELSE 0 END) AS deal_this_month,
+                COUNT(*) AS total
+             FROM transactions AS t {$where}"
+        );
+
+        foreach ($params as $key => $value) {
+            $stmt->bindValue($key, $value);
+        }
+
+        $stmt->bindValue('month_start', $monthStart);
+        $stmt->bindValue('month_end', $monthEnd);
+        $stmt->execute();
+        $row = $stmt->fetch() ?: [];
+
+        return [
+            'waiting_dp' => (int) ($row['waiting_dp'] ?? 0),
+            'needs_follow_up' => (int) ($row['needs_follow_up'] ?? 0),
+            'deal_this_month' => (int) ($row['deal_this_month'] ?? 0),
+            'total' => (int) ($row['total'] ?? 0),
+        ];
+    }
+
     public function updateStatus(int $id, array $data): void
     {
         $stmt = $this->pdo->prepare(
