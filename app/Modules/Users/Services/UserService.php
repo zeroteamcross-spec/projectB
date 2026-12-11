@@ -101,6 +101,7 @@ class UserService
             'phone_number' => $user['phone_number'],
             'email' => $user['email'],
             'address' => $user['address'],
+            'avatar_url' => $user['avatar_url'] ?? null,
             'account_status' => $user['account_status'],
             'is_approved' => (bool) $user['is_approved'],
             'created_at' => $user['created_at'],

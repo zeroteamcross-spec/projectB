@@ -11,6 +11,8 @@ return static function (Router $router): void {
         $router->get('', [ProfileController::class, 'index']);
         $router->patch('', [ProfileController::class, 'update']);
         $router->patch('/password', [ProfileController::class, 'changePassword']);
+        $router->post('/avatar', [ProfileController::class, 'uploadAvatar']);
+        $router->delete('/avatar', [ProfileController::class, 'removeAvatar']);
         $router->post('/logout', [ProfileController::class, 'logout']);
     }, [AuthenticatedUserMiddleware::class]);
 };

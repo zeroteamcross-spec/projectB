@@ -57,6 +57,7 @@ $tests = [
     Tests\Unit\ShowroomHeaderColorTest::class,
     Tests\Unit\TransactionSummaryTest::class,
     Tests\Unit\DashboardStatsTest::class,
+    Tests\Unit\ProfileAvatarTest::class,
 ];
 
 $passed = 0;

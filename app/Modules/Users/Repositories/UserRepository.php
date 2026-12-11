@@ -18,7 +18,7 @@ class UserRepository
     public function findById(int $id): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, role, name, phone_number, email, address, account_status, is_approved, created_at, updated_at
+            'SELECT id, role, name, phone_number, email, address, avatar_url, account_status, is_approved, created_at, updated_at
              FROM users
              WHERE id = :id
              AND deleted_at IS NULL
@@ -95,6 +95,23 @@ class UserRepository
         ]);
 
         return (bool) $stmt->fetch();
+    }
+
+    public function updateAvatar(int $id, ?string $avatarUrl): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE users
+             SET avatar_url = :avatar_url,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+
+        $stmt->execute([
+            'id' => $id,
+            'avatar_url' => $avatarUrl,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
     }
 
     public function updateProfile(int $id, array $data): void

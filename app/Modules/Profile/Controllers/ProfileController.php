@@ -13,6 +13,8 @@ use App\Modules\Auth\Requests\LogoutRequest;
 use App\Modules\Auth\Services\AuthService;
 use App\Modules\Users\Requests\ChangePasswordRequest;
 use App\Modules\Users\Requests\UpdateProfileRequest;
+use App\Modules\Users\Requests\UploadAvatarRequest;
+use App\Modules\Users\Services\ProfileAvatarService;
 use App\Modules\Users\Services\UserService;
 
 class ProfileController extends Controller
@@ -21,12 +23,49 @@ class ProfileController extends Controller
 
     private AuthService $auth;
 
-    public function __construct(UserService $users, AuthService $auth)
+    private ProfileAvatarService $avatars;
+
+    public function __construct(UserService $users, AuthService $auth, ProfileAvatarService $avatars)
     {
         parent::__construct();
 
         $this->users = $users;
         $this->auth = $auth;
+        $this->avatars = $avatars;
+    }
+
+    /**
+     * POST /api/profile/avatar (multipart, field "avatar") -- ganti foto
+     * profil akun showroom.
+     */
+    public function uploadAvatar(Request $request): JsonResponse
+    {
+        ImpersonationPolicy::ensureSensitiveMutationAllowed(
+            $request->auth(),
+            'Foto profil tidak dapat diubah saat admin sedang login sebagai akun lain.'
+        );
+        $user = $this->user($request);
+        $payload = (new UploadAvatarRequest($request))->validate();
+        $this->avatars->upload($user, $payload);
+
+        return JsonResponse::success([
+            'profile' => $this->users->profile((int) $user['id']),
+        ], 'Foto profil berhasil diperbarui.');
+    }
+
+    /** DELETE /api/profile/avatar -- hapus foto profil, kembali ke inisial. */
+    public function removeAvatar(Request $request): JsonResponse
+    {
+        ImpersonationPolicy::ensureSensitiveMutationAllowed(
+            $request->auth(),
+            'Foto profil tidak dapat diubah saat admin sedang login sebagai akun lain.'
+        );
+        $user = $this->user($request);
+        $this->avatars->remove($user);
+
+        return JsonResponse::success([
+            'profile' => $this->users->profile((int) $user['id']),
+        ], 'Foto profil berhasil dihapus.');
     }
 
     public function index(Request $request): JsonResponse

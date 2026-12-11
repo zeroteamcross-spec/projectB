@@ -491,6 +491,9 @@ function identityCard(profile, actions) {
   const identity = document.createElement("section");
   identity.className = "grid min-w-0 justify-items-center gap-3 text-center";
   identity.append(avatarNode(profile));
+  if (canManageAvatar(profile)) {
+    identity.append(avatarControls(profile));
+  }
 
   const facts = document.createElement("section");
   facts.className = "grid min-w-0 gap-2";
@@ -1021,6 +1024,110 @@ function avatarNode(profile) {
   }
   wrap.textContent = initials(profile);
   return wrap;
+}
+
+/* ---------- Foto profil akun showroom ---------- */
+
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+const AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const avatarState = { busy: "" };
+
+function canManageAvatar(profile) {
+  return ["seller", "seller_staff"].includes(String(profile?.role ?? ""));
+}
+
+function avatarControls(profile) {
+  const wrap = document.createElement("div");
+  wrap.id = "profile_avatar_controls";
+  wrap.className = "grid justify-items-center gap-2";
+
+  const input = document.createElement("input");
+  input.type = "file";
+  input.id = "profile_avatar_input";
+  input.accept = AVATAR_TYPES.join(",");
+  input.className = "sr-only";
+  input.tabIndex = -1;
+  input.addEventListener("change", () => {
+    const file = input.files?.[0] ?? null;
+    input.value = "";
+    if (file) {
+      uploadAvatar(file);
+    }
+  });
+
+  const buttons = document.createElement("div");
+  buttons.className = "flex flex-wrap items-center justify-center gap-2";
+
+  const busy = avatarState.busy !== "";
+  const change = document.createElement("button");
+  change.type = "button";
+  change.id = "profile_avatar_change_button";
+  change.className = "inline-flex items-center gap-1.5 rounded-full border border-[var(--pb-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--pb-brand-secondary)] transition hover:bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] disabled:cursor-not-allowed disabled:opacity-60";
+  change.disabled = busy;
+  change.append(createIcon("camera", { className: "h-3.5 w-3.5" }), document.createTextNode(avatarState.busy === "upload" ? "Mengunggah..." : (avatarSource(profile) ? "Ganti foto" : "Unggah foto")));
+  change.addEventListener("click", () => input.click());
+  buttons.append(change);
+
+  if (avatarSource(profile)) {
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.id = "profile_avatar_remove_button";
+    remove.className = "inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60";
+    remove.disabled = busy;
+    remove.append(createIcon("trash", { className: "h-3.5 w-3.5" }), document.createTextNode(avatarState.busy === "remove" ? "Menghapus..." : "Hapus foto"));
+    remove.addEventListener("click", () => {
+      if (window.confirm("Hapus foto profil? Tampilan akan kembali memakai inisial nama.")) {
+        removeAvatar();
+      }
+    });
+    buttons.append(remove);
+  }
+
+  const hint = document.createElement("p");
+  hint.className = "text-[11px] leading-4 text-[var(--pb-text-muted,#6b7280)]";
+  hint.textContent = "JPG, PNG, atau WEBP, maksimal 2 MB.";
+
+  wrap.append(input, buttons, hint);
+  return wrap;
+}
+
+async function uploadAvatar(file) {
+  if (avatarState.busy) {
+    return;
+  }
+  if (!AVATAR_TYPES.includes(String(file.type ?? "").toLowerCase())) {
+    showToast("Foto profil harus berformat JPG, PNG, atau WEBP.", { type: "error" });
+    return;
+  }
+  if (file.size > AVATAR_MAX_BYTES) {
+    showToast("Ukuran foto profil maksimal 2 MB.", { type: "error" });
+    return;
+  }
+
+  await runAvatarAction("upload", () => profileResource.uploadAvatar(file), "Foto profil berhasil diperbarui.");
+}
+
+async function removeAvatar() {
+  if (avatarState.busy) {
+    return;
+  }
+  await runAvatarAction("remove", () => profileResource.removeAvatar(), "Foto profil berhasil dihapus.");
+}
+
+async function runAvatarAction(kind, request, successMessage) {
+  avatarState.busy = kind;
+  appStore.patchState("ui.profileAvatar", { busy: kind }, "profile:avatar-busy");
+  try {
+    const updated = await request();
+    avatarState.busy = "";
+    syncAuthUserPatch({ avatar_url: updated?.avatar_url ?? null }, { source: "profile:avatar" });
+    showToast(successMessage, { type: "success" });
+  } catch (error) {
+    avatarState.busy = "";
+    const message = error?.errors?.avatar || error?.message || "Foto profil gagal diproses.";
+    showToast(String(message), { type: "error" });
+    appStore.patchState("ui.profileAvatar", { busy: "" }, "profile:avatar-idle");
+  }
 }
 
 function avatarSource(profile) {

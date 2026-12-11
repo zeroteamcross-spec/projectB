@@ -135,6 +135,7 @@ Field:
 - `buyer_username` varchar(50) null unique
 - `password_hash` varchar(255) not null
 - `address` varchar(512) null
+- `avatar_url` varchar(255) null — foto profil akun (saat ini diatur pemilik/staf showroom di halaman Profil); path upload `/storage/uploads/users/<id>/avatar/...`, `NULL` berarti memakai inisial nama
 - `account_status` enum(`pending`, `active`, `suspended`) not null default `pending`
 - `otp_code` varchar(20) null
 - `otp_expires_at` datetime null

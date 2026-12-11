@@ -478,6 +478,7 @@ class AuthService
             'email' => $user['email'] ?? null,
             'buyer_username' => ($user['role'] ?? null) === 'buyer' ? ($user['buyer_username'] ?? null) : null,
             'address' => $user['address'] ?? null,
+            'avatar_url' => $user['avatar_url'] ?? null,
             'account_status' => $user['account_status'] ?? null,
             'is_approved' => (bool) ($user['is_approved'] ?? false),
             'created_at' => $user['created_at'] ?? null,
