@@ -380,7 +380,6 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
   deco.setAttribute("aria-hidden", "true");
   deco.append(createIcon(icon, { className: "h-full w-full" }));
   tile.append(deco);
-  attachTilt(tile);
 
   const head = document.createElement("div");
   head.className = "flex min-w-0 items-center justify-between gap-2";
@@ -418,24 +417,6 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
     tile.append(textNode("p", "text-[11px] leading-4 text-gray-500", note));
   }
   return tile;
-}
-
-/** Efek miring 3D mengikuti kursor (desktop saja). */
-function attachTilt(tile) {
-  if (prefersReducedMotion() || !window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) {
-    return;
-  }
-  tile.addEventListener("pointermove", (event) => {
-    const rect = tile.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width - 0.5;
-    const y = (event.clientY - rect.top) / rect.height - 0.5;
-    tile.style.transform = `perspective(700px) rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg) translateY(-3px)`;
-    tile.style.setProperty("--slr-glare-x", `${((x + 0.5) * 100).toFixed(0)}%`);
-    tile.style.setProperty("--slr-glare-y", `${((y + 0.5) * 100).toFixed(0)}%`);
-  });
-  tile.addEventListener("pointerleave", () => {
-    tile.style.transform = "";
-  });
 }
 
 function deltaInfo(currentValue, previousValue, prevLabel) {
@@ -1093,19 +1074,18 @@ function ensureStyle() {
     }
 
     /* Kartu KPI warna-warni 3D */
-    .slr-dash-card.slr-kpi { position: relative; isolation: isolate; overflow: hidden; border: 0; border-radius: 1.25rem; color: #ffffff; background: var(--slr-kpi-bg); box-shadow: 0 18px 32px -14px var(--slr-kpi-shadow), 0 4px 10px -4px var(--slr-kpi-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -4px 0 rgba(0, 0, 0, 0.12); transform-style: preserve-3d; transition: transform 220ms ease, box-shadow 220ms ease; will-change: transform; }
-    .slr-dash-card.slr-kpi::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at var(--slr-glare-x, 85%) var(--slr-glare-y, 0%), rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 0% 100%, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0) 60%); }
-    .slr-dash-card.slr-kpi::after { content: ""; position: absolute; right: -2.5rem; top: -2.5rem; z-index: -1; width: 8rem; height: 8rem; border-radius: 9999px; background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08) 60%, rgba(255, 255, 255, 0) 70%); box-shadow: inset -6px -8px 18px rgba(0, 0, 0, 0.12); }
-    .slr-dash-card.slr-kpi:hover { box-shadow: 0 26px 40px -16px var(--slr-kpi-shadow), 0 6px 14px -6px var(--slr-kpi-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -4px 0 rgba(0, 0, 0, 0.12); }
-    .slr-kpi-deco { position: absolute; right: -0.75rem; bottom: -1.25rem; z-index: -1; width: 5.5rem; height: 5.5rem; color: rgba(255, 255, 255, 0.16); transform: rotate(-14deg); }
-    .slr-kpi .text-gray-500 { color: rgba(255, 255, 255, 0.86); }
-    .slr-kpi .text-gray-950 { color: #ffffff; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
-    .slr-kpi .slr-dash-kpi-icon { color: #ffffff; background: rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 12px -6px rgba(0, 0, 0, 0.35); backdrop-filter: blur(4px); }
-    .slr-kpi .slr-kpi-chip { color: #ffffff; background: rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
-    .slr-kpi-value { --slr-kpi-bg: linear-gradient(140deg, #34d399 0%, #10b981 35%, #0d9488 75%, #0f766e 100%); --slr-kpi-shadow: rgba(13, 148, 136, 0.6); }
-    .slr-kpi-deals { --slr-kpi-bg: linear-gradient(140deg, #60a5fa 0%, #3b82f6 35%, #4f46e5 75%, #4338ca 100%); --slr-kpi-shadow: rgba(79, 70, 229, 0.6); }
-    .slr-kpi-bookings { --slr-kpi-bg: linear-gradient(140deg, #fdba74 0%, #fb923c 30%, #f43f5e 75%, #e11d48 100%); --slr-kpi-shadow: rgba(244, 63, 94, 0.55); }
-    .slr-kpi-published { --slr-kpi-bg: linear-gradient(140deg, #d8b4fe 0%, #a855f7 35%, #7c3aed 75%, #6d28d9 100%); --slr-kpi-shadow: rgba(124, 58, 237, 0.6); }
+    .slr-dash-card.slr-kpi { position: relative; isolation: isolate; overflow: hidden; border: 0; border-radius: 1rem; color: #ffffff; background: var(--slr-kpi-bg); box-shadow: none; transition: transform 200ms ease; }
+    .slr-dash-card.slr-kpi::after { content: ""; position: absolute; right: -2rem; top: -2rem; z-index: -1; width: 6.5rem; height: 6.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.12); }
+    .slr-dash-card.slr-kpi:hover { transform: translateY(-2px); }
+    .slr-kpi-deco { position: absolute; right: 0.75rem; bottom: 0.5rem; z-index: -1; width: 3rem; height: 3rem; color: rgba(255, 255, 255, 0.14); }
+    .slr-kpi .text-gray-500 { color: rgba(255, 255, 255, 0.88); }
+    .slr-kpi .text-gray-950 { color: #ffffff; }
+    .slr-kpi .slr-dash-kpi-icon { color: #ffffff; background: rgba(255, 255, 255, 0.2); }
+    .slr-kpi .slr-kpi-chip { color: #ffffff; background: rgba(255, 255, 255, 0.2); }
+    .slr-kpi-value { --slr-kpi-bg: #0f9f7a; }
+    .slr-kpi-deals { --slr-kpi-bg: #3567e0; }
+    .slr-kpi-bookings { --slr-kpi-bg: #ec5a3c; }
+    .slr-kpi-published { --slr-kpi-bg: #7c4ddb; }
     @media (prefers-reduced-motion: reduce) {
       .slr-anim *, .slr-anim-intro * { animation: none !important; transition: none !important; }
     }
