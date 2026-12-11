@@ -106,9 +106,9 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   return section;
 }
 
-/* ---------- Slider grafik (berganti tiap 5 detik) ---------- */
+/* ---------- Slider grafik (berganti tiap 3 detik) ---------- */
 
-const SLIDE_INTERVAL = 5000;
+const SLIDE_INTERVAL = 3000;
 
 function chartSlider(slides) {
   const root = document.createElement("section");
