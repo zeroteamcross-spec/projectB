@@ -52,6 +52,18 @@ class CarController extends Controller
         ], 'Data mobil seller berhasil diambil.', $result['meta']);
     }
 
+    /**
+     * GET /api/seller/cars/stats -- data grafik stok di Dashboard showroom.
+     */
+    public function sellerStats(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+
+        return JsonResponse::success([
+            'stats' => $this->service->sellerStats($user),
+        ], 'Statistik mobil seller berhasil diambil.');
+    }
+
     public function adminIndex(Request $request): JsonResponse
     {
         $user = $this->user($request);

@@ -5,34 +5,67 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerDashboardService } from "../services/sellerDashboardService.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerShowroomPanel } from "../components/sellerShowroomPanel.js";
-import { SellerSummaryCards } from "../components/sellerSummaryCards.js";
 import { SellerTaskLauncher } from "../components/sellerTaskLauncher.js";
+import { SellerDashboardAnalytics } from "../components/sellerDashboardAnalytics.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
+import { transactionsResource } from "../../../resources/transactionsResource.js";
+import { carsResource } from "../../../resources/carsResource.js";
 
 export function SellerDashboardPage({ notFound = false } = {}) {
   let root = null;
   let unsubscribe = null;
+  let controller = null;
+  const analytics = { state: "loading", transactionStats: null, carStats: null };
+
+  // Statistik grafik dimuat di halaman (bukan preload rute) supaya tidak
+  // dibuang saat hidrasi berikutnya dimulai.
+  const loadStats = (router) => {
+    controller?.abort();
+    controller = new AbortController();
+    const { signal } = controller;
+    analytics.state = "loading";
+    render(root, router, notFound, analytics);
+    Promise.all([
+      transactionsResource.stats({ signal }).catch(() => null),
+      carsResource.sellerStats({ signal }).catch(() => null),
+    ]).then(([transactionStats, carStats]) => {
+      if (signal.aborted) {
+        return;
+      }
+      analytics.transactionStats = transactionStats;
+      analytics.carStats = carStats;
+      analytics.state = transactionStats ? "ready" : "error";
+      analytics.onRetry = () => loadStats(router);
+      render(root, router, notFound, analytics);
+    });
+  };
 
   return createPageLifecycle({
     mount({ router }) {
       root = document.createElement("div");
-      render(root, router, notFound);
+      render(root, router, notFound, analytics);
       return root;
     },
     hydrate({ router }) {
-      render(root, router, notFound);
+      render(root, router, notFound, analytics);
     },
     bindEvents({ router }) {
-      unsubscribe = appStore.subscribe(() => render(root, router, notFound));
-      return () => unsubscribe?.();
+      unsubscribe = appStore.subscribe(() => render(root, router, notFound, analytics));
+      loadStats(router);
+      return () => {
+        controller?.abort();
+        unsubscribe?.();
+      };
     },
     dispose() {
+      controller?.abort();
+      controller = null;
       unsubscribe = null;
     },
   });
 }
 
-function render(root, router, notFound) {
+function render(root, router, notFound, analytics = {}) {
   if (!root) {
     return;
   }
@@ -45,7 +78,7 @@ function render(root, router, notFound) {
   const workingTransactions = sellerState.working("sellerDashboard", "transactions", snapshotTransactions);
   const cars = workingCars?.cars ?? snapshotCars?.cars ?? [];
   const transactions = workingTransactions?.transactions ?? snapshotTransactions?.transactions ?? [];
-  const summary = sellerDashboardService.summarize({ showroom, cars, transactions });
+  const summary = withServerCounts(sellerDashboardService.summarize({ showroom, cars, transactions }), analytics);
 
   const layout = document.createElement("section");
   layout.id = "slr_page_section";
@@ -53,12 +86,37 @@ function render(root, router, notFound) {
 
   layout.append(
     sellerHero({ router, summary, notFound }),
+    applyDesignHook(SellerDashboardAnalytics({
+      transactionStats: analytics.transactionStats,
+      carStats: analytics.carStats,
+      state: analytics.state,
+      onRetry: analytics.onRetry,
+    }), "seller.dashboard.analytics"),
     applyDesignHook(SellerShowroomPanel({ summary }), "seller.dashboard.showroom"),
-    applyDesignHook(SellerSummaryCards({ summary }), "seller.dashboard.summary"),
     applyDesignHook(SellerTaskLauncher({ router }), "seller.dashboard.tasks")
   );
 
   root.replaceChildren(layout);
+}
+
+/**
+ * Angka di hero memakai hitungan server bila sudah ada; daftar lokal hanya
+ * berisi 12 mobil / 10 transaksi terbaru.
+ */
+function withServerCounts(summary, analytics = {}) {
+  const carStatuses = analytics.carStats?.statuses;
+  const transactionStatuses = analytics.transactionStats?.statuses;
+  return {
+    ...summary,
+    ...(carStatuses ? {
+      totalCars: Number(carStatuses.published ?? 0) + Number(carStatuses.reserved ?? 0) + Number(carStatuses.draft ?? 0),
+      publishedCars: Number(carStatuses.published ?? 0),
+      draftCars: Number(carStatuses.draft ?? 0),
+    } : {}),
+    ...(transactionStatuses ? {
+      totalTransactions: Number(analytics.transactionStats?.total ?? 0),
+    } : {}),
+  };
 }
 
 function sellerHero({ router, summary = {}, notFound = false }) {

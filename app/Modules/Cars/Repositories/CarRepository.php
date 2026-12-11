@@ -72,6 +72,47 @@ class CarRepository
         return (int) ($row['total'] ?? 0);
     }
 
+    /**
+     * @return array{status_counts: array<string, int>, top_brands: list<array{brand: string, total: int}>}
+     */
+    public function sellerStats(array $filters, int $brandLimit): array
+    {
+        [$where, $params] = $this->buildWhere($filters);
+
+        $statusStmt = $this->pdo->prepare(
+            'SELECT listing_status, COUNT(*) AS total FROM cars ' . $where . ' GROUP BY listing_status'
+        );
+        foreach ($params as $key => $value) {
+            $statusStmt->bindValue($key, $value);
+        }
+        $statusStmt->execute();
+
+        $statusCounts = [];
+        foreach ($statusStmt->fetchAll() as $row) {
+            $statusCounts[(string) $row['listing_status']] = (int) $row['total'];
+        }
+
+        $brandStmt = $this->pdo->prepare(
+            'SELECT TRIM(brand_name) AS brand, COUNT(*) AS total FROM cars ' . $where
+            . " AND listing_status IN ('published', 'reserved', 'draft')"
+            . " AND brand_name IS NOT NULL AND TRIM(brand_name) <> ''"
+            . ' GROUP BY TRIM(brand_name) ORDER BY total DESC, brand ASC LIMIT :brand_limit'
+        );
+        foreach ($params as $key => $value) {
+            $brandStmt->bindValue($key, $value);
+        }
+        $brandStmt->bindValue('brand_limit', $brandLimit, PDO::PARAM_INT);
+        $brandStmt->execute();
+
+        return [
+            'status_counts' => $statusCounts,
+            'top_brands' => array_map(
+                static fn (array $row): array => ['brand' => (string) $row['brand'], 'total' => (int) $row['total']],
+                $brandStmt->fetchAll()
+            ),
+        ];
+    }
+
     public function findById(int $id, bool $includeArchived = false): ?array
     {
         $sql = 'SELECT ' . self::SELECT_COLUMNS . ' FROM cars WHERE id = :id';

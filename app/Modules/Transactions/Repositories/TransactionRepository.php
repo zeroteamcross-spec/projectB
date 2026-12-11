@@ -244,6 +244,50 @@ class TransactionRepository
         ];
     }
 
+    /**
+     * Bahan grafik Dashboard showroom: jumlah transaksi per status (semua
+     * waktu) dan baris transaksi yang dibuat atau dibayar sejak $since.
+     *
+     * @return array{status_counts: array<string, int>, rows: list<array<string, mixed>>}
+     */
+    public function dashboardStats(array $filters, string $since): array
+    {
+        [$where, $params] = $this->buildWhere($filters);
+
+        $statusStmt = $this->pdo->prepare(
+            "SELECT t.transaction_status AS status, COUNT(*) AS total
+             FROM transactions AS t {$where}
+             GROUP BY t.transaction_status"
+        );
+        foreach ($params as $key => $value) {
+            $statusStmt->bindValue($key, $value);
+        }
+        $statusStmt->execute();
+
+        $statusCounts = [];
+        foreach ($statusStmt->fetchAll() as $row) {
+            $statusCounts[(string) $row['status']] = (int) $row['total'];
+        }
+
+        $dealDate = 'COALESCE(t.paid_at, t.updated_at, t.created_at)';
+        $rowsStmt = $this->pdo->prepare(
+            "SELECT t.transaction_status, t.car_price, t.created_at, {$dealDate} AS deal_at
+             FROM transactions AS t {$where}
+               AND (t.created_at >= :since_created OR {$dealDate} >= :since_deal)"
+        );
+        foreach ($params as $key => $value) {
+            $rowsStmt->bindValue($key, $value);
+        }
+        $rowsStmt->bindValue('since_created', $since);
+        $rowsStmt->bindValue('since_deal', $since);
+        $rowsStmt->execute();
+
+        return [
+            'status_counts' => $statusCounts,
+            'rows' => $rowsStmt->fetchAll(),
+        ];
+    }
+
     public function updateStatus(int $id, array $data): void
     {
         $stmt = $this->pdo->prepare(

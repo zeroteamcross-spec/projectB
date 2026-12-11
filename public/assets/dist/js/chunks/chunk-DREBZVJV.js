@@ -1,0 +1,1 @@
+import{A as n,w as t,x as a}from"./chunk-KASIPI7S.js";function c({label:o,variant:d="default",designHook:r=null}={}){let e=document.createElement("span");return e.className=a(t.badge.base,t.badge[d]??t.badge.default),e.textContent=o??"-",n(e,r),e}export{c as a};

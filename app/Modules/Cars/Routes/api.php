@@ -12,6 +12,7 @@ return static function (Router $router): void {
 
     $router->group('/api/seller/cars', static function (Router $router): void {
         $router->get('', [CarController::class, 'sellerIndex']);
+        $router->get('/stats', [CarController::class, 'sellerStats']);
         $router->get('/{id}', [CarController::class, 'show']);
         $router->post('', [CarController::class, 'create']);
         $router->patch('/{id}', [CarController::class, 'update']);

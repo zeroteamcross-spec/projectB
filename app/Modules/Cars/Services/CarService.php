@@ -128,6 +128,36 @@ class CarService
         return $this->listWithMeta($filters, $pagination);
     }
 
+    /**
+     * Statistik stok untuk grafik Dashboard showroom: jumlah mobil per
+     * status listing (tanpa yang diarsipkan) dan 5 merek terbanyak di stok
+     * yang belum terjual.
+     */
+    public function sellerStats(array $user): array
+    {
+        CarPolicy::requireSeller($user);
+        $filters = [];
+
+        if (($user['role'] ?? null) === 'seller_staff') {
+            $filters['showroom_id'] = (int) ($user['staff_showroom_id'] ?? 0);
+        } else {
+            $filters['seller_user_id'] = (int) $user['id'];
+        }
+
+        $stats = $this->cars->sellerStats($filters, 5);
+        $statusCounts = $stats['status_counts'];
+
+        return [
+            'statuses' => [
+                'published' => (int) ($statusCounts['published'] ?? 0),
+                'reserved' => (int) ($statusCounts['reserved'] ?? 0),
+                'draft' => (int) ($statusCounts['draft'] ?? 0),
+                'sold' => (int) ($statusCounts['sold'] ?? 0),
+            ],
+            'top_brands' => $stats['top_brands'],
+        ];
+    }
+
     public function adminCars(array $user, array $filters): array
     {
         CarPolicy::requireAdmin($user);

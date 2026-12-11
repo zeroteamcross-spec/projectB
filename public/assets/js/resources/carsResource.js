@@ -28,6 +28,12 @@ export const carsResource = {
     };
   },
 
+  /** Data grafik stok Dashboard showroom. */
+  async sellerStats(options = {}) {
+    const response = await apiClient.get("/seller/cars/stats", options);
+    return response.data?.stats ?? null;
+  },
+
   async adminList(filters = {}, options = {}) {
     const response = await apiClient.get(`/admin/cars${toQueryString(filters)}`, options);
     return {

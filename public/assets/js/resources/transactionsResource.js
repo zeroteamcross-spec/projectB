@@ -21,6 +21,12 @@ export const transactionsResource = {
     return response.data?.summary ?? null;
   },
 
+  /** Data grafik Dashboard showroom (per bulan & per status). */
+  async stats(options = {}) {
+    const response = await apiClient.get("/transactions/stats", options);
+    return response.data?.stats ?? null;
+  },
+
   async detail(id, options = {}) {
     const response = await apiClient.get(`/transactions/${encodeURIComponent(id)}`, options);
     return response.data?.transaction ?? null;

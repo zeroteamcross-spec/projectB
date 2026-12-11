@@ -91,6 +91,18 @@ class TransactionController extends Controller
         ], 'Ringkasan transaksi berhasil diambil.');
     }
 
+    /**
+     * GET /api/transactions/stats -- data grafik Dashboard showroom.
+     */
+    public function stats(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+
+        return JsonResponse::success([
+            'stats' => $this->service->dashboardStats($user),
+        ], 'Statistik transaksi berhasil diambil.');
+    }
+
     public function detail(Request $request): JsonResponse
     {
         $user = $this->user($request);

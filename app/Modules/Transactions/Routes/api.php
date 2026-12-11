@@ -23,6 +23,7 @@ return static function (Router $router): void {
         $router->post('', [TransactionController::class, 'create']);
         $router->post('/offline-bookings', [TransactionController::class, 'createOfflineBooking']);
         $router->get('/summary', [TransactionController::class, 'summary']);
+        $router->get('/stats', [TransactionController::class, 'stats']);
         $router->get('/{transaction_id}',[TransactionController::class, 'detail']);
         $router->post('/{transaction_id}/offline-payment', [TransactionController::class, 'recordOfflinePayment']);
         $router->get('/{transaction_id}/status', [TransactionController::class, 'status']);

@@ -1910,6 +1910,63 @@ class TransactionService
         return $this->transactions->statusSummary($scopedFilters, $monthStart, $monthEnd);
     }
 
+    /**
+     * Statistik grafik Dashboard showroom.
+     * - monthly: per bulan (N bulan terakhir, termasuk bulan berjalan) jumlah
+     *   booking dibuat, jumlah deal (Lunas: dp_paid/paid/completed) menurut
+     *   tanggal bayar, dan nilai deal (jumlah car_price).
+     * - statuses: komposisi seluruh transaksi per kelompok status.
+     */
+    public function dashboardStats(array $user, int $months = 6): array
+    {
+        $months = max(1, min($months, 12));
+        $scopedFilters = TransactionPolicy::scopeFilters($user, []);
+        $firstMonth = strtotime(date('Y-m-01') . ' -' . ($months - 1) . ' months');
+        $since = date('Y-m-01 00:00:00', $firstMonth);
+        $data = $this->transactions->dashboardStats($scopedFilters, $since);
+        $dealStatuses = ['dp_paid', 'paid', 'completed'];
+
+        $monthly = [];
+        for ($i = 0; $i < $months; $i++) {
+            $key = date('Y-m', strtotime(date('Y-m-01', $firstMonth) . ' +' . $i . ' months'));
+            $monthly[$key] = ['month' => $key, 'bookings' => 0, 'deals' => 0, 'deal_value' => 0];
+        }
+
+        foreach ($data['rows'] as $row) {
+            $createdKey = substr((string) ($row['created_at'] ?? ''), 0, 7);
+            if (isset($monthly[$createdKey])) {
+                $monthly[$createdKey]['bookings']++;
+            }
+
+            if (! in_array((string) ($row['transaction_status'] ?? ''), $dealStatuses, true)) {
+                continue;
+            }
+
+            $dealKey = substr((string) ($row['deal_at'] ?? ''), 0, 7);
+            if (isset($monthly[$dealKey])) {
+                $monthly[$dealKey]['deals']++;
+                $monthly[$dealKey]['deal_value'] += (int) ($row['car_price'] ?? 0);
+            }
+        }
+
+        $counts = $data['status_counts'];
+        $count = static fn (array $statuses): int => array_sum(array_map(
+            static fn (string $status): int => (int) ($counts[$status] ?? 0),
+            $statuses
+        ));
+
+        return [
+            'monthly' => array_values($monthly),
+            'statuses' => [
+                'waiting' => $count(['pending_payment']),
+                'deal' => $count($dealStatuses),
+                'cancelled' => $count(['expired', 'cancelled']),
+                'returned' => $count(['returned']),
+            ],
+            'total' => array_sum($counts),
+        ];
+    }
+
     public function detail(array $user, int $transactionId): array
     {
         $transaction = $this->requireTransaction($transactionId);
