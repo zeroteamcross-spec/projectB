@@ -52,6 +52,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
     id: "slr_dash_trend_card",
     title: "Booking & deal",
     subtitle: "Jumlah booking masuk dan deal (lunas) per bulan",
+    period: "6 bulan terakhir",
     className: "xl:col-span-2",
   });
   trendCard.body.append(legend([["Booking", COLOR.series1], ["Deal", COLOR.series2]]), responsiveChart((width) => groupedBarChart(monthly, width)));
@@ -75,6 +76,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
     id: "slr_dash_value_card",
     title: "Nilai penjualan",
     subtitle: "Total harga mobil yang deal per bulan",
+    period: "6 bulan terakhir",
     className: "xl:col-span-2",
   });
   valueCard.body.append(responsiveChart((width) => areaChart(monthly, width)));
@@ -188,7 +190,7 @@ function deltaInfo(currentValue, previousValue, prevLabel) {
   if (previous === 0) {
     return current === 0
       ? { direction: "flat", text: "", caption: `Sama dengan ${prevLabel}` }
-      : { direction: "up", text: "baru", caption: `${prevLabel}: 0` };
+      : { direction: "flat", text: "", caption: `Belum ada di ${prevLabel}` };
   }
   const change = Math.round(((current - previous) / previous) * 100);
   if (change === 0) {
@@ -215,7 +217,7 @@ function groupedBarChart(monthly, width) {
 
   const step = plotW / Math.max(1, monthly.length);
   const barW = Math.max(4, Math.min(22, (step - 12) / 2));
-  const hover = svgNode("rect", { y: pad.top, height: plotH, width: step, rx: 6, fill: "#f3f4f6", opacity: 0 });
+  const hover = svgNode("rect", { y: pad.top, height: plotH, width: step, rx: 6, fill: "#f8fafc", opacity: 0 });
   svg.append(hover);
 
   monthly.forEach((row, index) => {
@@ -477,13 +479,19 @@ function stockBreakdown(carStats) {
 
 /* ---------- Bagian umum ---------- */
 
-function card({ id, title, subtitle = "", className = "" }) {
+function card({ id, title, subtitle = "", className = "", period = "" }) {
   const node = document.createElement("section");
   node.id = id;
   node.className = `slr-dash-card grid min-w-0 content-start gap-4 p-4 sm:p-5 ${className}`;
   const head = document.createElement("header");
   head.className = "grid gap-0.5";
-  head.append(textNode("h2", "text-sm font-bold text-gray-950", title));
+  const titleRow = document.createElement("div");
+  titleRow.className = "flex min-w-0 items-start justify-between gap-2";
+  titleRow.append(textNode("h2", "text-sm font-bold text-gray-950", title));
+  if (period) {
+    titleRow.append(textNode("span", "shrink-0 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600", period));
+  }
+  head.append(titleRow);
   if (subtitle) {
     head.append(textNode("p", "text-xs text-gray-500", subtitle));
   }
@@ -749,6 +757,12 @@ function ensureStyle() {
     .slr-dash .px-1\\.5 { padding-left: 0.375rem; padding-right: 0.375rem; }
     .slr-dash .min-w-\\[8\\.5rem\\] { min-width: 8.5rem; }
     .slr-dash .h-\\[6\\.5rem\\] { height: 6.5rem; }
+    .slr-dash-hero { display: grid; gap: 1rem; }
+    @media (min-width: 1024px) {
+      .slr-dash-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+      .slr-dash-hero-actions { display: flex; align-items: center; }
+      .slr-dash-hero-note { grid-column: 1 / -1; }
+    }
     .slr-dash-brand-row { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) 2rem; }
     .slr-dash svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
   `;

@@ -4,7 +4,6 @@ import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerDashboardService } from "../services/sellerDashboardService.js";
 import { sellerState } from "../state/sellerState.js";
-import { SellerShowroomPanel } from "../components/sellerShowroomPanel.js";
 import { SellerTaskLauncher } from "../components/sellerTaskLauncher.js";
 import { SellerDashboardAnalytics } from "../components/sellerDashboardAnalytics.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
@@ -78,86 +77,69 @@ function render(root, router, notFound, analytics = {}) {
   const workingTransactions = sellerState.working("sellerDashboard", "transactions", snapshotTransactions);
   const cars = workingCars?.cars ?? snapshotCars?.cars ?? [];
   const transactions = workingTransactions?.transactions ?? snapshotTransactions?.transactions ?? [];
-  const summary = withServerCounts(sellerDashboardService.summarize({ showroom, cars, transactions }), analytics);
+  const summary = sellerDashboardService.summarize({ showroom, cars, transactions });
 
   const layout = document.createElement("section");
   layout.id = "slr_page_section";
-  layout.className = "grid min-w-0 gap-6";
+  layout.className = "grid min-w-0 gap-5";
 
   layout.append(
-    sellerHero({ router, summary, notFound }),
+    sellerHero({ router, summary, showroom, notFound }),
     applyDesignHook(SellerDashboardAnalytics({
       transactionStats: analytics.transactionStats,
       carStats: analytics.carStats,
       state: analytics.state,
       onRetry: analytics.onRetry,
     }), "seller.dashboard.analytics"),
-    applyDesignHook(SellerShowroomPanel({ summary }), "seller.dashboard.showroom"),
     applyDesignHook(SellerTaskLauncher({ router }), "seller.dashboard.tasks")
   );
 
   root.replaceChildren(layout);
 }
 
-/**
- * Angka di hero memakai hitungan server bila sudah ada; daftar lokal hanya
- * berisi 12 mobil / 10 transaksi terbaru.
- */
-function withServerCounts(summary, analytics = {}) {
-  const carStatuses = analytics.carStats?.statuses;
-  const transactionStatuses = analytics.transactionStats?.statuses;
-  return {
-    ...summary,
-    ...(carStatuses ? {
-      totalCars: Number(carStatuses.published ?? 0) + Number(carStatuses.reserved ?? 0) + Number(carStatuses.draft ?? 0),
-      publishedCars: Number(carStatuses.published ?? 0),
-      draftCars: Number(carStatuses.draft ?? 0),
-    } : {}),
-    ...(transactionStatuses ? {
-      totalTransactions: Number(analytics.transactionStats?.total ?? 0),
-    } : {}),
-  };
-}
+const MONTH_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
-function sellerHero({ router, summary = {}, notFound = false }) {
+/**
+ * Kepala dashboard: identitas showroom + aksi utama. Angka ringkas sudah ada
+ * di kartu KPI, jadi tidak diulang di sini.
+ */
+function sellerHero({ router, summary = {}, showroom = null, notFound = false }) {
   const section = document.createElement("section");
   section.id = "slr_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.86),rgba(234,244,249,0.74))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl transition-shadow duration-150 sm:p-6 lg:p-7";
+  section.className = "slr-dash-card slr-dash-hero relative min-w-0 overflow-hidden p-4 sm:p-5";
 
-  const layout = document.createElement("div");
-  layout.className = "relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
+  const accent = document.createElement("span");
+  accent.className = "pointer-events-none absolute inset-x-0 top-0 h-1";
+  accent.style.background = "linear-gradient(90deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e))";
+  accent.setAttribute("aria-hidden", "true");
 
+  const identity = document.createElement("div");
+  identity.className = "flex min-w-0 items-center gap-3 sm:gap-4";
+
+  const logo = document.createElement("span");
+  logo.className = "grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl text-white sm:h-14 sm:w-14";
+  logo.style.background = "linear-gradient(135deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e))";
+  const logoUrl = String(showroom?.header_logo_url ?? "").trim();
+  if (logoUrl) {
+    const img = document.createElement("img");
+    img.src = logoUrl;
+    img.alt = "";
+    img.className = "h-full w-full border border-gray-200 bg-white object-contain p-1";
+    img.addEventListener("error", () => img.replaceWith(createIcon("showroom", { className: "h-6 w-6" })));
+    logo.append(img);
+  } else {
+    logo.append(createIcon("showroom", { className: "h-6 w-6" }));
+  }
+
+  const now = new Date();
   const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-3";
-
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_16px_40px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("showroom", { className: "h-5 w-5" }));
-
+  copy.className = "grid min-w-0 gap-0.5";
   copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
-    textNode("h1", "max-w-2xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", notFound ? "Halaman showroom tidak ditemukan" : "Dashboard Showroom"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", ""),
+    textNode("p", "text-xs font-semibold text-gray-500", notFound ? "Dashboard" : `Dashboard · ${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`),
+    textNode("h1", "truncate text-lg font-bold tracking-tight text-gray-950 sm:text-2xl", notFound ? "Halaman showroom tidak ditemukan" : (summary.showroomName ?? "Showroom")),
+    textNode("p", "text-xs text-gray-500", "Ringkasan penjualan, transaksi, dan stok mobil showroom Anda."),
   );
-
-  const stats = document.createElement("section");
-  stats.id = "slr_hero_stats_section";
-  stats.className = "grid gap-2 sm:grid-cols-3 lg:min-w-[360px]";
-  [
-    ["Unit", summary.totalCars ?? 0],
-    ["Published", summary.publishedCars ?? 0],
-    ["Follow up", summary.pendingTransactions ?? 0],
-  ].forEach(([label, value]) => {
-    const stat = document.createElement("section");
-    stat.id = `slr_hero_stat_${String(label).toLowerCase().replace(/\s+/g, "_")}_section`;
-    stat.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm";
-    stat.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
-      textNode("p", "text-xl font-black text-gray-950", String(value)),
-    );
-    stats.append(stat);
-  });
+  identity.append(logo, copy);
 
   const carsButton = Button({
     label: "Kelola mobil",
@@ -176,16 +158,24 @@ function sellerHero({ router, summary = {}, notFound = false }) {
   showroomButton.id = "slr_manage_showroom_button";
   showroomButton.prepend(createIcon("showroom", { className: "h-4 w-4" }));
 
-  const side = document.createElement("section");
-  side.id = "slr_hero_actions_section";
-  side.className = "grid gap-3";
   const actions = document.createElement("div");
-  actions.className = "grid gap-2 sm:grid-cols-2";
+  actions.id = "slr_hero_actions_section";
+  actions.className = "slr-dash-hero-actions grid grid-cols-2 gap-2";
   actions.append(carsButton, showroomButton);
-  side.append(stats, actions);
 
-  layout.append(copy, side);
-  section.append(layout);
+  section.append(accent, identity, actions);
+
+  if (!summary.showroomReady && !notFound) {
+    const note = document.createElement("p");
+    note.id = "slr_hero_showroom_note";
+    note.className = "flex items-center gap-2 slr-dash-hero-note rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800";
+    note.append(
+      createIcon("triangleWarning", { className: "h-4 w-4 shrink-0" }),
+      document.createTextNode("Profil showroom belum lengkap. Lengkapi nama dan nomor telepon showroom agar mudah dihubungi pembeli."),
+    );
+    section.append(note);
+  }
+
   return section;
 }
 
