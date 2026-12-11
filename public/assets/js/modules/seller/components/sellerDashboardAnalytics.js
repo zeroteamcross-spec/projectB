@@ -40,7 +40,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   ANIMATE = Boolean(animate) && !prefersReducedMotion();
   const section = document.createElement("section");
   section.id = "slr_dash_analytics_section";
-  section.className = `slr-dash grid min-w-0 gap-4${ANIMATE ? " slr-anim" : ""}`;
+  section.className = `slr-dash grid min-w-0 gap-5${ANIMATE ? " slr-anim" : ""}`;
 
   if (state === "loading") {
     section.append(skeleton());
@@ -53,59 +53,272 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   }
 
   const monthly = Array.isArray(transactionStats.monthly) ? transactionStats.monthly : [];
-  section.append(kpiRow(monthly, carStats));
+  const statuses = transactionStats.statuses ?? {};
+  const total = Number(transactionStats.total ?? 0);
 
-  const trendRow = document.createElement("div");
-  trendRow.className = "grid min-w-0 gap-4 xl:grid-cols-3";
-  const trendCard = card({
-    id: "slr_dash_trend_card",
-    title: "Booking & deal",
-    subtitle: "Jumlah booking masuk dan deal (lunas) per bulan",
-    period: "6 bulan terakhir",
-    className: "xl:col-span-2",
-  });
-  trendCard.body.append(legend([["Booking", COLOR.series1], ["Deal", COLOR.series2]]), responsiveChart((width) => groupedBarChart(monthly, width)));
-  trendCard.body.append(dataTable(
-    "Tabel booking dan deal per bulan",
-    ["Bulan", "Booking", "Deal"],
-    monthly.map((row) => [monthLong(row.month), String(row.bookings ?? 0), String(row.deals ?? 0)])
-  ));
-
-  const statusCard = card({
-    id: "slr_dash_status_card",
-    title: "Status transaksi",
-    subtitle: `Semua transaksi (${number(transactionStats.total)})`,
-  });
-  statusCard.body.append(statusBreakdown(transactionStats.statuses ?? {}, transactionStats.total ?? 0));
-  trendRow.append(trendCard.node, statusCard.node);
-
-  const valueRow = document.createElement("div");
-  valueRow.className = "grid min-w-0 gap-4 xl:grid-cols-3";
-  const valueCard = card({
-    id: "slr_dash_value_card",
-    title: "Nilai penjualan",
-    subtitle: "Total harga mobil yang deal per bulan",
-    period: "6 bulan terakhir",
-    className: "xl:col-span-2",
-  });
-  valueCard.body.append(responsiveChart((width) => areaChart(monthly, width)));
-  valueCard.body.append(dataTable(
-    "Tabel nilai penjualan per bulan",
-    ["Bulan", "Nilai penjualan"],
-    monthly.map((row) => [monthLong(row.month), formatCurrency(row.deal_value ?? 0)])
-  ));
-
-  const stockCard = card({
-    id: "slr_dash_stock_card",
-    title: "Stok mobil",
-    subtitle: "Status listing dan merek terbanyak",
-  });
-  stockCard.body.append(stockBreakdown(carStats));
-  valueRow.append(valueCard.node, stockCard.node);
-
-  section.append(trendRow, valueRow);
-  section.querySelectorAll(".slr-dash-card").forEach((node, index) => node.style.setProperty("--slr-delay", `${index * 70}ms`));
+  section.append(
+    chartSlider([
+      {
+        key: "trend",
+        tab: "Booking",
+        title: "Booking & deal",
+        subtitle: "Jumlah booking masuk dan deal (lunas) per bulan",
+        period: "6 bulan terakhir",
+        build: () => [
+          legend([["Booking", COLOR.series1], ["Deal", COLOR.series2]]),
+          responsiveChart((width) => groupedBarChart(monthly, width)),
+          dataTable("Tabel booking dan deal per bulan", ["Bulan", "Booking", "Deal"],
+            monthly.map((row) => [monthLong(row.month), String(row.bookings ?? 0), String(row.deals ?? 0)])),
+        ],
+      },
+      {
+        key: "status",
+        tab: "Status",
+        title: "Status transaksi",
+        subtitle: `Komposisi semua transaksi (${number(total)})`,
+        period: "Semua waktu",
+        build: () => [statusSlide(statuses, total)],
+      },
+      {
+        key: "value",
+        tab: "Penjualan",
+        title: "Nilai penjualan",
+        subtitle: "Total harga mobil yang deal per bulan",
+        period: "6 bulan terakhir",
+        build: () => [
+          responsiveChart((width) => areaChart(monthly, width)),
+          dataTable("Tabel nilai penjualan per bulan", ["Bulan", "Nilai penjualan"],
+            monthly.map((row) => [monthLong(row.month), formatCurrency(row.deal_value ?? 0)])),
+        ],
+      },
+      {
+        key: "stock",
+        tab: "Stok",
+        title: "Stok mobil",
+        subtitle: "Status listing dan merek terbanyak di stok",
+        period: "Saat ini",
+        build: () => [stockBreakdown(carStats, { wide: true })],
+      },
+    ]),
+    kpiRow(monthly, carStats)
+  );
+  section.querySelectorAll(".slr-dash-card").forEach((node, index) => node.style.setProperty("--slr-delay", `${index * 80}ms`));
   return section;
+}
+
+/* ---------- Slider grafik (berganti tiap 5 detik) ---------- */
+
+const SLIDE_INTERVAL = 5000;
+
+function chartSlider(slides) {
+  const root = document.createElement("section");
+  root.id = "slr_dash_slider";
+  root.className = "slr-dash-card slr-slider grid min-w-0 gap-4 p-4 sm:p-5";
+  root.setAttribute("aria-roledescription", "carousel");
+  root.setAttribute("aria-label", "Grafik dashboard showroom");
+  root.tabIndex = -1;
+
+  const header = document.createElement("div");
+  header.className = "flex min-w-0 items-start justify-between gap-3";
+  const titleBox = document.createElement("div");
+  titleBox.className = "slr-slider-title grid min-w-0 gap-0.5";
+  const title = textNode("h2", "truncate text-base font-bold text-gray-950", "");
+  title.id = "slr_dash_slider_title";
+  const subtitle = textNode("p", "text-xs text-gray-500", "");
+  titleBox.append(title, subtitle);
+
+  const controls = document.createElement("div");
+  controls.className = "flex shrink-0 items-center gap-2";
+  const period = textNode("span", "hidden rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-600 sm:inline", "");
+  const prev = sliderButton("slr_dash_slider_prev", "Grafik sebelumnya", true);
+  const next = sliderButton("slr_dash_slider_next", "Grafik berikutnya", false);
+  controls.append(period, prev, next);
+  header.append(titleBox, controls);
+
+  const viewport = document.createElement("div");
+  viewport.className = "slr-slider-viewport";
+  const slideNodes = slides.map((slide, index) => {
+    const node = document.createElement("div");
+    node.id = `slr_dash_slide_${slide.key}`;
+    node.className = "slr-slide grid min-w-0 gap-3";
+    node.setAttribute("role", "group");
+    node.setAttribute("aria-roledescription", "slide");
+    node.setAttribute("aria-label", `${index + 1} dari ${slides.length}: ${slide.title}`);
+    node.append(...slide.build());
+    viewport.append(node);
+    return node;
+  });
+
+  const tabsBox = document.createElement("div");
+  tabsBox.className = "slr-slider-tabs";
+  tabsBox.setAttribute("role", "tablist");
+  const tabs = slides.map((slide, index) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.id = `slr_dash_slider_tab_${slide.key}`;
+    tab.className = "slr-slider-tab";
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", slideNodes[index].id);
+    const track = document.createElement("span");
+    track.className = "slr-slider-track";
+    const fill = document.createElement("span");
+    fill.className = "slr-slider-fill";
+    track.append(fill);
+    tab.append(track, textNode("span", "truncate", slide.tab));
+    tab.addEventListener("click", () => show(index));
+    tabsBox.append(tab);
+    return tab;
+  });
+
+  root.append(header, viewport, tabsBox);
+
+  const reduce = prefersReducedMotion();
+  let active = -1;
+  let timer = null;
+  let startedAt = 0;
+  let remaining = SLIDE_INTERVAL;
+  let paused = false;
+
+  const schedule = (ms) => {
+    clearTimeout(timer);
+    startedAt = Date.now();
+    remaining = ms;
+    timer = setTimeout(() => {
+      if (!root.isConnected) {
+        clearTimeout(timer);
+        return;
+      }
+      show(active + 1);
+    }, ms);
+  };
+
+  function show(index) {
+    const target = (index + slides.length) % slides.length;
+    slideNodes.forEach((node, i) => {
+      const on = i === target;
+      node.classList.toggle("is-active", on);
+      node.setAttribute("aria-hidden", String(!on));
+      node.inert = !on;
+      node.classList.remove("slr-play");
+      if (on && !reduce) {
+        void node.offsetWidth;
+        node.classList.add("slr-play");
+      }
+    });
+    tabs.forEach((tab, i) => {
+      const on = i === target;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", String(on));
+      const fill = tab.querySelector(".slr-slider-fill");
+      fill.style.animation = "none";
+      void fill.offsetWidth;
+      fill.style.animation = "";
+    });
+    const slide = slides[target];
+    titleBox.classList.remove("is-changing");
+    void titleBox.offsetWidth;
+    titleBox.classList.add("is-changing");
+    title.textContent = slide.title;
+    subtitle.textContent = slide.subtitle;
+    period.textContent = slide.period;
+    active = target;
+    if (paused) {
+      remaining = SLIDE_INTERVAL;
+    } else {
+      schedule(SLIDE_INTERVAL);
+    }
+  }
+
+  const pause = () => {
+    if (paused) return;
+    paused = true;
+    clearTimeout(timer);
+    remaining = Math.max(0, remaining - (Date.now() - startedAt));
+    root.classList.add("is-paused");
+  };
+  const resume = () => {
+    if (!paused) return;
+    paused = false;
+    root.classList.remove("is-paused");
+    schedule(Math.max(400, remaining));
+  };
+
+  root.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") pause(); });
+  root.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") resume(); });
+  root.addEventListener("focusin", pause);
+  root.addEventListener("focusout", (event) => { if (!root.contains(event.relatedTarget)) resume(); });
+  root.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight") show(active + 1);
+    if (event.key === "ArrowLeft") show(active - 1);
+  });
+  prev.addEventListener("click", () => show(active - 1));
+  next.addEventListener("click", () => show(active + 1));
+
+  let swipeX = null;
+  viewport.addEventListener("pointerdown", (event) => { swipeX = event.clientX; });
+  viewport.addEventListener("pointerup", (event) => {
+    if (swipeX === null) return;
+    const dx = event.clientX - swipeX;
+    swipeX = null;
+    if (Math.abs(dx) > 45) show(active + (dx < 0 ? 1 : -1));
+  });
+
+  show(0);
+  return root;
+}
+
+function sliderButton(id, label, back) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = id;
+  button.className = "slr-slider-btn";
+  button.setAttribute("aria-label", label);
+  const icon = createIcon("chevronRight", { className: "h-4 w-4" });
+  if (back) icon.style.transform = "rotate(180deg)";
+  button.append(icon);
+  return button;
+}
+
+/* ---------- Slide status: donat + rincian ---------- */
+
+function statusSlide(statuses, total) {
+  const wrap = document.createElement("div");
+  wrap.className = "slr-slide-split";
+  const items = [
+    { key: "deal", color: COLOR.good },
+    { key: "waiting", color: COLOR.warning },
+    { key: "cancelled", color: COLOR.critical },
+    { key: "returned", color: COLOR.serious },
+  ];
+  const sum = Math.max(0, Number(total ?? 0));
+  const size = 176;
+  const radius = 68;
+  const svg = svgNode("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": "Diagram donat status transaksi" });
+  const group = svgNode("g", { class: "slr-anim-donut" });
+  group.append(svgNode("circle", { cx: size / 2, cy: size / 2, r: radius, fill: "none", stroke: "#f3f4f6", "stroke-width": 18 }));
+  let offset = 0;
+  const visible = items.filter((item) => Number(statuses[item.key] ?? 0) > 0);
+  const gap = visible.length > 1 ? 1.2 : 0;
+  visible.forEach((item) => {
+    const pct = (Number(statuses[item.key]) / Math.max(1, sum)) * 100;
+    const length = Math.max(0.1, pct - gap);
+    group.append(svgNode("circle", {
+      cx: size / 2, cy: size / 2, r: radius, fill: "none", stroke: item.color, "stroke-width": 18,
+      pathLength: 100, "stroke-dasharray": `${length} ${100 - length}`, "stroke-dashoffset": -offset,
+      transform: `rotate(-90 ${size / 2} ${size / 2})`,
+    }));
+    offset += pct;
+  });
+  svg.append(group);
+  const center = document.createElement("div");
+  center.className = "slr-donut-center";
+  center.append(textNode("p", "text-2xl font-bold tabular-nums text-gray-950", number(sum)), textNode("p", "text-[11px] text-gray-500", "transaksi"));
+  const donut = document.createElement("div");
+  donut.className = "slr-donut";
+  donut.append(svg, center);
+
+  wrap.append(donut, statusBreakdown(statuses, total));
+  return wrap;
 }
 
 /* ---------- KPI ---------- */
@@ -161,7 +374,13 @@ function kpiRow(monthly, carStats) {
 function kpiTile({ key, icon, label, value, compactValue = "", delta = null, note = "", count = null }) {
   const tile = document.createElement("section");
   tile.id = `slr_dash_kpi_${key}`;
-  tile.className = "slr-dash-card grid min-w-0 content-start gap-2 p-4";
+  tile.className = `slr-dash-card slr-kpi slr-kpi-${key} grid min-w-0 content-start gap-2 p-4`;
+  const deco = document.createElement("span");
+  deco.className = "slr-kpi-deco";
+  deco.setAttribute("aria-hidden", "true");
+  deco.append(createIcon(icon, { className: "h-full w-full" }));
+  tile.append(deco);
+  attachTilt(tile);
 
   const head = document.createElement("div");
   head.className = "flex min-w-0 items-center justify-between gap-2";
@@ -189,7 +408,7 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
     line.className = "flex min-w-0 flex-wrap items-center gap-1 text-[11px] leading-4 text-gray-500";
     if (delta.direction !== "flat") {
       const chip = document.createElement("span");
-      chip.className = `inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold ${delta.direction === "up" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`;
+      chip.className = "slr-kpi-chip inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 font-semibold";
       chip.textContent = `${delta.direction === "up" ? "▲" : "▼"} ${delta.text}`;
       line.append(chip);
     }
@@ -199,6 +418,24 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
     tile.append(textNode("p", "text-[11px] leading-4 text-gray-500", note));
   }
   return tile;
+}
+
+/** Efek miring 3D mengikuti kursor (desktop saja). */
+function attachTilt(tile) {
+  if (prefersReducedMotion() || !window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) {
+    return;
+  }
+  tile.addEventListener("pointermove", (event) => {
+    const rect = tile.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width - 0.5;
+    const y = (event.clientY - rect.top) / rect.height - 0.5;
+    tile.style.transform = `perspective(700px) rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg) translateY(-3px)`;
+    tile.style.setProperty("--slr-glare-x", `${((x + 0.5) * 100).toFixed(0)}%`);
+    tile.style.setProperty("--slr-glare-y", `${((y + 0.5) * 100).toFixed(0)}%`);
+  });
+  tile.addEventListener("pointerleave", () => {
+    tile.style.transform = "";
+  });
 }
 
 function deltaInfo(currentValue, previousValue, prevLabel) {
@@ -413,9 +650,9 @@ function statusBreakdown(statuses, total) {
 
 /* ---------- Stok mobil ---------- */
 
-function stockBreakdown(carStats) {
+function stockBreakdown(carStats, { wide = false } = {}) {
   const wrap = document.createElement("div");
-  wrap.className = "grid gap-5";
+  wrap.className = `grid gap-5${wide ? " slr-stock-wide" : ""}`;
   if (!carStats) {
     wrap.append(emptyNote("Data stok belum bisa dimuat."));
     return wrap;
@@ -429,6 +666,9 @@ function stockBreakdown(carStats) {
     { key: "sold", label: "Terjual", color: COLOR.series2 },
   ];
   const sum = items.reduce((total, item) => total + Number(statuses[item.key] ?? 0), 0);
+  if (wide) {
+    wrap.append(textNode("p", "text-xs font-semibold text-gray-700", `Status listing (${number(sum)} mobil)`));
+  }
 
   if (sum === 0) {
     wrap.append(emptyNote("Belum ada mobil."));
@@ -541,19 +781,13 @@ function responsiveChart(draw) {
   const host = document.createElement("div");
   host.className = "min-w-0 w-full";
   let lastWidth = 0;
-  const animatedHost = ANIMATE;
-  const bornAt = Date.now();
   const paint = (width) => {
     const rounded = Math.max(240, Math.floor(width));
     if (rounded === lastWidth) {
       return;
     }
     lastWidth = rounded;
-    const previous = ANIMATE;
-    ANIMATE = animatedHost && Date.now() - bornAt < 1000;
-    host.classList.toggle("slr-anim-static", !ANIMATE);
     host.replaceChildren(draw(rounded));
-    ANIMATE = previous;
   };
   host.append(draw(560));
 
@@ -648,17 +882,14 @@ function dataTable(caption, headers, rows) {
 function skeleton() {
   const wrap = document.createElement("div");
   wrap.id = "slr_dash_loading";
-  wrap.className = "grid gap-4";
+  wrap.className = "grid gap-5";
   wrap.setAttribute("aria-busy", "true");
   const kpi = document.createElement("div");
   kpi.className = "grid grid-cols-2 gap-3 xl:grid-cols-4";
   for (let i = 0; i < 4; i += 1) {
     kpi.append(block("h-[6.5rem]"));
   }
-  const charts = document.createElement("div");
-  charts.className = "grid gap-4 xl:grid-cols-3";
-  charts.append(block("h-72 xl:col-span-2"), block("h-72"));
-  wrap.append(kpi, charts);
+  wrap.append(block("h-72"), kpi);
   return wrap;
 }
 
@@ -823,17 +1054,58 @@ function ensureStyle() {
     @keyframes slrFade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slrPop { 0% { opacity: 0; transform: scale(0); } 70% { opacity: 1; transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
     .slr-dash-card { transition: box-shadow 200ms ease, transform 200ms ease, border-color 200ms ease; }
-    .slr-dash #slr_dash_kpi_section > .slr-dash-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08); border-color: color-mix(in srgb, var(--slr-header-start, #1e81b0) 30%, #e5e7eb); }
-    .slr-dash-kpi-icon { transition: transform 200ms ease; }
-    .slr-dash #slr_dash_kpi_section > .slr-dash-card:hover .slr-dash-kpi-icon { transform: scale(1.08) rotate(-4deg); }
-    .slr-anim .slr-dash-card, .slr-anim-intro > .slr-dash-card, .slr-anim-intro > * > .slr-dash-card { animation: slrFadeUp 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: var(--slr-delay, 0ms); }
-    .slr-anim .slr-anim-bar { transform-box: fill-box; transform-origin: bottom; animation: slrGrowY 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--slr-delay, 200ms); }
-    .slr-anim .slr-anim-line { stroke-dasharray: 1; animation: slrDraw 1200ms cubic-bezier(0.4, 0, 0.2, 1) 300ms both; }
-    .slr-anim .slr-anim-area { animation: slrFade 900ms ease 700ms both; }
-    .slr-anim .slr-anim-dot { transform-box: fill-box; transform-origin: center; animation: slrPop 420ms ease both; animation-delay: var(--slr-delay, 300ms); }
-    .slr-anim .slr-anim-x { transform-origin: left; animation: slrGrowX 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 350ms both; }
-    .slr-anim .slr-anim-static * { animation: none !important; }
+    .slr-anim .slr-dash-card, .slr-anim-intro > .slr-dash-card, .slr-anim-intro > * > .slr-dash-card { animation: slrFadeUp 560ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: var(--slr-delay, 0ms); }
+    .slr-play .slr-anim-bar { transform-box: fill-box; transform-origin: bottom; animation: slrGrowY 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--slr-delay, 200ms); }
+    .slr-play .slr-anim-line { stroke-dasharray: 1; animation: slrDraw 1200ms cubic-bezier(0.4, 0, 0.2, 1) 300ms both; }
+    .slr-play .slr-anim-area { animation: slrFade 900ms ease 700ms both; }
+    .slr-play .slr-anim-dot { transform-box: fill-box; transform-origin: center; animation: slrPop 420ms ease both; animation-delay: var(--slr-delay, 300ms); }
+    .slr-play .slr-anim-x { transform-origin: left; animation: slrGrowX 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 350ms both; }
     .slr-dash-tooltip { transition: opacity 120ms ease; }
+    @keyframes slrDonut { from { opacity: 0; transform: rotate(-140deg) scale(0.6); } to { opacity: 1; transform: none; } }
+    @keyframes slrProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @keyframes slrTitleIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .slr-play .slr-anim-donut { transform-box: fill-box; transform-origin: center; animation: slrDonut 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .slr-slider-title.is-changing { animation: slrTitleIn 420ms ease both; }
+    .slr-slider-viewport { display: grid; min-width: 0; touch-action: pan-y; }
+    .slr-slide { grid-area: 1 / 1; min-width: 0; opacity: 0; visibility: hidden; transform: translateX(32px); transition: opacity 450ms ease, transform 550ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 550ms; }
+    .slr-slide.is-active { opacity: 1; visibility: visible; transform: none; transition: opacity 450ms ease, transform 550ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s; }
+    .slr-slider-btn { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 9999px; border: 1px solid #e5e7eb; background: #ffffff; color: #374151; transition: background-color 150ms, border-color 150ms; }
+    .slr-slider-btn:hover { background: #f9fafb; border-color: #d1d5db; }
+    .slr-slider-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+    .slr-slider-tab { display: grid; gap: 0.4rem; min-width: 0; padding-top: 0.25rem; text-align: left; font-size: 0.75rem; font-weight: 600; color: #9ca3af; transition: color 200ms; }
+    .slr-slider-tab:hover, .slr-slider-tab.is-active { color: #111827; }
+    .slr-slider-track { display: block; height: 4px; overflow: hidden; border-radius: 9999px; background: #eef0f3; }
+    .slr-slider-fill { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; border-radius: 9999px; background: linear-gradient(90deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e)); }
+    .slr-slider-tab.is-active .slr-slider-fill { animation: slrProgress ${SLIDE_INTERVAL}ms linear forwards; }
+    .slr-slider.is-paused .slr-slider-fill { animation-play-state: paused; }
+    .slr-slide-split { display: grid; gap: 1.5rem; align-items: center; }
+    .slr-donut { position: relative; justify-self: center; width: 148px; height: 148px; }
+    .slr-donut svg { width: 100%; height: 100%; }
+    .slr-slide { align-content: center; }
+    .slr-slide-split > .grid > [aria-hidden="true"] { display: none; }
+    .slr-stock-wide > * { align-self: start; }
+    .slr-donut-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+    @media (min-width: 768px) {
+      .slr-slide-split { grid-template-columns: 200px minmax(0, 1fr); padding: 0.5rem 1rem; }
+      .slr-donut { width: 176px; height: 176px; }
+      .slr-stock-wide { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 2.5rem; row-gap: 1rem; align-items: start; padding: 0.5rem 0; }
+      .slr-stock-wide > :last-child { grid-column: 2; grid-row: 1 / span 3; border-top: 0; padding-top: 0; border-left: 1px solid #f3f4f6; padding-left: 2.5rem; }
+    }
+
+    /* Kartu KPI warna-warni 3D */
+    .slr-dash-card.slr-kpi { position: relative; isolation: isolate; overflow: hidden; border: 0; border-radius: 1.25rem; color: #ffffff; background: var(--slr-kpi-bg); box-shadow: 0 18px 32px -14px var(--slr-kpi-shadow), 0 4px 10px -4px var(--slr-kpi-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -4px 0 rgba(0, 0, 0, 0.12); transform-style: preserve-3d; transition: transform 220ms ease, box-shadow 220ms ease; will-change: transform; }
+    .slr-dash-card.slr-kpi::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at var(--slr-glare-x, 85%) var(--slr-glare-y, 0%), rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0) 55%), radial-gradient(circle at 0% 100%, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0) 60%); }
+    .slr-dash-card.slr-kpi::after { content: ""; position: absolute; right: -2.5rem; top: -2.5rem; z-index: -1; width: 8rem; height: 8rem; border-radius: 9999px; background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08) 60%, rgba(255, 255, 255, 0) 70%); box-shadow: inset -6px -8px 18px rgba(0, 0, 0, 0.12); }
+    .slr-dash-card.slr-kpi:hover { box-shadow: 0 26px 40px -16px var(--slr-kpi-shadow), 0 6px 14px -6px var(--slr-kpi-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -4px 0 rgba(0, 0, 0, 0.12); }
+    .slr-kpi-deco { position: absolute; right: -0.75rem; bottom: -1.25rem; z-index: -1; width: 5.5rem; height: 5.5rem; color: rgba(255, 255, 255, 0.16); transform: rotate(-14deg); }
+    .slr-kpi .text-gray-500 { color: rgba(255, 255, 255, 0.86); }
+    .slr-kpi .text-gray-950 { color: #ffffff; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); }
+    .slr-kpi .slr-dash-kpi-icon { color: #ffffff; background: rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 12px -6px rgba(0, 0, 0, 0.35); backdrop-filter: blur(4px); }
+    .slr-kpi .slr-kpi-chip { color: #ffffff; background: rgba(255, 255, 255, 0.22); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+    .slr-kpi-value { --slr-kpi-bg: linear-gradient(140deg, #34d399 0%, #10b981 35%, #0d9488 75%, #0f766e 100%); --slr-kpi-shadow: rgba(13, 148, 136, 0.6); }
+    .slr-kpi-deals { --slr-kpi-bg: linear-gradient(140deg, #60a5fa 0%, #3b82f6 35%, #4f46e5 75%, #4338ca 100%); --slr-kpi-shadow: rgba(79, 70, 229, 0.6); }
+    .slr-kpi-bookings { --slr-kpi-bg: linear-gradient(140deg, #fdba74 0%, #fb923c 30%, #f43f5e 75%, #e11d48 100%); --slr-kpi-shadow: rgba(244, 63, 94, 0.55); }
+    .slr-kpi-published { --slr-kpi-bg: linear-gradient(140deg, #d8b4fe 0%, #a855f7 35%, #7c3aed 75%, #6d28d9 100%); --slr-kpi-shadow: rgba(124, 58, 237, 0.6); }
     @media (prefers-reduced-motion: reduce) {
       .slr-anim *, .slr-anim-intro * { animation: none !important; transition: none !important; }
     }
