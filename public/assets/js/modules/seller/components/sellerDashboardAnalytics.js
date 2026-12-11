@@ -27,11 +27,20 @@ const COLOR = {
 
 const STYLE_ID = "slr-dash-analytics-style";
 
-export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null } = {}) {
+// Animasi masuk hanya diputar sekali saat data pertama kali tampil; render
+// ulang berikutnya (mis. perubahan store) tampil diam.
+let ANIMATE = false;
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+}
+
+export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null, animate = false } = {}) {
   ensureStyle();
+  ANIMATE = Boolean(animate) && !prefersReducedMotion();
   const section = document.createElement("section");
   section.id = "slr_dash_analytics_section";
-  section.className = "slr-dash grid min-w-0 gap-4";
+  section.className = `slr-dash grid min-w-0 gap-4${ANIMATE ? " slr-anim" : ""}`;
 
   if (state === "loading") {
     section.append(skeleton());
@@ -95,6 +104,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   valueRow.append(valueCard.node, stockCard.node);
 
   section.append(trendRow, valueRow);
+  section.querySelectorAll(".slr-dash-card").forEach((node, index) => node.style.setProperty("--slr-delay", `${index * 70}ms`));
   return section;
 }
 
@@ -117,6 +127,7 @@ function kpiRow(monthly, carStats) {
       label: "Nilai penjualan bulan ini",
       value: formatCurrency(current.deal_value ?? 0),
       compactValue: `Rp ${compactRupiah(current.deal_value ?? 0)}`,
+      count: { to: Number(current.deal_value ?? 0), format: (v) => formatCurrency(v), compact: (v) => `Rp ${compactRupiah(v)}` },
       delta: previous ? deltaInfo(current.deal_value, previous.deal_value, prevLabel) : null,
     }),
     kpiTile({
@@ -124,6 +135,7 @@ function kpiRow(monthly, carStats) {
       icon: "circleCheck",
       label: "Deal bulan ini",
       value: number(current.deals),
+      count: { to: Number(current.deals ?? 0), format: (v) => number(v) },
       delta: previous ? deltaInfo(current.deals, previous.deals, prevLabel) : null,
     }),
     kpiTile({
@@ -131,6 +143,7 @@ function kpiRow(monthly, carStats) {
       icon: "transaction",
       label: "Booking bulan ini",
       value: number(current.bookings),
+      count: { to: Number(current.bookings ?? 0), format: (v) => number(v) },
       delta: previous ? deltaInfo(current.bookings, previous.bookings, prevLabel) : null,
     }),
     kpiTile({
@@ -138,13 +151,14 @@ function kpiRow(monthly, carStats) {
       icon: "car",
       label: "Mobil tayang",
       value: statuses ? number(statuses.published) : "-",
+      count: statuses ? { to: Number(statuses.published ?? 0), format: (v) => number(v) } : null,
       note: stockTotal === null ? "Data stok belum tersedia" : `dari ${number(stockTotal)} mobil di stok`,
     })
   );
   return row;
 }
 
-function kpiTile({ key, icon, label, value, compactValue = "", delta = null, note = "" }) {
+function kpiTile({ key, icon, label, value, compactValue = "", delta = null, note = "", count = null }) {
   const tile = document.createElement("section");
   tile.id = `slr_dash_kpi_${key}`;
   tile.className = "slr-dash-card grid min-w-0 content-start gap-2 p-4";
@@ -166,6 +180,9 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
     valueNode.textContent = value;
   }
   tile.append(head, valueNode);
+  if (ANIMATE && count && count.to > 0) {
+    countUp(valueNode, count);
+  }
 
   if (delta) {
     const line = document.createElement("p");
@@ -225,7 +242,9 @@ function groupedBarChart(monthly, width) {
     [[Number(row.bookings ?? 0), COLOR.series1, -1], [Number(row.deals ?? 0), COLOR.series2, 1]].forEach(([value, color, side]) => {
       const x = side < 0 ? cx - barW - 1 : cx + 1;
       if (value > 0) {
-        svg.append(svgNode("path", { d: roundedTopBar(x, y(value), barW, y(0) - y(value)), fill: color }));
+        const bar = svgNode("path", { d: roundedTopBar(x, y(value), barW, y(0) - y(value)), fill: color, class: "slr-anim-bar" });
+        bar.style.setProperty("--slr-delay", `${200 + index * 70 + (side > 0 ? 40 : 0)}ms`);
+        svg.append(bar);
       }
     });
     svg.append(textSvg(cx, height - 8, MONTHS[monthIndex(row.month)], { anchor: "middle", fill: COLOR.axis, size: 11 }));
@@ -284,8 +303,8 @@ function areaChart(monthly, width) {
     const line = points.map(([px, py], index) => `${index ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
     const area = `${line} L${points[points.length - 1][0].toFixed(1)},${y(0)} L${points[0][0].toFixed(1)},${y(0)} Z`;
     svg.append(
-      svgNode("path", { d: area, fill: "url(#slrDashAreaFill)" }),
-      svgNode("path", { d: line, fill: "none", stroke: COLOR.series1, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" })
+      svgNode("path", { d: area, fill: "url(#slrDashAreaFill)", class: "slr-anim-area" }),
+      svgNode("path", { d: line, fill: "none", stroke: COLOR.series1, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", pathLength: 1, class: "slr-anim-line" })
     );
   }
 
@@ -297,7 +316,8 @@ function areaChart(monthly, width) {
     const px = x(index);
     const py = y(values[index]);
     svg.append(textSvg(px, height - 8, MONTHS[monthIndex(row.month)], { anchor: "middle", fill: COLOR.axis, size: 11 }));
-    const marker = svgNode("circle", { cx: px, cy: py, r: 4, fill: "#ffffff", stroke: COLOR.series1, "stroke-width": 2 });
+    const marker = svgNode("circle", { cx: px, cy: py, r: 4, fill: "#ffffff", stroke: COLOR.series1, "stroke-width": 2, class: "slr-anim-dot" });
+    marker.style.setProperty("--slr-delay", `${300 + (900 / Math.max(1, monthly.length)) * index}ms`);
     svg.append(marker);
 
     const hit = svgNode("rect", { x: px - step / 2, y: pad.top, width: step, height: plotH, fill: "transparent" });
@@ -351,7 +371,7 @@ function statusBreakdown(statuses, total) {
     const value = Number(statuses[item.key] ?? 0);
     if (value > 0) {
       const seg = document.createElement("span");
-      seg.className = "h-full";
+      seg.className = "slr-anim-x h-full";
       seg.style.width = `${(value / sum) * 100}%`;
       seg.style.background = item.color;
       seg.title = `${item.label}: ${number(value)}`;
@@ -380,7 +400,7 @@ function statusBreakdown(statuses, total) {
     const track = document.createElement("div");
     track.className = "h-1.5 w-full overflow-hidden rounded-full bg-gray-100";
     const fill = document.createElement("span");
-    fill.className = "block h-full rounded-full";
+    fill.className = "slr-anim-x block h-full rounded-full";
     fill.style.width = `${percent}%`;
     fill.style.background = item.color;
     track.append(fill);
@@ -420,7 +440,7 @@ function stockBreakdown(carStats) {
       const value = Number(statuses[item.key] ?? 0);
       if (value > 0) {
         const seg = document.createElement("span");
-        seg.className = "h-full";
+        seg.className = "slr-anim-x h-full";
         seg.style.width = `${(value / sum) * 100}%`;
         seg.style.background = item.color;
         seg.title = `${item.label}: ${number(value)}`;
@@ -464,7 +484,7 @@ function stockBreakdown(carStats) {
       const track = document.createElement("span");
       track.className = "h-2 overflow-hidden rounded-r";
       const fill = document.createElement("span");
-      fill.className = "block h-full rounded-r";
+      fill.className = "slr-anim-x block h-full rounded-r";
       fill.style.width = `${(Number(brand.total ?? 0) / max) * 100}%`;
       fill.style.background = COLOR.series1;
       track.append(fill);
@@ -521,13 +541,19 @@ function responsiveChart(draw) {
   const host = document.createElement("div");
   host.className = "min-w-0 w-full";
   let lastWidth = 0;
+  const animatedHost = ANIMATE;
+  const bornAt = Date.now();
   const paint = (width) => {
     const rounded = Math.max(240, Math.floor(width));
     if (rounded === lastWidth) {
       return;
     }
     lastWidth = rounded;
+    const previous = ANIMATE;
+    ANIMATE = animatedHost && Date.now() - bornAt < 1000;
+    host.classList.toggle("slr-anim-static", !ANIMATE);
     host.replaceChildren(draw(rounded));
+    ANIMATE = previous;
   };
   host.append(draw(560));
 
@@ -670,6 +696,32 @@ function emptyNote(text) {
 
 /* ---------- Utilitas ---------- */
 
+/** Angka KPI naik dari 0 ke nilai akhir (sekali, saat data pertama tampil). */
+function countUp(node, { to, format, compact = null }) {
+  const full = node.querySelector(".hidden") ?? null;
+  const short = full ? node.querySelector(".sm\\:hidden") : null;
+  const paint = (value) => {
+    if (full && short) {
+      full.textContent = format(value);
+      short.textContent = compact ? compact(value) : format(value);
+    } else {
+      node.textContent = format(value);
+    }
+  };
+  const duration = 1100;
+  const start = performance.now() + 150;
+  paint(0);
+  const step = (now) => {
+    const t = Math.min(1, Math.max(0, (now - start) / duration));
+    const eased = 1 - (1 - t) ** 3;
+    paint(t >= 1 ? to : Math.round(to * eased));
+    if (t < 1) {
+      requestAnimationFrame(step);
+    }
+  };
+  requestAnimationFrame(step);
+}
+
 function niceTicks(max, count = 4) {
   if (max <= count) {
     return Array.from({ length: Math.max(1, Math.ceil(max)) + 1 }, (_, index) => index);
@@ -764,6 +816,27 @@ function ensureStyle() {
       .slr-dash-hero-note { grid-column: 1 / -1; }
     }
     .slr-dash-brand-row { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) 2rem; }
+    @keyframes slrFadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    @keyframes slrGrowY { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+    @keyframes slrGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @keyframes slrDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+    @keyframes slrFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slrPop { 0% { opacity: 0; transform: scale(0); } 70% { opacity: 1; transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
+    .slr-dash-card { transition: box-shadow 200ms ease, transform 200ms ease, border-color 200ms ease; }
+    .slr-dash #slr_dash_kpi_section > .slr-dash-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08); border-color: color-mix(in srgb, var(--slr-header-start, #1e81b0) 30%, #e5e7eb); }
+    .slr-dash-kpi-icon { transition: transform 200ms ease; }
+    .slr-dash #slr_dash_kpi_section > .slr-dash-card:hover .slr-dash-kpi-icon { transform: scale(1.08) rotate(-4deg); }
+    .slr-anim .slr-dash-card, .slr-anim-intro > .slr-dash-card, .slr-anim-intro > * > .slr-dash-card { animation: slrFadeUp 560ms cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: var(--slr-delay, 0ms); }
+    .slr-anim .slr-anim-bar { transform-box: fill-box; transform-origin: bottom; animation: slrGrowY 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--slr-delay, 200ms); }
+    .slr-anim .slr-anim-line { stroke-dasharray: 1; animation: slrDraw 1200ms cubic-bezier(0.4, 0, 0.2, 1) 300ms both; }
+    .slr-anim .slr-anim-area { animation: slrFade 900ms ease 700ms both; }
+    .slr-anim .slr-anim-dot { transform-box: fill-box; transform-origin: center; animation: slrPop 420ms ease both; animation-delay: var(--slr-delay, 300ms); }
+    .slr-anim .slr-anim-x { transform-origin: left; animation: slrGrowX 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 350ms both; }
+    .slr-anim .slr-anim-static * { animation: none !important; }
+    .slr-dash-tooltip { transition: opacity 120ms ease; }
+    @media (prefers-reduced-motion: reduce) {
+      .slr-anim *, .slr-anim-intro * { animation: none !important; transition: none !important; }
+    }
     .slr-dash svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
   `;
   document.head.append(style);

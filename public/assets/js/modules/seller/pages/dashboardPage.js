@@ -14,7 +14,7 @@ export function SellerDashboardPage({ notFound = false } = {}) {
   let root = null;
   let unsubscribe = null;
   let controller = null;
-  const analytics = { state: "loading", transactionStats: null, carStats: null };
+  const analytics = { state: "loading", transactionStats: null, carStats: null, animate: false, version: 0 };
 
   // Statistik grafik dimuat di halaman (bukan preload rute) supaya tidak
   // dibuang saat hidrasi berikutnya dimulai.
@@ -34,8 +34,11 @@ export function SellerDashboardPage({ notFound = false } = {}) {
       analytics.transactionStats = transactionStats;
       analytics.carStats = carStats;
       analytics.state = transactionStats ? "ready" : "error";
+      analytics.animate = true;
+      analytics.version = (analytics.version ?? 0) + 1;
       analytics.onRetry = () => loadStats(router);
       render(root, router, notFound, analytics);
+      analytics.animate = false;
     });
   };
 
@@ -79,22 +82,61 @@ function render(root, router, notFound, analytics = {}) {
   const transactions = workingTransactions?.transactions ?? snapshotTransactions?.transactions ?? [];
   const summary = sellerDashboardService.summarize({ showroom, cars, transactions });
 
-  const layout = document.createElement("section");
-  layout.id = "slr_page_section";
-  layout.className = "grid min-w-0 gap-5";
+  // Layout dan tiap bagian dipertahankan selama isinya sama, supaya render
+  // ulang dari store tidak memotong animasi masuk yang sedang berjalan.
+  let layout = root.querySelector(":scope > #slr_page_section");
+  if (!layout) {
+    layout = document.createElement("section");
+    layout.id = "slr_page_section";
+    // Animasi masuk kepala & aksi cepat hanya saat halaman pertama dibuka.
+    layout.className = "slr-anim-intro grid min-w-0 gap-5";
+    root.replaceChildren(layout);
+  }
 
-  layout.append(
-    sellerHero({ router, summary, showroom, notFound }),
-    applyDesignHook(SellerDashboardAnalytics({
-      transactionStats: analytics.transactionStats,
-      carStats: analytics.carStats,
-      state: analytics.state,
-      onRetry: analytics.onRetry,
-    }), "seller.dashboard.analytics"),
-    applyDesignHook(SellerTaskLauncher({ router }), "seller.dashboard.tasks")
-  );
+  const role = appStore.get("auth.user.role", "") || appStore.get("auth.role", "");
+  const parts = [
+    {
+      slot: "hero",
+      key: JSON.stringify([notFound, summary.showroomName, summary.showroomReady, showroom?.header_logo_url ?? ""]),
+      build: () => sellerHero({ router, summary, showroom, notFound }),
+    },
+    {
+      slot: "analytics",
+      key: JSON.stringify([analytics.state, analytics.version ?? 0]),
+      build: () => applyDesignHook(SellerDashboardAnalytics({
+        transactionStats: analytics.transactionStats,
+        carStats: analytics.carStats,
+        state: analytics.state,
+        animate: analytics.animate,
+        onRetry: analytics.onRetry,
+      }), "seller.dashboard.analytics"),
+    },
+    {
+      slot: "tasks",
+      key: JSON.stringify([role]),
+      build: () => withDelay(applyDesignHook(SellerTaskLauncher({ router }), "seller.dashboard.tasks"), 240),
+    },
+  ];
 
-  root.replaceChildren(layout);
+  parts.forEach((part, index) => {
+    const current = layout.children[index];
+    if (current && current.dataset.slrSlot === part.slot && current.dataset.slrKey === part.key) {
+      return;
+    }
+    const node = part.build();
+    node.dataset.slrSlot = part.slot;
+    node.dataset.slrKey = part.key;
+    if (current) {
+      current.replaceWith(node);
+    } else {
+      layout.append(node);
+    }
+  });
+}
+
+function withDelay(node, ms) {
+  node?.style?.setProperty("--slr-delay", `${ms}ms`);
+  return node;
 }
 
 const MONTH_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
