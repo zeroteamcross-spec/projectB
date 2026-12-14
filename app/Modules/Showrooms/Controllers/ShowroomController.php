@@ -17,20 +17,27 @@ use App\Modules\Showrooms\Services\ShowroomService;
 use App\Modules\Transactions\Requests\ProviderCallbackRequest;
 use App\Modules\Transactions\Requests\RejectManualTransferRequest;
 use App\Modules\Transactions\Requests\SubmitManualTransferProofRequest;
+use App\Modules\Transactions\Services\TransactionService;
 
 class ShowroomController extends Controller
 {
     private ShowroomService $service;
     private MasterAssetService $assets;
     private MidtransCallbackHandler $callbackHandler;
+    private TransactionService $transactions;
 
-    public function __construct(ShowroomService $service, MasterAssetService $assets, MidtransCallbackHandler $callbackHandler)
-    {
+    public function __construct(
+        ShowroomService $service,
+        MasterAssetService $assets,
+        MidtransCallbackHandler $callbackHandler,
+        TransactionService $transactions
+    ) {
         parent::__construct();
 
         $this->service = $service;
         $this->assets = $assets;
         $this->callbackHandler = $callbackHandler;
+        $this->transactions = $transactions;
     }
 
     public function mine(Request $request): JsonResponse
@@ -273,9 +280,12 @@ class ShowroomController extends Controller
     }
 
     /**
-     * Endpoint callback Midtrans khusus pembayaran paket showroom -- TERPISAH
-     * dari /api/payments/midtrans/callbacks milik transaksi mobil (lihat
+     * Endpoint callback Midtrans pembayaran paket showroom (lihat
      * ShowroomService::handleSubscriptionMidtransCallback()).
+     *
+     * Akun Midtrans hanya punya satu Notification URL untuk semua order, jadi
+     * kabar transaksi mobil bisa tiba di sini dan diteruskan ke pemiliknya.
+     * Kebalikannya ada di TransactionController::providerCallback().
      */
     public function providerCallback(Request $request): JsonResponse
     {
@@ -290,7 +300,9 @@ class ShowroomController extends Controller
         $payload = $this->callbackHandler->normalize($payload);
 
         return JsonResponse::success(
-            $this->service->handleSubscriptionMidtransCallback($payload),
+            ShowroomService::isSubscriptionOrderId($payload['order_id'])
+                ? $this->service->handleSubscriptionMidtransCallback($payload)
+                : $this->transactions->handleProviderCallback($payload),
             'Callback provider berhasil diproses.'
         );
     }

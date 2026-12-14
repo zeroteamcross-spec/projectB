@@ -25,10 +25,12 @@ use App\Modules\Transactions\Controllers\TransactionController;
 use App\Modules\Transactions\Requests\CreateOfflineBookingRequest;
 use App\Modules\Transactions\Requests\RecordOfflinePaymentRequest;
 use App\Modules\Transactions\Services\PaymentLogService;
+use App\Modules\Showrooms\Services\ShowroomService;
 use App\Modules\Transactions\Services\TransactionService;
 use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
+use ReflectionClass;
 use Tests\TestCase;
 
 class OfflineBookingPaymentTest extends TestCase
@@ -1704,7 +1706,7 @@ class OfflineBookingPaymentTest extends TestCase
                 [],
                 json_encode($providerPayload, JSON_UNESCAPED_SLASHES)
             );
-            $response = (new TransactionController($service, $handler))->providerCallback($request);
+            $response = (new TransactionController($service, $handler, $this->unusedShowroomService()))->providerCallback($request);
             $responseBody = json_decode($response->body(), true);
 
             $this->assertSame(200, $response->statusCode());
@@ -1747,7 +1749,7 @@ class OfflineBookingPaymentTest extends TestCase
                 $providerPayload,
                 ['content-type' => 'application/json']
             );
-            $response = (new TransactionController($service, $handler))->providerCallback($request);
+            $response = (new TransactionController($service, $handler, $this->unusedShowroomService()))->providerCallback($request);
             $responseBody = json_decode($response->body(), true);
 
             $this->assertSame(200, $response->statusCode());
@@ -1756,6 +1758,11 @@ class OfflineBookingPaymentTest extends TestCase
             $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
             $this->assertSame(null, $pdo->query('SELECT paid_at FROM transactions WHERE id = 1')->fetchColumn());
         }
+    }
+
+    private function unusedShowroomService(): ShowroomService
+    {
+        return (new ReflectionClass(ShowroomService::class))->newInstanceWithoutConstructor();
     }
 
     private function captureFraudStatusDoesNotSettleOrCountAsOfflineLateSuccess(): void

@@ -56,6 +56,14 @@ class ShowroomService
 
     private ?SubscriptionPaymentEmailService $subscriptionEmails;
 
+    private const SUBSCRIPTION_ORDER_PREFIX = 'SUBSCR-';
+
+    /** Membedakan order paket langganan dari order transaksi mobil di Midtrans. */
+    public static function isSubscriptionOrderId(string $orderId): bool
+    {
+        return strpos($orderId, self::SUBSCRIPTION_ORDER_PREFIX) === 0;
+    }
+
     public function __construct(
         ShowroomRepository $showrooms,
         MasterDataService $masterData,
@@ -1054,7 +1062,7 @@ class ShowroomService
 
         $showroomId = (int) $showroom['id'];
         $amount = (int) round((float) $showroom['selected_plan_price']);
-        $orderId = 'SUBSCR-' . $showroomId . '-' . time() . '-' . strtoupper(bin2hex(random_bytes(2)));
+        $orderId = self::SUBSCRIPTION_ORDER_PREFIX . $showroomId . '-' . time() . '-' . strtoupper(bin2hex(random_bytes(2)));
 
         $payload = [
             'payment_type' => 'bank_transfer',

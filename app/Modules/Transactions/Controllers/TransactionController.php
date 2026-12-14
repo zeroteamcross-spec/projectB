@@ -20,6 +20,7 @@ use App\Modules\Transactions\Requests\SubmitManualTransferProofRequest;
 use App\Modules\Transactions\Requests\UpdateFulfillmentChecklistRequest;
 use App\Modules\Transactions\Requests\UpdateTransactionStatusRequest;
 use App\Infrastructure\Payment\Midtrans\MidtransCallbackHandler;
+use App\Modules\Showrooms\Services\ShowroomService;
 use App\Modules\Transactions\Services\TransactionService;
 
 class TransactionController extends Controller
@@ -28,12 +29,18 @@ class TransactionController extends Controller
 
     private MidtransCallbackHandler $callbackHandler;
 
-    public function __construct(TransactionService $service, MidtransCallbackHandler $callbackHandler)
-    {
+    private ShowroomService $showrooms;
+
+    public function __construct(
+        TransactionService $service,
+        MidtransCallbackHandler $callbackHandler,
+        ShowroomService $showrooms
+    ) {
         parent::__construct();
 
         $this->service = $service;
         $this->callbackHandler = $callbackHandler;
+        $this->showrooms = $showrooms;
     }
 
     public function create(Request $request): JsonResponse
@@ -237,6 +244,11 @@ class TransactionController extends Controller
         ], 'Bukti transfer ditolak.');
     }
 
+    /**
+     * Akun Midtrans hanya punya satu Notification URL untuk semua order, jadi
+     * kabar paket langganan bisa tiba di sini dan diteruskan ke pemiliknya.
+     * Kebalikannya ada di ShowroomController::providerCallback().
+     */
     public function providerCallback(Request $request): JsonResponse
     {
         if ($request->input() === []) {
@@ -250,7 +262,9 @@ class TransactionController extends Controller
         $payload = $this->callbackHandler->normalize($payload);
 
         return JsonResponse::success(
-            $this->service->handleProviderCallback($payload),
+            ShowroomService::isSubscriptionOrderId($payload['order_id'])
+                ? $this->showrooms->handleSubscriptionMidtransCallback($payload)
+                : $this->service->handleProviderCallback($payload),
             'Callback provider berhasil diproses.'
         );
     }
