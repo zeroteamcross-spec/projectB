@@ -22,7 +22,7 @@ class UpdateInspectionReportRequest extends FormRequest
         $allowedFields = ['report_status', 'summary_notes', 'inspected_at'];
 
         if (array_intersect(array_keys($data), $allowedFields) === []) {
-            $errors['payload'] = 'At least one inspection report field must be provided.';
+            $errors['payload'] = 'Isi minimal satu data laporan inspeksi yang ingin diubah.';
         }
     }
 }

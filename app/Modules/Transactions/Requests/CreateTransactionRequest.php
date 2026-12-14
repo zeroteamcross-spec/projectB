@@ -28,12 +28,12 @@ class CreateTransactionRequest extends FormRequest
 
         if (($data['payment_type'] ?? null) === 'dp') {
             if (! isset($data['dp_amount']) || ! is_numeric($data['dp_amount']) || (int) $data['dp_amount'] <= 0) {
-                $errors['dp_amount'] = 'The dp_amount field is required and must be greater than zero for DP payment.';
+                $errors['dp_amount'] = 'Booking Fee wajib diisi dan harus lebih dari nol.';
             }
         }
 
         if (isset($data['dp_amount']) && (! is_numeric($data['dp_amount']) || (int) $data['dp_amount'] < 0)) {
-            $errors['dp_amount'] = 'The dp_amount field must be zero or greater.';
+            $errors['dp_amount'] = 'Booking Fee tidak boleh negatif.';
         }
     }
 

@@ -30,24 +30,24 @@ class UploadCarImageRequest
         $file = $this->request->file('image');
 
         if (! is_array($file)) {
-            $errors['image'] = 'The image file is required.';
+            $errors['image'] = 'Foto wajib diunggah.';
         } elseif (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            $errors['image'] = 'The image upload failed.';
+            $errors['image'] = 'Foto gagal diunggah. Silakan coba lagi.';
         } else {
             $size = (int) ($file['size'] ?? 0);
 
             if ($size < 1) {
-                $errors['image'] = 'The image file is empty.';
+                $errors['image'] = 'File foto kosong.';
             }
 
             if ($size > self::MAX_SIZE_BYTES) {
-                $errors['image'] = 'The image file must not be greater than 5 MB.';
+                $errors['image'] = 'Ukuran foto maksimal 5 MB.';
             }
 
             $mimeType = $this->detectMimeType($file);
 
             if (! in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
-                $errors['mime_type'] = 'The image file must be jpeg, png, or webp.';
+                $errors['mime_type'] = 'Foto harus berupa jpeg, png, atau webp.';
             }
         }
 

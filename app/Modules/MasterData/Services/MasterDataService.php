@@ -92,13 +92,13 @@ class MasterDataService
     {
         if (in_array($masterKey, self::RELATIONAL_KEYS, true)) {
             throw new ValidationException([
-                'master_key' => 'This resource must remain relational and cannot be stored in master_data.',
+                'master_key' => 'Data ini punya tabel sendiri dan tidak bisa disimpan di master data.',
             ]);
         }
 
         if (! preg_match('/^[a-z0-9_.-]+$/', $masterKey)) {
             throw new ValidationException([
-                'master_key' => 'The master key may only contain lowercase letters, numbers, dot, dash, and underscore.',
+                'master_key' => 'Kunci master hanya boleh berisi huruf kecil, angka, titik, tanda hubung, dan garis bawah.',
             ]);
         }
     }

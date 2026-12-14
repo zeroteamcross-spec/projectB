@@ -6,6 +6,7 @@ namespace App\Modules\Sliders\Requests;
 
 use App\Core\Exceptions\ValidationException;
 use App\Core\Request;
+use App\Core\Validation\FieldLabel;
 
 class SliderPayloadRequest
 {
@@ -30,7 +31,7 @@ class SliderPayloadRequest
 
         foreach (['title' => 180, 'code' => 80, 'subtitle' => 220, 'cta_text' => 80, 'image_alt' => 180] as $field => $max) {
             if (isset($data[$field]) && is_string($data[$field]) && strlen($data[$field]) > $max) {
-                $errors[$field] = 'Field ' . $field . ' terlalu panjang.';
+                $errors[$field] = FieldLabel::for($field) . ' maksimal ' . $max . ' karakter.';
             }
         }
 

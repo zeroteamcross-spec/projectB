@@ -23,12 +23,12 @@ class UpsertCommissionRuleRequest extends FormRequest
         $value = $data['commission_value'] ?? null;
 
         if (! is_numeric($value) || (float) $value < 0) {
-            $errors['commission_value'] = 'The commission_value field must be zero or greater.';
+            $errors['commission_value'] = 'Nilai komisi tidak boleh negatif.';
             return;
         }
 
         if (($data['commission_type'] ?? null) === 'percent' && (float) $value > 100) {
-            $errors['commission_value'] = 'The commission_value field must be between 0 and 100 for percent rules.';
+            $errors['commission_value'] = 'Nilai komisi persen harus antara 0 dan 100.';
         }
     }
 }

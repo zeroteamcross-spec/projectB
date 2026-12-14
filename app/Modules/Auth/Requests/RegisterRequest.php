@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\Requests;
 
+use App\Core\Validation\FieldLabel;
 use App\Core\Validation\FormRequest;
 
 class RegisterRequest extends FormRequest
@@ -28,16 +29,16 @@ class RegisterRequest extends FormRequest
         }
 
         if (! isset($data['showroom']) || ! is_array($data['showroom'])) {
-            $errors['showroom'] = 'The showroom field is required for seller registration.';
+            $errors['showroom'] = 'Data showroom wajib diisi untuk pendaftaran seller.';
             return;
         }
 
         if (empty($data['showroom']['name']) || ! is_string($data['showroom']['name'])) {
-            $errors['showroom.name'] = 'The showroom.name field is required.';
+            $errors['showroom.name'] = 'Nama showroom wajib diisi.';
         }
 
         if (isset($data['showroom']['name']) && strlen((string) $data['showroom']['name']) > 225) {
-            $errors['showroom.name'] = 'The showroom.name field must not be greater than 225 characters.';
+            $errors['showroom.name'] = 'Nama showroom maksimal 225 karakter.';
         }
 
         if (empty($data['showroom']['slug']) || ! is_string($data['showroom']['slug'])) {
@@ -72,12 +73,12 @@ class RegisterRequest extends FormRequest
         }
 
         if (! is_string($value)) {
-            $errors[$key] = 'The ' . $key . ' field must be a string.';
+            $errors[$key] = FieldLabel::for($key) . ' harus berupa teks.';
             return;
         }
 
         if (strlen($value) > $maxLength) {
-            $errors[$key] = 'The ' . $key . ' field must not be greater than ' . $maxLength . ' characters.';
+            $errors[$key] = FieldLabel::for($key) . ' maksimal ' . $maxLength . ' karakter.';
         }
     }
 }

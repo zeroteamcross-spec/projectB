@@ -52,7 +52,7 @@ class UpsertShowroomRequest extends FormRequest
         }
 
         if (array_intersect(array_keys($data), $allowedFields) === []) {
-            $errors['payload'] = 'At least one showroom field must be provided.';
+            $errors['payload'] = 'Isi minimal satu data showroom yang ingin diubah.';
         }
     }
 }

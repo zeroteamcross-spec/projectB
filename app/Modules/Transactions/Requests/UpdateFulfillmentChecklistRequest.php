@@ -23,30 +23,30 @@ class UpdateFulfillmentChecklistRequest extends FormRequest
 
         foreach ($data['items'] as $index => $item) {
             if (! is_array($item)) {
-                $errors['items.' . $index] = 'The items.' . $index . ' field must be an object.';
+                $errors['items.' . $index] = 'Data checklist tidak valid.';
                 continue;
             }
 
             $key = $item['key'] ?? null;
             if (! is_string($key) || trim($key) === '') {
-                $errors['items.' . $index . '.key'] = 'The items.' . $index . '.key field is required.';
+                $errors['items.' . $index . '.key'] = 'Nama item checklist wajib diisi.';
                 continue;
             }
 
             if (strlen($key) > 80) {
-                $errors['items.' . $index . '.key'] = 'The items.' . $index . '.key field must not be greater than 80 characters.';
+                $errors['items.' . $index . '.key'] = 'Nama item checklist maksimal 80 karakter.';
             }
 
             if (array_key_exists('is_completed', $item) && ! is_bool($item['is_completed']) && ! in_array($item['is_completed'], [0, 1, '0', '1'], true)) {
-                $errors['items.' . $index . '.is_completed'] = 'The items.' . $index . '.is_completed field must be true or false.';
+                $errors['items.' . $index . '.is_completed'] = 'Status item checklist harus selesai atau belum.';
             }
 
             if (array_key_exists('notes', $item) && $item['notes'] !== null && ! is_string($item['notes'])) {
-                $errors['items.' . $index . '.notes'] = 'The items.' . $index . '.notes field must be a string.';
+                $errors['items.' . $index . '.notes'] = 'Catatan checklist harus berupa teks.';
             }
 
             if (isset($item['notes']) && is_string($item['notes']) && strlen($item['notes']) > 500) {
-                $errors['items.' . $index . '.notes'] = 'The items.' . $index . '.notes field must not be greater than 500 characters.';
+                $errors['items.' . $index . '.notes'] = 'Catatan checklist maksimal 500 karakter.';
             }
         }
     }

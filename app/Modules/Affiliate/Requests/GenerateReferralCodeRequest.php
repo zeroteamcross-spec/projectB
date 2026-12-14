@@ -18,7 +18,7 @@ class GenerateReferralCodeRequest extends FormRequest
     protected function after(array $data, array &$errors): void
     {
         if (isset($data['prefix']) && ! preg_match('/^[A-Z0-9_-]+$/i', (string) $data['prefix'])) {
-            $errors['prefix'] = 'The prefix field may only contain letters, numbers, underscore, and dash.';
+            $errors['prefix'] = 'Awalan kode hanya boleh berisi huruf, angka, garis bawah, dan tanda hubung.';
         }
     }
 }

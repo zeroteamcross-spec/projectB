@@ -23,7 +23,7 @@ class UpdateProfileRequest extends FormRequest
         $allowedFields = ['name', 'phone_number', 'email', 'address'];
 
         if (array_intersect(array_keys($data), $allowedFields) === []) {
-            $errors['payload'] = 'At least one profile field must be provided.';
+            $errors['payload'] = 'Isi minimal satu data profil yang ingin diubah.';
         }
     }
 }

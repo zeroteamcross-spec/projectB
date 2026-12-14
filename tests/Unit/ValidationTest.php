@@ -6,6 +6,8 @@ namespace Tests\Unit;
 
 use App\Core\Exceptions\ValidationException;
 use App\Core\Request;
+use App\Core\Validation\FieldLabel;
+use App\Core\Validation\Validator;
 use App\Modules\Images\Requests\UploadCarImageRequest;
 use App\Modules\MasterData\Requests\UpsertMasterDataRequest;
 use App\Modules\Transactions\Requests\CreateTransactionRequest;
@@ -19,6 +21,35 @@ class ValidationTest extends TestCase
         $this->fullTransactionPayloadIsAccepted();
         $this->masterDataRequiresArrayPayload();
         $this->imageUploadRejectsUnsupportedMimeType();
+        $this->messagesAreIndonesianWithReadableFieldNames();
+    }
+
+    private function messagesAreIndonesianWithReadableFieldNames(): void
+    {
+        $errors = (new Validator())->validate([
+            'email' => 'bukan-email',
+            'new_password' => 'abc',
+            'mileage_km' => 'jauh',
+            'role' => 'lain',
+            'kolom_baru' => null,
+        ], [
+            'password' => 'required|string|min:6',
+            'email' => 'required|email',
+            'new_password' => 'required|string|min:6',
+            'mileage_km' => 'nullable|integer',
+            'role' => 'required|in:buyer,seller',
+            'kolom_baru' => 'required',
+        ]);
+
+        $this->assertSame([
+            'password' => 'Password wajib diisi.',
+            'email' => 'Email harus berupa alamat email yang benar.',
+            'new_password' => 'Password baru minimal 6 karakter.',
+            'mileage_km' => 'Kilometer harus berupa angka bulat.',
+            'role' => 'Jenis akun tidak valid.',
+            'kolom_baru' => 'Kolom baru wajib diisi.',
+        ], $errors);
+        $this->assertSame('Nama showroom', FieldLabel::for('showroom.name'));
     }
 
     private function dpTransactionRequiresPositiveDpAmount(): void

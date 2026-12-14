@@ -37,6 +37,7 @@ class Validator
             return;
         }
 
+        $label = FieldLabel::for($field);
         [$name, $parameter] = array_pad(explode(':', $rule, 2), 2, null);
 
         if ($name === 'nullable') {
@@ -44,7 +45,7 @@ class Validator
         }
 
         if ($name === 'required' && ($value === null || $value === '')) {
-            $errors[$field] = 'The ' . $field . ' field is required.';
+            $errors[$field] = $label . ' wajib diisi.';
             return;
         }
 
@@ -53,58 +54,58 @@ class Validator
         }
 
         if ($name === 'string' && ! is_string($value)) {
-            $errors[$field] = 'The ' . $field . ' field must be a string.';
+            $errors[$field] = $label . ' harus berupa teks.';
         }
 
         if ($name === 'email' && ! filter_var($value, FILTER_VALIDATE_EMAIL)) {
-            $errors[$field] = 'The ' . $field . ' field must be a valid email address.';
+            $errors[$field] = $label . ' harus berupa alamat email yang benar.';
         }
 
         if ($name === 'boolean' && ! is_bool($value) && ! in_array($value, [0, 1, '0', '1'], true)) {
-            $errors[$field] = 'The ' . $field . ' field must be true or false.';
+            $errors[$field] = $label . ' harus bernilai ya atau tidak.';
         }
 
         if ($name === 'array' && ! is_array($value)) {
-            $errors[$field] = 'The ' . $field . ' field must be an array.';
+            $errors[$field] = $label . ' harus berupa daftar.';
         }
 
         if ($name === 'filled' && ($value === null || $value === '')) {
-            $errors[$field] = 'The ' . $field . ' field must not be empty.';
+            $errors[$field] = $label . ' tidak boleh kosong.';
         }
 
         if ($name === 'integer' && filter_var($value, FILTER_VALIDATE_INT) === false) {
-            $errors[$field] = 'The ' . $field . ' field must be an integer.';
+            $errors[$field] = $label . ' harus berupa angka bulat.';
         }
 
         if ($name === 'numeric' && ! is_numeric($value)) {
-            $errors[$field] = 'The ' . $field . ' field must be numeric.';
+            $errors[$field] = $label . ' harus berupa angka.';
         }
 
         if ($name === 'date' && strtotime((string) $value) === false) {
-            $errors[$field] = 'The ' . $field . ' field must be a valid date.';
+            $errors[$field] = $label . ' harus berupa tanggal yang benar.';
         }
 
         if ($name === 'min' && is_string($value) && strlen($value) < (int) $parameter) {
-            $errors[$field] = 'The ' . $field . ' field must be at least ' . $parameter . ' characters.';
+            $errors[$field] = $label . ' minimal ' . $parameter . ' karakter.';
         }
 
         if ($name === 'max' && is_string($value) && strlen($value) > (int) $parameter) {
-            $errors[$field] = 'The ' . $field . ' field must not be greater than ' . $parameter . ' characters.';
+            $errors[$field] = $label . ' maksimal ' . $parameter . ' karakter.';
         }
 
         if ($name === 'min_value' && is_numeric($value) && (float) $value < (float) $parameter) {
-            $errors[$field] = 'The ' . $field . ' field must be at least ' . $parameter . '.';
+            $errors[$field] = $label . ' minimal ' . $parameter . '.';
         }
 
         if ($name === 'max_value' && is_numeric($value) && (float) $value > (float) $parameter) {
-            $errors[$field] = 'The ' . $field . ' field must not be greater than ' . $parameter . '.';
+            $errors[$field] = $label . ' maksimal ' . $parameter . '.';
         }
 
         if ($name === 'in' && $parameter !== null) {
             $allowed = explode(',', $parameter);
 
             if (! in_array((string) $value, $allowed, true)) {
-                $errors[$field] = 'The ' . $field . ' field is invalid.';
+                $errors[$field] = $label . ' tidak valid.';
             }
         }
     }

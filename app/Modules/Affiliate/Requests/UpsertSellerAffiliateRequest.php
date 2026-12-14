@@ -26,14 +26,14 @@ class UpsertSellerAffiliateRequest extends FormRequest
     protected function after(array $data, array &$errors): void
     {
         if (isset($data['referral_code']) && ! preg_match('/^[A-Z0-9_-]+$/i', (string) $data['referral_code'])) {
-            $errors['referral_code'] = 'The referral_code field may only contain letters, numbers, underscore, and dash.';
+            $errors['referral_code'] = 'Kode referral hanya boleh berisi huruf, angka, garis bawah, dan tanda hubung.';
         }
 
         $password = (string) ($data['password'] ?? '');
         $confirmation = (string) ($data['password_confirmation'] ?? '');
 
         if ($password !== '' && $password !== $confirmation) {
-            $errors['password_confirmation'] = 'The password confirmation does not match.';
+            $errors['password_confirmation'] = 'Konfirmasi password tidak sama.';
         }
     }
 }

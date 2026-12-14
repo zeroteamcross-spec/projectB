@@ -21,12 +21,12 @@ class CreateCommissionLedgerRequest extends FormRequest
     protected function after(array $data, array &$errors): void
     {
         if (! isset($data['amount']) || ! is_numeric($data['amount'])) {
-            $errors['amount'] = 'The amount field must be numeric.';
+            $errors['amount'] = 'Nominal harus berupa angka.';
             return;
         }
 
         if (($data['entry_type'] ?? null) !== 'adjustment' && (float) $data['amount'] < 0) {
-            $errors['amount'] = 'The amount field must be zero or greater for accrual and payout.';
+            $errors['amount'] = 'Nominal tidak boleh negatif untuk komisi masuk dan pembayaran komisi.';
         }
     }
 }

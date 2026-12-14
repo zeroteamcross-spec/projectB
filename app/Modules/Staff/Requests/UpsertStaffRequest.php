@@ -28,7 +28,7 @@ class UpsertStaffRequest extends FormRequest
         $confirmation = (string) ($data['password_confirmation'] ?? '');
 
         if ($password !== '' && $password !== $confirmation) {
-            $errors['password_confirmation'] = 'The password confirmation does not match.';
+            $errors['password_confirmation'] = 'Konfirmasi password tidak sama.';
         }
     }
 }

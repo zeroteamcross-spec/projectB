@@ -22,13 +22,13 @@ class ApproveUsersRequest extends FormRequest
         }
 
         if ($data['user_ids'] === []) {
-            $errors['user_ids'] = 'The user_ids field must contain at least one id.';
+            $errors['user_ids'] = 'Pilih minimal satu pengguna.';
             return;
         }
 
         foreach ($data['user_ids'] as $index => $userId) {
             if (filter_var($userId, FILTER_VALIDATE_INT) === false || (int) $userId < 1) {
-                $errors['user_ids.' . $index] = 'Each user id must be a positive integer.';
+                $errors['user_ids.' . $index] = 'Pengguna yang dipilih tidak valid.';
             }
         }
     }

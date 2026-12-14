@@ -1683,7 +1683,7 @@ class TransactionService
         $buyer = $this->transactions->findUser($buyerUserId);
 
         if (! $buyer || ($buyer['role'] ?? null) !== 'buyer') {
-            throw new ValidationException(['buyer_user_id' => 'Buyer user is invalid.']);
+            throw new ValidationException(['buyer_user_id' => 'Akun buyer tidak valid.']);
         }
 
         $car = $this->transactions->findCarForTransaction((int) $data['car_id']);
@@ -1693,13 +1693,13 @@ class TransactionService
         }
 
         if ((int) $car['seller_user_id'] === $buyerUserId) {
-            throw new ValidationException(['car_id' => 'Buyer cannot buy their own car.']);
+            throw new ValidationException(['car_id' => 'Anda tidak bisa membeli mobil milik sendiri.']);
         }
 
         $seller = $this->transactions->findUser((int) $car['seller_user_id']);
 
         if (! $seller || ($seller['role'] ?? null) !== 'seller') {
-            throw new ValidationException(['seller_user_id' => 'Seller user is invalid.']);
+            throw new ValidationException(['seller_user_id' => 'Akun seller tidak valid.']);
         }
 
         $affiliateAttribution = null;
@@ -2357,7 +2357,7 @@ class TransactionService
         TransactionPolicy::ensureCanCompletePayment($user, $transaction);
 
         if (($transaction['payment_type'] ?? null) !== 'dp') {
-            throw new ValidationException(['payment_type' => 'Only DP transactions can use complete payment.']);
+            throw new ValidationException(['payment_type' => 'Pelunasan hanya untuk transaksi Booking Fee.']);
         }
 
         if (in_array(($transaction['transaction_status'] ?? null), ['dp_paid', 'paid', 'completed'], true)) {
@@ -3456,7 +3456,7 @@ class TransactionService
             }
         }
 
-        throw new ValidationException(['car_id' => 'Car price is not available.']);
+        throw new ValidationException(['car_id' => 'Harga mobil belum diisi.']);
     }
 
     private function generateTransactionCode(): string
@@ -3469,7 +3469,7 @@ class TransactionService
             }
         }
 
-        throw new ValidationException(['transaction_code' => 'Unable to generate unique transaction code.']);
+        throw new ValidationException(['transaction_code' => 'Kode transaksi gagal dibuat. Silakan coba lagi.']);
     }
 
     private function fetchPaymentQr(string $source): array

@@ -936,7 +936,7 @@ class GoogleAuthService
             }
         }
 
-        throw new ValidationException(['showroom.slug' => 'Unable to generate unique showroom slug.']);
+        throw new ValidationException(['showroom.slug' => 'Slug showroom gagal dibuat. Silakan coba lagi.']);
     }
 
     private function normalizeShowroomSlug(string $value): string

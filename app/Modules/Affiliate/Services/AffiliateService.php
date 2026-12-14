@@ -59,7 +59,7 @@ class AffiliateService
 
         if ($this->repository->relationExists((int) $data['user_id'], $sellerUserId)) {
             throw new ValidationException([
-                'user_id' => 'Affiliate relation for this seller already exists.',
+                'user_id' => 'Marketing ini sudah terdaftar di showroom ini.',
             ]);
         }
 
@@ -69,7 +69,7 @@ class AffiliateService
 
         if ($this->repository->referralCodeExists($referralCode)) {
             throw new ValidationException([
-                'referral_code' => 'Referral code already exists.',
+                'referral_code' => 'Kode referral sudah dipakai.',
             ]);
         }
 
@@ -123,7 +123,7 @@ class AffiliateService
 
         if ($this->repository->referralCodeExists($referralCode)) {
             throw new ValidationException([
-                'referral_code' => 'Referral code already exists.',
+                'referral_code' => 'Kode referral sudah dipakai.',
             ]);
         }
 
@@ -184,7 +184,7 @@ class AffiliateService
 
         if ($this->repository->referralCodeExists($referralCode, $affiliateId)) {
             throw new ValidationException([
-                'referral_code' => 'Referral code already exists.',
+                'referral_code' => 'Kode referral sudah dipakai.',
             ]);
         }
 
@@ -253,7 +253,7 @@ class AffiliateService
 
         if ($this->repository->referralCodeExists($referralCode, $affiliateId)) {
             throw new ValidationException([
-                'referral_code' => 'Referral code already exists.',
+                'referral_code' => 'Kode referral sudah dipakai.',
             ]);
         }
 
@@ -1053,11 +1053,11 @@ class AffiliateService
         $sellerUser = $this->repository->findUser($sellerUserId);
 
         if (! $affiliateUser) {
-            throw new ValidationException(['user_id' => 'Affiliate user not found.']);
+            throw new ValidationException(['user_id' => 'Akun marketing tidak ditemukan.']);
         }
 
         if (! $sellerUser || ($sellerUser['role'] ?? null) !== 'seller') {
-            throw new ValidationException(['seller_user_id' => 'Seller user is invalid.']);
+            throw new ValidationException(['seller_user_id' => 'Akun seller tidak valid.']);
         }
     }
 
@@ -1157,7 +1157,7 @@ class AffiliateService
             }
         }
 
-        throw new ValidationException(['referral_code' => 'Unable to generate unique referral code.']);
+        throw new ValidationException(['referral_code' => 'Kode referral gagal dibuat. Silakan coba lagi.']);
     }
 
     private function generateSettlementCode(): string
@@ -1174,7 +1174,7 @@ class AffiliateService
     {
         if ($referralCode === '' || ! preg_match('/^[a-z0-9_-]+$/', $referralCode)) {
             throw new ValidationException([
-                'referral_code' => 'Referral code may only contain letters, numbers, underscore, and dash.',
+                'referral_code' => 'Kode referral hanya boleh berisi huruf, angka, garis bawah, dan tanda hubung.',
             ]);
         }
     }

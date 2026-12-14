@@ -25,7 +25,7 @@ class ProviderCallbackRequest extends FormRequest
     protected function after(array $data, array &$errors): void
     {
         if (isset($data['gross_amount']) && (! is_numeric($data['gross_amount']) || (float) $data['gross_amount'] < 0)) {
-            $errors['gross_amount'] = 'The gross_amount field must be zero or greater.';
+            $errors['gross_amount'] = 'Nominal pembayaran tidak boleh negatif.';
         }
     }
 }

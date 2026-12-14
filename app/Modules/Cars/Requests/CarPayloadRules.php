@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Cars\Requests;
 
+use App\Core\Validation\FieldLabel;
+
 trait CarPayloadRules
 {
     protected function carRules(bool $creating): array
@@ -52,24 +54,24 @@ trait CarPayloadRules
     protected function validateCarPayload(array $data, array &$errors, bool $creating): void
     {
         if (! empty($data['registration_date']) && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $data['registration_date'])) {
-            $errors['registration_date'] = 'The registration_date field must use YYYY-MM-DD format.';
+            $errors['registration_date'] = 'Tanggal registrasi harus memakai format TTTT-BB-HH, contoh 2021-05-30.';
         }
 
         foreach (['stock', 'engine_capacity_cc', 'mileage_km', 'seat_count', 'previous_owner_count', 'key_count'] as $field) {
             if (isset($data[$field]) && (int) $data[$field] < 0) {
-                $errors[$field] = 'The ' . $field . ' field must not be negative.';
+                $errors[$field] = FieldLabel::for($field) . ' tidak boleh negatif.';
             }
         }
 
         foreach (['price_cash', 'price_discount', 'price_credit'] as $field) {
             if (isset($data[$field]) && (int) $data[$field] < 0) {
-                $errors[$field] = 'The ' . $field . ' field must not be negative.';
+                $errors[$field] = FieldLabel::for($field) . ' tidak boleh negatif.';
             }
         }
 
         foreach (['brand_name', 'model_name', 'fuel_type'] as $field) {
             if (! $creating && array_key_exists($field, $data) && ($data[$field] === null || $data[$field] === '')) {
-                $errors[$field] = 'The ' . $field . ' field cannot be empty.';
+                $errors[$field] = FieldLabel::for($field) . ' tidak boleh kosong.';
             }
         }
 
@@ -78,7 +80,7 @@ trait CarPayloadRules
         if (! $creating) {
             $allowed = array_keys($this->carRules(false));
             if (array_intersect(array_keys($data), $allowed) === []) {
-                $errors['payload'] = 'At least one car field must be provided.';
+                $errors['payload'] = 'Isi minimal satu data mobil yang ingin diubah.';
             }
         }
     }

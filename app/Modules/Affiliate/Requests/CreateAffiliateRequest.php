@@ -27,7 +27,7 @@ class CreateAffiliateRequest extends FormRequest
             $percent = $data['commission_percent'] ?? 0;
 
             if (! is_numeric($percent) || (float) $percent < 0 || (float) $percent > 100) {
-                $errors['commission_percent'] = 'The commission_percent field must be between 0 and 100.';
+                $errors['commission_percent'] = 'Persentase komisi harus antara 0 dan 100.';
             }
         }
 
@@ -35,12 +35,12 @@ class CreateAffiliateRequest extends FormRequest
             $flat = $data['commission_flat'] ?? 0;
 
             if (! is_numeric($flat) || (float) $flat < 0) {
-                $errors['commission_flat'] = 'The commission_flat field must be zero or greater.';
+                $errors['commission_flat'] = 'Komisi nominal tidak boleh negatif.';
             }
         }
 
         if (isset($data['referral_code']) && ! preg_match('/^[A-Z0-9_-]+$/i', (string) $data['referral_code'])) {
-            $errors['referral_code'] = 'The referral_code field may only contain letters, numbers, underscore, and dash.';
+            $errors['referral_code'] = 'Kode referral hanya boleh berisi huruf, angka, garis bawah, dan tanda hubung.';
         }
     }
 }
