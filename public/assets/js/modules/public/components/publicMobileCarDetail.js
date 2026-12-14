@@ -1,4 +1,5 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { headerColorText, headerColorTone, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { carBodyTypeLabel } from "../../../core/carBodyTypes.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
@@ -34,6 +35,21 @@ export function PublicMobileCarDetail({ car, images = [], inspection = null, onB
 
   root.append(topBar, gallery(car, images), titleBlock(car), specGrid(car), inspectionCard(inspection), actionBar(car, onBook, onInfo));
   return root;
+}
+
+/**
+ * Tombol Booking Sekarang dan Informasi memakai warna header pilihan
+ * showroom. Warna kosong = hijau bawaan. Di warna terang, tulisannya dibuat
+ * gelap supaya tetap terbaca.
+ */
+export function applyMobileCarDetailColor(page, value) {
+  const color = normalizeHeaderColor(value);
+  if (!page || !color) {
+    return;
+  }
+  page.style.setProperty("--pcdm-action", color);
+  page.style.setProperty("--pcdm-action-on", headerColorText(color));
+  page.style.setProperty("--pcdm-action-text", headerColorTone(color) === "light" ? "#1f1f1f" : color);
 }
 
 function gallery(car, images) {
@@ -300,9 +316,9 @@ function ensureStyles() {
       min-height: 40px; border-radius: 999px; font-size: 13px; font-weight: 700;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 8px;
     }
-    .pcdm-actions__book { background: #0a9a0a; color: #fff; border: 2px solid #0a9a0a; }
+    .pcdm-actions__book { background: var(--pcdm-action, #0a9a0a); color: var(--pcdm-action-on, #fff); border: 2px solid var(--pcdm-action, #0a9a0a); }
     .pcdm-actions__book:disabled { background: #d9d9d9; border-color: #d9d9d9; color: #6b6b6b; }
-    .pcdm-actions__info { background: #fff; color: #0a9a0a; border: 2px solid #0a9a0a; }
+    .pcdm-actions__info { background: #fff; color: var(--pcdm-action-text, #0a9a0a); border: 2px solid var(--pcdm-action, #0a9a0a); }
   `;
   document.head.append(style);
 }

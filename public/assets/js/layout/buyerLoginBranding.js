@@ -1,7 +1,6 @@
-import { affiliatesResource } from "../resources/affiliatesResource.js";
-import { showroomsResource } from "../resources/showroomsResource.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorGradient, headerColorText, normalizeHeaderColor } from "../theme/showroomHeaderColor.js";
 import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from "../utils/lastViewedPublicContext.js";
+import { fetchShowroomByContextPath } from "../utils/publicContextShowroom.js";
 
 const BUYER_LOGIN_PATH = "/google-login/buyer";
 const STYLE_ID = "buyer_login_header_style";
@@ -130,7 +129,7 @@ export function loadBuyerLoginLogo(currentPath, onReady) {
   }
 
   results.set(contextPath, { loading: true, valid: false, logoUrl: "" });
-  fetchShowroom(contextPath)
+  fetchShowroomByContextPath(contextPath)
     .catch(() => null)
     .then((showroom) => {
       results.set(contextPath, {
@@ -141,13 +140,4 @@ export function loadBuyerLoginLogo(currentPath, onReady) {
       });
       onReady();
     });
-}
-
-/** "/{showroom}", "/{showroom}/{marketing}", atau "/af/{marketing}". */
-async function fetchShowroom(contextPath) {
-  const [first, second] = contextPath.replace(/^\/+/, "").split("/").map(decodeURIComponent);
-  const result = first === "af"
-    ? await affiliatesResource.validateReferralCode(second)
-    : await showroomsResource.validateSlug(first);
-  return result?.is_valid ? result.showroom : null;
 }

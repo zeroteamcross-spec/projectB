@@ -25,7 +25,7 @@ import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { BuyerMobileHome } from "../components/buyerMobileHome.js";
 import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.js";
-import { loadBuyerHomeShowroom } from "../services/buyerHomeShowroomService.js";
+import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 
 // Di bawah breakpoint md Home memakai tata letak mobile tersendiri
 // (desain "Home Buyer Carlynk"); desktop tetap memakai tata letak lama.
@@ -145,7 +145,7 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
       uiState.focusFavorites = String(context?.query?.fokus ?? "") === "favorit";
       root = document.createElement("div");
       rerender();
-      loadBuyerHomeShowroom().then((showroom) => {
+      loadBuyerHeaderShowroom().then((showroom) => {
         if (!root || !showroom || uiState.showroom?.id === showroom.id) return;
         uiState.showroom = showroom;
         rerender();

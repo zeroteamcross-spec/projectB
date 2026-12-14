@@ -12,7 +12,8 @@ import { PublicPriceBlock } from "../components/publicPriceBlock.js";
 import { PublicSellerSummary } from "../components/publicSellerSummary.js";
 import { PublicSpecSummary } from "../components/publicSpecSummary.js";
 import { PublicStickyCta } from "../components/publicStickyCta.js";
-import { PublicMobileCarDetail } from "../components/publicMobileCarDetail.js";
+import { applyMobileCarDetailColor, PublicMobileCarDetail } from "../components/publicMobileCarDetail.js";
+import { loadBuyerHeaderShowroom } from "../../buyer/services/buyerHomeShowroomService.js";
 import { publicAffiliateTrackingService } from "../services/publicAffiliateTrackingService.js";
 import { publicContactService } from "../services/publicContactService.js";
 import { publicContextService } from "../services/publicContextService.js";
@@ -165,6 +166,7 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
       onBook: (selectedCar) => startTransactionEntry(context, selectedCar),
       onInfo: (selectedCar) => publicContactService.openWhatsAppConsultation(selectedCar),
     }));
+    syncMobileActionColor(root, car, activeContext);
     return;
   }
 
@@ -396,4 +398,23 @@ function isPublicCarDetailRoute(context) {
     || /^\/cars\/[^/]+$/.test(path)
     || /^\/af\/[^/]+\/cars\/[^/]+$/.test(path)
     || /^\/showrooms\/[^/]+\/cars\/[^/]+$/.test(path);
+}
+
+/**
+ * Warna tombol bar bawah: showroom yang sedang dibuka. Di "/cars/:id" tanpa
+ * konteks (mis. dari Home buyer), pakai showroom header buyer, hanya bila
+ * mobil ini memang miliknya.
+ */
+function syncMobileActionColor(root, car, activeContext) {
+  const page = root.querySelector("#pcdm_page");
+  if (activeContext) {
+    applyMobileCarDetailColor(page, activeContext.showroom?.header_color);
+    return;
+  }
+
+  loadBuyerHeaderShowroom().then((showroom) => {
+    if (showroom?.id && showroom.id === Number(car?.showroom_id ?? 0)) {
+      applyMobileCarDetailColor(page, showroom.headerColor);
+    }
+  }).catch(() => {});
 }

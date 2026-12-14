@@ -2,6 +2,8 @@ import { authStore } from "../../../state/authStore.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { carsResource } from "../../../resources/carsResource.js";
 import { publicContextService } from "../../public/services/publicContextService.js";
+import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from "../../../utils/lastViewedPublicContext.js";
+import { fetchShowroomByContextPath } from "../../../utils/publicContextShowroom.js";
 
 // Data showroom "rumah" buyer untuk Home mobile (logo header, Koleksi
 // Terbaru, tombol Pesan). Sengaja hanya MEMBACA lewat validateSlug, tanpa
@@ -45,6 +47,43 @@ export function loadBuyerHomeShowroom({ signal } = {}) {
       return null;
     });
   return cachedPromise;
+}
+
+let headerPath = "";
+let headerPromise = null;
+
+/**
+ * Showroom untuk tampilan header buyer (logo, nama, warna). Buyer yang akunnya
+ * belum punya showroom memakai showroom yang terakhir dibuka di perangkat ini,
+ * sama dengan tujuan menu Katalog (getBuyerShowroomCatalogUrl). Sengaja
+ * terpisah dari loadBuyerHomeShowroom(): Koleksi Terbaru dan tujuan WhatsApp
+ * tetap hanya mengikuti showroom milik akun.
+ */
+export async function loadBuyerHeaderShowroom() {
+  if (buyerHomeShowroomSlug()) {
+    return loadBuyerHomeShowroom();
+  }
+
+  const path = publicContextPathFromRedirect(getLastViewedPublicContextPath());
+  if (!path) {
+    return null;
+  }
+  if (headerPath !== path || !headerPromise) {
+    headerPath = path;
+    headerPromise = fetchShowroomByContextPath(path)
+      .then((showroom) => showroom && {
+        slug: String(showroom.slug ?? ""),
+        id: Number(showroom.id ?? 0),
+        name: String(showroom.name ?? "").trim(),
+        logoUrl: String(showroom.header_logo_url ?? "").trim(),
+        headerColor: String(showroom.header_color ?? "").trim(),
+      })
+      .catch(() => {
+        headerPromise = null;
+        return null;
+      });
+  }
+  return headerPromise;
 }
 
 export async function loadBuyerLatestCars({ limit = 4, signal } = {}) {

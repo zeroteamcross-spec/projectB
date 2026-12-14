@@ -16,7 +16,7 @@ import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/b
 import { BuyerDesktopTopNav } from "../components/buyerDesktopTopNav.js";
 import { buyerState } from "../state/buyerState.js";
 import { buyerTransactionDetailPreloadService } from "../services/buyerTransactionDetailPreloadService.js";
-import { loadBuyerHomeShowroom } from "../services/buyerHomeShowroomService.js";
+import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import {
   MobileHomeEmpty,
   MobileHomeHeader,
@@ -66,7 +66,7 @@ export function BuyerPortfolioPage() {
       currentContext = context;
       root = document.createElement("div");
       rerender();
-      loadBuyerHomeShowroom().then((showroom) => {
+      loadBuyerHeaderShowroom().then((showroom) => {
         if (!root || !showroom) return;
         view.showroom = showroom;
         rerender();
