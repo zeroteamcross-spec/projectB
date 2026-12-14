@@ -18,6 +18,9 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     isSubmitting: false,
     error: "",
     fieldErrors: {},
+    // Diisi ulang setelah login gagal supaya tidak perlu diketik lagi.
+    // Password sengaja tidak disimpan.
+    identifier: "",
   };
 
   const getBackgroundVideoLayer = () => {
@@ -34,6 +37,7 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
       state.isSubmitting = false;
       state.error = "";
       state.fieldErrors = {};
+      state.identifier = "";
     },
     mount(context) {
       root = document.createElement("div");
@@ -88,6 +92,7 @@ function render(root, context, config, state, getBackgroundVideoLayer) {
       isSubmitting: state.isSubmitting,
       error: state.error,
       fieldErrors: state.fieldErrors,
+      identifier: state.identifier,
       onSubmit: (payload) => submitRoleLogin(payload, context, config, state, root, getBackgroundVideoLayer),
     }));
   }
@@ -121,7 +126,7 @@ function backToLandingButton(router) {
   return button;
 }
 
-function loginPanel({ config, isSubmitting, error, fieldErrors, onSubmit }) {
+function loginPanel({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }) {
   const section = document.createElement("section");
   section.id = `role_login_${config.slug}_panel`;
   section.className = "relative grid gap-5 overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/80 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl transition duration-300 sm:p-6";
@@ -140,15 +145,11 @@ function loginPanel({ config, isSubmitting, error, fieldErrors, onSubmit }) {
   subtitle.textContent = config.subtitle;
   header.append(title, subtitle);
 
-  const lockNote = document.createElement("p");
-  lockNote.className = "rounded-2xl bg-[var(--pb-surface-muted)] px-3 py-2 text-center text-xs leading-6 text-gray-600";
-  lockNote.textContent = ``;
-
-  section.append(iconWrap, header, lockNote, loginForm({ config, isSubmitting, error, fieldErrors, onSubmit }));
+  section.append(iconWrap, header, loginForm({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }));
   return section;
 }
 
-function loginForm({ config, isSubmitting, error, fieldErrors = {}, onSubmit }) {
+function loginForm({ config, isSubmitting, error, fieldErrors = {}, identifier = "", onSubmit }) {
   const form = document.createElement("form");
   form.className = "grid gap-3";
   const isBuyer = config.role === "buyer";
@@ -159,6 +160,7 @@ function loginForm({ config, isSubmitting, error, fieldErrors = {}, onSubmit }) 
       label: isBuyer ? "Username atau email" : "Email",
       type: isBuyer ? "text" : "email",
       placeholder: config.emailPlaceholder,
+      value: identifier,
       error: fieldErrors.email || fieldErrors.buyer_username,
     }),
     field({ id: `role_login_${config.slug}_password_input`, name: "password", label: "Password", type: "password", placeholder: "Password akun", error: fieldErrors.password }),
@@ -227,7 +229,7 @@ function activeSessionPanel({ config, router }) {
   return section;
 }
 
-function field({ id, name, label, type = "text", placeholder = "", error = "" }) {
+function field({ id, name, label, type = "text", placeholder = "", value = "", error = "" }) {
   const wrap = document.createElement("label");
   wrap.className = "grid gap-1.5 text-xs font-semibold text-gray-700";
   wrap.textContent = label;
@@ -238,6 +240,7 @@ function field({ id, name, label, type = "text", placeholder = "", error = "" })
   input.type = type;
   input.required = true;
   input.placeholder = placeholder;
+  input.value = value;
   input.className = "min-h-11 min-w-0 w-full rounded-2xl border border-gray-200 bg-white/90 px-4 py-2.5 text-xs text-gray-950 outline-none transition duration-200 placeholder:text-[var(--pb-text-muted)] focus:border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] focus:bg-white focus:ring-4 focus:ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]";
 
   wrap.append(input);
@@ -261,6 +264,7 @@ async function submitRoleLogin(payload, context, config, state, root, getBackgro
   state.isSubmitting = true;
   state.error = "";
   state.fieldErrors = {};
+  state.identifier = payload.email ?? payload.buyer_username ?? "";
   render(root, context, config, state, getBackgroundVideoLayer);
 
   try {

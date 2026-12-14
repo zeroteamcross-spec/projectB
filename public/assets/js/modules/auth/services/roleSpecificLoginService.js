@@ -11,7 +11,7 @@ const ROLE_CONFIG = Object.freeze({
     subtitle: "Masuk sebagai Buyer",
     home: "/buyer",
     icon: "transaction",
-    emailPlaceholder: "Username atau buyer@projectb.local",
+    emailPlaceholder: "Username atau nama@email.com",
   },
   admin: {
     role: "admin",
@@ -22,7 +22,7 @@ const ROLE_CONFIG = Object.freeze({
     subtitle: "Masuk sebagai Admin",
     home: "/admin",
     icon: "dashboard",
-    emailPlaceholder: "admin@projectb.local",
+    emailPlaceholder: "nama@email.com",
   },
   seller: {
     role: "seller",
@@ -42,7 +42,7 @@ const ROLE_CONFIG = Object.freeze({
     subtitle: "Masuk sebagai Showroom",
     home: "/seller",
     icon: "showroom",
-    emailPlaceholder: "seller@projectb.local",
+    emailPlaceholder: "nama@email.com",
   },
   affiliate: {
     role: "affiliate_admin",
@@ -52,7 +52,7 @@ const ROLE_CONFIG = Object.freeze({
     subtitle: "Masuk sebagai Marketing",
     home: "/affiliate",
     icon: "affiliate",
-    emailPlaceholder: "affiliate@projectb.local",
+    emailPlaceholder: "nama@email.com",
   },
 });
 
