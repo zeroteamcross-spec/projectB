@@ -60,6 +60,20 @@ class AuthUserRepository
         return $user ?: null;
     }
 
+    public function hasGoogleIdentity(int $userId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM user_oauth_identities
+             WHERE user_id = :user_id
+             AND provider = :provider
+             AND deleted_at IS NULL
+             LIMIT 1'
+        );
+        $stmt->execute(['user_id' => $userId, 'provider' => 'google']);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
     public function findByPhoneAndOtp(string $phoneNumber, string $otpCode): ?array
     {
         $stmt = $this->pdo->prepare(

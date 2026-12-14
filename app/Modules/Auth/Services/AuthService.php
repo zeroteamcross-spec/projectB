@@ -35,18 +35,22 @@ class AuthService
 
     private ?ShowroomRegistrationEmailService $registrationEmails;
 
+    private ?LoginThrottle $loginThrottle;
+
     public function __construct(
         PDO $pdo,
         AuthUserRepository $users,
         AuthTokenRepository $tokens,
         ShowroomRepository $showrooms,
-        ?ShowroomRegistrationEmailService $registrationEmails = null
+        ?ShowroomRegistrationEmailService $registrationEmails = null,
+        ?LoginThrottle $loginThrottle = null
     ) {
         $this->pdo = $pdo;
         $this->users = $users;
         $this->tokens = $tokens;
         $this->showrooms = $showrooms;
         $this->registrationEmails = $registrationEmails;
+        $this->loginThrottle = $loginThrottle;
     }
 
     public function register(array $data): array
@@ -182,8 +186,29 @@ class AuthService
             ? $this->users->findBuyerByUsername($data['buyer_username'])
             : $this->users->findByEmail($data['email'] ?? '');
 
+        // Password akun ini bisa saja dibuat orang lain sebelum pemilik emailnya
+        // masuk lewat Google, jadi begitu terhubung hanya Google yang berlaku.
+        if ($user && $user['role'] === 'buyer' && $this->users->hasGoogleIdentity((int) $user['id'])) {
+            throw new UnauthorizedException(
+                'Akun ini sudah terhubung ke Google. Silakan masuk dengan Google.',
+                [],
+                ['google_login_required' => true]
+            );
+        }
+
+        $throttleKey = $user
+            ? 'user:' . $user['id']
+            : 'identifier:' . strtolower(trim((string) (($data['buyer_username'] ?? '') ?: ($data['email'] ?? ''))));
+        if ($this->loginThrottle !== null) {
+            $this->loginThrottle->hit($throttleKey);
+        }
+
         if (! $user || ! password_verify($data['password'], $user['password_hash'])) {
             throw new UnauthorizedException('Email, username, atau password salah.');
+        }
+
+        if ($this->loginThrottle !== null) {
+            $this->loginThrottle->clear($throttleKey);
         }
 
         $this->ensureCanAuthenticate($user);

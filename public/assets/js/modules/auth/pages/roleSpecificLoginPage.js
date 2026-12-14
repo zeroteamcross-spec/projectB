@@ -2,11 +2,13 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { authStore } from "../../../state/authStore.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVideo.js";
+import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { roleSpecificLoginService } from "../services/roleSpecificLoginService.js";
 import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
 import { hostForRole, currentHost } from "../../../core/roleHosts.js";
+import { defaultLoginPath } from "../../../config/authUxConfig.js";
 
 const AUTH_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fafc_44%,#eaf4f9)]";
 
@@ -289,6 +291,25 @@ async function submitRoleLogin(payload, context, config, state, root, getBackgro
     // that misleading flash; it disappears the moment the route swap lands.
     return;
   } catch (error) {
+    if (error?.response?.meta?.google_login_required) {
+      state.isSubmitting = false;
+      render(root, context, config, state, getBackgroundVideoLayer);
+
+      const useGoogle = await confirmDialog({
+        title: "Masuk dengan Google",
+        message: "Akun ini sudah terhubung ke Google, jadi tidak bisa lagi masuk dengan password. Silakan lanjutkan dengan Google.",
+        confirmLabel: "Masuk dengan Google",
+        cancelLabel: "Batal",
+        tone: "info",
+        key: "role-login-google-required",
+      });
+
+      if (useGoogle) {
+        context.router.navigate(defaultLoginPath("buyer"));
+      }
+      return;
+    }
+
     state.fieldErrors = error?.errors && !Array.isArray(error.errors) ? error.errors : {};
     state.error = Object.keys(state.fieldErrors).length
       ? "Periksa kembali isian yang ditandai."

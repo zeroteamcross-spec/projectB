@@ -10,6 +10,13 @@ return [
     // domain utama.
     'cookie_domain' => env('AUTH_COOKIE_DOMAIN', ''),
 
+    // Jeda setelah terlalu banyak password salah, dihitung per akun.
+    'login_throttle' => [
+        'path' => base_path('storage/cache/login-attempts'),
+        'max_attempts' => 10,
+        'lockout_seconds' => 900,
+    ],
+
     'remember_cookie' => [
         'name' => 'remember_me',
         'ttl_days' => 365,

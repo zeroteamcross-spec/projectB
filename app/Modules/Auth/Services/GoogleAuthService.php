@@ -195,8 +195,10 @@ class GoogleAuthService
             'exp' => time() + ((int) config('google.auth.state_cookie.ttl_minutes', 15) * 60),
         ];
 
-        if ($next !== null && $next !== '') {
-            $statePayload['next'] = $next;
+        $nextPath = $this->safeNextPath($next);
+
+        if ($nextPath !== null) {
+            $statePayload['next'] = $nextPath;
         }
 
         // Only buyers are "customers of" a showroom. A bogus or unknown slug
@@ -577,6 +579,12 @@ class GoogleAuthService
             }
 
             $this->repository->upsertIdentity((int) $existing['id'], $profile);
+
+            // Email akun lama tidak pernah diverifikasi: siapa pun yang sudah
+            // masuk memakai passwordnya harus keluar saat pemilik emailnya datang.
+            if (! $existingIdentity && $existing['role'] === 'buyer') {
+                $this->tokens->revokeByUserId((int) $existing['id']);
+            }
 
             return ['user' => $existing, 'is_new' => false];
         }
@@ -1184,11 +1192,13 @@ class GoogleAuthService
 
         $path = trim($path);
 
-        if ($path === '' || $path[0] !== '/' || str_starts_with($path, '//')) {
+        if ($path === '' || $path[0] !== '/' || strpos($path, '//') === 0) {
             return null;
         }
 
-        if (preg_match('/^[a-z][a-z0-9+.-]*:/i', $path) === 1) {
+        // Peramban membaca "\" sebagai "/" dan membuang tab/baris baru, jadi
+        // "/\situs-lain" atau "/<tab>/situs-lain" berakhir di situs lain.
+        if (preg_match('/[\x00-\x1F\x7F\\\\]/', $path) === 1) {
             return null;
         }
 

@@ -24,6 +24,11 @@ class RegisterRequest extends FormRequest
 
     protected function after(array $data, array &$errors): void
     {
+        if (($data['role'] ?? null) === 'buyer') {
+            $errors['role'] = 'Akun pembeli dibuat lewat Masuk dengan Google.';
+            return;
+        }
+
         if (($data['role'] ?? null) !== 'seller') {
             return;
         }

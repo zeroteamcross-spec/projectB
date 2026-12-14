@@ -22,7 +22,7 @@ class ShowroomRegistrationTest extends TestCase
     {
         $this->sellerRegistrationRequiresShowroomSlug();
         $this->sellerRegistrationRequiresShowroomCity();
-        $this->buyerRegistrationIgnoresShowroomRules();
+        $this->buyerCannotRegisterWithPassword();
         $this->showroomFieldLengthsAreValidated();
         $this->registrationStoresNormalizedSlugAndBankDetails();
         $this->routePrefixesComeFromActualRouteDefinitions();
@@ -87,7 +87,7 @@ class ShowroomRegistrationTest extends TestCase
         }, 'showroom.city_name');
     }
 
-    private function buyerRegistrationIgnoresShowroomRules(): void
+    private function buyerCannotRegisterWithPassword(): void
     {
         $request = $this->registerRequest([
             'role' => 'buyer',
@@ -96,8 +96,9 @@ class ShowroomRegistrationTest extends TestCase
             'password' => 'RahasiaKu123',
         ]);
 
-        $payload = (new RegisterRequest($request))->validate();
-        $this->assertSame('buyer', $payload['role']);
+        $this->expectException(ValidationException::class, static function () use ($request): void {
+            (new RegisterRequest($request))->validate();
+        }, 'role');
     }
 
     private function showroomFieldLengthsAreValidated(): void
