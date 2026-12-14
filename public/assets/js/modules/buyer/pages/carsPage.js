@@ -6,6 +6,7 @@ import { CarGridSection } from "../../../ui/sections/carGridSection.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
 import { BuyerDesktopTopNav } from "../components/buyerDesktopTopNav.js";
+import { openBuyerCarDetail } from "../services/buyerHomeShowroomService.js";
 import { buyerState } from "../state/buyerState.js";
 import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
@@ -19,6 +20,10 @@ export function BuyerCarsPage() {
   const actions = {
     navigate(path) {
       currentContext?.router?.navigate(path);
+    },
+    openCar(car) {
+      buyerState.setSelectedCar(car.id);
+      return openBuyerCarDetail(currentContext?.router, car);
     },
   };
 
@@ -93,7 +98,7 @@ function render(root, context, actions) {
       title: "Katalog Mobil",
       description: cars.length ? "Mobil yang tersedia di showroom." : "Daftar mobil sedang dimuat.",
     }),
-    CarGridSection({ cars, onOpenDetail: (car) => buyerState.setSelectedCar(car.id) }),
+    CarGridSection({ cars, onOpenDetail: actions.openCar }),
     BuyerMobileFooterNav({
       activePath,
       items: BUYER_MOBILE_FOOTER_ITEMS,
