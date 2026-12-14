@@ -4,7 +4,7 @@ import { createIcon } from "../theme/iconRegistry.js";
 import { RouteHydrateAlert } from "../ui/composites/routeHydrateAlert.js";
 import { tw } from "../theme/tailwindClasses.js";
 import { applyDesignHook } from "../theme/designStudioHooks.js";
-import { buyerLoginCatalogPath, buyerLoginContextPath, buyerLoginLogoUrl, isBuyerLoginLogoLoading, loadBuyerLoginLogo } from "./buyerLoginBranding.js";
+import { buyerLoginCatalogPath, buyerLoginContextPath, buyerLoginHeaderBackground, buyerLoginLogoUrl, isBuyerLoginLogoLoading, loadBuyerLoginLogo } from "./buyerLoginBranding.js";
 import { renderImpersonationBanner as mountImpersonationBanner } from "./impersonationBanner.js";
 import { loginPathForCurrentHost } from "../core/roleGuard.js";
 import { navigateTo } from "../core/router.js";
@@ -217,6 +217,7 @@ export class PublicShell {
     const showMobileFooter = isBuyerLoggedIn || isShowroomPage;
 
     if (this.headerNode) {
+      this.headerNode.style.background = buyerLoginHeaderBackground(currentPath);
       // Selama status login belum dicek, header (logo + Login) belum
       // ditampilkan: bagi yang sudah login header ini disembunyikan, jadi
       // menampilkannya dulu membuatnya berkedip.
