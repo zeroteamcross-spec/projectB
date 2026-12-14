@@ -20,6 +20,7 @@ use App\Modules\Transactions\Requests\SubmitManualTransferProofRequest;
 use App\Modules\Transactions\Requests\UpdateFulfillmentChecklistRequest;
 use App\Modules\Transactions\Requests\UpdateTransactionStatusRequest;
 use App\Infrastructure\Payment\Midtrans\MidtransCallbackHandler;
+use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\Showrooms\Services\ShowroomService;
 use App\Modules\Transactions\Services\TransactionService;
 
@@ -153,14 +154,10 @@ class TransactionController extends Controller
     public function manualTransferProof(Request $request): Response
     {
         $user = $this->user($request);
-        $file = $this->service->manualTransferProof($user, (int) $request->routeParam('transaction_id'));
 
-        return new Response($file['body'], 200, [
-            'Content-Type' => $file['content_type'],
-            'Content-Disposition' => 'inline; filename="' . $file['filename'] . '"',
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return TransferProofFile::response(
+            $this->service->manualTransferProof($user, (int) $request->routeParam('transaction_id'))
+        );
     }
 
     public function updateStatus(Request $request): JsonResponse

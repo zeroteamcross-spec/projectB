@@ -6,6 +6,7 @@ namespace App\Modules\Users\Services;
 
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Modules\Showrooms\Services\ShowroomService;
 use App\Modules\Users\Repositories\UserRepository;
 
 class UserService
@@ -142,7 +143,7 @@ class UserService
             'selected_plan_billing_period' => $showroom['selected_plan_billing_period'] ?? null,
             'selected_plan_selected_at' => $showroom['selected_plan_selected_at'] ?? null,
             'subscription_payment_status' => $showroom['subscription_payment_status'] ?? 'unpaid',
-            'subscription_proof_path' => $showroom['subscription_proof_path'] ?? null,
+            'subscription_proof_path' => ShowroomService::subscriptionProofUrl($showroom),
             'subscription_proof_note' => $showroom['subscription_proof_note'] ?? null,
             'subscription_proof_submitted_at' => $showroom['subscription_proof_submitted_at'] ?? null,
             'subscription_confirmed_at' => $showroom['subscription_confirmed_at'] ?? null,

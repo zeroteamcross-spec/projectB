@@ -705,6 +705,20 @@ class ShowroomRepository
         ]);
     }
 
+    public function findSubscriptionPaymentProofPath(int $showroomId, int $paymentId): ?string
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT proof_path FROM showroom_subscription_payments
+             WHERE id = :id
+             AND showroom_id = :showroom_id
+             LIMIT 1'
+        );
+        $stmt->execute(['id' => $paymentId, 'showroom_id' => $showroomId]);
+        $path = $stmt->fetchColumn();
+
+        return is_string($path) ? $path : null;
+    }
+
     public function findSubscriptionPaymentHistory(int $showroomId): array
     {
         $stmt = $this->pdo->prepare(

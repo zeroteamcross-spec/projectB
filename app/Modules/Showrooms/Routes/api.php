@@ -74,6 +74,9 @@ return static function (Router $router): void {
         $router->post('/{id}/subscription/confirm', [ShowroomController::class, 'confirmSubscriptionPayment']);
         $router->post('/{id}/subscription/reject', [ShowroomController::class, 'rejectSubscriptionPayment']);
         $router->get('/{id}/subscription/history', [ShowroomController::class, 'subscriptionHistoryForAdmin']);
+        // Dipakai owner dan admin: ShowroomPolicy::ensureOwnedByUser() meloloskan keduanya.
+        $router->get('/{id}/subscription/proof', [ShowroomController::class, 'subscriptionProof']);
+        $router->get('/{id}/subscription/history/{payment_id}/proof', [ShowroomController::class, 'subscriptionHistoryProof']);
         $router->get('/{id}', [ShowroomController::class, 'show']);
     }, [AuthenticatedUserMiddleware::class]);
 };

@@ -705,10 +705,12 @@ function serveStorageUpload(string $basePath): bool
         return true;
     }
 
-    // Bukti transfer hanya dibuka lewat /api/transactions/{id}/manual-transfer/proof,
-    // yang memeriksa siapa yang meminta. Diperiksa dari lokasi berkas yang
-    // sebenarnya, supaya bentuk alamat seperti "./transactions" ikut tertutup.
-    if (strpos($file, $root . DIRECTORY_SEPARATOR . 'transactions' . DIRECTORY_SEPARATOR) === 0) {
+    // Bukti transfer (transaksi dan langganan showroom) hanya dibuka lewat
+    // endpoint API-nya, yang memeriksa siapa yang meminta. Diperiksa dari
+    // lokasi berkas yang sebenarnya, supaya bentuk alamat seperti
+    // "./transactions" ikut tertutup.
+    $storedPath = str_replace(DIRECTORY_SEPARATOR, '/', substr($file, strlen($root) + 1));
+    if (preg_match('#^(transactions|showrooms/[^/]+/subscription)/#', $storedPath) === 1) {
         http_response_code(404);
         return true;
     }

@@ -10,6 +10,7 @@ use App\Core\Exceptions\ValidationException;
 use App\Infrastructure\Payment\PaymentProviderException;
 use App\Infrastructure\Payment\PaymentProviderInterface;
 use App\Infrastructure\Storage\StorageServiceInterface;
+use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\Affiliate\Services\AffiliateService;
 use App\Modules\Auth\Services\AuthService;
 use App\Modules\Email\Services\TransactionPaymentEmailService;
@@ -2058,30 +2059,11 @@ class TransactionService
         $transaction = $this->requireTransaction($transactionId);
         TransactionPolicy::ensureCanView($user, $transaction);
 
-        $proofPath = trim((string) ($transaction['manual_transfer_proof_path'] ?? ''));
-        $body = $proofPath !== '' ? $this->storage->read($proofPath) : null;
-
-        if ($body === null) {
-            throw new NotFoundException('Bukti transfer tidak ditemukan.');
-        }
-
-        $extensions = [
-            'image/jpeg' => 'jpg',
-            'image/png' => 'png',
-            'image/webp' => 'webp',
-            'application/pdf' => 'pdf',
-        ];
-        $contentType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($body);
-
-        if (! isset($extensions[$contentType])) {
-            throw new NotFoundException('Bukti transfer tidak ditemukan.');
-        }
-
-        return [
-            'body' => $body,
-            'content_type' => $contentType,
-            'filename' => 'bukti-transfer-' . $transactionId . '.' . $extensions[$contentType],
-        ];
+        return TransferProofFile::read(
+            $this->storage,
+            $transaction['manual_transfer_proof_path'] ?? null,
+            'bukti-transfer-' . $transactionId
+        );
     }
 
     public function updateStatus(array $user, int $transactionId, array $data): array

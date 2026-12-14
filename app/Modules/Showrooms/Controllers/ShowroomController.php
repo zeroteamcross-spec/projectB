@@ -7,7 +7,9 @@ namespace App\Modules\Showrooms\Controllers;
 use App\Core\Controller;
 use App\Core\JsonResponse;
 use App\Core\Request;
+use App\Core\Response;
 use App\Infrastructure\Payment\Midtrans\MidtransCallbackHandler;
+use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\MasterData\Requests\UploadAppIconRequest;
 use App\Modules\MasterData\Services\MasterAssetService;
 use App\Modules\Showrooms\Requests\DeactivateShowroomRequest;
@@ -202,6 +204,22 @@ class ShowroomController extends Controller
         return JsonResponse::success([
             'showroom' => $this->service->submitSubscriptionProofFor($user, (int) $request->routeParam('id'), $payload),
         ], 'Bukti transfer berhasil diunggah.');
+    }
+
+    public function subscriptionProof(Request $request): Response
+    {
+        return TransferProofFile::response(
+            $this->service->subscriptionProof($this->user($request), (int) $request->routeParam('id'))
+        );
+    }
+
+    public function subscriptionHistoryProof(Request $request): Response
+    {
+        return TransferProofFile::response($this->service->subscriptionProof(
+            $this->user($request),
+            (int) $request->routeParam('id'),
+            (int) $request->routeParam('payment_id')
+        ));
     }
 
     public function confirmSubscriptionPayment(Request $request): JsonResponse

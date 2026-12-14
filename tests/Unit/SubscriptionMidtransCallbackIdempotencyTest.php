@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Core\Exceptions\ForbiddenException;
+use App\Core\Exceptions\NotFoundException;
 use App\Infrastructure\Payment\Midtrans\MidtransHttpClient;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\MasterData\Services\MasterDataService;
@@ -25,6 +27,55 @@ class SubscriptionMidtransCallbackIdempotencyTest extends TestCase
         $this->repeatedSettlementExtendsOnce();
         $this->newVirtualAccountForRenewalIsProcessed();
         $this->legacyRowWithStalePaidMarkIsProcessedOnce();
+        $this->proofOpensOnlyForTheOwnerAndAdmins();
+    }
+
+    private function proofOpensOnlyForTheOwnerAndAdmins(): void
+    {
+        [$pdo, $service, $repository] = $this->fixture();
+        $this->insertShowroom($pdo, '', null, null);
+        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, name, is_active, subscription_proof_path) VALUES (2, 8, 'lain', 'Lain', 1, NULL)");
+        $owner = ['id' => 7, 'role' => 'seller'];
+        $admin = ['id' => 99, 'role' => 'admin'];
+
+        $this->assertSame(null, $service->mine($owner)['subscription_proof_path']);
+        $this->expectException(NotFoundException::class, static function () use ($service, $owner): void {
+            $service->subscriptionProof($owner, 1);
+        });
+
+        $pdo->exec("UPDATE showrooms SET subscription_proof_path = '/storage/uploads/showrooms/1/subscription/baru.png' WHERE id = 1");
+        $pdo->exec("INSERT INTO showroom_subscription_payments (id, showroom_id, payment_method, proof_path, status) VALUES
+            (5, 1, 'manual', '/storage/uploads/showrooms/1/subscription/lama.png', 'rejected'),
+            (6, 1, 'midtrans', NULL, 'paid')");
+
+        $this->assertSame('/api/showrooms/1/subscription/proof', $service->mine($owner)['subscription_proof_path']);
+        $this->assertSame(
+            [5 => '/api/showrooms/1/subscription/history/5/proof', 6 => null],
+            array_column($service->subscriptionHistoryForAdmin($admin, 1), 'proof_path', 'id')
+        );
+
+        foreach ([$owner, $admin, ['id' => 98, 'role' => 'super_admin']] as $user) {
+            $this->assertSame('bukti-langganan-1.png', $service->subscriptionProof($user, 1)['filename']);
+            $this->assertSame('bukti-langganan-1-5.png', $service->subscriptionProof($user, 1, 5)['filename']);
+        }
+
+        foreach ([
+            ['id' => 8, 'role' => 'seller'],
+            ['id' => 9, 'role' => 'seller_staff', 'staff_showroom_id' => 1],
+            ['id' => 10, 'role' => 'affiliate_admin'],
+            ['id' => 11, 'role' => 'buyer'],
+        ] as $user) {
+            foreach ([null, 5] as $paymentId) {
+                $this->expectException(ForbiddenException::class, static function () use ($service, $user, $paymentId): void {
+                    $service->subscriptionProof($user, 1, $paymentId);
+                });
+            }
+        }
+
+        // Baris riwayat showroom lain tidak bisa diambil lewat showroom sendiri.
+        $this->expectException(NotFoundException::class, static function () use ($service): void {
+            $service->subscriptionProof(['id' => 8, 'role' => 'seller'], 2, 5);
+        });
     }
 
     private function repeatedSettlementExtendsOnce(): void

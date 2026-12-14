@@ -9,6 +9,7 @@ use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Infrastructure\Payment\Midtrans\MidtransHttpClient;
 use App\Infrastructure\Storage\StorageServiceInterface;
+use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Email\Services\SubscriptionPaymentEmailService;
@@ -836,6 +837,37 @@ class ShowroomService
         return $this->serializeSubscriptionHistory($this->showrooms->findSubscriptionPaymentHistory($showroomId));
     }
 
+    /**
+     * Bukti transfer paket: siklus berjalan, atau satu baris riwayat kalau
+     * $paymentId diisi. Urusan billing, jadi staf showroom tidak termasuk.
+     */
+    public function subscriptionProof(array $user, int $showroomId, ?int $paymentId = null): array
+    {
+        $showroom = $this->showrooms->findById($showroomId);
+
+        if (! $showroom) {
+            throw new NotFoundException('Showroom tidak ditemukan.');
+        }
+
+        ShowroomPolicy::ensureOwnedByUser($showroom, $user);
+
+        return TransferProofFile::read(
+            $this->storage,
+            $paymentId === null
+                ? ($showroom['subscription_proof_path'] ?? null)
+                : $this->showrooms->findSubscriptionPaymentProofPath($showroomId, $paymentId),
+            'bukti-langganan-' . $showroomId . ($paymentId === null ? '' : '-' . $paymentId)
+        );
+    }
+
+    /** Alamat bukti untuk respons API; alamat berkasnya sendiri tidak dibuka ke publik. */
+    public static function subscriptionProofUrl(array $showroom): ?string
+    {
+        return trim((string) ($showroom['subscription_proof_path'] ?? '')) !== ''
+            ? '/api/showrooms/' . (int) $showroom['id'] . '/subscription/proof'
+            : null;
+    }
+
     public function subscriptionHistoryForAdmin(array $actor, int $showroomId): array
     {
         AuthPolicy::requireAdmin($actor);
@@ -883,7 +915,9 @@ class ShowroomService
                 'plan_price' => isset($row['plan_price']) ? (float) $row['plan_price'] : null,
                 'plan_billing_period' => $row['plan_billing_period'] ?? null,
                 'payment_method' => $row['payment_method'] ?? 'manual',
-                'proof_path' => $row['proof_path'] ?? null,
+                'proof_path' => trim((string) ($row['proof_path'] ?? '')) !== ''
+                    ? '/api/showrooms/' . (int) $row['showroom_id'] . '/subscription/history/' . (int) $row['id'] . '/proof'
+                    : null,
                 'proof_note' => $row['proof_note'] ?? null,
                 'proof_submitted_at' => $row['proof_submitted_at'] ?? null,
                 'midtrans_order_id' => $row['midtrans_order_id'] ?? null,
@@ -1513,7 +1547,7 @@ class ShowroomService
             'selected_plan_staff_limit' => (int) ($showroom['selected_plan_staff_limit'] ?? 0),
             'selected_plan_selected_at' => $showroom['selected_plan_selected_at'] ?? null,
             'subscription_payment_status' => $showroom['subscription_payment_status'] ?? 'unpaid',
-            'subscription_proof_path' => $showroom['subscription_proof_path'] ?? null,
+            'subscription_proof_path' => self::subscriptionProofUrl($showroom),
             'subscription_proof_note' => $showroom['subscription_proof_note'] ?? null,
             'subscription_proof_submitted_at' => $showroom['subscription_proof_submitted_at'] ?? null,
             'subscription_confirmed_at' => $showroom['subscription_confirmed_at'] ?? null,
