@@ -17,6 +17,7 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
   const state = {
     isSubmitting: false,
     error: "",
+    fieldErrors: {},
   };
 
   const getBackgroundVideoLayer = () => {
@@ -32,6 +33,7 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     bootstrap() {
       state.isSubmitting = false;
       state.error = "";
+      state.fieldErrors = {};
     },
     mount(context) {
       root = document.createElement("div");
@@ -85,6 +87,7 @@ function render(root, context, config, state, getBackgroundVideoLayer) {
       config,
       isSubmitting: state.isSubmitting,
       error: state.error,
+      fieldErrors: state.fieldErrors,
       onSubmit: (payload) => submitRoleLogin(payload, context, config, state, root, getBackgroundVideoLayer),
     }));
   }
@@ -118,7 +121,7 @@ function backToLandingButton(router) {
   return button;
 }
 
-function loginPanel({ config, isSubmitting, error, onSubmit }) {
+function loginPanel({ config, isSubmitting, error, fieldErrors, onSubmit }) {
   const section = document.createElement("section");
   section.id = `role_login_${config.slug}_panel`;
   section.className = "relative grid gap-5 overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/80 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl transition duration-300 sm:p-6";
@@ -141,11 +144,11 @@ function loginPanel({ config, isSubmitting, error, onSubmit }) {
   lockNote.className = "rounded-2xl bg-[var(--pb-surface-muted)] px-3 py-2 text-center text-xs leading-6 text-gray-600";
   lockNote.textContent = ``;
 
-  section.append(iconWrap, header, lockNote, loginForm({ config, isSubmitting, error, onSubmit }));
+  section.append(iconWrap, header, lockNote, loginForm({ config, isSubmitting, error, fieldErrors, onSubmit }));
   return section;
 }
 
-function loginForm({ config, isSubmitting, error, onSubmit }) {
+function loginForm({ config, isSubmitting, error, fieldErrors = {}, onSubmit }) {
   const form = document.createElement("form");
   form.className = "grid gap-3";
   const isBuyer = config.role === "buyer";
@@ -156,8 +159,9 @@ function loginForm({ config, isSubmitting, error, onSubmit }) {
       label: isBuyer ? "Username atau email" : "Email",
       type: isBuyer ? "text" : "email",
       placeholder: config.emailPlaceholder,
+      error: fieldErrors.email || fieldErrors.buyer_username,
     }),
-    field({ id: `role_login_${config.slug}_password_input`, name: "password", label: "Password", type: "password", placeholder: "Password akun" }),
+    field({ id: `role_login_${config.slug}_password_input`, name: "password", label: "Password", type: "password", placeholder: "Password akun", error: fieldErrors.password }),
   );
 
   if (error) {
@@ -223,7 +227,7 @@ function activeSessionPanel({ config, router }) {
   return section;
 }
 
-function field({ id, name, label, type = "text", placeholder = "" }) {
+function field({ id, name, label, type = "text", placeholder = "", error = "" }) {
   const wrap = document.createElement("label");
   wrap.className = "grid gap-1.5 text-xs font-semibold text-gray-700";
   wrap.textContent = label;
@@ -237,12 +241,26 @@ function field({ id, name, label, type = "text", placeholder = "" }) {
   input.className = "min-h-11 min-w-0 w-full rounded-2xl border border-gray-200 bg-white/90 px-4 py-2.5 text-xs text-gray-950 outline-none transition duration-200 placeholder:text-[var(--pb-text-muted)] focus:border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] focus:bg-white focus:ring-4 focus:ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]";
 
   wrap.append(input);
+
+  // Alasan penolakan dari server, tepat di bawah kolomnya.
+  if (error) {
+    const message = document.createElement("span");
+    message.id = `${id}_error`;
+    message.className = "text-[10px] font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
+    message.textContent = error;
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", message.id);
+    input.style.borderColor = "color-mix(in srgb, var(--pb-danger) 42%, white)";
+    wrap.append(message);
+  }
+
   return wrap;
 }
 
 async function submitRoleLogin(payload, context, config, state, root, getBackgroundVideoLayer) {
   state.isSubmitting = true;
   state.error = "";
+  state.fieldErrors = {};
   render(root, context, config, state, getBackgroundVideoLayer);
 
   try {
@@ -267,7 +285,10 @@ async function submitRoleLogin(payload, context, config, state, root, getBackgro
     // that misleading flash; it disappears the moment the route swap lands.
     return;
   } catch (error) {
-    state.error = error.message || "Login gagal.";
+    state.fieldErrors = error?.errors && !Array.isArray(error.errors) ? error.errors : {};
+    state.error = Object.keys(state.fieldErrors).length
+      ? "Periksa kembali isian yang ditandai."
+      : (error.message || "Login gagal.");
     showToast(state.error, {
       type: "error",
       key: `role-login-${config.slug}-error`,
