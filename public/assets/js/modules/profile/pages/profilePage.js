@@ -15,9 +15,9 @@ import { formatDate } from "../../../utils/formatDate.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../../buyer/components/buyerMobileFooterNav.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
-import { publicContextService } from "../../public/services/publicContextService.js";
 
 const PROFILE_MODAL_KEY = "profile-edit-modal";
 const PASSWORD_MODAL_KEY = "profile-password-modal";
@@ -883,21 +883,10 @@ function openLogoutConfirmModal() {
  */
 function logoutRedirectPath(role) {
   if (role === "buyer") {
-    // The durable signal: which showroom this buyer is a customer of,
-    // recorded in users.home_showroom_id the last time they logged in
-    // through that showroom's /s/<slug>/login. This is what makes them
-    // "a customer of that showroom" in the SaaS sense, not just whichever
-    // catalog page happens to be open right now.
-    const homeSlug = authStore.user()?.home_showroom_slug;
-    if (homeSlug) {
-      return `/${encodeURIComponent(homeSlug)}`;
-    }
-
-    // Falls back to the in-session catalog context for buyers who never
-    // logged in through a showroom link (e.g. a password account predating
-    // this feature, or a generic Google login) but are browsing one now.
-    const activeSlug = publicContextService.activeShowroom()?.slug;
-    return activeSlug ? `/${encodeURIComponent(activeSlug)}` : "/";
+    // The showroom this visitor viewed last; the account's own showroom is
+    // only the fallback (see buyerDesignShowroom.js).
+    const slug = buyerDesignShowroomSlug(authStore.user());
+    return slug ? `/${encodeURIComponent(slug)}` : "/";
   }
 
   if (role === "affiliate_admin") {

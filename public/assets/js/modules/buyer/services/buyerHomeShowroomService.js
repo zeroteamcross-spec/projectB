@@ -2,20 +2,18 @@ import { authStore } from "../../../state/authStore.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { carsResource } from "../../../resources/carsResource.js";
 import { publicContextService } from "../../public/services/publicContextService.js";
-import { buyerDesignContextPath } from "../../../utils/buyerDesignShowroom.js";
+import { buyerDesignContextPath, buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
 import { fetchShowroomByContextPath } from "../../../utils/publicContextShowroom.js";
 
-// Data showroom "rumah" buyer untuk Home mobile (logo header, Koleksi
-// Terbaru, tombol Pesan). Sengaja hanya MEMBACA lewat validateSlug, tanpa
+// Data showroom untuk Home mobile (logo header, Koleksi Terbaru, tombol
+// Pesan): showroom yang terakhir dilihat, lihat buyerDesignShowroom.js. Sengaja hanya MEMBACA lewat validateSlug, tanpa
 // activateShowroomBySlug(): mengaktifkan showroom mengosongkan konteks
 // affiliate yang sedang aktif, dan itu mengubah atribusi marketing buyer.
 let cachedSlug = "";
 let cachedPromise = null;
 
 export function buyerHomeShowroomSlug() {
-  return String(authStore.user()?.home_showroom_slug || publicContextService.customDomainShowroomSlug() || "")
-    .trim()
-    .toLowerCase();
+  return buyerDesignShowroomSlug(authStore.user());
 }
 
 export function loadBuyerHomeShowroom({ signal } = {}) {
@@ -55,9 +53,7 @@ let headerPromise = null;
 /**
  * Showroom untuk tampilan header buyer (logo, nama, warna): mengikuti
  * showroom yang dibuka, siapa pun yang login (buyerDesignContextPath).
- * Showroom milik akun hanya cadangan. Sengaja terpisah dari
- * loadBuyerHomeShowroom(): Koleksi Terbaru dan tujuan WhatsApp tetap
- * mengikuti showroom milik akun.
+ * Showroom milik akun hanya cadangan.
  */
 export async function loadBuyerHeaderShowroom() {
   const path = buyerDesignContextPath(authStore.user());

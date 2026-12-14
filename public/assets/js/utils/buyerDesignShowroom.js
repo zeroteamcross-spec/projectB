@@ -1,13 +1,11 @@
 import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from "./lastViewedPublicContext.js";
 
 /**
- * Alamat showroom yang menentukan TAMPILAN halaman buyer (logo, nama, warna,
- * judul dan ikon tab). Desain mengikuti showroom, bukan akun: domain
- * showroom, lalu showroom yang terakhir dibuka di perangkat ini. Showroom
- * milik akun hanya cadangan bila keduanya tidak ada.
- *
- * Khusus tampilan. Koleksi Terbaru, menu Katalog, tujuan WhatsApp, dan
- * logout punya aturannya sendiri.
+ * Alamat showroom untuk halaman buyer: tampilan (logo, nama, warna, judul dan
+ * ikon tab), Koleksi Terbaru, menu Katalog, tujuan WhatsApp, dan logout.
+ * Semuanya mengikuti showroom yang terakhir dilihat di perangkat ini, bukan
+ * akun. Di domain milik showroom selalu showroom itu. Showroom milik akun
+ * hanya cadangan bila belum ada showroom yang dilihat.
  */
 export function buyerDesignContextPath(user) {
   const domainSlug = typeof window === "undefined"

@@ -5,8 +5,8 @@ import { navigateTo } from "../core/router.js";
 
 /**
  * Klik logo header/sidebar membuka katalog publik showroom -- tapi "showroom
- * milik sendiri" berarti hal berbeda per role: buyer adalah pelanggan satu
- * showroom (users.home_showroom_slug), marketing mempromosikan satu showroom
+ * milik sendiri" berarti hal berbeda per role: buyer memakai
+ * showroom yang terakhir dilihat (buyerDesignShowroom.js), marketing mempromosikan satu showroom
  * (affiliate.showroom.slug dari /affiliate/me). Seller sengaja tidak
  * termasuk di sini -- dashboard mereka sendiri sudah jadi tujuan default.
  */
@@ -23,8 +23,7 @@ export async function navigateToOwnShowroom() {
   const role = authStore.role();
 
   if (role === "buyer") {
-    const slug = String(authStore.user()?.home_showroom_slug ?? "").trim();
-    const path = slug ? `/${encodeURIComponent(slug)}` : getBuyerShowroomCatalogUrl();
+    const path = getBuyerShowroomCatalogUrl();
     if (path) {
       navigateTo(path);
     }
