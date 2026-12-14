@@ -215,7 +215,7 @@ export class PublicShell {
     const isShowroomPage = /^\/(?:s|showrooms)\/[^/]+/.test(currentPath)
       || Boolean(bareShowroomSlugFromPath(currentPath))
       || Boolean(isCustomDomainShowroomPage);
-    const showMobileFooter = isBuyerLoggedIn || isShowroomPage;
+    const showMobileFooter = !isLoginPath(currentPath) && (isBuyerLoggedIn || isShowroomPage);
 
     if (this.headerNode) {
       // Selama status login belum dicek, header (logo + Login) belum
@@ -257,6 +257,11 @@ export class PublicShell {
   dispose() {
     this.unsubscribe?.();
   }
+}
+
+/** Semua halaman login: "/{showroom}/login", "/login/...", "/google-login/...". */
+function isLoginPath(path) {
+  return /^\/(?:(?:google-)?login(?:\/|$)|[^/]+\/login\/?$)/.test(String(path ?? ""));
 }
 
 function tanpaTombolLogin() {
