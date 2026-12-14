@@ -462,7 +462,7 @@ function summarizeTransactions(transactions) {
     if (bucket in summary) {
       summary[bucket] += 1;
     }
-    if (bucket !== "done") {
+    if (bucket === "waiting" || bucket === "process") {
       summary.active += 1;
     }
   });

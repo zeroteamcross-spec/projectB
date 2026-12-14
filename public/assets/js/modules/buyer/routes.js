@@ -85,7 +85,7 @@ export const buyerRoutes = [
       working: [
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 100 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
         },
         {
           key: "profile",
@@ -121,7 +121,7 @@ export const buyerRoutes = [
       working: [
         {
           key: "catalog",
-          loader: ({ query, signal }) => carsResource.list({ limit: 24, ...query, listing_status: "published" }, { signal }),
+          loader: ({ query, signal }) => carsResource.list({ limit: 100, ...query, listing_status: "published" }, { signal }),
         },
       ],
     },
@@ -137,7 +137,7 @@ export const buyerRoutes = [
       working: [
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 100 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
         },
       ],
     },

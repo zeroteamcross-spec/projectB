@@ -26,6 +26,15 @@ const STATUS_FILTERS = [
   { id: "done", label: "Selesai", icon: "circleCheck" },
 ];
 
+// Transaksi yang berakhir tanpa menjadi pembelian: tidak punya progres bayar.
+const ENDED_WITHOUT_PURCHASE_NOTES = {
+  expired: "Waktu pembayaran habis",
+  cancelled: "Transaksi dibatalkan",
+  returned: "Transaksi diretur showroom",
+  failed: "Pembayaran gagal",
+  refunded: "Dana sudah dikembalikan",
+};
+
 export function BuyerTransactionsPage() {
   let root = null;
   let unsubscribe = null;
@@ -369,6 +378,11 @@ function transactionMetaRow(transaction) {
 }
 
 function paymentProgress(transaction) {
+  const endedNote = ENDED_WITHOUT_PURCHASE_NOTES[String(transaction.transaction_status ?? "").trim().toLowerCase()];
+  if (endedNote) {
+    return textNode("p", "text-[10px] font-bold text-[var(--pb-text-muted)]", endedNote);
+  }
+
   const status = statusBucket(transaction.transaction_status);
   const percent = status === "done" ? 100 : status === "process" ? 66 : status === "waiting" ? 34 : 18;
   const wrap = document.createElement("section");
@@ -625,7 +639,7 @@ function summarizeTransactions(transactions) {
     if (bucket in summary) {
       summary[bucket] += 1;
     }
-    if (bucket !== "done") {
+    if (bucket === "waiting" || bucket === "process") {
       summary.active += 1;
     }
   });

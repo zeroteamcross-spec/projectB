@@ -103,12 +103,18 @@ function render(root, context, state, startPolling) {
   const card = document.createElement("div");
   card.className = "grid gap-5 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/86 p-5 shadow-[0_34px_100px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-8";
 
+  // Login Google yang gagal atau dibatalkan. Hanya pembeli yang memakai Google,
+  // kecuali server menandai alurnya sebagai showroom.
+  const isBuyerLoginError = context.query?.status === "error" && context.query?.role !== "seller";
+
   if (!isPendingApproval) {
-    card.append(header());
+    card.append(isBuyerLoginError ? buyerErrorHeader() : header());
   }
 
   if (state.loading) {
     card.append(text("Memeriksa status Google Login..."));
+  } else if (isBuyerLoginError) {
+    card.append(messageBox(state.error || "Login Google gagal.", "error"), navButton("Kembali ke halaman login", () => context.router.navigate(defaultLoginPath("buyer"))));
   } else if (state.error) {
     card.append(messageBox(state.error, "error"), navButton("Kembali ke Google Login Showroom", () => context.router.navigate("/google-login/seller")));
   } else if (isPendingApproval) {
@@ -125,21 +131,37 @@ function render(root, context, state, startPolling) {
   root.replaceChildren(panel);
 }
 
+function buyerErrorHeader() {
+  return pageHeader({
+    eyebrow: "Login Google",
+    title: "Login belum berhasil",
+    body: "Anda belum masuk. Silakan coba lagi dari halaman login.",
+  });
+}
+
 function header() {
+  return pageHeader({
+    eyebrow: "Google profile completion",
+    title: "Lengkapi Data Google Login",
+    body: "Showroom wajib melengkapi WhatsApp format 62 dan data showroom sebelum proses approval admin.",
+  });
+}
+
+function pageHeader({ eyebrow: eyebrowText, title: titleText, body: bodyText }) {
   const headerEl = document.createElement("header");
   headerEl.className = "grid gap-2";
 
   const eyebrow = document.createElement("p");
   eyebrow.className = "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]";
-  eyebrow.textContent = "Google profile completion";
+  eyebrow.textContent = eyebrowText;
 
   const title = document.createElement("h1");
   title.className = "text-2xl font-black tracking-[-0.04em] text-gray-950";
-  title.textContent = "Lengkapi Data Google Login";
+  title.textContent = titleText;
 
   const body = document.createElement("p");
   body.className = "text-xs leading-7 text-gray-600";
-  body.textContent = "Showroom wajib melengkapi WhatsApp format 62 dan data showroom sebelum proses approval admin.";
+  body.textContent = bodyText;
 
   headerEl.append(eyebrow, title, body);
   return headerEl;
