@@ -6,6 +6,8 @@ namespace App\Modules\Affiliate\Services;
 
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Infrastructure\Storage\StorageServiceInterface;
+use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\Affiliate\Mappers\AffiliateMapper;
 use App\Modules\Affiliate\Policies\AffiliatePolicy;
 use App\Modules\Affiliate\Repositories\AffiliateClickLogRepository;
@@ -33,6 +35,8 @@ class AffiliateService
 
     private ?NotificationService $notificationService;
 
+    private ?StorageServiceInterface $storage;
+
     public function __construct(
         PDO $pdo,
         AffiliateRepository $repository,
@@ -40,7 +44,8 @@ class AffiliateService
         AffiliateCommissionLedgerRepository $ledgers,
         AffiliateCommissionRuleRepository $commissionRules,
         AffiliateSettlementRepository $settlements,
-        ?NotificationService $notificationService = null
+        ?NotificationService $notificationService = null,
+        ?StorageServiceInterface $storage = null
     ) {
         $this->pdo = $pdo;
         $this->repository = $repository;
@@ -49,6 +54,7 @@ class AffiliateService
         $this->commissionRules = $commissionRules;
         $this->settlements = $settlements;
         $this->notificationService = $notificationService;
+        $this->storage = $storage;
     }
 
     public function create(array $user, array $data): array
@@ -1034,17 +1040,37 @@ class AffiliateService
     public function settlementDetail(array $user, int $batchId): array
     {
         $batch = $this->settlementWithRelations($batchId);
-
-        if (($user['role'] ?? null) === 'affiliate_admin') {
-            $affiliate = $this->repository->findByUserId((int) $user['id']);
-            if (! $affiliate || (int) $affiliate['id'] !== (int) $batch['affiliate_id']) {
-                throw new NotFoundException('Settlement affiliate tidak ditemukan.');
-            }
-        } else {
-            AffiliatePolicy::ensureCanManageSettlement($user);
-        }
+        $this->ensureCanViewSettlement($user, $batch);
 
         return AffiliateMapper::settlement($batch);
+    }
+
+    /** Foto bukti pembayaran komisi yang tersimpan di server ini. */
+    public function settlementProof(array $user, int $batchId): array
+    {
+        $batch = $this->requireSettlementBatch($batchId);
+        $this->ensureCanViewSettlement($user, $batch);
+
+        $path = (string) ($batch['proof_file_url'] ?? '');
+        if ($this->storage === null || ! AffiliateMapper::isStoredSettlementProof($path)) {
+            throw new NotFoundException('Bukti transfer tidak ditemukan.');
+        }
+
+        return TransferProofFile::read($this->storage, $path, 'bukti-komisi-' . $batchId);
+    }
+
+    private function ensureCanViewSettlement(array $user, array $batch): void
+    {
+        if (($user['role'] ?? null) !== 'affiliate_admin') {
+            AffiliatePolicy::ensureCanManageSettlement($user);
+
+            return;
+        }
+
+        $affiliate = $this->repository->findByUserId((int) $user['id']);
+        if (! $affiliate || (int) $affiliate['id'] !== (int) $batch['affiliate_id']) {
+            throw new NotFoundException('Settlement affiliate tidak ditemukan.');
+        }
     }
 
     private function ensureValidUsers(int $affiliateUserId, int $sellerUserId): void

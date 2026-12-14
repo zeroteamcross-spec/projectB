@@ -334,7 +334,7 @@ class ManualTransferPaymentTest extends TestCase
     private function proofFileIsNotServedByItsDirectAddress(): void
     {
         $entry = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
-        $guard = strpos($entry, "preg_match('#^(transactions|showrooms/[^/]+/subscription)/#'");
+        $guard = strpos($entry, "preg_match('#^(transactions|settlements|showrooms/[^/]+/subscription)/#'");
         $this->assertTrue($guard !== false && $guard < strpos($entry, 'readfile($file)'), 'Transfer proofs must not be public files.');
 
         $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'storage-read-' . bin2hex(random_bytes(6));
@@ -602,6 +602,7 @@ class FakeManualTransferStorageService implements StorageServiceInterface
 
         return [
             '/storage/uploads/transactions/1/manual-transfer/bukti.png' => $png,
+            '/storage/uploads/settlements/bukti-settlement-5.png' => $png,
             '/storage/uploads/showrooms/1/subscription/lama.png' => $png,
             '/storage/uploads/showrooms/1/subscription/baru.png' => $png,
             '/storage/uploads/transactions/1/manual-transfer/halaman.png' => '<html><script>alert(1)</script></html>',

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Core\Exceptions\ForbiddenException;
+use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Modules\Affiliate\Mappers\AffiliateMapper;
 use App\Modules\Affiliate\Repositories\AffiliateClickLogRepository;
 use App\Modules\Affiliate\Repositories\AffiliateCommissionLedgerRepository;
 use App\Modules\Affiliate\Repositories\AffiliateCommissionRuleRepository;
@@ -27,6 +30,63 @@ class AffiliateCommissionVoidTest extends TestCase
         $this->returnIsRefusedAfterCommissionWasPaidOut();
         $this->accruedCommissionIsVoidedOnReturn();
         $this->batchStatusChangeOnlyMovesPendingLedgers();
+        $this->settlementProofOpensOnlyForItsMarketingAndAdmins();
+    }
+
+    private function settlementProofOpensOnlyForItsMarketingAndAdmins(): void
+    {
+        $pdo = $this->sqlite();
+        $affiliates = new class ($pdo) extends AffiliateRepository {
+            public function findByUserId(int $userId): ?array
+            {
+                return [20 => ['id' => 1], 21 => ['id' => 2]][$userId] ?? null;
+            }
+        };
+        $settlements = new class ($pdo) extends AffiliateSettlementRepository {
+            public function findBatchById(int $batchId): ?array
+            {
+                $proofs = [5 => '/storage/uploads/settlements/bukti-settlement-5.png', 6 => 'https://example.test/bukti.jpg', 7 => null];
+
+                return array_key_exists($batchId, $proofs)
+                    ? ['id' => $batchId, 'affiliate_id' => 1, 'proof_file_url' => $proofs[$batchId]]
+                    : null;
+            }
+        };
+        $service = new AffiliateService(
+            $pdo,
+            $affiliates,
+            new AffiliateClickLogRepository($pdo),
+            new AffiliateCommissionLedgerRepository($pdo),
+            new AffiliateCommissionRuleRepository($pdo),
+            $settlements,
+            null,
+            new FakeManualTransferStorageService()
+        );
+
+        foreach ([['id' => 20, 'role' => 'affiliate_admin'], ['id' => 1, 'role' => 'admin'], ['id' => 2, 'role' => 'super_admin']] as $user) {
+            $this->assertSame('bukti-komisi-5.png', $service->settlementProof($user, 5)['filename']);
+        }
+
+        $this->expectException(NotFoundException::class, static function () use ($service): void {
+            $service->settlementProof(['id' => 21, 'role' => 'affiliate_admin'], 5);
+        });
+        foreach (['seller', 'seller_staff', 'buyer'] as $role) {
+            $this->expectException(ForbiddenException::class, static function () use ($service, $role): void {
+                $service->settlementProof(['id' => 30, 'role' => $role], 5);
+            });
+        }
+        foreach ([6, 7, 8] as $batchId) {
+            $this->expectException(NotFoundException::class, static function () use ($service, $batchId): void {
+                $service->settlementProof(['id' => 1, 'role' => 'admin'], $batchId);
+            });
+        }
+
+        $url = static fn (?string $proof): ?string => AffiliateMapper::settlement([
+            'id' => 5, 'affiliate_id' => 1, 'requested_amount' => 1, 'ledger_count' => 1, 'status' => 'settled', 'proof_file_url' => $proof,
+        ])['proof_file_url'];
+        $this->assertSame('/api/affiliate/settlements/5/proof', $url('/storage/uploads/settlements/bukti-settlement-5.png'));
+        $this->assertSame('https://example.test/bukti.jpg', $url('https://example.test/bukti.jpg'));
+        $this->assertSame(null, $url(null));
     }
 
     private function voidedCommissionIsExcludedFromTotals(): void

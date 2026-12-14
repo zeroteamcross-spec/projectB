@@ -7,7 +7,9 @@ namespace App\Modules\Affiliate\Controllers;
 use App\Core\Controller;
 use App\Core\JsonResponse;
 use App\Core\Request;
+use App\Core\Response;
 use App\Core\Exceptions\ValidationException;
+use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\Affiliate\Requests\CreateAffiliateRequest;
 use App\Modules\Affiliate\Requests\CreateCommissionLedgerRequest;
 use App\Modules\Affiliate\Requests\CreateAffiliateSettlementRequest;
@@ -228,6 +230,13 @@ class AffiliateController extends Controller
         return JsonResponse::success([
             'settlement' => $this->service->settlementDetail($user, (int) $request->routeParam('settlement_batch_id')),
         ], 'Detail settlement affiliate berhasil diambil.');
+    }
+
+    public function settlementProof(Request $request): Response
+    {
+        return TransferProofFile::response(
+            $this->service->settlementProof($this->user($request), (int) $request->routeParam('settlement_batch_id'))
+        );
     }
 
     public function adminSettlements(Request $request): JsonResponse

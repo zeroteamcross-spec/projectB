@@ -133,6 +133,12 @@ class AffiliateMapper
         return array_map(static fn (array $ledger): array => self::ledger($ledger), $ledgers);
     }
 
+    /** Bukti bisa berupa tautan luar yang diketik admin, atau berkas di server ini. */
+    public static function isStoredSettlementProof(string $path): bool
+    {
+        return strpos($path, '/storage/uploads/settlements/') === 0;
+    }
+
     public static function settlement(array $batch): array
     {
         return [
@@ -148,7 +154,9 @@ class AffiliateMapper
             'payment_method' => $batch['payment_method'] ?? null,
             'payment_reference' => $batch['payment_reference'] ?? null,
             'payment_note' => $batch['payment_note'] ?? null,
-            'proof_file_url' => $batch['proof_file_url'] ?? null,
+            'proof_file_url' => self::isStoredSettlementProof((string) ($batch['proof_file_url'] ?? ''))
+                ? '/api/affiliate/settlements/' . (int) $batch['id'] . '/proof'
+                : ($batch['proof_file_url'] ?? null),
             'period_start' => $batch['period_start'] ?? null,
             'period_end' => $batch['period_end'] ?? null,
             'requested_by' => isset($batch['requested_by']) && $batch['requested_by'] !== null ? (int) $batch['requested_by'] : null,

@@ -34,6 +34,8 @@ return static function (Router $router): void {
         $router->get('/me/ledgers', [AffiliateController::class, 'myLedgers']);
         $router->get('/me/settlements', [AffiliateController::class, 'mySettlements']);
         $router->get('/me/settlements/{settlement_batch_id}', [AffiliateController::class, 'mySettlementDetail']);
+        // Dipakai admin dan marketing pemilik settlement, diperiksa di service.
+        $router->get('/settlements/{settlement_batch_id}/proof', [AffiliateController::class, 'settlementProof']);
     }, [AuthenticatedUserMiddleware::class]);
 
     $router->group('/api/seller/affiliates', static function (Router $router): void {
