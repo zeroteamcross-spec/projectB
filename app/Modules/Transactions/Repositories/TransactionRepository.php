@@ -442,6 +442,29 @@ class TransactionRepository
         return $stmt->rowCount();
     }
 
+    /**
+     * Pesanan yang lebih baru di mobil yang sama adalah pemegang kunci yang
+     * sekarang, misalnya setelah seller membuka kunci lalu mobil dipesan lagi.
+     */
+    public function hasNewerPendingTransaction(int $carId, int $transactionId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id
+             FROM transactions
+             WHERE car_id = :car_id
+             AND id > :transaction_id
+             AND transaction_status = \'pending_payment\'
+             AND deleted_at IS NULL
+             LIMIT 1'
+        );
+        $stmt->execute([
+            'car_id' => $carId,
+            'transaction_id' => $transactionId,
+        ]);
+
+        return $stmt->fetch() !== false;
+    }
+
     public function publishCarForCancelledTransaction(int $carId): bool
     {
         $stmt = $this->pdo->prepare(

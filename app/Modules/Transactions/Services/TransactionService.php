@@ -2795,10 +2795,7 @@ class TransactionService
 
             if ($nextStatus !== null && $nextStatus !== ($current['transaction_status'] ?? null)) {
                 $this->applyStatus($current, $nextStatus);
-            }
-
-            if ($expireUnresolved && $nextStatus === 'expired') {
-                $this->transactions->publishReservedCarsByIds([(int) $current['car_id']]);
+                $this->releaseCarAfterUnpaidEnd($current, $nextStatus);
             }
 
             $this->pdo->commit();
@@ -3271,6 +3268,27 @@ class TransactionService
                 'message' => 'Refund DP menunggu proses internal. Nominal refund dipotong 10%.',
             ],
         ];
+    }
+
+    /**
+     * Mobil dijual lagi saat pesanan yang belum dibayar berakhir, dari jalur
+     * mana pun kabarnya datang (callback, sinkronisasi, atau cron).
+     *
+     * @param array $transaction baris transaksi sebelum statusnya berubah
+     */
+    private function releaseCarAfterUnpaidEnd(array $transaction, string $status): void
+    {
+        if (! in_array($status, ['expired', 'cancelled'], true)
+            || ($transaction['transaction_status'] ?? null) !== 'pending_payment') {
+            return;
+        }
+
+        $carId = (int) $transaction['car_id'];
+        if ($this->transactions->hasNewerPendingTransaction($carId, (int) $transaction['id'])) {
+            return;
+        }
+
+        $this->transactions->publishReservedCarsByIds([$carId]);
     }
 
     private function lockListingForPaymentStatus(array $transaction, string $status): void

@@ -63,6 +63,8 @@ class OfflineBookingPaymentTest extends TestCase
         $this->expiryScanIgnoresAmbiguousOrderSettlement();
         $this->expiryScanKeepsPendingAndUnknownResponsesReserved();
         $this->expiryScanExpiresOnlyExplicitTerminalUnpaidResponses();
+        $this->unpaidEndFromProviderReleasesCar();
+        $this->unpaidEndKeepsCarHeldByAnotherTransaction();
         $this->expiryScanDoesNotExpireBeforeActualSessionExpiry();
         $this->expiryScanRechecksProviderExpiryDeadlineUnderLock();
         $this->expiryScanDoesNotOverrideConcurrentCallbackCancellation();
@@ -728,6 +730,65 @@ class OfflineBookingPaymentTest extends TestCase
         }
     }
 
+    private function unpaidEndFromProviderReleasesCar(): void
+    {
+        $expected = ['expire' => 'expired', 'cancel' => 'cancelled', 'deny' => 'cancelled', 'failure' => 'cancelled'];
+        foreach ($expected as $providerStatus => $transactionStatus) {
+            foreach (['sync', 'callback'] as $path) {
+                [$pdo, $service, $provider] = $this->pendingTransactionService([]);
+                $provider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => $providerStatus]];
+
+                $this->endUnpaidTransaction($service, $path, $providerStatus);
+
+                $this->assertSame($transactionStatus, $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
+                $this->assertSame('published', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn(), $path . ' ' . $providerStatus . ' must release the car');
+            }
+        }
+    }
+
+    private function unpaidEndKeepsCarHeldByAnotherTransaction(): void
+    {
+        foreach (['sync', 'callback'] as $path) {
+            // Pesanan yang lebih baru memegang kuncinya.
+            [$pdo, $service, $provider] = $this->pendingTransactionService([]);
+            $this->insertCallbackCollisionTransaction($pdo, 2, 'TRX-NEWER', 'ORDER-TRX-NEWER');
+            $provider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => 'expire']];
+            $this->endUnpaidTransaction($service, $path, 'expire');
+            $this->assertSame('expired', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
+            $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+
+            // Mobil yang sudah terjual tidak boleh tayang lagi.
+            [$pdo, $service, $provider] = $this->pendingTransactionService([]);
+            $pdo->exec("UPDATE cars SET listing_status = 'sold' WHERE id = 10");
+            $provider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => 'expire']];
+            $this->endUnpaidTransaction($service, $path, 'expire');
+            $this->assertSame('sold', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+        }
+
+        // Kabar kedaluwarsa yang datang lagi tidak melepas kunci pembeli berikutnya.
+        [$pdo, $service, $provider] = $this->pendingTransactionService([], [], 'expired');
+        $provider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => 'expire']];
+        $this->endUnpaidTransaction($service, 'callback', 'expire');
+        $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+    }
+
+    private function endUnpaidTransaction(TransactionService $service, string $path, string $providerStatus): void
+    {
+        if ($path === 'sync') {
+            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+
+            return;
+        }
+
+        $service->handleProviderCallback([
+            'order_id' => 'ORDER-TRX-049',
+            'transaction_status' => $providerStatus,
+            'gross_amount' => '5000000.00',
+            'transaction_id' => 'MID-UNPAID-END',
+            'payment_type' => 'gopay',
+        ]);
+    }
+
     private function expiryScanDoesNotExpireBeforeActualSessionExpiry(): void
     {
         [$pdo, $service, $provider] = $this->pendingTransactionService([]);
@@ -801,7 +862,8 @@ class OfflineBookingPaymentTest extends TestCase
         $this->assertSame(0, $result['expired_count']);
         $this->assertSame([], $result['expired_transaction_ids']);
         $this->assertSame('cancelled', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
-        $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+        // Callback pembatalan itu sendiri yang melepas mobil, bukan expiry scan.
+        $this->assertSame('published', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
         $this->assertSame($logCountBefore + 1, (int) $pdo->query('SELECT COUNT(*) FROM transaction_payment_logs')->fetchColumn());
         $statuses = $pdo->query('SELECT transaction_status FROM transaction_payment_logs WHERE transaction_id = 1 ORDER BY id ASC')->fetchAll(PDO::FETCH_COLUMN);
         $this->assertSame(['pending', 'cancel'], $statuses);
