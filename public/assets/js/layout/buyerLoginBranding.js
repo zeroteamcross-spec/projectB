@@ -5,7 +5,7 @@ import { fetchShowroomByContextPath } from "../utils/publicContextShowroom.js";
 const BUYER_LOGIN_PATH = "/google-login/buyer";
 const STYLE_ID = "buyer_login_header_style";
 
-// Hasil per alamat showroom: { loading, valid, logoUrl, headerColor }.
+// Hasil per alamat showroom: { loading, valid, slug, logoUrl, headerColor }.
 const results = new Map();
 
 /**
@@ -121,6 +121,15 @@ export function buyerLoginCatalogPath(currentPath) {
   return results.get(contextPath)?.valid ? contextPath : "";
 }
 
+/**
+ * Slug showroom asal untuk disimpan ke akun saat login, sama dengan showroom
+ * yang tampil di header. Kosong bila tidak ada atau belum selesai dimuat.
+ */
+export function buyerLoginShowroomSlug(currentPath) {
+  const result = results.get(buyerLoginContextPath(currentPath));
+  return result?.valid ? result.slug : "";
+}
+
 /** Ambil logonya sekali per showroom, lalu panggil onReady. */
 export function loadBuyerLoginLogo(currentPath, onReady) {
   const contextPath = buyerLoginContextPath(currentPath);
@@ -135,6 +144,7 @@ export function loadBuyerLoginLogo(currentPath, onReady) {
       results.set(contextPath, {
         loading: false,
         valid: Boolean(showroom),
+        slug: String(showroom?.slug ?? "").trim(),
         logoUrl: String(showroom?.header_logo_url ?? "").trim(),
         headerColor: String(showroom?.header_color ?? "").trim(),
       });

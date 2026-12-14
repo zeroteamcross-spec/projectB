@@ -4,6 +4,7 @@ import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVid
 import { showToast } from "../../../ui/primitives/toast.js";
 import { authUxConfig, defaultLoginPath } from "../../../config/authUxConfig.js";
 import { googleLoginService } from "../services/googleLoginService.js";
+import { buyerLoginShowroomSlug } from "../../../layout/buyerLoginBranding.js";
 
 const PAGE_BG = "bg-[radial-gradient(circle_at_10%_0%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_34%),radial-gradient(circle_at_90%_8%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#f7fbf9,#faf4ed_52%,#eaf4f9)]";
 const BUYER_FALLBACK_BG = "bg-[radial-gradient(circle_at_20%_4%,rgba(207,211,255,0.42),transparent_30%),radial-gradient(circle_at_92%_88%,rgba(210,216,255,0.72),transparent_34%),linear-gradient(180deg,#fbfbff_0%,#ffffff_42%,#f2f4ff_100%)]";
@@ -468,7 +469,11 @@ async function beginGoogleLogin(root, context, config, state, options = {}) {
   render(root, context, config, state, () => document.getElementById(`google_login_${config.slug}_background_video_layer`), options);
 
   try {
-    const authUrl = await googleLoginService.begin(config, options.next, options.showroomSlug);
+    // /google-login/buyer tidak membawa slug: pakai showroom yang tampil di
+    // header, supaya showroom asal pembeli tersimpan di akunnya.
+    const showroomSlug = options.showroomSlug
+      || (config.slug === "buyer" ? buyerLoginShowroomSlug(window.location.pathname) : "");
+    const authUrl = await googleLoginService.begin(config, options.next, showroomSlug);
     window.location.assign(authUrl);
   } catch (error) {
     state.error = error.message || "Google Login gagal dimulai.";

@@ -17,6 +17,7 @@ import { TransactionResultPanel } from "../components/transactionResultPanel.js"
 import { markGopayAutoOpened, resolvePaymentArtifacts, shouldAutoOpenGopay } from "../../transactions/paymentMethodSupport.js";
 import { publicAffiliateTrackingService } from "../services/publicAffiliateTrackingService.js";
 import { publicContextService } from "../services/publicContextService.js";
+import { syncShowroomActionColor } from "../services/publicShowroomColorService.js";
 import { publicTransactionService } from "../services/publicTransactionService.js";
 import { MaintenancePage } from "./maintenancePage.js";
 import { transactionEntryState } from "../state/transactionEntryState.js";
@@ -202,6 +203,7 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
       onSubmit: (values) => submitTransaction(car, values),
       onGuestLogin: redirectToGoogleLogin,
     }));
+    syncShowroomActionColor(root.querySelector("#pcko_page"), car);
     return;
   }
   root.classList.add("pb-24");
@@ -412,7 +414,11 @@ async function redirectToGoogleLogin() {
   await runAction(async () => {
     const config = googleLoginService.configForSlug("buyer");
     const nextPath = window.location.pathname + window.location.search || "/";
-    const authUrl = await googleLoginService.begin(config, nextPath);
+    // Simpan showroom yang sedang dibuka sebagai showroom asal pembeli.
+    const showroomSlug = publicContextService.activeAffiliate()?.showroom?.slug
+      || publicContextService.activeShowroom()?.slug
+      || "";
+    const authUrl = await googleLoginService.begin(config, nextPath, showroomSlug);
     window.location.assign(authUrl);
   });
 }
