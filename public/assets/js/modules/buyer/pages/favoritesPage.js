@@ -4,7 +4,6 @@ import { authStore } from "../../../state/authStore.js";
 import { favoritesStore } from "../../../state/favoritesStore.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
-import { publicContextService } from "../../public/services/publicContextService.js";
 import { BuyerDesktopTopNav } from "../components/buyerDesktopTopNav.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
 import {
@@ -14,7 +13,7 @@ import {
   MobileHomeSkeletonGrid,
   MobileHomeTitle,
 } from "../components/buyerMobileHome.js";
-import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
+import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import { buyerState } from "../state/buyerState.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 
@@ -39,7 +38,7 @@ export function BuyerFavoritesPage() {
     },
     openCar(car) {
       buyerState.setSelectedCar(car.id);
-      if (car?.id) currentContext?.router?.navigate(publicContextService.carDetailPath(car.id));
+      return openBuyerCarDetail(currentContext?.router, car);
     },
     isFavorite: (car) => favoritesStore.isFavorited(car.id),
     toggleFavorite(car) {

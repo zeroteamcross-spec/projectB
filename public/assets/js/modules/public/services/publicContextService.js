@@ -3,7 +3,7 @@ import { affiliatesResource } from "../../../resources/affiliatesResource.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { authStore } from "../../../state/authStore.js";
 import { publicContextState } from "../state/publicContextState.js";
-import { persistLastViewedShowroom, persistLastViewedAffiliate } from "../../../utils/lastViewedPublicContext.js";
+import { getLastViewedPublicContextPath, lastViewedMarketingSlug, persistLastViewedShowroom, persistLastViewedAffiliate } from "../../../utils/lastViewedPublicContext.js";
 import { buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
 import { persistBuyerShowroomIcon } from "../../../utils/buyerShowroomIcon.js";
 import { publicReservedRoutePrefixes } from "../../../core/publicReservedRouteWords.js";
@@ -20,6 +20,8 @@ let buyerShowroomBrandingContext = null;
 let buyerShowroomBrandingPromise = null;
 let buyerShowroomBrandingRequestSlug = "";
 let buyerShowroomBrandingAttemptedSlug = "";
+let marketingRestorePromise = null;
+let marketingRestoreRejectedPath = "";
 
 function applyShowroomBranding(showroom) {
   const iconUrl = String(showroom?.showroom?.icon_url ?? "").trim();
@@ -196,6 +198,9 @@ export const publicContextService = {
     }
 
     const result = await affiliatesResource.validateReferralCode(normalizedSlug, options);
+    if (options.isStale?.()) {
+      return null;
+    }
     if (!result?.is_valid || !result?.affiliate_id || !result?.seller_user_id) {
       this.clearInvalidSlug(normalizedSlug);
       return null;
@@ -225,6 +230,45 @@ export const publicContextService = {
     persistLastViewedAffiliate(affiliate.slug, affiliate.showroom?.slug ?? "");
     persistBuyerShowroomIcon(authStore.user());
     return affiliate;
+  },
+
+  /**
+   * Hidupkan lagi marketing dari tautan terakhir setelah halaman dimuat ulang
+   * atau sesudah login. Konteks marketing hanya tersimpan di memori, jadi
+   * tanpa ini booking dari Home/Favorit kehilangan kode marketing-nya. Hanya
+   * untuk halaman buyer, dan tidak menimpa konteks yang sudah aktif.
+   */
+  restoreLastViewedMarketing() {
+    if (this.activeAffiliate() || this.activeShowroom()) {
+      return Promise.resolve(this.activeAffiliate());
+    }
+    if (marketingRestorePromise) {
+      return marketingRestorePromise;
+    }
+
+    const slug = lastViewedMarketingSlug();
+    const path = getLastViewedPublicContextPath();
+    const onBuyerPage = () => authStore.role() === "buyer" && isBuyerTabTitlePath(window.location.pathname);
+    if (!slug || path === marketingRestoreRejectedPath || !onBuyerPage()) {
+      return Promise.resolve(null);
+    }
+
+    // Buyer bisa berpindah halaman selagi kodenya diperiksa.
+    const isStale = () => Boolean(this.activeAffiliate() || this.activeShowroom())
+      || getLastViewedPublicContextPath() !== path
+      || !onBuyerPage();
+    marketingRestorePromise = this.activateAffiliateBySlug(slug, { isStale })
+      .then((affiliate) => {
+        if (!affiliate && !isStale()) {
+          marketingRestoreRejectedPath = path;
+        }
+        return affiliate;
+      })
+      .catch(() => null)
+      .finally(() => {
+        marketingRestorePromise = null;
+      });
+    return marketingRestorePromise;
   },
 
   async activateShowroomBySlug(slug, options = {}) {
@@ -582,6 +626,28 @@ export const publicContextService = {
     }
 
     return `/cars/${encodeURIComponent(carId)}`;
+  },
+
+  /**
+   * Alamat detail untuk mobil dari daftar yang bisa memuat showroom mana pun
+   * (Favorit dan Home buyer). Konteks yang aktif hanya dipakai bila mobilnya
+   * memang miliknya; selain itu dibuka lewat showroom pemilik mobil, karena
+   * mobil tidak ditemukan di bawah alamat showroom lain.
+   */
+  carDetailPathFor(car = {}) {
+    const affiliate = this.activeAffiliate();
+    const showroom = this.activeShowroom();
+    const belongsToContext = affiliate
+      ? Number(affiliate.sellerUserId) === Number(car.seller_user_id)
+      : Boolean(showroom) && Number(showroom.id) === Number(car.showroom_id);
+    if (belongsToContext) {
+      return this.carDetailPath(car.id);
+    }
+
+    const slug = String(car.showroom_slug ?? "").trim();
+    return slug
+      ? `/${encodeURIComponent(slug)}/cars/${encodeURIComponent(car.id)}`
+      : `/cars/${encodeURIComponent(car.id)}`;
   },
 
   transactionEntryPath(carId) {

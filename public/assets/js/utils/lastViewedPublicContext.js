@@ -68,6 +68,12 @@ export function getLastViewedPublicContextPath() {
   }
 }
 
+/** Slug marketing dari tautan yang terakhir dilihat; kosong bila tautan showroom biasa. */
+export function lastViewedMarketingSlug() {
+  const [, marketing = ""] = publicContextPathFromRedirect(getLastViewedPublicContextPath()).split("/").filter(Boolean);
+  return marketing.toLowerCase();
+}
+
 /**
  * The guard that sends an unauthenticated visitor to a login page always
  * appends `?from=<the path they were actually trying to reach>` (see

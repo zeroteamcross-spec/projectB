@@ -55,18 +55,22 @@ class CarPolicy
             throw new NotFoundException('Mobil tidak ditemukan.');
         }
 
-        if (in_array($user['role'] ?? null, ['admin', 'super_admin'], true)) {
-            return;
+        if (! self::canManage($car, $user)) {
+            throw new ForbiddenException('Akses pengelolaan mobil tidak diizinkan.');
+        }
+    }
+
+    /** Admin, showroom pemilik mobil, dan staf cabangnya. */
+    public static function canManage(array $car, ?array $user): bool
+    {
+        if (! $user) {
+            return false;
         }
 
-        if (($user['role'] ?? null) === 'seller' && (int) $car['seller_user_id'] === (int) $user['id']) {
-            return;
-        }
+        $role = $user['role'] ?? null;
 
-        if (StaffAccessPolicy::staffCanActOnShowroom($user, (int) ($car['showroom_id'] ?? 0))) {
-            return;
-        }
-
-        throw new ForbiddenException('Akses pengelolaan mobil tidak diizinkan.');
+        return in_array($role, ['admin', 'super_admin'], true)
+            || ($role === 'seller' && (int) $car['seller_user_id'] === (int) $user['id'])
+            || StaffAccessPolicy::staffCanActOnShowroom($user, (int) ($car['showroom_id'] ?? 0));
     }
 }

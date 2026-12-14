@@ -122,7 +122,7 @@ class CarBodyTypeFilterTest extends TestCase
             id INTEGER PRIMARY KEY, car_id INTEGER, file_path TEXT, is_cover INTEGER,
             sort_order INTEGER, deleted_at TEXT NULL
         )');
-        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, name TEXT NULL, is_active INTEGER, deleted_at TEXT NULL)');
+        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, slug TEXT NULL, name TEXT NULL, is_active INTEGER, deleted_at TEXT NULL)');
         $pdo->exec('CREATE TABLE master_data (
             id INTEGER PRIMARY KEY AUTOINCREMENT, master_key TEXT NOT NULL, data_json TEXT NOT NULL,
             api_version_id INTEGER NULL, created_at TEXT NOT NULL, updated_at TEXT NULL, deleted_at TEXT NULL

@@ -80,6 +80,7 @@ class CarService
         }
 
         $result = $this->listWithMeta($filters, $pagination);
+        $result['cars'] = array_map([CarMapper::class, 'withoutInternalFields'], $result['cars']);
 
         if ($this->bodyTypes !== null) {
             $result['meta']['body_type_counts'] = $this->bodyTypes->countByType(
@@ -174,7 +175,18 @@ class CarService
             throw new NotFoundException('Mobil tidak ditemukan.');
         }
 
+        $canManage = CarPolicy::canManage($car, $user);
+
+        // Sama seperti katalog: mobil showroom yang dinonaktifkan admin tidak
+        // ditawarkan ke pengunjung, termasuk lewat alamat mobilnya langsung.
+        if (! $canManage && ! $this->belongsToActiveShowroom($car)) {
+            throw new NotFoundException('Mobil tidak ditemukan.');
+        }
+
         $mapped = CarMapper::toArray($car);
+        if (! $canManage) {
+            $mapped = CarMapper::withoutInternalFields($mapped);
+        }
 
         // Jenis mobil (SUV/MPV/...) dari Master Merek, sama seperti katalog.
         if ($this->bodyTypes !== null) {
@@ -182,6 +194,17 @@ class CarService
         }
 
         return $mapped;
+    }
+
+    private function belongsToActiveShowroom(array $car): bool
+    {
+        if (! isset($car['showroom_id'])) {
+            return true;
+        }
+
+        $showroom = $this->showrooms->findById((int) $car['showroom_id']);
+
+        return $showroom !== null && (int) ($showroom['is_active'] ?? 1) === 1;
     }
 
     public function create(array $user, array $data): array

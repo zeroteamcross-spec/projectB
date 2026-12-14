@@ -31,7 +31,14 @@ class CarRepository
             WHERE showroom.id = cars.showroom_id
             AND showroom.deleted_at IS NULL
             LIMIT 1
-        ) AS showroom_name';
+        ) AS showroom_name,
+        (
+            SELECT showroom.slug
+            FROM showrooms AS showroom
+            WHERE showroom.id = cars.showroom_id
+            AND showroom.deleted_at IS NULL
+            LIMIT 1
+        ) AS showroom_slug';
 
     private PDO $pdo;
 

@@ -16,7 +16,6 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { PublicCarCard } from "../../public/components/publicCarCard.js";
-import { publicContextService } from "../../public/services/publicContextService.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { buyerState } from "../state/buyerState.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
@@ -25,7 +24,7 @@ import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { BuyerMobileHome } from "../components/buyerMobileHome.js";
 import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.js";
-import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
+import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 
 // Di bawah breakpoint md Home memakai tata letak mobile tersendiri
 // (desain "Home Buyer Carlynk"); desktop tetap memakai tata letak lama.
@@ -117,9 +116,7 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
     },
     openCar(car) {
       buyerState.setSelectedCar(car.id);
-      if (car?.id) {
-        currentContext?.router?.navigate(publicContextService.carDetailPath(car.id));
-      }
+      return openBuyerCarDetail(currentContext?.router, car);
     },
     // Hati merah pada kartu Home untuk mobil yang sudah difavoritkan.
     isFavorite(car) {

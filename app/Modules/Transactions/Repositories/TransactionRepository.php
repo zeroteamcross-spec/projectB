@@ -31,6 +31,22 @@ class TransactionRepository
         return $car ?: null;
     }
 
+    /** false bila showroom dinonaktifkan admin atau sudah dihapus. */
+    public function isShowroomActive(int $showroomId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT is_active
+             FROM showrooms
+             WHERE id = :id
+             AND deleted_at IS NULL
+             LIMIT 1'
+        );
+        $stmt->execute(['id' => $showroomId]);
+        $showroom = $stmt->fetch();
+
+        return $showroom !== false && (int) ($showroom['is_active'] ?? 1) === 1;
+    }
+
     public function findUser(int $userId): ?array
     {
         $stmt = $this->pdo->prepare(

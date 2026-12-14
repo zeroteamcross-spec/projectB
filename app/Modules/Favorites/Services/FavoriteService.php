@@ -61,7 +61,11 @@ class FavoriteService
     private function currentState(int $userId): array
     {
         $favoriteCarIds = $this->favorites->activeCarIds($userId);
-        $cars = $this->cars->listByIds($favoriteCarIds, ['listing_status' => ['published', 'view_sold']]);
+        $cars = $this->cars->listByIds($favoriteCarIds, [
+            'listing_status' => ['published', 'view_sold'],
+            // Sama seperti katalog: showroom yang dinonaktifkan disembunyikan.
+            'active_showroom_only' => true,
+        ]);
         $carsById = [];
 
         foreach ($cars as $car) {
@@ -77,7 +81,7 @@ class FavoriteService
         }
 
         return [
-            'cars' => CarMapper::many($ordered),
+            'cars' => array_map([CarMapper::class, 'withoutInternalFields'], CarMapper::many($ordered)),
             'car_ids' => $favoriteCarIds,
             'total' => count($ordered),
         ];

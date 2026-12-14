@@ -88,7 +88,21 @@ export async function loadBuyerLatestCars({ limit = 4, signal } = {}) {
   return { cars: result?.cars ?? [], showroom };
 }
 
+/** Buka detail mobil dari Home/Favorit lewat showroom (dan marketing) yang benar. */
+export async function openBuyerCarDetail(router, car) {
+  if (!car?.id) {
+    return;
+  }
+  const openedFrom = window.location.pathname;
+  await publicContextService.restoreLastViewedMarketing();
+  // Buyer sudah pindah halaman selagi kode marketing diperiksa: jangan ditarik balik.
+  if (window.location.pathname === openedFrom) {
+    router?.navigate(publicContextService.carDetailPathFor(car));
+  }
+}
+
 export async function resolveBuyerWhatsAppTarget() {
+  await publicContextService.restoreLastViewedMarketing();
   // Konteks yang sudah aktif (marketing/showroom yang dibuka buyer) tetap
   // didahulukan, sama seperti tombol WhatsApp di detail mobil.
   if (publicContextService.activeAffiliate() || publicContextService.activeShowroom()) {

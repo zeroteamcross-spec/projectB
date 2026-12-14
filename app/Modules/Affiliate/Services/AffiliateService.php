@@ -301,8 +301,10 @@ class AffiliateService
             'affiliate' => $affiliate
                 ? [
                     'id' => (int) $affiliate['user_id'],
+                    // Endpoint ini publik: email tidak disertakan, begitu juga
+                    // nomor pribadi pemilik. Nomor untuk dihubungi ada di
+                    // contact_whatsapp.
                     'name' => $affiliate['affiliate_name'] ?? null,
-                    'email' => $affiliate['affiliate_email'] ?? null,
                     'phone_number' => $affiliate['affiliate_phone_number'] ?? null,
                 ]
                 : null,
@@ -310,8 +312,6 @@ class AffiliateService
                 ? [
                     'id' => (int) $affiliate['seller_user_id'],
                     'name' => $affiliate['seller_name'] ?? null,
-                    'email' => $affiliate['seller_email'] ?? null,
-                    'phone_number' => $affiliate['seller_phone_number'] ?? null,
                 ]
                 : null,
             'showroom' => $affiliate && isset($affiliate['showroom_id']) && $affiliate['showroom_id'] !== null

@@ -2501,7 +2501,9 @@ class OfflineBookingPaymentTest extends TestCase
             name TEXT NULL,
             bank_account_number TEXT NULL,
             bank_type TEXT NULL,
-            bank_account_name TEXT NULL
+            bank_account_name TEXT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            deleted_at TEXT NULL
         )');
         $pdo->exec('CREATE TABLE cars (
             id INTEGER PRIMARY KEY,

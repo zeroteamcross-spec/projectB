@@ -27,6 +27,7 @@ class RepositoryQueryTest extends TestCase
     {
         $pdo = $this->sqlite();
         $this->createCarsTable($pdo);
+        $this->createShowroomsTableForCarService($pdo);
         $pdo->exec("INSERT INTO cars
             (id, seller_user_id, showroom_id, listing_status, stock, brand_name, model_name,
              sub_model_name, primary_color, secondary_color, color_variation, document_type,
@@ -199,7 +200,7 @@ class RepositoryQueryTest extends TestCase
             seller_user_id INTEGER, showroom_id INTEGER NULL, listing_status TEXT, stock INTEGER,
             license_plate_number TEXT NULL, brand_name TEXT, model_name TEXT, sub_model_name TEXT NULL,
             primary_color TEXT NULL, secondary_color TEXT NULL, color_variation TEXT NULL,
-            document_type TEXT NULL, registration_date TEXT NULL, transmission TEXT NULL,
+            document_type TEXT NULL, registration_date TEXT NULL, transmission TEXT NULL, fuel_type TEXT NULL,
             engine_number TEXT NULL, chassis_number TEXT NULL, location_name TEXT NULL,
             engine_capacity_cc INTEGER NULL, mileage_km INTEGER NULL, seat_count INTEGER NULL,
             previous_owner_count INTEGER NULL, has_service_book INTEGER, key_count INTEGER,
@@ -232,6 +233,7 @@ class RepositoryQueryTest extends TestCase
             id INTEGER PRIMARY KEY,
             seller_user_id INTEGER,
             showroom_id INTEGER NULL,
+            sub_model_name TEXT NULL, registration_date TEXT NULL, mileage_km INTEGER NULL,
             listing_status TEXT,
             brand_name TEXT,
             model_name TEXT,

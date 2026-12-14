@@ -103,6 +103,7 @@ const TYPE_LABELS = {
   transaction_new: "Transaksi",
   transaction_processing: "Transaksi",
   transaction_completed: "Transaksi",
+  transaction_returned: "Transaksi",
   message_new: "Pesan",
   offer: "Penawaran",
   listing_approved: "Iklan mobil",

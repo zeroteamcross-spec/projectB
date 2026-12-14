@@ -26,6 +26,7 @@ class FavoritesTest extends TestCase
         $this->serviceReturnsFavoritedCarsNewestFirst();
         $this->serviceHidesFavoritesThatLeftTheCatalog();
         $this->serviceRejectsCarThatIsNotPublished();
+        $this->serviceHidesInactiveShowroomsAndInternalFields();
     }
 
     private function onlyBuyersCanManageFavorites(): void
@@ -127,6 +128,22 @@ class FavoritesTest extends TestCase
         $this->assertSame([1], $state['car_ids']);
     }
 
+    private function serviceHidesInactiveShowroomsAndInternalFields(): void
+    {
+        [$pdo, $service] = $this->makeService();
+        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $pdo->exec("UPDATE cars SET license_plate_number = 'B 1234 XYZ' WHERE id = 1");
+
+        $car = $service->add($buyer, 1)['cars'][0];
+        $this->assertSame('showroom-uji', $car['showroom_slug'], 'The buyer opens a favorite through its own showroom.');
+        $this->assertTrue(array_key_exists('license_plate_number', $car) && $car['license_plate_number'] === null);
+
+        $pdo->exec('UPDATE showrooms SET is_active = 0 WHERE id = 5');
+        $state = $service->list($buyer);
+        $this->assertSame([], $state['cars'], 'Cars of a deactivated showroom are hidden.');
+        $this->assertSame([1], $state['car_ids'], 'The favorite itself is kept.');
+    }
+
     /**
      * @return array{0: PDO, 1: FavoriteService}
      */
@@ -135,6 +152,8 @@ class FavoritesTest extends TestCase
         $pdo = $this->sqlite();
         $this->createFavoritesTable($pdo);
         $this->createCarsTable($pdo);
+        $pdo->exec("INSERT INTO showrooms (id, slug, name, is_active) VALUES
+            (5, 'showroom-uji', 'Showroom Uji', 1), (6, 'showroom-lain', 'Showroom Lain', 1)");
         $pdo->exec("INSERT INTO cars
             (id, seller_user_id, showroom_id, listing_status, stock, brand_name, model_name,
              has_service_book, key_count, price_cash, inspection_summary_status, created_at, deleted_at)
@@ -188,6 +207,7 @@ class FavoritesTest extends TestCase
             document_type TEXT NULL,
             registration_date TEXT NULL,
             transmission TEXT NULL,
+            fuel_type TEXT NULL,
             engine_number TEXT NULL,
             chassis_number TEXT NULL,
             location_name TEXT NULL,
@@ -210,6 +230,13 @@ class FavoritesTest extends TestCase
             external_sale_marked_by INTEGER NULL,
             created_at TEXT NULL,
             updated_at TEXT NULL,
+            deleted_at TEXT NULL
+        )');
+        $pdo->exec('CREATE TABLE showrooms (
+            id INTEGER PRIMARY KEY,
+            slug TEXT NULL,
+            name TEXT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
             deleted_at TEXT NULL
         )');
         $pdo->exec('CREATE TABLE car_images (

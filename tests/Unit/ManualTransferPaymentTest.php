@@ -10,6 +10,8 @@ use App\Core\Request;
 use App\Infrastructure\Payment\PaymentProviderInterface;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Modules\Affiliate\Services\AffiliateService;
+use App\Modules\Notifications\Repositories\NotificationRepository;
+use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Transactions\Repositories\PaymentLogRepository;
 use App\Modules\Transactions\Repositories\TransactionRepository;
 use App\Modules\Transactions\Requests\RejectManualTransferRequest;
@@ -29,6 +31,76 @@ class ManualTransferPaymentTest extends TestCase
         $this->rejectClearsProofAndKeepsTransactionPending();
         $this->manualTransferGetsTwentyFourHoursToPay();
         $this->submittedProofIsNeverExpiredAutomatically();
+        $this->inactiveShowroomCannotBeBooked();
+        $this->returnTellsTheBuyer();
+        $this->returnStillSucceedsWhenTheNotificationFails();
+    }
+
+    private function inactiveShowroomCannotBeBooked(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData();
+        $book = static function () use ($service): void {
+            $service->create(['id' => 1, 'role' => 'buyer'], [
+                'car_id' => 10,
+                'payment_type' => 'dp',
+                'payment_method' => 'manual_transfer',
+            ]);
+        };
+
+        $pdo->exec('UPDATE showrooms SET is_active = 0 WHERE id = 1');
+        $this->expectException(ValidationException::class, $book, 'car_id');
+        $this->assertSame('published', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM transactions')->fetchColumn());
+
+        $pdo->exec('UPDATE showrooms SET is_active = 1 WHERE id = 1');
+        $book();
+        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM transactions')->fetchColumn());
+    }
+
+    private function returnTellsTheBuyer(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData(true);
+        $transactionId = $this->paidTransaction($service);
+        $service->returnTransaction(['id' => 2, 'role' => 'seller'], $transactionId, ['return_reason' => 'Unit batal dijual.']);
+
+        $rows = $pdo->query("SELECT user_id, role, body, link_url FROM notifications WHERE type = 'transaction_returned'")->fetchAll();
+        $this->assertSame(1, count($rows), 'Only the buyer is told, once.');
+        $this->assertSame(1, (int) $rows[0]['user_id']);
+        $this->assertSame('buyer', $rows[0]['role']);
+        $this->assertSame(
+            'Transaksi Toyota Avanza diretur showroom: Unit batal dijual. Hubungi showroom untuk informasi lebih lanjut.',
+            $rows[0]['body']
+        );
+        $this->assertSame('/buyer/transactions/' . $transactionId, $rows[0]['link_url']);
+    }
+
+    private function returnStillSucceedsWhenTheNotificationFails(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData(true);
+        $transactionId = $this->paidTransaction($service);
+        $pdo->exec('DROP TABLE notifications');
+
+        $log = ini_set('error_log', tempnam(sys_get_temp_dir(), 'pb-test'));
+        $returned = $service->returnTransaction(['id' => 2, 'role' => 'seller'], $transactionId, ['return_reason' => 'Unit batal dijual.']);
+        ini_set('error_log', (string) $log);
+        $this->assertSame('returned', $returned['transaction_status']);
+    }
+
+    private function paidTransaction(TransactionService $service): int
+    {
+        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $transactionId = (int) $service->create($buyer, [
+            'car_id' => 10,
+            'payment_type' => 'dp',
+            'payment_method' => 'manual_transfer',
+        ])['id'];
+        $service->submitManualTransferProof($buyer, $transactionId, [
+            'proof' => ['tmp_name' => 'fake', 'name' => 'bukti.jpg', 'size' => 10, 'error' => 0],
+            'note' => '',
+        ]);
+        $service->confirmManualTransfer(['id' => 2, 'role' => 'seller'], $transactionId);
+
+        return $transactionId;
     }
 
     private function manualTransferGetsTwentyFourHoursToPay(): void
@@ -211,10 +283,16 @@ class ManualTransferPaymentTest extends TestCase
     /**
      * @return array{0: \PDO, 1: TransactionService}
      */
-    private function serviceWithSeedData(): array
+    private function serviceWithSeedData(bool $withNotifications = false): array
     {
         $pdo = $this->sqlite();
         $this->createTables($pdo);
+        $pdo->exec('CREATE TABLE notifications (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, role TEXT, type TEXT, title TEXT, body TEXT,
+            data_json TEXT NULL, link_url TEXT NULL, icon_key TEXT NULL, priority TEXT, source_type TEXT NULL,
+            source_id TEXT NULL, actor_user_id INTEGER NULL, is_read INTEGER, read_at TEXT NULL, expires_at TEXT NULL,
+            created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL
+        )');
 
         $pdo->exec("INSERT INTO users (id, role, name, email, account_status, is_approved, deleted_at) VALUES
             (1, 'buyer', 'Buyer Uji', 'buyer@contoh.id', 'active', 1, NULL),
@@ -232,7 +310,8 @@ class ManualTransferPaymentTest extends TestCase
             new PaymentLogService(new PaymentLogRepository($pdo)),
             new FakeManualTransferPaymentProvider(),
             new FakeManualTransferAffiliateService(),
-            new FakeManualTransferStorageService()
+            new FakeManualTransferStorageService(),
+            $withNotifications ? new NotificationService(new NotificationRepository($pdo)) : null
         );
 
         return [$pdo, $service];
@@ -247,6 +326,7 @@ class ManualTransferPaymentTest extends TestCase
             email TEXT,
             account_status TEXT,
             is_approved INTEGER,
+            staff_showroom_id INTEGER NULL,
             deleted_at TEXT NULL
         )');
         $pdo->exec('CREATE TABLE showrooms (
@@ -254,7 +334,9 @@ class ManualTransferPaymentTest extends TestCase
             name TEXT NULL,
             bank_account_number TEXT NULL,
             bank_type TEXT NULL,
-            bank_account_name TEXT NULL
+            bank_account_name TEXT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            deleted_at TEXT NULL
         )');
         $pdo->exec('CREATE TABLE cars (
             id INTEGER PRIMARY KEY,
@@ -385,6 +467,11 @@ class FakeManualTransferAffiliateService extends AffiliateService
     public function resolveTransactionAttribution(string $referralCode, int $sellerUserId): array
     {
         return [];
+    }
+
+    public function voidCommissionForReturnedTransaction(array $transaction, string $reason): ?array
+    {
+        return null;
     }
 
     public function accrueCommissionForPaidTransaction(array $transaction): ?array

@@ -1348,9 +1348,9 @@ class ShowroomService
             'contact_whatsapp' => $showroom ? ($showroom['phone_number'] ?: $showroom['seller_phone_number']) : null,
             'seller' => $showroom ? [
                 'id' => (int) $showroom['user_id'],
+                // Endpoint ini publik: email dan nomor pribadi pemilik tidak
+                // disertakan. Nomor untuk dihubungi ada di contact_whatsapp.
                 'name' => $showroom['seller_name'] ?? null,
-                'email' => $showroom['seller_email'] ?? null,
-                'phone_number' => $showroom['seller_phone_number'] ?? null,
             ] : null,
             'showroom' => $showroom ? [
                 'id' => (int) $showroom['id'],

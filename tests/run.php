@@ -58,6 +58,7 @@ $tests = [
     Tests\Unit\TransactionSummaryTest::class,
     Tests\Unit\DashboardStatsTest::class,
     Tests\Unit\ProfileAvatarTest::class,
+    Tests\Unit\PublicCarExposureTest::class,
 ];
 
 $passed = 0;

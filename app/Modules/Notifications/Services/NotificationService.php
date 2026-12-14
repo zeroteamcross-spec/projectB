@@ -22,6 +22,7 @@ class NotificationService
         'transaction_paid',
         'transaction_processing',
         'transaction_completed',
+        'transaction_returned',
         'transaction_new',
         'message_new',
         'offer',
@@ -281,6 +282,36 @@ class NotificationService
             'data' => $this->transactionNotificationData($transaction),
             'link_url' => '/buyer/transactions',
             'icon_key' => 'payment',
+            'priority' => 'high',
+        ]);
+    }
+
+    /** Buyer diberi tahu saat showroom meretur transaksinya. */
+    public function createTransactionReturnedNotification(array $transaction): ?array
+    {
+        $transactionId = (int) ($transaction['id'] ?? 0);
+        $buyerUserId = (int) ($transaction['buyer_user_id'] ?? 0);
+        if ($transactionId <= 0 || $buyerUserId <= 0 || ($transaction['transaction_status'] ?? null) !== 'returned') {
+            return null;
+        }
+
+        $label = $this->transactionCarLabel($transaction) ?: (string) ($transaction['transaction_code'] ?? ('#' . $transactionId));
+        // Alasan bisa sampai 500 karakter, sedangkan isi notifikasi maksimal 600.
+        $reason = rtrim(mb_substr(trim((string) ($transaction['return_reason'] ?? '')), 0, 300), '. ');
+
+        return $this->createOnce([
+            'user_id' => $buyerUserId,
+            'role' => 'buyer',
+            'type' => 'transaction_returned',
+            'source_type' => 'transaction',
+            'source_id' => (string) $transactionId,
+            'title' => 'Transaksi Diretur',
+            'body' => $reason !== ''
+                ? sprintf('Transaksi %s diretur showroom: %s. Hubungi showroom untuk informasi lebih lanjut.', $label, $reason)
+                : sprintf('Transaksi %s diretur showroom. Hubungi showroom untuk informasi lebih lanjut.', $label),
+            'data' => $this->transactionNotificationData($transaction),
+            'link_url' => '/buyer/transactions/' . $transactionId,
+            'icon_key' => 'transaction',
             'priority' => 'high',
         ]);
     }

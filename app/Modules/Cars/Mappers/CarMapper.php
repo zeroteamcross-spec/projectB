@@ -6,6 +6,15 @@ namespace App\Modules\Cars\Mappers;
 
 class CarMapper
 {
+    /**
+     * Data milik showroom yang tidak boleh sampai ke pengunjung: nomor polisi,
+     * mesin, rangka, dan catatan penjualan di luar aplikasi.
+     */
+    private const INTERNAL_FIELDS = [
+        'license_plate_number', 'engine_number', 'chassis_number',
+        'external_sale_note', 'external_sale_marked_at', 'external_sale_marked_by',
+    ];
+
     public static function toArray(array $car): array
     {
         return [
@@ -13,6 +22,7 @@ class CarMapper
             'seller_user_id' => (int) $car['seller_user_id'],
             'showroom_id' => isset($car['showroom_id']) ? (int) $car['showroom_id'] : null,
             'showroom_name' => $car['showroom_name'] ?? null,
+            'showroom_slug' => $car['showroom_slug'] ?? null,
             'listing_status' => $car['listing_status'],
             'stock' => (int) $car['stock'],
             'license_plate_number' => $car['license_plate_number'],
@@ -58,6 +68,12 @@ class CarMapper
     public static function many(array $cars): array
     {
         return array_map(static fn (array $car): array => self::toArray($car), $cars);
+    }
+
+    /** Versi publik: kolom internal tetap ada di respons, tapi selalu null. */
+    public static function withoutInternalFields(array $mapped): array
+    {
+        return array_merge($mapped, array_fill_keys(self::INTERNAL_FIELDS, null));
     }
 
     private static function nullableInt($value): ?int

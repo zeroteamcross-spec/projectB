@@ -1692,6 +1692,12 @@ class TransactionService
             throw new NotFoundException('Mobil tidak tersedia untuk transaksi.');
         }
 
+        if (isset($car['showroom_id']) && ! $this->transactions->isShowroomActive((int) $car['showroom_id'])) {
+            throw new ValidationException([
+                'car_id' => 'Showroom ini sedang tidak aktif, jadi mobilnya belum bisa dipesan.',
+            ]);
+        }
+
         if ((int) $car['seller_user_id'] === $buyerUserId) {
             throw new ValidationException(['car_id' => 'Anda tidak bisa membeli mobil milik sendiri.']);
         }
@@ -2185,6 +2191,18 @@ class TransactionService
             }
 
             throw $exception;
+        }
+
+        if ($this->notificationService !== null) {
+            try {
+                $this->notificationService->createTransactionReturnedNotification(
+                    $this->requireTransaction($transactionId)
+                );
+            } catch (Throwable $exception) {
+                // Retur sudah tersimpan; notifikasi yang gagal (mis. akun buyer
+                // sudah dihapus) tidak boleh terlihat sebagai retur yang gagal.
+                error_log('Notifikasi retur transaksi #' . $transactionId . ' gagal: ' . $exception->getMessage());
+            }
         }
 
         return $this->detail($user, $transactionId);
