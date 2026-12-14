@@ -1,5 +1,5 @@
 import { headerColorText, headerColorTone, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
-import { loadBuyerHeaderShowroom } from "../../buyer/services/buyerHomeShowroomService.js";
+import { loadBuyerHeaderShowroom, loadBuyerHomeShowroom } from "../../buyer/services/buyerHomeShowroomService.js";
 import { publicContextService } from "./publicContextService.js";
 
 /**
@@ -8,8 +8,8 @@ import { publicContextService } from "./publicContextService.js";
  * CSS masing-masing halaman).
  *
  * Sumbernya showroom yang sedang dibuka. Di alamat tanpa konteks showroom
- * (mis. "/cars/:id" dari Home buyer), dipakai showroom header buyer, hanya
- * bila mobil ini memang miliknya.
+ * (mis. "/cars/:id" dari Home buyer), dipakai showroom header buyer atau
+ * showroom akunnya, hanya bila mobil ini memang miliknya.
  */
 export function syncShowroomActionColor(page, car) {
   const active = publicContextService.activeAffiliate() || publicContextService.activeShowroom();
@@ -18,10 +18,9 @@ export function syncShowroomActionColor(page, car) {
     return;
   }
 
-  loadBuyerHeaderShowroom().then((showroom) => {
-    if (showroom?.id && showroom.id === Number(car?.showroom_id ?? 0)) {
-      applyActionColor(page, showroom.headerColor);
-    }
+  Promise.all([loadBuyerHeaderShowroom(), loadBuyerHomeShowroom()]).then((showrooms) => {
+    const owner = showrooms.find((showroom) => showroom?.id && showroom.id === Number(car?.showroom_id ?? 0));
+    applyActionColor(page, owner?.headerColor);
   }).catch(() => {});
 }
 

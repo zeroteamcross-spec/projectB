@@ -1,11 +1,14 @@
 import { showroomsResource } from "../resources/showroomsResource.js";
 import { createIcon } from "../theme/iconRegistry.js";
+import { buyerDesignShowroomSlug } from "./buyerDesignShowroom.js";
 
 export const BUYER_SHOWROOM_ICON_STORAGE_KEY = "projectB:buyer:showroom-icon-url";
 const BUYER_SHOWROOM_ICON_SLUG_KEY = "projectB:buyer:showroom-icon-slug";
 
 /**
- * Diambil sekali per login/autologin (lihat authStore.setContext()) dan
+ * Ikon showroom yang dibuka, bukan showroom akun (buyerDesignShowroom.js).
+ * Diambil saat login/autologin (lihat authStore.setContext()) dan saat
+ * showroom dibuka, lalu
  * disimpan di localStorage, meniru pola persistBuyerShowroomUrl() di
  * buyerShowroomUrl.js -- bedanya nilai ini butuh satu round-trip API (slug
  * saja tidak cukup untuk tahu icon_url-nya), jadi fire-and-forget, bukan
@@ -14,9 +17,9 @@ const BUYER_SHOWROOM_ICON_SLUG_KEY = "projectB:buyer:showroom-icon-slug";
  * kembali ke ikon generik sampai nilai ini terisi di kunjungan berikutnya.
  */
 export async function persistBuyerShowroomIcon(user) {
-  const homeSlug = String(user?.home_showroom_slug ?? "").trim();
+  const designSlug = buyerDesignShowroomSlug(user);
 
-  if (user?.role !== "buyer" || !homeSlug) {
+  if (user?.role !== "buyer" || !designSlug) {
     clearBuyerShowroomIcon();
     return "";
   }
@@ -25,7 +28,7 @@ export async function persistBuyerShowroomIcon(user) {
   // field update, not just login -- skip the round-trip when we already
   // fetched this exact showroom's icon this session.
   try {
-    if (window.localStorage?.getItem(BUYER_SHOWROOM_ICON_SLUG_KEY) === homeSlug) {
+    if (window.localStorage?.getItem(BUYER_SHOWROOM_ICON_SLUG_KEY) === designSlug) {
       return getBuyerShowroomIconUrl();
     }
   } catch (error) {
@@ -33,7 +36,7 @@ export async function persistBuyerShowroomIcon(user) {
   }
 
   try {
-    const result = await showroomsResource.validateSlug(homeSlug);
+    const result = await showroomsResource.validateSlug(designSlug);
     const iconUrl = String(result?.showroom?.icon_url ?? "").trim();
 
     if (!iconUrl) {
@@ -42,7 +45,7 @@ export async function persistBuyerShowroomIcon(user) {
     }
 
     window.localStorage?.setItem(BUYER_SHOWROOM_ICON_STORAGE_KEY, iconUrl);
-    window.localStorage?.setItem(BUYER_SHOWROOM_ICON_SLUG_KEY, homeSlug);
+    window.localStorage?.setItem(BUYER_SHOWROOM_ICON_SLUG_KEY, designSlug);
     return iconUrl;
   } catch (error) {
     return getBuyerShowroomIconUrl();

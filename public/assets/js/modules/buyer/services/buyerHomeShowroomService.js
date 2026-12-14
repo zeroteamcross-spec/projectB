@@ -2,7 +2,7 @@ import { authStore } from "../../../state/authStore.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { carsResource } from "../../../resources/carsResource.js";
 import { publicContextService } from "../../public/services/publicContextService.js";
-import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from "../../../utils/lastViewedPublicContext.js";
+import { buyerDesignContextPath } from "../../../utils/buyerDesignShowroom.js";
 import { fetchShowroomByContextPath } from "../../../utils/publicContextShowroom.js";
 
 // Data showroom "rumah" buyer untuk Home mobile (logo header, Koleksi
@@ -53,18 +53,14 @@ let headerPath = "";
 let headerPromise = null;
 
 /**
- * Showroom untuk tampilan header buyer (logo, nama, warna). Buyer yang akunnya
- * belum punya showroom memakai showroom yang terakhir dibuka di perangkat ini,
- * sama dengan tujuan menu Katalog (getBuyerShowroomCatalogUrl). Sengaja
- * terpisah dari loadBuyerHomeShowroom(): Koleksi Terbaru dan tujuan WhatsApp
- * tetap hanya mengikuti showroom milik akun.
+ * Showroom untuk tampilan header buyer (logo, nama, warna): mengikuti
+ * showroom yang dibuka, siapa pun yang login (buyerDesignContextPath).
+ * Showroom milik akun hanya cadangan. Sengaja terpisah dari
+ * loadBuyerHomeShowroom(): Koleksi Terbaru dan tujuan WhatsApp tetap
+ * mengikuti showroom milik akun.
  */
 export async function loadBuyerHeaderShowroom() {
-  if (buyerHomeShowroomSlug()) {
-    return loadBuyerHomeShowroom();
-  }
-
-  const path = publicContextPathFromRedirect(getLastViewedPublicContextPath());
+  const path = buyerDesignContextPath(authStore.user());
   if (!path) {
     return null;
   }
@@ -83,7 +79,7 @@ export async function loadBuyerHeaderShowroom() {
         return null;
       });
   }
-  return headerPromise;
+  return (await headerPromise) ?? loadBuyerHomeShowroom();
 }
 
 export async function loadBuyerLatestCars({ limit = 4, signal } = {}) {

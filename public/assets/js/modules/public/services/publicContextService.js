@@ -4,6 +4,8 @@ import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { authStore } from "../../../state/authStore.js";
 import { publicContextState } from "../state/publicContextState.js";
 import { persistLastViewedShowroom, persistLastViewedAffiliate } from "../../../utils/lastViewedPublicContext.js";
+import { buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
+import { persistBuyerShowroomIcon } from "../../../utils/buyerShowroomIcon.js";
 import { publicReservedRoutePrefixes } from "../../../core/publicReservedRouteWords.js";
 
 const ICON_RELS = ["icon", "shortcut icon", "apple-touch-icon"];
@@ -189,6 +191,7 @@ export const publicContextService = {
         applyShowroomBranding({ id: activeAffiliate.showroom.id, showroom: activeAffiliate.showroom });
       }
       persistLastViewedAffiliate(activeAffiliate.slug, activeAffiliate.showroom?.slug ?? "");
+      persistBuyerShowroomIcon(authStore.user());
       return activeAffiliate;
     }
 
@@ -220,6 +223,7 @@ export const publicContextService = {
       revertShowroomBranding();
     }
     persistLastViewedAffiliate(affiliate.slug, affiliate.showroom?.slug ?? "");
+    persistBuyerShowroomIcon(authStore.user());
     return affiliate;
   },
 
@@ -234,6 +238,7 @@ export const publicContextService = {
     if (activeShowroom?.slug?.toLowerCase?.() === normalizedSlug && activeShowroom.sellerUserId) {
       applyShowroomBranding(activeShowroom);
       persistLastViewedShowroom(activeShowroom.slug);
+      persistBuyerShowroomIcon(authStore.user());
       return activeShowroom;
     }
 
@@ -256,6 +261,7 @@ export const publicContextService = {
     publicContextState.setShowroom(showroom);
     applyShowroomBranding(showroom);
     persistLastViewedShowroom(showroom.slug);
+    persistBuyerShowroomIcon(authStore.user());
     return showroom;
   },
 
@@ -268,8 +274,9 @@ export const publicContextService = {
 
   /**
    * Preserve the showroom's tab title and favicon across buyer account pages.
-   * The buyer's home_showroom_slug is the durable association; when the
-   * current public context already belongs to that showroom, reuse its data.
+   * The design follows the showroom being visited, not the account (see
+   * buyerDesignShowroom.js); when the current public context already belongs
+   * to that showroom, reuse its data.
    */
   syncBuyerShowroomBranding(path = typeof window !== "undefined" ? window.location.pathname : "/") {
     if (authStore.role() !== "buyer" || !isBuyerTabTitlePath(path)) {
@@ -277,9 +284,7 @@ export const publicContextService = {
     }
 
     const user = authStore.user();
-    const slug = String(user?.home_showroom_slug || this.customDomainShowroomSlug() || "")
-      .trim()
-      .toLowerCase();
+    const slug = buyerDesignShowroomSlug(user);
     if (!slug) {
       return Promise.resolve(null);
     }
@@ -319,9 +324,7 @@ export const publicContextService = {
     const request = showroomsResource.validateSlug(slug)
       .then((result) => {
         const currentUser = authStore.user();
-        const currentSlug = String(currentUser?.home_showroom_slug || this.customDomainShowroomSlug() || "")
-          .trim()
-          .toLowerCase();
+        const currentSlug = buyerDesignShowroomSlug(currentUser);
         if (authStore.role() !== "buyer" || currentSlug !== slug || !isBuyerTabTitlePath(window.location.pathname)) {
           return null;
         }
@@ -383,12 +386,12 @@ export const publicContextService = {
 
     revertMainRegistrationBranding();
     if (isBuyerTabTitlePath(normalizedPath) && authStore.role() === "buyer") {
-      const homeSlug = String(authStore.user()?.home_showroom_slug ?? "").trim().toLowerCase();
+      const designSlug = buyerDesignShowroomSlug(authStore.user());
       const activeShowroom = this.activeShowroom();
       const activeAffiliate = this.activeAffiliate();
-      if (activeShowroom && (!homeSlug || activeShowroom.slug?.toLowerCase?.() === homeSlug)) {
+      if (activeShowroom && (!designSlug || activeShowroom.slug?.toLowerCase?.() === designSlug)) {
         applyShowroomBranding(activeShowroom);
-      } else if (activeAffiliate?.showroom && (!homeSlug || activeAffiliate.showroom.slug?.toLowerCase?.() === homeSlug)) {
+      } else if (activeAffiliate?.showroom && (!designSlug || activeAffiliate.showroom.slug?.toLowerCase?.() === designSlug)) {
         applyShowroomBranding({ id: activeAffiliate.showroom.id, showroom: activeAffiliate.showroom });
       } else {
         this.syncBuyerShowroomBranding(normalizedPath);
