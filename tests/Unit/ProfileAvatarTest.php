@@ -61,6 +61,11 @@ class ProfileAvatarTest extends TestCase
                 return ['file_path' => $path, 'storage_path' => $directory, 'file_name' => 'f' . $this->counter . '.png'];
             }
 
+            public function read(string $relativePath): ?string
+            {
+                return null;
+            }
+
             public function delete(string $relativePath): bool
             {
                 $this->deleted[] = $relativePath;

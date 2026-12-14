@@ -50,15 +50,35 @@ class LocalStorageService implements StorageServiceInterface
         ];
     }
 
+    public function read(string $relativePath): ?string
+    {
+        $root = realpath($this->rootPath);
+        $path = realpath($this->absolutePath($relativePath));
+
+        if ($root === false || $path === false || strpos($path, $root . DIRECTORY_SEPARATOR) !== 0 || ! is_file($path)) {
+            return null;
+        }
+
+        $contents = file_get_contents($path);
+
+        return $contents === false ? null : $contents;
+    }
+
     public function delete(string $relativePath): bool
     {
-        $relativePath = ltrim(str_replace($this->publicPrefix, '', $relativePath), '/');
-        $path = $this->rootPath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
+        $path = $this->absolutePath($relativePath);
 
         if (is_file($path)) {
             return unlink($path);
         }
 
         return false;
+    }
+
+    private function absolutePath(string $relativePath): string
+    {
+        $relativePath = ltrim(str_replace($this->publicPrefix, '', $relativePath), '/');
+
+        return $this->rootPath . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relativePath);
     }
 }

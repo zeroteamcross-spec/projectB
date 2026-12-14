@@ -705,6 +705,14 @@ function serveStorageUpload(string $basePath): bool
         return true;
     }
 
+    // Bukti transfer hanya dibuka lewat /api/transactions/{id}/manual-transfer/proof,
+    // yang memeriksa siapa yang meminta. Diperiksa dari lokasi berkas yang
+    // sebenarnya, supaya bentuk alamat seperti "./transactions" ikut tertutup.
+    if (strpos($file, $root . DIRECTORY_SEPARATOR . 'transactions' . DIRECTORY_SEPARATOR) === 0) {
+        http_response_code(404);
+        return true;
+    }
+
     header('Content-Type: ' . (mime_content_type($file) ?: 'application/octet-stream'));
     header('Content-Length: ' . filesize($file));
     header('Cache-Control: public, max-age=604800');

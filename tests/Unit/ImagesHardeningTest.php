@@ -181,6 +181,11 @@ class FakeCleanupStorage implements StorageServiceInterface
         return [];
     }
 
+    public function read(string $relativePath): ?string
+    {
+        return null;
+    }
+
     public function delete(string $relativePath): bool
     {
         $this->deleted[] = $relativePath;

@@ -2053,6 +2053,37 @@ class TransactionService
         ];
     }
 
+    public function manualTransferProof(array $user, int $transactionId): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanView($user, $transaction);
+
+        $proofPath = trim((string) ($transaction['manual_transfer_proof_path'] ?? ''));
+        $body = $proofPath !== '' ? $this->storage->read($proofPath) : null;
+
+        if ($body === null) {
+            throw new NotFoundException('Bukti transfer tidak ditemukan.');
+        }
+
+        $extensions = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'application/pdf' => 'pdf',
+        ];
+        $contentType = (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($body);
+
+        if (! isset($extensions[$contentType])) {
+            throw new NotFoundException('Bukti transfer tidak ditemukan.');
+        }
+
+        return [
+            'body' => $body,
+            'content_type' => $contentType,
+            'filename' => 'bukti-transfer-' . $transactionId . '.' . $extensions[$contentType],
+        ];
+    }
+
     public function updateStatus(array $user, int $transactionId, array $data): array
     {
         $transaction = $this->requireTransaction($transactionId);

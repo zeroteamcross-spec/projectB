@@ -94,8 +94,12 @@ class TransactionMapper
      */
     public static function manualTransfer(array $transaction): array
     {
+        $hasProof = trim((string) ($transaction['manual_transfer_proof_path'] ?? '')) !== '';
+
         return [
-            'proof_path' => $transaction['manual_transfer_proof_path'] ?? null,
+            // Bukan alamat berkasnya: foto bukti hanya dibuka lewat endpoint
+            // yang memeriksa siapa yang meminta.
+            'proof_path' => $hasProof ? '/api/transactions/' . (int) $transaction['id'] . '/manual-transfer/proof' : null,
             'note' => $transaction['manual_transfer_note'] ?? null,
             'submitted_at' => $transaction['manual_transfer_submitted_at'] ?? null,
             'confirmed_at' => $transaction['manual_transfer_confirmed_at'] ?? null,

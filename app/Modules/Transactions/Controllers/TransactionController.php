@@ -150,6 +150,19 @@ class TransactionController extends Controller
         ]));
     }
 
+    public function manualTransferProof(Request $request): Response
+    {
+        $user = $this->user($request);
+        $file = $this->service->manualTransferProof($user, (int) $request->routeParam('transaction_id'));
+
+        return new Response($file['body'], 200, [
+            'Content-Type' => $file['content_type'],
+            'Content-Disposition' => 'inline; filename="' . $file['filename'] . '"',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function updateStatus(Request $request): JsonResponse
     {
         $user = $this->user($request);

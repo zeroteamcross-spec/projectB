@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Core\Exceptions\ForbiddenException;
+use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Core\Request;
 use App\Infrastructure\Payment\PaymentProviderInterface;
+use App\Infrastructure\Storage\LocalStorageService;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Modules\Affiliate\Services\AffiliateService;
 use App\Modules\Notifications\Repositories\NotificationRepository;
@@ -29,6 +31,8 @@ class ManualTransferPaymentTest extends TestCase
         $this->confirmingWithoutProofFails();
         $this->submitConfirmSettlesTransactionAsDpPaid();
         $this->rejectClearsProofAndKeepsTransactionPending();
+        $this->proofPhotoOpensOnlyForPeopleInTheTransaction();
+        $this->proofFileIsNotServedByItsDirectAddress();
         $this->manualTransferGetsTwentyFourHoursToPay();
         $this->submittedProofIsNeverExpiredAutomatically();
         $this->inactiveShowroomCannotBeBooked();
@@ -275,6 +279,82 @@ class ManualTransferPaymentTest extends TestCase
         $this->assertNull($resubmitted['manual_transfer']['rejected_reason']);
     }
 
+    private function proofPhotoOpensOnlyForPeopleInTheTransaction(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData();
+        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $transactionId = (int) $service->create($buyer, [
+            'car_id' => 10,
+            'payment_type' => 'dp',
+            'payment_method' => 'manual_transfer',
+        ])['id'];
+        $this->assertSame(1, $transactionId);
+        $open = static fn (array $user): array => $service->manualTransferProof($user, $transactionId);
+
+        $this->expectException(NotFoundException::class, static function () use ($open, $buyer): void {
+            $open($buyer);
+        });
+
+        $submitted = $service->submitManualTransferProof($buyer, $transactionId, [
+            'proof' => ['tmp_name' => 'fake', 'name' => 'bukti.png', 'size' => 10, 'error' => 0],
+            'note' => '',
+        ]);
+        $this->assertSame('/api/transactions/1/manual-transfer/proof', $submitted['manual_transfer']['proof_path']);
+
+        foreach ([
+            $buyer,
+            ['id' => 2, 'role' => 'seller'],
+            ['id' => 7, 'role' => 'seller_staff', 'staff_showroom_id' => 1],
+            ['id' => 8, 'role' => 'admin'],
+            ['id' => 9, 'role' => 'super_admin'],
+        ] as $user) {
+            $file = $open($user);
+            $this->assertSame('image/png', $file['content_type'], 'Must open for ' . $user['role']);
+            $this->assertSame('bukti-transfer-1.png', $file['filename']);
+        }
+
+        foreach ([
+            ['id' => 3, 'role' => 'buyer'],
+            ['id' => 4, 'role' => 'seller'],
+            ['id' => 5, 'role' => 'affiliate_admin'],
+            ['id' => 6, 'role' => 'seller_staff', 'staff_showroom_id' => 2],
+        ] as $user) {
+            $this->expectException(ForbiddenException::class, static function () use ($open, $user): void {
+                $open($user);
+            });
+        }
+
+        // Berkas yang isinya bukan gambar/PDF tidak pernah dikirim ke peramban.
+        $pdo->exec("UPDATE transactions SET manual_transfer_proof_path = '/storage/uploads/transactions/1/manual-transfer/halaman.png' WHERE id = 1");
+        $this->expectException(NotFoundException::class, static function () use ($open, $buyer): void {
+            $open($buyer);
+        });
+    }
+
+    private function proofFileIsNotServedByItsDirectAddress(): void
+    {
+        $entry = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
+        $guard = strpos($entry, '$root . DIRECTORY_SEPARATOR . \'transactions\' . DIRECTORY_SEPARATOR');
+        $this->assertTrue($guard !== false && $guard < strpos($entry, 'readfile($file)'), 'Transfer proofs must not be public files.');
+
+        $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'storage-read-' . bin2hex(random_bytes(6));
+        mkdir($root . DIRECTORY_SEPARATOR . 'uploads', 0700, true);
+        file_put_contents($root . DIRECTORY_SEPARATOR . 'rahasia.txt', 'rahasia');
+        file_put_contents($root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'a.txt', 'isi');
+
+        try {
+            $storage = new LocalStorageService($root . DIRECTORY_SEPARATOR . 'uploads');
+            $this->assertSame('isi', $storage->read('/storage/uploads/a.txt'));
+            $this->assertNull($storage->read('/storage/uploads/tidak-ada.txt'));
+            $this->assertNull($storage->read('/storage/uploads/../rahasia.txt'), 'Must stay inside the upload folder.');
+        } finally {
+            unlink($root . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'a.txt');
+            unlink($root . DIRECTORY_SEPARATOR . 'rahasia.txt');
+            rmdir($root . DIRECTORY_SEPARATOR . 'uploads');
+            rmdir($root);
+        }
+    }
+
     private function assertNull($value, string $message = 'Expected null.'): void
     {
         $this->assertTrue($value === null, $message);
@@ -514,6 +594,16 @@ class FakeManualTransferStorageService implements StorageServiceInterface
             'storage_path' => $directory . '/' . ($file['name'] ?? 'fake.jpg'),
             'file_name' => $file['name'] ?? 'fake.jpg',
         ];
+    }
+
+    public function read(string $relativePath): ?string
+    {
+        $png = (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+
+        return [
+            '/storage/uploads/transactions/1/manual-transfer/bukti.png' => $png,
+            '/storage/uploads/transactions/1/manual-transfer/halaman.png' => '<html><script>alert(1)</script></html>',
+        ][$relativePath] ?? null;
     }
 
     public function delete(string $relativePath): bool
