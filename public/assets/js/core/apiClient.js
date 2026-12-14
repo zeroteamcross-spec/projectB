@@ -10,9 +10,9 @@ export class ApiError extends Error {
 
 export class ApiFetchError extends Error {
   constructor(cause) {
-    const message = typeof cause?.message === "string"
-      ? cause.message
-      : String(cause ?? "Network request failed");
+    const message = cause?.name === "AbortError"
+      ? String(cause.message ?? "")
+      : "Koneksi bermasalah. Periksa internet Anda, lalu coba lagi.";
     super(message);
     this.name = cause?.name === "AbortError" ? "AbortError" : "ApiFetchError";
     this.cause = cause;
@@ -73,7 +73,7 @@ export class ApiClient {
     }
 
     if (!response.ok || payload.success === false) {
-      throw new ApiError(payload.message || "Request failed", payload, response.status);
+      throw new ApiError(payload.message || "Permintaan gagal diproses. Silakan coba lagi.", payload, response.status);
     }
 
     return payload;
@@ -113,7 +113,7 @@ export class ApiClient {
     if (!text) {
       return {
         success: response.ok,
-        message: response.ok ? "OK" : "Request failed",
+        message: response.ok ? "OK" : "Permintaan gagal diproses. Silakan coba lagi.",
         data: null,
         meta: {},
         errors: [],

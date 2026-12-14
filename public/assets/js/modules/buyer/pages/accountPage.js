@@ -14,6 +14,7 @@ import { buyerState } from "../state/buyerState.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
 import { BuyerDesktopTopNav } from "../components/buyerDesktopTopNav.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
 
 const PROFILE_MODAL_KEY = "byr-account-profile-modal";
 const PASSWORD_MODAL_KEY = "byr-account-password-modal";
@@ -84,6 +85,7 @@ function render(root, context, actions) {
       brandIcon: "user",
       user,
     }),
+    BuyerMobileThemedBar({ actions: { navigate: actions.navigate, openCatalog: () => actions.navigate(getBuyerShowroomCatalogUrl() || "/public") } }),
     accountHeader(user),
     accountInfoSection(user, actions),
     securitySection(actions),

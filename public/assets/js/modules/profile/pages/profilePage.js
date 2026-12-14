@@ -18,6 +18,7 @@ import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
+import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
 
 const PROFILE_MODAL_KEY = "profile-edit-modal";
 const PASSWORD_MODAL_KEY = "profile-password-modal";
@@ -138,7 +139,10 @@ function renderBuyerProfile(root, context, profile, actions) {
 
   page.append(
     buyerTopNavigation({ activePath, profile, actions }),
-    buyerMobileHeader({ profile, actions }),
+    BuyerMobileThemedBar({
+      id: "byr_profile_mobile_header",
+      actions: { navigate: actions.navigate, openCatalog: () => actions.navigate(getBuyerShowroomCatalogUrl() || "/public") },
+    }),
     buyerHeroCard(profile, actions),
     buyerAccountCard(profile)
   );
@@ -165,30 +169,6 @@ function renderBuyerProfile(root, context, profile, actions) {
 
 function disposeChildren(root) {
   root?.querySelectorAll?.("*").forEach((node) => node.dispose?.());
-}
-
-function buyerMobileHeader({ profile, actions }) {
-  const header = document.createElement("header");
-  header.id = "byr_profile_mobile_header";
-  header.className = "relative flex min-w-0 items-center justify-between gap-3 px-1 py-1 md:hidden";
-  header.dataset.ds = "buyer.profile.mobile_header";
-
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 flex-1 gap-0.5";
-  copy.append(
-    textNode("p", "text-xs font-bold text-[var(--pb-text-muted)]", "Profil Saya"),
-    textNode("h1", "truncate text-xl font-black leading-tight tracking-normal text-[var(--pb-text)]", profileName(profile)),
-  );
-
-  const actionsWrap = document.createElement("section");
-  actionsWrap.className = "relative z-20 inline-flex shrink-0 items-center justify-end gap-2";
-  actionsWrap.append(
-    NotificationBell({ idPrefix: "byr_profile_mobile", compact: true, onNavigate: actions.navigate, withBackdrop: true }),
-    buyerProfileAvatarButton(profile, actions, true),
-  );
-
-  header.append(copy, actionsWrap);
-  return header;
 }
 
 function buyerTopNavigation({ activePath, profile, actions }) {

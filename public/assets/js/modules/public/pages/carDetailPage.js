@@ -1,3 +1,4 @@
+import { authStore } from "../../../state/authStore.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { Button } from "../../../ui/primitives/button.js";
@@ -22,6 +23,9 @@ import { MaintenancePage } from "./maintenancePage.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getListingLockStatus, getListingStatusMeta } from "../../../utils/transactionStatus.js";
+import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
+import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 
@@ -151,7 +155,13 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
   }
 
   if (!car) {
-    root.replaceChildren(backgroundShell(backgroundVideoLayer, notFound(context, preview, previewBasePath)));
+    root.replaceChildren(backgroundShell(
+      backgroundVideoLayer,
+      ...(preview ? [] : buyerBar(context)),
+      !preview && detailNode?.data?.loadFailed
+        ? centered(PageLoadFailed("Mobil gagal dimuat"))
+        : notFound(context, preview, previewBasePath),
+    ));
     return;
   }
 
@@ -244,6 +254,25 @@ function loadingDetail(context, preview, previewBasePath) {
   right.append(Skeleton({ lines: 6 }), Skeleton({ lines: 4 }));
 
   wrap.append(left, right);
+  return wrap;
+}
+
+/** Header showroom untuk buyer yang login; tamu memakai header shell. */
+function buyerBar(context) {
+  if (authStore.role() !== "buyer") {
+    return [];
+  }
+  const navigate = (path) => context.router.navigate(path);
+  return [BuyerMobileThemedBar({
+    flush: true,
+    actions: { navigate, openCatalog: () => navigate(getBuyerShowroomCatalogUrl() || "/public") },
+  })];
+}
+
+function centered(node) {
+  const wrap = document.createElement("main");
+  wrap.className = "mx-auto grid min-h-[70vh] w-full max-w-3xl place-items-center px-4 py-10";
+  wrap.append(node);
   return wrap;
 }
 

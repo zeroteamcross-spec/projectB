@@ -23,6 +23,7 @@ import {
   MobileHomeHistoryCard,
   MobileHomeTitle,
 } from "../components/buyerMobileHome.js";
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 
 // Di HP halaman ini menjadi "Riwayat Pembelian" (desain "UI Buyer
 // Carlynk"); layar lebar tetap memakai halaman Portofolio lama.
@@ -106,9 +107,10 @@ function render(root, context, actions, { view = {}, isMobile = false } = {}) {
   const dashboardTransactions = buyerState.working("buyerDashboard", "transactions", snapshotTransactions);
   const portfolioTransactions = buyerState.working("buyerPortfolio", "transactions", dashboardTransactions ?? snapshotTransactions);
   const transactions = normalizeTransactions(portfolioTransactions ?? dashboardTransactions ?? snapshotTransactions);
+  const loadFailed = Boolean(portfolioTransactions?.loadFailed);
 
   if (isMobile) {
-    renderPurchaseHistory(root, context, actions, { transactions, showroom: view.showroom });
+    renderPurchaseHistory(root, context, actions, { transactions, showroom: view.showroom, loadFailed });
     return;
   }
   const summary = summarizeTransactions(transactions);
@@ -131,7 +133,7 @@ function render(root, context, actions, { view = {}, isMobile = false } = {}) {
     buyerMobileHeader({ actions }),
     portfolioHeader({ summary, actions }),
     summaryCards({ summary }),
-    transactionPreview({ transactions, actions }),
+    loadFailed ? PageLoadFailed("Transaksi gagal dimuat") : transactionPreview({ transactions, actions }),
     affiliatorPanel({ user, actions }),
     BuyerMobileFooterNav({
       activePath,
@@ -149,7 +151,7 @@ function render(root, context, actions, { view = {}, isMobile = false } = {}) {
  * Riwayat Pembelian versi HP: header showroom, judul, lalu kartu transaksi
  * (semua status, masing-masing dengan label status singkat).
  */
-function renderPurchaseHistory(root, context, actions, { transactions, showroom }) {
+function renderPurchaseHistory(root, context, actions, { transactions, showroom, loadFailed = false }) {
   const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/buyer/portfolio");
   const loaded = appStore.get("working.buyerPortfolio.transactions.data", null) !== null;
 
@@ -160,7 +162,9 @@ function renderPurchaseHistory(root, context, actions, { transactions, showroom 
 
   const body = document.createElement("section");
   body.className = "byrm-body";
-  if (!transactions.length) {
+  if (loadFailed) {
+    body.append(PageLoadFailed("Riwayat gagal dimuat"));
+  } else if (!transactions.length) {
     body.append(MobileHomeEmpty(loaded ? "Belum ada pembelian. Mobil yang Anda pesan dari katalog showroom akan tercatat di sini." : "Memuat riwayat pembelian..."));
   } else {
     const list = document.createElement("section");

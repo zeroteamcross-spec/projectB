@@ -19,6 +19,9 @@ import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/b
 import { BuyerDesktopTopNav } from "../components/buyerDesktopTopNav.js";
 import { isPaymentPaid } from "../../../utils/transactionStatus.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
+import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 
 // Booking Fee menutup kewajiban bayar, jadi tidak ada pelunasan lanjutan.
 // Setel true untuk menghidupkan kembali jalur pelunasan lama.
@@ -116,13 +119,18 @@ function render(root, context, flags) {
 
   if (!transaction && !hasHydrated) {
     disposeChildren(root);
-    root.replaceChildren(buyerTopNavigation(context), loadingState(), buyerFooter(context));
+    root.replaceChildren(buyerTopNavigation(context), buyerMobileBar(context), loadingState(), buyerFooter(context));
     return;
   }
 
   if (!transaction) {
     disposeChildren(root);
-    root.replaceChildren(buyerTopNavigation(context), emptyState(context), buyerFooter(context));
+    root.replaceChildren(
+      buyerTopNavigation(context),
+      buyerMobileBar(context),
+      rawTransaction?.loadFailed ? PageLoadFailed("Transaksi gagal dimuat") : emptyState(context),
+      buyerFooter(context),
+    );
     return;
   }
 
@@ -218,7 +226,7 @@ function render(root, context, flags) {
     layout.append(main);
   }
   disposeChildren(root);
-  const children = [buyerTopNavigation(context), back, layout, buyerFooter(context)];
+  const children = [buyerTopNavigation(context), buyerMobileBar(context), back, layout, buyerFooter(context)];
   if (successOverlay.open && String(successOverlay.transactionId ?? "") === String(transaction.id ?? "")) {
     children.push(paymentSuccessOverlay(() => closePaymentSuccessOverlay()));
   }
@@ -231,6 +239,13 @@ function buyerTopNavigation(context) {
     onNavigate: (path) => context?.router?.navigate(path),
     brandLabel: "Status Transaksi",
     brandIcon: "transaction",
+  });
+}
+
+function buyerMobileBar(context) {
+  const navigate = (path) => context?.router?.navigate(path);
+  return BuyerMobileThemedBar({
+    actions: { navigate, openCatalog: () => navigate(getBuyerShowroomCatalogUrl() || "/public") },
   });
 }
 

@@ -1,3 +1,4 @@
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { normalizeHost, roleHosts } from "../../../core/roleHosts.js";
 import { appStore } from "../../../state/store.js";
@@ -185,7 +186,8 @@ function render(root, context, flags) {
     : snapshot;
   const working = mergeCatalogForReturn(hydratedCatalog ?? cachedCatalog ?? fallbackCatalog, cachedCatalog, catalogState.page);
   const workingHydratedAt = appStore.get("working.publicCatalog.catalog.hydratedAt", 0) ?? 0;
-  if (workingHydratedAt && working) {
+  const loadFailed = Boolean(appStore.get("working.publicCatalog.catalog.data", null)?.loadFailed);
+  if (workingHydratedAt && working && !loadFailed) {
     publicCatalogState.rememberCatalog(working, catalogScope);
   }
   const meta = working?.meta ?? {};
@@ -225,6 +227,7 @@ function render(root, context, flags) {
       filterOptions,
       canLoadMore,
       loading: !contextReady || (!workingHydratedAt && !cachedCatalog),
+      loadFailed,
       affiliateSlug,
       showroomSlug,
       bodyTypes: useBodyTypes
@@ -311,6 +314,7 @@ function render(root, context, flags) {
         cars: allCars,
         router: context.router,
         isRefreshing: flags.isRefreshing,
+        loadFailed,
         // Favorites belong to the showroom and marketing catalogs only. The
         // demo catalog and the parked global catalog stay untouched.
         showFavorite: (isShowroomRoute || isAffiliateRoute) && canUseFavorites(),
@@ -355,6 +359,7 @@ function renderMobileCatalog(root, context, flags, {
   filterOptions,
   canLoadMore,
   loading,
+  loadFailed = false,
   affiliateSlug,
   showroomSlug,
   bodyTypes = null,
@@ -383,6 +388,7 @@ function renderMobileCatalog(root, context, flags, {
     slider: sliderNode,
     cars,
     loading,
+    loadFailed,
     search: String(filters.keyword ?? ""),
     filterCount: activeFilterCount(filters),
     sort: catalogState.quickFilter,
@@ -730,12 +736,16 @@ function catalogToolbar(count, meta, affiliate = null) {
   return bar;
 }
 
-function carGrid({ cars, router, isRefreshing, showFavorite = false }) {
+function carGrid({ cars, router, isRefreshing, loadFailed = false, showFavorite = false }) {
   if (isRefreshing) {
     const grid = document.createElement("div");
     grid.className = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
     grid.append(Skeleton({ lines: 4 }), Skeleton({ lines: 4 }), Skeleton({ lines: 4 }), Skeleton({ lines: 4 }));
     return grid;
+  }
+
+  if (!cars.length && loadFailed) {
+    return PageLoadFailed("Katalog gagal dimuat");
   }
 
   if (!cars.length) {

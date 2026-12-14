@@ -323,6 +323,10 @@ class TransactionRepository
         ]);
     }
 
+    /**
+     * Pesanan yang bukti transfernya sudah dikirim tidak pernah kedaluwarsa
+     * otomatis: uangnya mungkin sudah ditransfer, jadi showroom yang memutuskan.
+     */
     public function listStalePending(string $now): array
     {
         $stmt = $this->pdo->prepare(
@@ -332,6 +336,7 @@ class TransactionRepository
              WHERE transaction_status = :transaction_status
              AND expires_at IS NOT NULL
              AND (payment_method IS NULL OR payment_method <> 'offline_payment')
+             AND manual_transfer_proof_path IS NULL
              AND expires_at <= :now
              AND deleted_at IS NULL
              ORDER BY expires_at ASC, id ASC"
@@ -372,6 +377,7 @@ class TransactionRepository
              AND expires_at IS NOT NULL
              AND expires_at <= :now
              AND (payment_method IS NULL OR payment_method <> 'offline_payment')
+             AND manual_transfer_proof_path IS NULL
              AND deleted_at IS NULL
              AND id IN (" . implode(', ', $placeholders) . ')'
         );

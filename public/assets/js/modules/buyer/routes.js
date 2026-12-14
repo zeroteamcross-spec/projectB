@@ -13,6 +13,7 @@ import { BuyerFavoritesPage } from "./pages/favoritesPage.js";
 import { BuyerPortfolioPage } from "./pages/portfolioPage.js";
 import { BuyerTransactionsPage } from "./pages/transactionsPage.js";
 import { PaymentStatusPage } from "./pages/paymentStatusPage.js";
+import { detailLoadFailed, listLoadFailed } from "../../utils/pageLoadFailure.js";
 
 export const buyerRoutes = [
   {
@@ -31,12 +32,12 @@ export const buyerRoutes = [
         },
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 10 }, { signal }).catch(() => ({ transactions: [] })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 10 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
         },
         {
           // Koleksi Terbaru di Home mobile: mobil terbaru showroom buyer.
           key: "latestCars",
-          loader: ({ signal }) => loadBuyerLatestCars({ limit: 4, signal }).catch(() => ({ cars: [] })),
+          loader: ({ signal }) => loadBuyerLatestCars({ limit: 4, signal }).catch(() => listLoadFailed({ cars: [] })),
         },
         {
           key: "masterLocation",
@@ -84,7 +85,7 @@ export const buyerRoutes = [
       working: [
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => ({ transactions: [] })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
         },
         {
           key: "profile",
@@ -136,7 +137,7 @@ export const buyerRoutes = [
       working: [
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => ({ transactions: [] })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
         },
       ],
     },
@@ -152,7 +153,7 @@ export const buyerRoutes = [
       working: [
         {
           key: "transaction",
-          loader: ({ params, signal }) => buyerTransactionDetailPreloadService.detailOrFetch(params.id, { signal }).catch(() => null),
+          loader: ({ params, signal }) => buyerTransactionDetailPreloadService.detailOrFetch(params.id, { signal }).catch(detailLoadFailed),
         },
       ],
     },

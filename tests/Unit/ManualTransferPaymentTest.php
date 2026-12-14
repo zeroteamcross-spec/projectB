@@ -27,6 +27,48 @@ class ManualTransferPaymentTest extends TestCase
         $this->confirmingWithoutProofFails();
         $this->submitConfirmSettlesTransactionAsDpPaid();
         $this->rejectClearsProofAndKeepsTransactionPending();
+        $this->manualTransferGetsTwentyFourHoursToPay();
+        $this->submittedProofIsNeverExpiredAutomatically();
+    }
+
+    private function manualTransferGetsTwentyFourHoursToPay(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData();
+        $before = time();
+        $transaction = $service->create(['id' => 1, 'role' => 'buyer'], [
+            'car_id' => 10,
+            'payment_type' => 'dp',
+            'payment_method' => 'manual_transfer',
+        ]);
+
+        $expiresAt = strtotime((string) $pdo->query('SELECT expires_at FROM transactions WHERE id = ' . (int) $transaction['id'])->fetchColumn());
+        $this->assertSame(true, $expiresAt >= $before + 86400 && $expiresAt <= time() + 86400);
+    }
+
+    private function submittedProofIsNeverExpiredAutomatically(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData();
+        $transactionId = (int) $service->create(['id' => 1, 'role' => 'buyer'], [
+            'car_id' => 10,
+            'payment_type' => 'dp',
+            'payment_method' => 'manual_transfer',
+        ])['id'];
+        $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer'], $transactionId, [
+            'proof' => ['tmp_name' => 'fake', 'name' => 'bukti.jpg', 'size' => 10, 'error' => 0],
+            'note' => '',
+        ]);
+        $pdo->exec("UPDATE transactions SET expires_at = '2020-01-01 00:00:00' WHERE id = " . $transactionId);
+
+        $repository = new TransactionRepository($pdo);
+        $now = date('Y-m-d H:i:s');
+        $this->assertSame([], $repository->listStalePending($now));
+        $repository->expirePendingByIds([$transactionId], $now);
+        $status = 'SELECT transaction_status FROM transactions WHERE id = ' . $transactionId;
+        $this->assertSame('pending_payment', $pdo->query($status)->fetchColumn());
+
+        // Bukti yang ditolak showroom dikosongkan, jadi batas waktunya berlaku lagi.
+        $service->rejectManualTransfer(['id' => 2, 'role' => 'seller'], $transactionId, ['reason' => 'Nominal tidak sesuai.']);
+        $this->assertSame(1, count($repository->listStalePending($now)));
     }
 
     private function rejectRequestRequiresMeaningfulReason(): void

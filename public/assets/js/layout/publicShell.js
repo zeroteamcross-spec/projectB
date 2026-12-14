@@ -189,7 +189,7 @@ export class PublicShell {
     this.actionLink.classList.toggle("w-10", isAuthenticated && !isTargetBuyer);
     this.actionLink.classList.toggle("px-0", isAuthenticated && !isTargetBuyer);
     this.actionLink.classList.toggle("px-3", !isAuthenticated || isTargetBuyer);
-    const usesCatalogHeader = this.headerNode ? applyBuyerLoginHeader(this.headerNode, currentPath) : false;
+    const usesCatalogHeader = this.headerNode ? applyBuyerLoginHeader(this.headerNode, currentPath, activeShowroomHeader(currentPath)) : false;
     this.actionLink.replaceChildren(
       isAuthenticated
         ? (isTargetBuyer
@@ -300,6 +300,20 @@ function showroomLogoUrl() {
 
   const affiliate = publicContextService.activeAffiliate();
   return String(affiliate?.showroom?.header_logo_url ?? "").trim();
+}
+
+/**
+ * Halaman showroom tanpa header sendiri (mis. "Mobil tidak ditemukan"): header
+ * shell memakai warna showroom, karena logonya sering putih polos dan tidak
+ * terlihat di header putih.
+ */
+function activeShowroomHeader(path) {
+  const logoUrl = showroomLogoUrl();
+  if (!logoUrl || buyerLoginContextPath(path) || !showroomContextMatchesPath(path)) {
+    return null;
+  }
+  const active = publicContextService.activeShowroom() || publicContextService.activeAffiliate();
+  return { logoUrl, headerColor: active?.showroom?.header_color };
 }
 
 // Kata yang sudah dipakai showroom sendiri persis satu segmen sesudah

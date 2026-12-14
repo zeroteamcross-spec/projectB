@@ -1779,7 +1779,8 @@ class TransactionService
                 'midtrans_order_id' => null,
                 'midtrans_token' => null,
                 'midtrans_redirect_url' => null,
-                'expires_at' => date('Y-m-d H:i:s', strtotime('+5 minutes')),
+                // Transfer manual butuh waktu untuk transfer dan unggah bukti.
+                'expires_at' => date('Y-m-d H:i:s', strtotime($isManualTransfer ? '+24 hours' : '+5 minutes')),
                 'paid_at' => null,
                 'created_at' => $now,
                 'updated_at' => null,

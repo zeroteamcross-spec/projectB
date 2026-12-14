@@ -16,6 +16,7 @@ import {
 } from "../components/buyerMobileHome.js";
 import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import { buyerState } from "../state/buyerState.js";
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 
 /**
  * Halaman Favorit buyer (desain "UI Buyer Carlynk"): judul "Mobil
@@ -105,7 +106,9 @@ function render(root, context, actions, showroom) {
 
   const body = document.createElement("section");
   body.className = "byrm-body";
-  if (loading) {
+  if (loading && state.error) {
+    body.append(PageLoadFailed("Favorit gagal dimuat"));
+  } else if (loading) {
     body.append(MobileHomeSkeletonGrid(4));
   } else if (!cars.length) {
     body.append(MobileHomeEmpty("Belum ada mobil favorit. Tekan ikon hati pada mobil di katalog showroom, mobilnya akan tersimpan di sini."));

@@ -19,6 +19,7 @@ import { publicTasksBackupService, publicTasksService } from "./services/publicT
 import { FeatureChecklistPage } from "./pages/featureChecklistPage.js";
 import { SecurityReportPage } from "./pages/securityReportPage.js";
 import { LegalDocumentPage } from "./pages/legalDocumentPage.js";
+import { detailLoadFailed, listLoadFailed } from "../../utils/pageLoadFailure.js";
 
 export { publicReservedRoutePrefixes };
 
@@ -100,7 +101,7 @@ export const publicRoutes = [
       working: [
         {
           key: "catalog",
-          loader: ({ params, signal }) => publicCatalogService.list({ page: 1, limit: 12, showroomSlug: params.slug }, { signal }),
+          loader: ({ params, signal }) => publicCatalogService.list({ page: 1, limit: 12, showroomSlug: params.slug }, { signal }).catch(() => listLoadFailed({ cars: [], meta: {} })),
         },
         {
           key: "masterLocation",
@@ -124,7 +125,7 @@ export const publicRoutes = [
       working: [
         {
           key: "detail",
-          loader: ({ params, signal }) => publicCarDetailPreloadService.detailOrFetch(params.id, { signal, showroomSlug: params.slug }).catch(() => null),
+          loader: ({ params, signal }) => publicCarDetailPreloadService.detailOrFetch(params.id, { signal, showroomSlug: params.slug }).catch(detailLoadFailed),
         },
       ],
     },
@@ -141,7 +142,7 @@ export const publicRoutes = [
         {
           key: "detail",
           loader: ({ params, query, signal }) => query.car_id
-            ? publicCarDetailPreloadService.detailOrFetch(query.car_id, { signal, showroomSlug: params.slug }).catch(() => null)
+            ? publicCarDetailPreloadService.detailOrFetch(query.car_id, { signal, showroomSlug: params.slug }).catch(detailLoadFailed)
             : Promise.resolve(null),
         },
       ],
@@ -234,7 +235,7 @@ export const publicRoutes = [
       working: [
         {
           key: "catalog",
-          loader: ({ params, signal }) => publicCatalogService.list({ page: 1, limit: 12, affiliateSlug: params.marketingSlug }, { signal }),
+          loader: ({ params, signal }) => publicCatalogService.list({ page: 1, limit: 12, affiliateSlug: params.marketingSlug }, { signal }).catch(() => listLoadFailed({ cars: [], meta: {} })),
         },
         {
           key: "masterLocation",
@@ -258,7 +259,7 @@ export const publicRoutes = [
       working: [
         {
           key: "detail",
-          loader: ({ params, signal }) => publicCarDetailPreloadService.detailOrFetch(params.id, { signal, affiliateSlug: params.marketingSlug }).catch(() => null),
+          loader: ({ params, signal }) => publicCarDetailPreloadService.detailOrFetch(params.id, { signal, affiliateSlug: params.marketingSlug }).catch(detailLoadFailed),
         },
       ],
     },
@@ -275,7 +276,7 @@ export const publicRoutes = [
         {
           key: "detail",
           loader: ({ params, query, signal }) => query.car_id
-            ? publicCarDetailPreloadService.detailOrFetch(query.car_id, { signal, affiliateSlug: params.marketingSlug }).catch(() => null)
+            ? publicCarDetailPreloadService.detailOrFetch(query.car_id, { signal, affiliateSlug: params.marketingSlug }).catch(detailLoadFailed)
             : Promise.resolve(null),
         },
       ],
@@ -358,7 +359,7 @@ export const publicRoutes = [
           loader: ({ signal }) => {
             const showroomSlug = publicContextService.customDomainShowroomSlug();
             return showroomSlug
-              ? publicCatalogService.list({ page: 1, limit: 12, showroomSlug }, { signal })
+              ? publicCatalogService.list({ page: 1, limit: 12, showroomSlug }, { signal }).catch(() => listLoadFailed({ cars: [], meta: {} }))
               : Promise.resolve(null);
           },
         },
@@ -458,7 +459,7 @@ export const publicRoutes = [
       working: [
         {
           key: "catalog",
-          loader: ({ signal }) => publicCatalogService.list({ page: 1, limit: 12 }, { signal }),
+          loader: ({ signal }) => publicCatalogService.list({ page: 1, limit: 12 }, { signal }).catch(() => listLoadFailed({ cars: [], meta: {} })),
         },
         {
           key: "masterLocation",
@@ -481,7 +482,7 @@ export const publicRoutes = [
       working: [
         {
           key: "catalog",
-          loader: ({ signal }) => publicCatalogService.list({ page: 1, limit: 12 }, { signal }),
+          loader: ({ signal }) => publicCatalogService.list({ page: 1, limit: 12 }, { signal }).catch(() => listLoadFailed({ cars: [], meta: {} })),
         },
         {
           key: "masterLocation",
@@ -507,7 +508,7 @@ export const publicRoutes = [
           loader: ({ params, signal }) => publicCarDetailPreloadService.detailOrFetch(params.id, {
             signal,
             showroomSlug: publicContextService.customDomainShowroomSlug(),
-          }).catch(() => null),
+          }).catch(detailLoadFailed),
         },
       ],
     },
@@ -526,7 +527,7 @@ export const publicRoutes = [
             ? publicCarDetailPreloadService.detailOrFetch(query.car_id, {
               signal,
               showroomSlug: publicContextService.customDomainShowroomSlug(),
-            }).catch(() => null)
+            }).catch(detailLoadFailed)
             : Promise.resolve(null),
         },
       ],

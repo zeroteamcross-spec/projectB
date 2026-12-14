@@ -46,10 +46,12 @@ export function buyerLoginLogoUrl(currentPath) {
  * tombol Masuk. Logo showroom dibuat untuk latar itu (sering putih polos),
  * jadi tidak terlihat di header putih.
  *
+ * @param {?{logoUrl: string, headerColor: string}} activeShowroom showroom yang
+ *   logonya sedang tampil di header, untuk halaman showroom selain login.
  * @returns {boolean} true bila header memakai gaya katalog showroom.
  */
-export function applyBuyerLoginHeader(header, currentPath) {
-  const result = results.get(buyerLoginContextPath(currentPath));
+export function applyBuyerLoginHeader(header, currentPath, activeShowroom = null) {
+  const result = activeShowroom ?? results.get(buyerLoginContextPath(currentPath));
   if (!result?.logoUrl) {
     header.removeAttribute("data-buyer-login-header");
     return false;

@@ -5,6 +5,7 @@ import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
 
 const STYLE_ID = "pb-buyer-mobile-home-style";
 const PREVIEW_COUNT = 2;
+const LOAD_FAILED_NOTE = "Data gagal dimuat. Periksa koneksi Anda, lalu muat ulang halaman ini.";
 
 /**
  * Home buyer versi mobile (desain "Home Buyer Carlynk"): header showroom,
@@ -20,6 +21,8 @@ export function BuyerMobileHome({
   favoritesExpanded = false,
   latest = [],
   latestLoading = false,
+  favoritesFailed = false,
+  latestFailed = false,
   search = "",
   actions = {},
 } = {}) {
@@ -43,8 +46,8 @@ export function BuyerMobileHome({
   const body = document.createElement("section");
   body.className = "byrm-body";
   body.append(
-    favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), actions }),
-    latestSection({ cars: latest, loading: latestLoading, searching: Boolean(search), actions }),
+    favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), failed: favoritesFailed, actions }),
+    latestSection({ cars: latest, loading: latestLoading, searching: Boolean(search), failed: latestFailed, actions }),
   );
 
   page.append(header({ user, showroom, actions }), top, body);
@@ -414,7 +417,7 @@ function searchBar({ search, actions, filterCount = 0, placeholder = "Cari mobil
   return form;
 }
 
-function favoritesSection({ cars, total, expanded, searching, actions }) {
+function favoritesSection({ cars, total, expanded, searching, failed = false, actions }) {
   const section = sectionShell({
     id: BUYER_FAVORITES_SECTION_ID,
     title: "Mobil Favoritmu",
@@ -426,6 +429,10 @@ function favoritesSection({ cars, total, expanded, searching, actions }) {
     onLink: actions.openFavorites ?? actions.toggleFavorites,
   });
 
+  if (!total && failed) {
+    section.append(emptyNote(LOAD_FAILED_NOTE));
+    return section;
+  }
   if (!total) {
     section.append(emptyNote("Belum ada mobil favorit. Tekan ikon hati pada mobil di katalog showroom, mobilnya akan muncul di sini."));
     return section;
@@ -440,7 +447,7 @@ function favoritesSection({ cars, total, expanded, searching, actions }) {
   return section;
 }
 
-function latestSection({ cars, loading, searching, actions }) {
+function latestSection({ cars, loading, searching, failed = false, actions }) {
   const section = sectionShell({
     id: "byrm_latest_section",
     title: "Koleksi Terbaru",
@@ -461,6 +468,10 @@ function latestSection({ cars, loading, searching, actions }) {
     return section;
   }
 
+  if (!cars.length && failed) {
+    section.append(emptyNote(LOAD_FAILED_NOTE));
+    return section;
+  }
   if (!cars.length) {
     section.append(emptyNote(searching ? "Tidak ada koleksi terbaru yang cocok dengan pencarian." : "Belum ada mobil di katalog showroom."));
     return section;
@@ -1315,6 +1326,12 @@ function ensureMobileHomeStyles() {
       white-space: nowrap;
       text-overflow: ellipsis;
       color: #111111;
+    }
+
+    /* HP sangat kecil: harga ratusan juta tetap terbaca utuh. */
+    @media (max-width: 359px) {
+      .byrm-card__body { padding-left: 9px; padding-right: 9px; }
+      .byrm-card__price { font-size: 12px; letter-spacing: -0.01em; }
     }
 
     .byrm-empty {

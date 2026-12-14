@@ -9,6 +9,7 @@ import {
 } from "../../buyer/components/buyerMobileHome.js";
 import { CAR_BODY_TYPES, carBodyTypeLabel } from "../../../core/carBodyTypes.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 
 const SORT_OPTIONS = [
   { value: "newest", label: "Terbaru" },
@@ -30,6 +31,7 @@ export function PublicMobileCatalog({
   slider = null,
   cars = [],
   loading = false,
+  loadFailed = false,
   search = "",
   filterCount = 0,
   sort = "newest",
@@ -87,7 +89,9 @@ export function PublicMobileCatalog({
   });
   catalog.querySelector(".byrm-section__head")?.append(sortControl({ sort, onSort: actions.sort }));
 
-  if (loading && !cars.length) {
+  if (loadFailed && !cars.length) {
+    catalog.append(PageLoadFailed("Katalog gagal dimuat"));
+  } else if (loading && !cars.length) {
     catalog.append(MobileHomeSkeletonGrid(4));
   } else if (!cars.length) {
     catalog.append(MobileHomeEmpty(

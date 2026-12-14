@@ -16,6 +16,8 @@ import { buyerTransactionDetailPreloadService } from "../services/buyerTransacti
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
 import { getTransactionStatusMeta, titleizeStatus } from "../../../utils/transactionStatus.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 
 const STATUS_FILTERS = [
   { id: "all", label: "Semua", icon: "transaction" },
@@ -102,6 +104,7 @@ function render(root, context, actions, uiState) {
   const filteredTransactions = filterTransactions(transactions, uiState);
   const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/buyer/transactions");
   const summary = summarizeTransactions(transactions);
+  const loadFailed = Boolean(workingTransactions?.loadFailed);
 
   const page = document.createElement("section");
   page.id = "byrtx_page";
@@ -110,11 +113,13 @@ function render(root, context, actions, uiState) {
 
   page.append(
     buyerTopNavigation({ activePath, actions }),
-    buyerMobileHeader({ actions }),
-    transactionsHeader({ summary, actions }),
-    summaryCards({ summary, activeStatus: uiState.status, actions }),
-    filterBar({ uiState, actions }),
-    transactionList({ transactions: filteredTransactions, actions }),
+    BuyerMobileThemedBar({ id: "byrtx_mobile_header", actions }),
+    transactionsHeader({ summary: loadFailed ? null : summary, actions }),
+    ...(loadFailed ? [PageLoadFailed("Transaksi gagal dimuat")] : [
+      summaryCards({ summary, activeStatus: uiState.status, actions }),
+      filterBar({ uiState, actions }),
+      transactionList({ transactions: filteredTransactions, actions }),
+    ]),
     BuyerMobileFooterNav({
       activePath,
       items: BUYER_MOBILE_FOOTER_ITEMS,
@@ -129,35 +134,6 @@ function render(root, context, actions, uiState) {
 
 function disposeChildren(root) {
   root?.querySelectorAll?.("*").forEach((node) => node.dispose?.());
-}
-
-function buyerMobileHeader({ actions }) {
-  const header = document.createElement("header");
-  header.id = "byrtx_mobile_header";
-  header.className = "relative flex min-w-0 items-center justify-between gap-3 px-1 py-1 md:hidden";
-  header.dataset.ds = "buyer.transactions.mobile_header";
-
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 flex-1 gap-0.5";
-  copy.append(
-    textNode("p", "text-xs font-bold text-[var(--pb-text-muted)]", "Buyer Center"),
-    textNode("h1", "truncate text-xl font-black leading-tight tracking-normal text-[var(--pb-text)]", "Transaksi Saya"),
-  );
-
-  const actionGroup = document.createElement("section");
-  actionGroup.className = "relative z-20 inline-flex shrink-0 items-center justify-end gap-2";
-  actionGroup.append(
-    NotificationBell({
-      idPrefix: "byr_mobile",
-      compact: true,
-      onNavigate: actions.navigate,
-      withBackdrop: true,
-    }),
-    buyerProfileAction({ actions, compact: true }),
-  );
-
-  header.append(copy, actionGroup);
-  return header;
 }
 
 function buyerTopNavigation({ activePath, actions }) {
@@ -212,10 +188,12 @@ function transactionsHeader({ summary, actions }) {
 
   const meta = document.createElement("section");
   meta.className = "flex min-w-0 flex-wrap gap-2 md:justify-end";
-  meta.append(
-    headerPill("transaction", `${summary.total} transaksi`),
-    headerPill("clock", `${summary.active} aktif`),
-  );
+  if (summary) {
+    meta.append(
+      headerPill("transaction", `${summary.total} transaksi`),
+      headerPill("clock", `${summary.active} aktif`),
+    );
+  }
 
   const back = Button({ label: "Kembali ke Portofolio", variant: "secondary", onClick: () => actions.navigate("/buyer/portfolio"), designHook: "shared.button.secondary" });
   back.id = "byrtx_header_portfolio_button";

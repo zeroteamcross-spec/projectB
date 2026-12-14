@@ -289,6 +289,17 @@ function ensureCapsuleStyles() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
+    /* Tablet: menu atas buyer cukup ikon, tulisannya tidak muat. */
+    @media (min-width: 768px) and (max-width: 1023px) {
+      nav[aria-label="Navigasi buyer desktop"] a > span:last-child {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
+
     .byr-capsule-nav {
       position: fixed;
       left: 0;

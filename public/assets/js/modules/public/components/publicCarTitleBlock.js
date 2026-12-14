@@ -1,7 +1,7 @@
 import { Badge } from "../../../ui/primitives/badge.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 
-export function PublicCarTitleBlock({ car } = {}) {
+export function PublicCarTitleBlock({ car, status = null } = {}) {
   const section = document.createElement("section");
   section.className = "grid gap-4 rounded-[28px] border border-[var(--pb-card-border)] bg-white/95 p-5 shadow-card backdrop-blur";
 
@@ -10,13 +10,13 @@ export function PublicCarTitleBlock({ car } = {}) {
   // getListingLockStatus (bukan getListingStatusMeta) supaya label yang
   // dilihat buyer konsisten dengan badge di kartu katalog ("Terjual", bukan
   // istilah internal admin "Terjual (Tampil)").
-  const lock = getListingLockStatus({ car });
+  const lock = status ?? getListingLockStatus({ car });
   statusRow.append(Badge({
     label: lock.label,
     variant: lock.variant,
   }));
 
-  if (car?.stock !== null && car?.stock !== undefined) {
+  if (!status && car?.stock !== null && car?.stock !== undefined) {
     statusRow.append(Badge({ label: `Stok ${car.stock}`, variant: "info" }));
   }
 

@@ -26,6 +26,9 @@ import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { googleLoginService } from "../../auth/services/googleLoginService.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
+import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
+import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
+import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 
@@ -157,7 +160,7 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
   maybeAutoOpenGopayResult(entry.result);
 
   if (!context.query.car_id) {
-    root.replaceChildren(backgroundShell(backgroundVideoLayer, emptyState(context, "Mobil belum dipilih", "Buka detail mobil dari katalog untuk Booking Sekarang.")));
+    root.replaceChildren(backgroundShell(backgroundVideoLayer, ...buyerBar(context), emptyState(context, "Mobil belum dipilih", "Buka detail mobil dari katalog untuk Booking Sekarang.")));
     return;
   }
 
@@ -166,14 +169,19 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
     return;
   }
 
+  if (!car && detail?.loadFailed) {
+    root.replaceChildren(backgroundShell(backgroundVideoLayer, ...buyerBar(context), centered(PageLoadFailed("Mobil gagal dimuat"))));
+    return;
+  }
+
   if (!car) {
-    root.replaceChildren(backgroundShell(backgroundVideoLayer, emptyState(context, "Mobil tidak tersedia", "Mobil ini tidak ditemukan atau belum bisa ditransaksikan.")));
+    root.replaceChildren(backgroundShell(backgroundVideoLayer, ...buyerBar(context), emptyState(context, "Mobil tidak tersedia", "Mobil ini tidak ditemukan atau belum bisa ditransaksikan.")));
     return;
   }
 
   const lock = getListingLockStatus({ car });
   if (lock.locked || car.listing_status !== "published") {
-    root.replaceChildren(backgroundShell(backgroundVideoLayer, emptyState(context, lock.label || "Mobil tidak tersedia", "Mobil ini sudah dikunci transaksi dan tidak bisa dibeli ulang.")));
+    root.replaceChildren(backgroundShell(backgroundVideoLayer, ...buyerBar(context), emptyState(context, lock.label || "Mobil tidak tersedia", "Mobil ini sudah dikunci transaksi dan tidak bisa dibeli ulang.")));
     return;
   }
 
@@ -227,7 +235,7 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
     backButton(context, car),
     heroCopy(),
     ...(banner ? [banner] : []),
-    selectedCarPanel(car),
+    selectedCarPanel(car, entry.result ? { label: "Dipesan untuk Anda", variant: "success" } : null),
     ...(!authStore.isAuthenticated() ? [guestGoogleLoginButton()] : [])
   );
 
@@ -261,7 +269,26 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
   if (right.children.length > 0) {
     page.append(right);
   }
-  root.replaceChildren(backgroundShell(backgroundVideoLayer, page));
+  root.replaceChildren(backgroundShell(backgroundVideoLayer, ...buyerBar(context), page));
+}
+
+/** Header showroom untuk buyer yang login; tamu memakai header shell. */
+function buyerBar(context) {
+  if (authStore.role() !== "buyer") {
+    return [];
+  }
+  const navigate = (path) => context.router.navigate(path);
+  return [BuyerMobileThemedBar({
+    flush: true,
+    actions: { navigate, openCatalog: () => navigate(getBuyerShowroomCatalogUrl() || "/public") },
+  })];
+}
+
+function centered(node) {
+  const wrap = document.createElement("main");
+  wrap.className = "mx-auto grid min-h-[70vh] w-full max-w-3xl place-items-center px-4 py-10";
+  wrap.append(node);
+  return wrap;
 }
 
 function backgroundShell(backgroundVideoLayer, ...children) {
@@ -329,11 +356,11 @@ function heroCopy() {
   return section;
 }
 
-function selectedCarPanel(car) {
+function selectedCarPanel(car, status = null) {
   const section = document.createElement("section");
   section.className = `grid gap-4 ${tw.surface.raisedCard} p-5 sm:p-6`;
   applyDesignHook(section, "buyer.transaction.summary");
-  section.append(PublicCarTitleBlock({ car }), priceRow(car));
+  section.append(PublicCarTitleBlock({ car, status }), priceRow(car));
   return section;
 }
 

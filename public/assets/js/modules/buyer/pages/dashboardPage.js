@@ -284,6 +284,8 @@ function renderMobile(root, context, actions, uiState) {
     favoritesExpanded: uiState.favoritesExpanded,
     latest: filterCars(latest, searchState),
     latestLoading: !latestEntry?.data,
+    latestFailed: Boolean(latestEntry?.data?.loadFailed),
+    favoritesFailed: Boolean(favoritesStore.state().error) && !favoritesStore.state().loadedAt,
     search: uiState.search,
     actions,
   });
@@ -547,6 +549,7 @@ function buyerCategoryMenu({ activePath, actions }) {
 
 function latestTransactionsSection({ transactions, actions }) {
   const rows = transactions.slice(0, 5);
+  const loadFailed = Boolean(appStore.get("working.buyerDashboard.transactions.data", null)?.loadFailed);
 
   return DataTable({
     shellId: "byr_latest_transactions_table",
@@ -569,8 +572,10 @@ function latestTransactionsSection({ transactions, actions }) {
       { label: "Aksi", render: (transaction) => transactionAction(transaction, actions) },
     ],
     rows,
-    emptyTitle: "Belum ada transaksi",
-    emptyDescription: "Transaksi pembelian Anda akan ditampilkan setelah ada aktivitas.",
+    emptyTitle: loadFailed ? "Transaksi gagal dimuat" : "Belum ada transaksi",
+    emptyDescription: loadFailed
+      ? "Periksa koneksi Anda, lalu muat ulang halaman ini."
+      : "Transaksi pembelian Anda akan ditampilkan setelah ada aktivitas.",
     mobileMode: "stack",
     tableMinWidth: "min-w-[900px]",
     getRowKey: (transaction) => transaction.id ?? transaction.transaction_code,

@@ -1,0 +1,70 @@
+import { authStore } from "../../../state/authStore.js";
+import { buyerDesignContextPath } from "../../../utils/buyerDesignShowroom.js";
+import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
+import { MobileHomeHeader } from "./buyerMobileHome.js";
+
+const STYLE_ID = "pb-buyer-mobile-themed-bar-style";
+
+// Showroom terakhir yang sudah dimuat, supaya header tidak berkedip saat
+// halaman digambar ulang.
+let cached = { path: null, showroom: null };
+
+/**
+ * Header showroom (logo, warna, lonceng, avatar) untuk halaman buyer versi HP
+ * yang isinya masih desain lama: Transaksi, Notifikasi, Profil, dan halaman
+ * setelah booking. Sama dengan header di Home. Tersembunyi mulai 768px.
+ *
+ * @param {boolean} flush true di shell publik, yang tidak punya padding atas.
+ */
+export function BuyerMobileThemedBar({ id = "", actions = {}, flush = false } = {}) {
+  ensureStyles();
+  const bar = document.createElement("section");
+  bar.className = `byrm byrm-bar${flush ? " byrm-bar--flush" : ""}`;
+  if (id) {
+    bar.id = id;
+  }
+
+  const user = authStore.user();
+  const path = buyerDesignContextPath(user);
+  const draw = (showroom) => {
+    bar.querySelectorAll("*").forEach((node) => node.dispose?.());
+    bar.replaceChildren(MobileHomeHeader({ user: user ?? {}, showroom, actions }));
+  };
+
+  if (cached.path === path) {
+    draw(cached.showroom);
+    return bar;
+  }
+
+  draw(null);
+  loadBuyerHeaderShowroom().then((showroom) => {
+    cached = { path, showroom };
+    if (showroom) {
+      draw(showroom);
+    }
+  }).catch(() => {});
+  return bar;
+}
+
+function ensureStyles() {
+  if (document.getElementById(STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    /* Selebar layar walau halamannya dibatasi 430px di tengah. */
+    .byrm.byrm-bar {
+      width: 100vw;
+      min-width: 0;
+      min-height: 0;
+      margin: -1rem calc(50% - 50vw) 0;
+      background: transparent;
+    }
+    .byrm.byrm-bar--flush { margin-top: 0; }
+    @media (min-width: 768px) {
+      .byrm.byrm-bar { display: none; }
+    }
+  `;
+  document.head.append(style);
+}

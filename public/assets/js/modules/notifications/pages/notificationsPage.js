@@ -13,6 +13,7 @@ import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../../buyer/com
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
 
 const PAGE_SIZE = 20;
 
@@ -292,7 +293,10 @@ function updateBuyerNotifications(root, context, state, actions, viewState) {
     const moreHost = hostSection("byr_notifications_load_more_region", "flex min-h-12 justify-center");
     page.append(
       buyerTopNavigation({ activePath, user, actions }),
-      buyerMobileHeader({ user, actions }),
+      BuyerMobileThemedBar({
+        id: "byr_notifications_mobile_header",
+        actions: { navigate: actions.navigate, openCatalog: () => actions.navigate(getBuyerShowroomCatalogUrl() || "/public") },
+      }),
       headerHost,
       filterHost,
       listHost,
@@ -402,30 +406,6 @@ function loadMoreButton({ working, items, state, actions, buyer = false }) {
     more.classList.add("w-full", "sm:w-auto");
   }
   return more;
-}
-
-function buyerMobileHeader({ user, actions }) {
-  const header = document.createElement("header");
-  header.id = "byr_notifications_mobile_header";
-  header.className = "relative flex min-w-0 items-center justify-between gap-3 px-1 py-1 md:hidden";
-  header.dataset.ds = "buyer.notifications.mobile_header";
-
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 flex-1 gap-0.5";
-  copy.append(
-    textNode("p", "text-xs font-bold text-[var(--pb-text-muted)]", "Pusat Notifikasi"),
-    textNode("h1", "truncate text-xl font-black leading-tight tracking-normal text-[var(--pb-text)]", "Notifikasi"),
-  );
-
-  const actionsWrap = document.createElement("section");
-  actionsWrap.className = "relative z-20 inline-flex shrink-0 items-center justify-end gap-2";
-  actionsWrap.append(
-    NotificationBell({ idPrefix: "byr_notifications_mobile", compact: true, onNavigate: actions.navigate, withBackdrop: true }),
-    buyerProfileAvatarButton(user, actions, true),
-  );
-
-  header.append(copy, actionsWrap);
-  return header;
 }
 
 function buyerTopNavigation({ activePath, user, actions }) {
