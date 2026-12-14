@@ -62,8 +62,11 @@ export function GoogleLoginPage({ roleSlug, next = "", showroomSlug = "", subtit
 
       root = document.createElement("main");
       root.className = usesGlassLoginDesign
-        ? "relative isolate min-h-screen overflow-hidden bg-transparent"
+        ? "relative isolate overflow-hidden bg-transparent"
         : `min-h-screen ${PAGE_BG} px-4 py-8 sm:px-6 lg:px-10`;
+      if (usesGlassLoginDesign) {
+        fillBelowHeader(root);
+      }
       render(root, context, config, state, usesGlassLoginDesign ? getBackgroundVideoLayer : null, options);
       return root;
     },
@@ -123,10 +126,21 @@ function render(root, context, config, state, getBackgroundVideoLayer = null, op
   root.replaceChildren(wrap);
 }
 
+/**
+ * Tinggi area login = layar dikurangi header publik (4rem), supaya kartu
+ * tepat di tengah area yang terlihat. 100dvh mengikuti bar browser HP;
+ * browser lama tetap memakai 100vh.
+ */
+function fillBelowHeader(element) {
+  element.style.minHeight = "calc(100vh - 4rem)";
+  element.style.minHeight = "calc(100dvh - 4rem)";
+}
+
 function renderGlassLogin(root, context, config, state, getBackgroundVideoLayer, options = {}) {
   const frame = document.createElement("section");
   frame.id = `google_login_${config.slug}_panel`;
-  frame.className = "relative z-10 mx-auto grid min-h-screen w-full max-w-[400px] content-center gap-4 overflow-hidden px-5 py-5 text-center sm:px-6 lg:mx-0 lg:ml-auto lg:mr-[8vw] lg:max-w-[420px]";
+  frame.className = "relative z-10 mx-auto grid w-full max-w-[400px] content-center gap-4 overflow-hidden px-5 py-5 text-center sm:px-6 lg:mx-0 lg:ml-auto lg:mr-[8vw] lg:max-w-[420px]";
+  fillBelowHeader(frame);
 
   const topButton = footerLinkButton(context, options.footerLink);
   if (topButton) {

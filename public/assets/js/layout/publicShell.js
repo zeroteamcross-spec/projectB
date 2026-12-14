@@ -4,6 +4,7 @@ import { createIcon } from "../theme/iconRegistry.js";
 import { RouteHydrateAlert } from "../ui/composites/routeHydrateAlert.js";
 import { tw } from "../theme/tailwindClasses.js";
 import { applyDesignHook } from "../theme/designStudioHooks.js";
+import { buyerLoginCatalogPath, buyerLoginContextPath, buyerLoginLogoUrl, isBuyerLoginLogoLoading, loadBuyerLoginLogo } from "./buyerLoginBranding.js";
 import { renderImpersonationBanner as mountImpersonationBanner } from "./impersonationBanner.js";
 import { loginPathForCurrentHost } from "../core/roleGuard.js";
 import { navigateTo } from "../core/router.js";
@@ -163,6 +164,7 @@ export class PublicShell {
   syncActionLink() {
     const currentPath = window.location.pathname || "/";
     publicContextService.syncBrandingFromPath(currentPath);
+    loadBuyerLoginLogo(currentPath, () => this.syncActionLink());
 
     if (!this.actionLink) {
       return;
@@ -372,7 +374,11 @@ function syncBrandMark(mark, copyNodes, currentPath) {
     return;
   }
 
-  const menahan = !showroomContextMatchesPath(currentPath);
+  // Halaman login pembeli tidak mengaktifkan konteks showroom; logonya
+  // diambil terpisah oleh buyerLoginBranding.
+  const menahan = buyerLoginContextPath(currentPath)
+    ? isBuyerLoginLogoLoading(currentPath)
+    : !showroomContextMatchesPath(currentPath);
   copyNodes.forEach((node) => {
     if (!node) {
       return;
@@ -396,7 +402,7 @@ function syncBrandMark(mark, copyNodes, currentPath) {
   renderBrandLockup(mark, copyNodes, {
     markClass: PUBLIC_MARK_CLASS,
     iconName: publicLogoIcon(),
-    logoUrlOverride: showroomLogoUrl(),
+    logoUrlOverride: showroomLogoUrl() || buyerLoginLogoUrl(currentPath),
   });
 }
 
@@ -409,6 +415,11 @@ function syncBrandMark(mark, copyNodes, currentPath) {
  * ikut pola yang sama seperti untuk buyer/marketing yang sudah login.
  */
 function ownCatalogHrefForPath(currentPath) {
+  const loginCatalogPath = buyerLoginCatalogPath(currentPath);
+  if (loginCatalogPath) {
+    return loginCatalogPath;
+  }
+
   if (!showroomContextMatchesPath(currentPath)) {
     return "/public";
   }
