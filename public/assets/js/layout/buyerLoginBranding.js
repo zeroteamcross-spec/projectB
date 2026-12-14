@@ -1,9 +1,10 @@
 import { affiliatesResource } from "../resources/affiliatesResource.js";
 import { showroomsResource } from "../resources/showroomsResource.js";
-import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorGradient, normalizeHeaderColor } from "../theme/showroomHeaderColor.js";
+import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorGradient, headerColorText, normalizeHeaderColor } from "../theme/showroomHeaderColor.js";
 import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from "../utils/lastViewedPublicContext.js";
 
 const BUYER_LOGIN_PATH = "/google-login/buyer";
+const STYLE_ID = "buyer_login_header_style";
 
 // Hasil per alamat showroom: { loading, valid, logoUrl, headerColor }.
 const results = new Map();
@@ -41,15 +42,78 @@ export function buyerLoginLogoUrl(currentPath) {
 }
 
 /**
- * Latar header showroom asal, sama dengan header katalognya. Logo showroom
- * dibuat untuk latar itu (sering putih polos), jadi tidak terlihat di header
- * putih. Kosong bila logo showroom tidak dipakai.
+ * Header halaman login disamakan dengan header katalog showroom asal (lihat
+ * .byrm-header di buyerMobileHome.js): warna, tinggi, ukuran logo, dan bentuk
+ * tombol Masuk. Logo showroom dibuat untuk latar itu (sering putih polos),
+ * jadi tidak terlihat di header putih.
+ *
+ * @returns {boolean} true bila header memakai gaya katalog showroom.
  */
-export function buyerLoginHeaderBackground(currentPath) {
+export function applyBuyerLoginHeader(header, currentPath) {
   const result = results.get(buyerLoginContextPath(currentPath));
-  return result?.logoUrl
-    ? headerColorGradient(normalizeHeaderColor(result.headerColor) || DEFAULT_SHOWROOM_HEADER_COLOR)
-    : "";
+  if (!result?.logoUrl) {
+    header.removeAttribute("data-buyer-login-header");
+    return false;
+  }
+
+  ensureHeaderStyles();
+  const color = normalizeHeaderColor(result.headerColor) || DEFAULT_SHOWROOM_HEADER_COLOR;
+  header.style.setProperty("--blh-bg", headerColorGradient(color));
+  header.style.setProperty("--blh-fg", headerColorText(color));
+  header.setAttribute("data-buyer-login-header", "");
+  return true;
+}
+
+function ensureHeaderStyles() {
+  if (document.getElementById(STYLE_ID)) {
+    return;
+  }
+
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    header[data-buyer-login-header] {
+      border-bottom: 0;
+      background: var(--blh-bg);
+      box-shadow: none;
+      color: var(--blh-fg);
+    }
+    header[data-buyer-login-header] > div:first-child {
+      flex-wrap: nowrap;
+      max-width: none;
+      height: 65px;
+      padding: 0 23px;
+    }
+    header[data-buyer-login-header] img {
+      max-width: 100%;
+      height: 26px;
+      object-position: left center;
+    }
+    header[data-buyer-login-header] a[aria-label="Akun"] {
+      height: 30px;
+      padding: 0 16px;
+      border: 1px solid color-mix(in srgb, var(--blh-fg) 70%, transparent);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--blh-fg) 12%, transparent);
+      box-shadow: none;
+      color: var(--blh-fg);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    @media (min-width: 768px) {
+      header[data-buyer-login-header] > div:first-child {
+        height: 76px;
+        padding: 0 max(32px, calc((100% - 1200px) / 2));
+      }
+      header[data-buyer-login-header] img { height: 36px; }
+      header[data-buyer-login-header] a[aria-label="Akun"] {
+        height: 36px;
+        padding: 0 20px;
+        font-size: 13px;
+      }
+    }
+  `;
+  document.head.append(style);
 }
 
 /** Katalog showroom asal, hanya bila showroom-nya memang ada. */
