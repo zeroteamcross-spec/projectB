@@ -40,19 +40,24 @@ export function buyerLoginLogoUrl(currentPath) {
   return results.get(buyerLoginContextPath(currentPath))?.logoUrl ?? "";
 }
 
+/** Nama showroom asal, untuk header showroom yang belum punya logo. */
+export function buyerLoginShowroomName(currentPath) {
+  return results.get(buyerLoginContextPath(currentPath))?.name ?? "";
+}
+
 /**
  * Header halaman login disamakan dengan header katalog showroom asal (lihat
  * .byrm-header di buyerMobileHome.js): warna, tinggi, ukuran logo, dan bentuk
  * tombol Masuk. Logo showroom dibuat untuk latar itu (sering putih polos),
  * jadi tidak terlihat di header putih.
  *
- * @param {?{logoUrl: string, headerColor: string}} activeShowroom showroom yang
- *   logonya sedang tampil di header, untuk halaman showroom selain login.
+ * @param {?{logoUrl: string, name: string, headerColor: string}} activeShowroom showroom yang
+ *   logo atau namanya sedang tampil di header, untuk halaman showroom selain login.
  * @returns {boolean} true bila header memakai gaya katalog showroom.
  */
 export function applyBuyerLoginHeader(header, currentPath, activeShowroom = null) {
   const result = activeShowroom ?? results.get(buyerLoginContextPath(currentPath));
-  if (!result?.logoUrl) {
+  if (!result?.logoUrl && !result?.name) {
     header.removeAttribute("data-buyer-login-header");
     return false;
   }
@@ -89,6 +94,22 @@ function ensureHeaderStyles() {
       max-width: 100%;
       height: 26px;
       object-position: left center;
+    }
+    header[data-buyer-login-header] strong {
+      background: none;
+      color: var(--blh-fg);
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      -webkit-text-fill-color: currentColor;
+    }
+    header[data-buyer-login-header] strong + span { display: none; }
+    header[data-buyer-login-header] .pb-showroom-mark {
+      display: inline-flex;
+      flex-shrink: 0;
+      color: var(--blh-fg);
+      font-size: 27px;
+      line-height: 1;
     }
     header[data-buyer-login-header] a[aria-label="Akun"] {
       height: 30px;
@@ -147,6 +168,7 @@ export function loadBuyerLoginLogo(currentPath, onReady) {
         loading: false,
         valid: Boolean(showroom),
         slug: String(showroom?.slug ?? "").trim(),
+        name: String(showroom?.name ?? "").trim(),
         logoUrl: String(showroom?.header_logo_url ?? "").trim(),
         headerColor: String(showroom?.header_color ?? "").trim(),
       });

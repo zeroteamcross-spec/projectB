@@ -65,7 +65,9 @@ export function PaymentActionPanel({
 function actionHint(transaction) {
   const box = document.createElement("div");
   box.className = `${tw.surface.inset} text-xs leading-6 text-gray-600`;
-  box.textContent = isPaymentPaid(transaction)
+  box.textContent = ["expired", "cancelled", "returned"].includes(transaction?.transaction_status)
+    ? "Transaksi ini sudah ditutup."
+    : isPaymentPaid(transaction)
     ? "Pembayaran sudah lunas dan transaksi sudah selesai."
     : canComplete(transaction)
     ? "DP sudah masuk. Buyer bisa membuat sesi pelunasan dari panel ini tanpa meninggalkan halaman status."
@@ -111,7 +113,7 @@ function actionCopy(transaction) {
     return "Pembayaran sudah lunas dan transaksi sudah selesai.";
   }
 
-  if (status === "expired" || status === "cancelled") {
+  if (status === "expired" || status === "cancelled" || status === "returned") {
     return "Tidak ada aksi pembayaran aktif untuk transaksi ini.";
   }
 

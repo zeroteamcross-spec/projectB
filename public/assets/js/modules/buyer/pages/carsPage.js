@@ -91,7 +91,7 @@ function render(root, context, actions) {
     mobileHeader,
     SectionHeader({
       title: "Katalog Mobil",
-      description: "Daftar mobil sedang dimuat.",
+      description: cars.length ? "Mobil yang tersedia di showroom." : "Daftar mobil sedang dimuat.",
     }),
     CarGridSection({ cars, onOpenDetail: (car) => buyerState.setSelectedCar(car.id) }),
     BuyerMobileFooterNav({

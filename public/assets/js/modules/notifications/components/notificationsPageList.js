@@ -98,10 +98,34 @@ function statusBadge(read) {
   return badge;
 }
 
+const TYPE_LABELS = {
+  transaction_paid: "Pembayaran",
+  transaction_new: "Transaksi",
+  transaction_processing: "Transaksi",
+  transaction_completed: "Transaksi",
+  message_new: "Pesan",
+  offer: "Penawaran",
+  listing_approved: "Iklan mobil",
+  listing_rejected: "Iklan mobil",
+  inspection_needed: "Inspeksi",
+  commission_accrued: "Komisi",
+  settlement_paid: "Pencairan komisi",
+  security_alert: "Keamanan",
+  system_message: "Info",
+  manual_transfer_submitted: "Transfer manual",
+  manual_transfer_rejected: "Transfer manual",
+  subscription_proof_submitted: "Langganan",
+  subscription_payment_confirmed: "Langganan",
+  subscription_payment_rejected: "Langganan",
+  subscription_suspended: "Langganan",
+  custom_domain_verified: "Domain",
+};
+
 function typeBadge(item) {
   const badge = document.createElement("span");
   badge.className = "inline-flex rounded-full border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--pb-text-strong)]";
-  badge.textContent = String(item.type ?? "system_message").replace(/_/g, " ");
+  const type = String(item.type ?? "system_message");
+  badge.textContent = TYPE_LABELS[type] ?? type.replace(/_/g, " ");
   return badge;
 }
 

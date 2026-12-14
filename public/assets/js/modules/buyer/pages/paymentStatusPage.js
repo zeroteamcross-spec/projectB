@@ -139,6 +139,8 @@ function render(root, context, flags) {
 
   const back = Button({ label: "Kembali ke transaksi", variant: "secondary", onClick: () => context.router.navigate("/buyer/transactions") });
   back.classList.add("w-fit");
+  // Tanpa ini tombolnya ikut meregang tinggi saat isi halaman pendek.
+  back.style.alignSelf = "start";
 
   const layout = document.createElement("div");
   layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start xl:gap-6";

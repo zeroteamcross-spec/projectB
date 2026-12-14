@@ -4,7 +4,7 @@ import { createIcon } from "../theme/iconRegistry.js";
 import { RouteHydrateAlert } from "../ui/composites/routeHydrateAlert.js";
 import { tw } from "../theme/tailwindClasses.js";
 import { applyDesignHook } from "../theme/designStudioHooks.js";
-import { applyBuyerLoginHeader, buyerLoginCatalogPath, buyerLoginContextPath, buyerLoginLogoUrl, isBuyerLoginLogoLoading, loadBuyerLoginLogo } from "./buyerLoginBranding.js";
+import { applyBuyerLoginHeader, buyerLoginCatalogPath, buyerLoginContextPath, buyerLoginLogoUrl, buyerLoginShowroomName, isBuyerLoginLogoLoading, loadBuyerLoginLogo } from "./buyerLoginBranding.js";
 import { renderImpersonationBanner as mountImpersonationBanner } from "./impersonationBanner.js";
 import { loginPathForCurrentHost } from "../core/roleGuard.js";
 import { navigateTo } from "../core/router.js";
@@ -177,7 +177,7 @@ export class PublicShell {
     // Saat sudah login tautan ini menjadi pintasan dashboard, bukan tombol
     // login, jadi yang disembunyikan hanya versi tamunya.
     this.actionLink.style.display = !isAuthenticated && tanpaTombolLogin() ? "none" : "";
-    this.brandTitleNode && (this.brandTitleNode.textContent = brandConfig.appName);
+    this.brandTitleNode && (this.brandTitleNode.textContent = showroomNameWithoutLogo(currentPath) || brandConfig.appName);
     this.brandSubtitleNode && (this.brandSubtitleNode.textContent = brandConfig.appTagline || "Showroom mobil pilihan");
     syncBrandMark(this.brandMarkNode, [this.brandCopyNode], currentPath);
     if (this.brandLinkNode) {
@@ -303,17 +303,33 @@ function showroomLogoUrl() {
 }
 
 /**
+ * Nama showroom untuk header bila showroom itu belum punya logo, sama dengan
+ * header katalognya. Kosong bila logonya ada atau tidak ada showroom.
+ */
+function showroomNameWithoutLogo(path) {
+  if (buyerLoginContextPath(path)) {
+    return buyerLoginLogoUrl(path) ? "" : buyerLoginShowroomName(path);
+  }
+  if (showroomLogoUrl() || !showroomContextMatchesPath(path)) {
+    return "";
+  }
+  const active = publicContextService.activeShowroom() || publicContextService.activeAffiliate();
+  return String(active?.showroom?.name ?? "").trim();
+}
+
+/**
  * Halaman showroom tanpa header sendiri (mis. "Mobil tidak ditemukan"): header
  * shell memakai warna showroom, karena logonya sering putih polos dan tidak
  * terlihat di header putih.
  */
 function activeShowroomHeader(path) {
   const logoUrl = showroomLogoUrl();
-  if (!logoUrl || buyerLoginContextPath(path) || !showroomContextMatchesPath(path)) {
+  const name = showroomNameWithoutLogo(path);
+  if ((!logoUrl && !name) || buyerLoginContextPath(path) || !showroomContextMatchesPath(path)) {
     return null;
   }
   const active = publicContextService.activeShowroom() || publicContextService.activeAffiliate();
-  return { logoUrl, headerColor: active?.showroom?.header_color };
+  return { logoUrl, name, headerColor: active?.showroom?.header_color };
 }
 
 // Kata yang sudah dipakai showroom sendiri persis satu segmen sesudah
@@ -419,9 +435,11 @@ function syncBrandMark(mark, copyNodes, currentPath) {
   }
 
   mark.style.removeProperty("visibility");
+  const withoutLogo = Boolean(showroomNameWithoutLogo(currentPath));
   renderBrandLockup(mark, copyNodes, {
-    markClass: PUBLIC_MARK_CLASS,
-    iconName: publicLogoIcon(),
+    markClass: withoutLogo ? "pb-showroom-mark" : PUBLIC_MARK_CLASS,
+    iconName: withoutLogo ? "carFront" : publicLogoIcon(),
+    pakaiLogo: !withoutLogo,
     logoUrlOverride: showroomLogoUrl() || buyerLoginLogoUrl(currentPath),
   });
 }

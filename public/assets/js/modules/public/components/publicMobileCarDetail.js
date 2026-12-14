@@ -303,6 +303,9 @@ function ensureStyles() {
     .pcdm-actions__book { background: var(--pb-action, #0a9a0a); color: var(--pb-action-on, #fff); border: 2px solid var(--pb-action, #0a9a0a); }
     .pcdm-actions__book:disabled { background: #d9d9d9; border-color: #d9d9d9; color: #6b6b6b; }
     .pcdm-actions__info { background: #fff; color: var(--pb-action-text, #0a9a0a); border: 2px solid var(--pb-action, #0a9a0a); }
+    @media (max-width: 345px) {
+      .pcdm-actions button { padding: 0 4px; font-size: 12px; }
+    }
   `;
   document.head.append(style);
 }

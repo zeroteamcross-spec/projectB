@@ -75,6 +75,7 @@ function statusCopy(status) {
     paid: "Pembayaran sudah diterima dan transaksi ini dianggap selesai.",
     expired: "Sesi pembayaran sudah kedaluwarsa. Buat transaksi baru atau hubungi operasional.",
     cancelled: "Transaksi dibatalkan. Tidak ada pembayaran yang perlu dilanjutkan.",
+    returned: "Transaksi diretur oleh showroom. Hubungi showroom untuk informasi lebih lanjut.",
   }[status] ?? "Status transaksi sedang diproses.";
 }
 
@@ -85,6 +86,7 @@ function nextStepTitle(status) {
     paid: "Lunas",
     expired: "Sesi kedaluwarsa",
     cancelled: "Transaksi batal",
+    returned: "Transaksi diretur",
   }[status] ?? "Status pembayaran";
 }
 

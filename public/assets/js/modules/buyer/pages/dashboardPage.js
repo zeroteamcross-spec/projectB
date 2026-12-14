@@ -1237,6 +1237,7 @@ function transactionStatusMeta(status) {
     expired: { label: "Kadaluarsa", variant: "danger" },
     cancelled: { label: "Dibatalkan", variant: "danger" },
     refunded: { label: "Refunded", variant: "danger" },
+    returned: { label: "Diretur", variant: "danger" },
   };
   return map[normalized] ?? { label: statusLabel(status), variant: "default" };
 }

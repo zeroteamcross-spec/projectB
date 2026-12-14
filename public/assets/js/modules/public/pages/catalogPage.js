@@ -292,9 +292,19 @@ function render(root, context, flags) {
   }
 
   if (invalidAffiliateRoute || invalidShowroomRoute) {
+    // Tautan marketing yang mati masih menyebut showroom-nya di URL, jadi
+    // pengunjung diarahkan ke katalog showroom itu, bukan jalan buntu.
+    const [firstSegment] = String(context?.path ?? window.location.pathname).split(/[?#]/, 1)[0].split("/").filter(Boolean);
+    const showroomPath = !invalidShowroomRoute && firstSegment && firstSegment !== "af" ? `/${firstSegment}` : "";
     frame.append(EmptyState({
       title: invalidShowroomRoute ? "Showroom tidak ditemukan" : "Marketing tidak ditemukan",
-      description: "Slug ini tidak aktif atau tidak tersedia lagi. Kembali ke landing utama untuk melihat katalog publik.",
+      description: showroomPath
+        ? "Tautan marketing ini sudah tidak aktif. Anda tetap bisa melihat semua mobil di showroom ini."
+        : "Tautan ini tidak aktif atau sudah tidak tersedia.",
+      action: Button({
+        label: showroomPath ? "Lihat Katalog Showroom" : "Lihat Semua Mobil",
+        onClick: () => context.router.navigate(showroomPath || "/public"),
+      }),
     }));
   } else {
     frame.append(PublicSearchFilterBar({
