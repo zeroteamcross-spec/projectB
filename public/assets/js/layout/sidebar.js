@@ -7,6 +7,7 @@ import { adminMasterService } from "../modules/admin/services/adminMasterService
 import { uiStore } from "../state/uiStore.js";
 import { designStudioV2MenuItem, isDesignStudioV2Allowed } from "../modules/designStudioV2/accessGuard.js";
 import { navigateToOwnShowroom, hasOwnShowroomLink } from "./ownShowroomLink.js";
+import { sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
 
 // "Katalog" (#/buyer/cars) is intentionally absent: it lists cars across every
 // showroom, which is not how buyers browse. They arrive through a showroom or
@@ -133,7 +134,8 @@ export function sidebar(store = null, options = {}) {
     compactMark,
     [brandName, tagline],
     mode === "drawer" ? "hidden" : compactMarkClassName(collapsed),
-    collapsed
+    collapsed,
+    sellerShowroomLogoUrl(store)
   );
 
   brandCopy.append(compactMark, brandName, tagline);
@@ -174,7 +176,8 @@ export function sidebar(store = null, options = {}) {
       compactMark,
       [brandName, tagline],
       mode === "drawer" ? "hidden" : compactMarkClassName(collapsed),
-      collapsed
+      collapsed,
+      sellerShowroomLogoUrl(store)
     );
   };
 
@@ -206,10 +209,12 @@ function syncBrandLink(brandCopyNode, role) {
   brandCopyNode.onclick = hasLink ? () => { navigateToOwnShowroom(); } : null;
 }
 
-function renderBrandMark(mark, teks = [], markClass = "", collapsed = false) {
+function renderBrandMark(mark, teks = [], markClass = "", collapsed = false, logoUrlOverride = "") {
   renderBrandLockup(mark, teks, {
     markClass,
     imageClass: KELAS_GAMBAR_LOGO,
+    // Dasbor showroom memakai logo yang diunggah showroom itu.
+    logoUrlOverride,
     // Rail yang diciutkan hanya menyisakan 56px. Logo memanjang di sana akan
     // jadi pita 9px yang tidak terbaca, jadi rail memakai icon dan nama
     // aplikasi tetap disembunyikan seperti label menu lainnya.

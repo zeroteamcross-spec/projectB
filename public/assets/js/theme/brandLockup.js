@@ -77,8 +77,13 @@ export function renderBrandLockup(mark, teks = [], {
 
     const image = document.createElement("img");
     image.src = logo;
-    image.alt = brandConfig.appName;
+    image.alt = logoUrlOverride ? "Logo showroom" : brandConfig.appName;
     image.className = imageClass;
+    // Logo milik showroom tampil dengan warna aslinya; hanya logo aplikasi
+    // yang diputihkan di atas header berwarna gelap (showroomHeaderColor.js).
+    if (logoUrlOverride) {
+      image.dataset.brandLogo = "showroom";
+    }
 
     // Kalau berkas logonya hilang atau rusak, brand akan kosong sama sekali --
     // gambarnya tidak tampil dan teksnya sudah disembunyikan. Jadi kegagalan

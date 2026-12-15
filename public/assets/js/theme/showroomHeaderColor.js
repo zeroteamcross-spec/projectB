@@ -104,8 +104,9 @@ function ensureSellerHeaderStyles() {
     html[data-slr-header] [data-ds="shell.app.header"] [data-shell-brand] strong {
       color: var(--slr-header-fg);
     }
-    /* Logo carlynk berwarna gelap; di atas warna gelap dibuat putih. */
-    html[data-slr-header="dark"] [data-shell-brand] img {
+    /* Logo carlynk berwarna gelap; di atas warna gelap dibuat putih. Logo
+       yang diunggah showroom tampil dengan warna aslinya. */
+    html[data-slr-header="dark"] [data-shell-brand] img:not([data-brand-logo="showroom"]) {
       filter: brightness(0) invert(1);
     }
   `;

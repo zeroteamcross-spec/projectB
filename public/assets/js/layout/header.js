@@ -8,6 +8,7 @@ import { applyDesignHook } from "../theme/designStudioHooks.js";
 import { NotificationBell } from "../modules/notifications/components/notificationBell.js";
 import { navigateToOwnShowroom, hasOwnShowroomLink } from "./ownShowroomLink.js";
 import { navigateTo } from "../core/router.js";
+import { sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
 
 export function header(store) {
   const node = document.createElement("header");
@@ -26,7 +27,7 @@ export function header(store) {
   const title = document.createElement("strong");
   title.className = `${tw.layout.appHeaderTitle} min-w-0 break-words`;
 
-  renderBrand(mark, title);
+  renderBrand(mark, title, store);
   syncBrandLink(titleWrap, currentRole(store));
 
   titleWrap.append(mark, title);
@@ -47,7 +48,7 @@ export function header(store) {
   const sync = (state) => {
     const isAuthenticated = Boolean(state.auth?.isAuthenticated);
     role.textContent = `Level User: ${roleLabel(state.auth?.role ?? state.app.activeRole ?? "public")}`;
-    renderBrand(mark, title);
+    renderBrand(mark, title, store);
     syncBrandLink(titleWrap, currentRole(store));
     renderBanner(bannerHost, state);
     syncProfileButton(profileAction, state.auth?.user ?? null);
@@ -82,7 +83,7 @@ export function header(store) {
  *
  * Aturan yang sama sudah dipakai landing page sejak 354e6d7.
  */
-function renderBrand(mark, title) {
+function renderBrand(mark, title, store) {
   // Teksnya selalu diisi; yang menentukan tampil atau tidak adalah lockup.
   // Mengosongkannya saat ada logo terasa lebih rapi, tapi kalau logonya gagal
   // dimuat lockup akan memunculkan kembali elemen yang isinya sudah telanjur
@@ -97,6 +98,8 @@ function renderBrand(mark, title) {
     markClass: tw.layout.shellMark,
     markLogoClass: "flex w-full min-w-0 flex-1 items-center md:hidden",
     iconClass: "h-5 w-5",
+    // Dasbor showroom memakai logo yang diunggah showroom itu.
+    logoUrlOverride: sellerShowroomLogoUrl(store),
   });
 }
 
