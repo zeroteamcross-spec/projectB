@@ -42,7 +42,8 @@ function isMobileViewport() {
 
 // Logo Carlynk putih yang sama dengan footer landing, untuk header katalog
 // contoh. Folder asetnya diambil dari alamat bundel JS supaya ikut versi aset.
-const CARLYNK_WHITE_LOGO_URL = `${/^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? "/assets/"}images/landing/logo-carlynk-putih.webp`;
+// Pola sama dengan carlynkLanding/content.js: ikut prefiks versi aset.
+const CARLYNK_WHITE_LOGO_URL = `${/^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? ""}images/landing/logo-carlynk-putih.webp`;
 
 const PUBLIC_CATALOG_FALLBACK = "bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_22%,transparent),transparent_22%),radial-gradient(circle_at_top_right,rgba(255,255,255,0.08),transparent_12%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_45%,var(--pb-public-canvas-end)_100%)]";
 let publicSliderCache = [];
