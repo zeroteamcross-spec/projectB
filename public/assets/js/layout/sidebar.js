@@ -28,6 +28,7 @@ const SELLER_LINKS = [
   { href: "/seller/affiliates", label: "Marketing", icon: "affiliate" },
   { href: "/seller/affiliate-commissions", label: "Komisi Marketing", icon: "commission" },
   { href: "/seller/transactions", label: "Transaksi", icon: "transaction" },
+  { href: "/seller/customers", label: "Data Pelanggan", icon: "addressBook" },
 ];
 
 /**

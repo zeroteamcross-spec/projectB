@@ -50,7 +50,7 @@ export class ApiClient {
     return this.request(path, { ...options, method: "DELETE" });
   }
 
-  async request(path, { method = "GET", body = null, headers = {}, signal = null } = {}) {
+  async request(path, { method = "GET", body = null, headers = {}, signal = null, keepalive = false } = {}) {
     const url = this.url(path);
     const requestOptions = {
       method,
@@ -59,6 +59,11 @@ export class ApiClient {
       body: this.body(body),
       signal,
     };
+    // Opsional: permintaan tetap terkirim walau halaman langsung ditinggalkan
+    // (mis. tepat sebelum aplikasi WhatsApp dibuka).
+    if (keepalive) {
+      requestOptions.keepalive = true;
+    }
     let response;
     try {
       response = await fetch(url, requestOptions);

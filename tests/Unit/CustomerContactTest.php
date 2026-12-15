@@ -1,0 +1,310 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Core\Exceptions\ForbiddenException;
+use App\Core\Exceptions\HttpException;
+use App\Core\Exceptions\NotFoundException;
+use App\Core\Exceptions\ValidationException;
+use App\Core\Request;
+use App\Modules\Affiliate\Repositories\AffiliateRepository;
+use App\Modules\CustomerContacts\Repositories\CustomerContactRepository;
+use App\Modules\CustomerContacts\Requests\RecordCustomerContactRequest;
+use App\Modules\CustomerContacts\Services\CustomerContactService;
+use App\Modules\Showrooms\Repositories\ShowroomRepository;
+use PDO;
+use Tests\TestCase;
+
+/**
+ * Data Pelanggan dari popup "Chat dengan Showroom". Aturan yang diuji dipilih
+ * pemilik produk pada 2026-12-15: hanya pemilik showroom yang melihat datanya,
+ * dan nomor pelanggan yang sama dicatat satu baris per nomor WhatsApp tujuan
+ * (chat lewat marketing lain menjadi baris baru).
+ */
+class CustomerContactTest extends TestCase
+{
+    private const OWNER = ['id' => 10, 'role' => 'seller'];
+
+    public function run(): void
+    {
+        $this->phoneNumbersAreNormalized();
+        $this->requestValidatesNameAndPhone();
+        $this->directChatCreatesOneRowAndRepeatsUpdateIt();
+        $this->chatThroughMarketingWithOwnNumberIsSeparateRow();
+        $this->marketingThatCannotReceiveTheChatCountsAsShowroom();
+        $this->unknownInactiveOrUnreachableShowroomIsRejected();
+        $this->newContactsFromOneAddressAreLimited();
+        $this->onlyTheOwnerCanListContacts();
+        $this->listIsNewestFirstAndScopedToShowroom();
+    }
+
+    private function phoneNumbersAreNormalized(): void
+    {
+        foreach (['0812-3456-7890', '+62 812 3456 7890', '62 812 3456 7890', '812 3456 7890', '0062 812 3456 7890'] as $input) {
+            $this->assertSame('6281234567890', CustomerContactService::normalizePhone($input), 'Nomor ' . $input);
+        }
+        $this->assertSame('', CustomerContactService::normalizePhone('---'));
+        $this->assertSame('Budi Santoso', CustomerContactService::cleanName("  Budi \t  Santoso \n"));
+    }
+
+    private function requestValidatesNameAndPhone(): void
+    {
+        $valid = ['customer_name' => 'Budi', 'customer_phone' => '0812 3456 7890', 'showroom_slug' => 'sinar-jaya'];
+        $this->assertSame('Budi', (new RecordCustomerContactRequest($this->request($valid)))->validate()['customer_name']);
+
+        foreach ([
+            'customer_name' => [['customer_name' => '   '], ['customer_name' => ''], ['customer_name' => str_repeat('a', 101)]],
+            'customer_phone' => [['customer_phone' => '0812-345'], ['customer_phone' => '0812345678901234'], ['customer_phone' => '']],
+            'showroom_slug' => [['showroom_slug' => '']],
+        ] as $field => $variants) {
+            foreach ($variants as $patch) {
+                $request = $this->request(array_merge($valid, $patch));
+                $this->expectException(ValidationException::class, static function () use ($request): void {
+                    (new RecordCustomerContactRequest($request))->validate();
+                }, $field);
+            }
+        }
+    }
+
+    private function directChatCreatesOneRowAndRepeatsUpdateIt(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        $service->record($this->payload(['customer_name' => 'Budi']), '1.1.1.1');
+        $service->record($this->payload(['customer_name' => 'Budi Santoso', 'customer_phone' => '+62 812-3456-7890']), '1.1.1.1');
+
+        $rows = $this->rows($pdo);
+        $this->assertSame(1, count($rows), 'Nomor sama ke nomor showroom yang sama tetap satu baris.');
+        $this->assertSame('Budi Santoso', $rows[0]['customer_name'], 'Nama memakai isian terbaru.');
+        $this->assertSame('6281234567890', $rows[0]['customer_phone']);
+        $this->assertSame('6281211112222', $rows[0]['whatsapp_target'], 'Tujuan = nomor showroom.');
+        $this->assertSame(2, (int) $rows[0]['contact_count']);
+        $this->assertTrue($rows[0]['affiliate_id'] === null);
+    }
+
+    private function chatThroughMarketingWithOwnNumberIsSeparateRow(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        $service->record($this->payload(), '1.1.1.1');
+        $service->record($this->payload(['referral_code' => 'ROHIM']), '1.1.1.1');
+        $service->record($this->payload(['referral_code' => 'rohim']), '1.1.1.1');
+
+        $rows = $this->rows($pdo);
+        $this->assertSame(2, count($rows), 'Chat lewat marketing lain menjadi baris baru.');
+        $marketing = $rows[1];
+        $this->assertSame(7, (int) $marketing['affiliate_id']);
+        $this->assertSame('6285746479996', $marketing['whatsapp_target'], 'Tujuan = nomor marketing.');
+        $this->assertSame(2, (int) $marketing['contact_count'], 'Chat ulang lewat marketing yang sama memperbarui barisnya.');
+    }
+
+    private function marketingThatCannotReceiveTheChatCountsAsShowroom(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        // Tanpa nomor sendiri, milik seller lain, atau nonaktif: chat masuk ke
+        // nomor showroom, jadi dicatat di baris chat ke showroom.
+        foreach (['tanpanomor', 'lain', 'nonaktif', 'tidakada'] as $code) {
+            $service->record($this->payload(['referral_code' => $code]), '1.1.1.1');
+        }
+
+        $rows = $this->rows($pdo);
+        $this->assertSame(1, count($rows));
+        $this->assertTrue($rows[0]['affiliate_id'] === null);
+        $this->assertSame('6281211112222', $rows[0]['whatsapp_target']);
+        $this->assertSame(4, (int) $rows[0]['contact_count']);
+
+        // Cabang tanpa nomor sendiri memakai nomor pemiliknya.
+        $service->record($this->payload(['showroom_slug' => 'sinar-jaya-cabang']), '1.1.1.1');
+        $this->assertSame('6281333334444', $this->rows($pdo)[1]['whatsapp_target']);
+    }
+
+    private function unknownInactiveOrUnreachableShowroomIsRejected(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        foreach (['tidak-ada', 'tutup'] as $slug) {
+            $this->expectException(NotFoundException::class, function () use ($service, $slug): void {
+                $service->record($this->payload(['showroom_slug' => $slug]), '1.1.1.1');
+            });
+        }
+
+        $this->expectException(ValidationException::class, function () use ($service): void {
+            $service->record($this->payload(['showroom_slug' => 'tanpa-nomor']), '1.1.1.1');
+        }, 'showroom_slug');
+
+        $this->assertSame(0, count($this->rows($pdo)));
+    }
+
+    private function newContactsFromOneAddressAreLimited(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        for ($i = 0; $i < CustomerContactService::MAX_NEW_CONTACTS_PER_IP_PER_HOUR; $i++) {
+            $service->record($this->payload(['customer_phone' => '0812000000' . str_pad((string) $i, 2, '0', STR_PAD_LEFT)]), '9.9.9.9');
+        }
+
+        $status = 0;
+        try {
+            $service->record($this->payload(['customer_phone' => '081299999999']), '9.9.9.9');
+        } catch (HttpException $exception) {
+            $status = $exception->statusCode();
+        }
+        $this->assertSame(429, $status, 'Nomor baru ke-21 dari alamat yang sama ditolak.');
+
+        // Chat ulang nomor yang sudah ada, alamat lain, atau showroom lain tetap jalan.
+        $service->record($this->payload(['customer_phone' => '081200000000']), '9.9.9.9');
+        $service->record($this->payload(['customer_phone' => '081299999999']), '8.8.8.8');
+        $service->record($this->payload(['customer_phone' => '081299999998', 'showroom_slug' => 'hakim']), '9.9.9.9');
+        $this->assertSame(CustomerContactService::MAX_NEW_CONTACTS_PER_IP_PER_HOUR + 2, count($this->rows($pdo)));
+    }
+
+    private function onlyTheOwnerCanListContacts(): void
+    {
+        [$service] = $this->make();
+
+        $this->assertSame(0, $service->listForShowroom(self::OWNER, 1)['meta']['total']);
+        $this->assertSame(0, $service->listForShowroom(['id' => 1, 'role' => 'admin'], 1)['meta']['total']);
+
+        foreach ([
+            ['id' => 55, 'role' => 'seller_staff'],
+            ['id' => 20, 'role' => 'seller'],
+            ['id' => 99, 'role' => 'buyer'],
+            ['id' => 70, 'role' => 'affiliate_admin'],
+        ] as $user) {
+            $this->expectException(ForbiddenException::class, static function () use ($service, $user): void {
+                $service->listForShowroom($user, 1);
+            });
+        }
+
+        $this->expectException(NotFoundException::class, static function () use ($service): void {
+            $service->listForShowroom(self::OWNER, 404);
+        });
+    }
+
+    private function listIsNewestFirstAndScopedToShowroom(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        $service->record($this->payload(['customer_name' => 'Lama', 'customer_phone' => '081211111111']), '1.1.1.1');
+        $service->record($this->payload(['customer_name' => 'Lewat Rohim', 'customer_phone' => '081222222222', 'referral_code' => 'rohim']), '1.1.1.1');
+        $service->record($this->payload(['customer_name' => 'Showroom Lain', 'customer_phone' => '081233333333', 'showroom_slug' => 'hakim']), '1.1.1.1');
+        $pdo->exec("UPDATE customer_contacts SET last_contacted_at = '2000-01-01 08:00:00' WHERE customer_name = 'Lama'");
+
+        $result = $service->listForShowroom(self::OWNER, 1);
+        $this->assertSame(2, $result['meta']['total']);
+        $this->assertSame(['Lewat Rohim', 'Lama'], array_column($result['contacts'], 'customer_name'));
+
+        $viaMarketing = $result['contacts'][0];
+        $this->assertSame('Rohim Marketing', $viaMarketing['affiliate']['name'] ?? null);
+        $this->assertSame('rohim', $viaMarketing['affiliate']['referral_code'] ?? null);
+        $this->assertSame(1, $viaMarketing['contact_count']);
+        $this->assertTrue($result['contacts'][1]['affiliate'] === null);
+        $this->assertTrue(! array_key_exists('ip_address', $viaMarketing), 'Alamat IP tidak dikirim ke showroom.');
+    }
+
+    private function payload(array $patch = []): array
+    {
+        return array_merge([
+            'customer_name' => 'Budi',
+            'customer_phone' => '0812-3456-7890',
+            'showroom_slug' => 'sinar-jaya',
+        ], $patch);
+    }
+
+    private function request(array $body): Request
+    {
+        return new Request('POST', '/api/customer-contacts', '/api/customer-contacts', [], $body);
+    }
+
+    private function rows(PDO $pdo): array
+    {
+        return $pdo->query('SELECT * FROM customer_contacts ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** @return array{0: CustomerContactService, 1: PDO} */
+    private function make(): array
+    {
+        $pdo = $this->sqlite();
+        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+        $pdo->exec('CREATE TABLE affiliates (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, referral_code TEXT NOT NULL)');
+        $pdo->exec('CREATE TABLE customer_contacts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            showroom_id INTEGER NOT NULL,
+            affiliate_id INTEGER NULL,
+            customer_name TEXT NOT NULL,
+            customer_phone TEXT NOT NULL,
+            whatsapp_target TEXT NOT NULL,
+            contact_count INTEGER NOT NULL DEFAULT 1,
+            last_contacted_at TEXT NOT NULL,
+            ip_address TEXT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NULL,
+            UNIQUE (showroom_id, customer_phone, whatsapp_target)
+        )');
+        $pdo->exec("INSERT INTO users (id, name) VALUES (70, 'Rohim Marketing')");
+        $pdo->exec("INSERT INTO affiliates (id, user_id, referral_code) VALUES (7, 70, 'rohim')");
+
+        $showrooms = [
+            'sinar-jaya' => ['id' => 1, 'user_id' => 10, 'phone_number' => '0812-1111-2222', 'seller_phone_number' => '0899 0000 0000', 'is_active' => 1],
+            'sinar-jaya-cabang' => ['id' => 2, 'user_id' => 10, 'phone_number' => '', 'seller_phone_number' => '0813 3333 4444', 'is_active' => 1],
+            'hakim' => ['id' => 3, 'user_id' => 20, 'phone_number' => '081335156914', 'seller_phone_number' => null, 'is_active' => 1],
+            'tutup' => ['id' => 4, 'user_id' => 30, 'phone_number' => '0814 0000 0000', 'seller_phone_number' => null, 'is_active' => 0],
+            'tanpa-nomor' => ['id' => 5, 'user_id' => 40, 'phone_number' => null, 'seller_phone_number' => '', 'is_active' => 1],
+        ];
+        $affiliates = [
+            'rohim' => ['id' => 7, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '0857-4647-9996'],
+            'tanpanomor' => ['id' => 8, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => ''],
+            'lain' => ['id' => 9, 'seller_user_id' => 20, 'status' => 'active', 'affiliate_phone_number' => '0811 2222 3333'],
+            'nonaktif' => ['id' => 11, 'seller_user_id' => 10, 'status' => 'inactive', 'affiliate_phone_number' => '0822 1111 0000'],
+        ];
+
+        $showroomRepository = new class ($pdo, $showrooms) extends ShowroomRepository {
+            private array $bySlug;
+
+            public function __construct(PDO $pdo, array $bySlug)
+            {
+                parent::__construct($pdo);
+                $this->bySlug = $bySlug;
+            }
+
+            public function findPublicContextBySlug(string $slug): ?array
+            {
+                return isset($this->bySlug[$slug]) ? $this->bySlug[$slug] + ['slug' => $slug] : null;
+            }
+
+            public function findById(int $id): ?array
+            {
+                foreach ($this->bySlug as $slug => $showroom) {
+                    if ($showroom['id'] === $id) {
+                        return $showroom + ['slug' => $slug];
+                    }
+                }
+
+                return null;
+            }
+        };
+
+        $affiliateRepository = new class ($pdo, $affiliates) extends AffiliateRepository {
+            private array $byCode;
+
+            public function __construct(PDO $pdo, array $byCode)
+            {
+                parent::__construct($pdo);
+                $this->byCode = $byCode;
+            }
+
+            public function findPublicContextByReferralCode(string $referralCode): ?array
+            {
+                return isset($this->byCode[$referralCode]) ? $this->byCode[$referralCode] + ['referral_code' => $referralCode] : null;
+            }
+        };
+
+        return [
+            new CustomerContactService(new CustomerContactRepository($pdo), $showroomRepository, $affiliateRepository),
+            $pdo,
+        ];
+    }
+}

@@ -72,6 +72,7 @@ lazim di pasar.
 | `transaction_status = 'dp_paid'` | Lunas |
 | `transaction_status = 'returned'` | Diretur |
 | `showrooms.city_name` | Kota |
+| `customer_contacts` | Data Pelanggan |
 
 Aturan: saat menambah kolom baru untuk konsep yang sudah punya padanan di
 atas, ikuti penamaan database yang sudah ada, lalu perbarui tabel ini.
@@ -112,6 +113,7 @@ Daftar tabel inti untuk `projectB`:
 28. `tasks`
 29. `email_logs`
 30. `email_verification_codes`
+31. `customer_contacts`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1127,6 +1129,41 @@ Catatan:
 - endpoint: `POST /api/auth/email-verification/confirm` (email, password, code; berhasil = sesi login), `/resend` (email, password), `/change-email` (email, password, new_email). Ketiganya memakai batas percobaan password yang sama dengan login.
 - tidak memakai `deleted_at`: baris ikut terhapus bersama akunnya.
 - patch: `scripts/sql/20261215_email_verification.sql`.
+
+---
+
+## 4.29 `customer_contacts`
+
+Tujuan:
+Menyimpan nama dan nomor WhatsApp yang diisi pengunjung di popup "Chat dengan Showroom" (tombol Pesan di menu bawah katalog). Di UI disebut **Data Pelanggan** dan hanya terlihat oleh pemilik showroom.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned, FK -> `showrooms.id`, not null, ON DELETE CASCADE — showroom yang katalognya dibuka
+- `affiliate_id` bigint unsigned, FK -> `affiliates.id`, null, ON DELETE SET NULL — marketing tujuan chat; null = chat ke nomor showroom
+- `customer_name` varchar(100) not null — nama terakhir yang diisi
+- `customer_phone` varchar(20) not null — nomor WhatsApp pelanggan, angka saja dalam format 62... (0812... dan +62 812... dianggap sama)
+- `whatsapp_target` varchar(20) not null — nomor WhatsApp tujuan chat (nomor marketing atau showroom), format 62..., ditentukan server
+- `contact_count` int unsigned not null default 1 — berapa kali nomor ini chat ke tujuan yang sama
+- `last_contacted_at` datetime not null
+- `ip_address` varchar(50) null — alamat pengirim saat baris dibuat, hanya untuk membatasi spam; tidak dikirim ke showroom
+- `created_at` datetime not null — chat pertama
+- `updated_at` datetime null
+
+Index:
+- unique on (`showroom_id`, `customer_phone`, `whatsapp_target`)
+- index on (`showroom_id`, `last_contacted_at`)
+- index on `affiliate_id`
+- index on (`ip_address`, `created_at`)
+
+Catatan:
+- satu baris per nomor pelanggan per nomor tujuan di satu showroom (keputusan pemilik produk 2026-12-15): chat lagi ke tujuan yang sama hanya memperbarui nama, waktu terakhir, dan jumlah chat; chat lewat marketing lain menjadi baris baru.
+- `affiliate_id` hanya terisi bila marketing aktif, menjual untuk pemilik showroom yang sama, dan punya nomor sendiri. Tanpa itu chat masuk ke nomor showroom dan dicatat sebagai chat ke showroom.
+- paling banyak 20 baris baru per alamat IP per showroom dalam satu jam (HTTP 429); chat ulang ke baris yang sudah ada tidak dibatasi.
+- popup hanya muncul sekali per browser; setelah itu tombol Pesan langsung membuka WhatsApp dan tetap mencatat chat-nya.
+- endpoint: `POST /api/customer-contacts` (publik: customer_name, customer_phone, showroom_slug, referral_code opsional) dan `GET /api/showrooms/{showroom_id}/mine/customer-contacts` (pemilik showroom; staf ditolak). Daftar dikirim utuh, maksimal 2000 baris terbaru, pagination di frontend.
+- tidak memakai `deleted_at`: baris ikut terhapus bersama showroom-nya.
+- patch: `scripts/sql/20261215_customer_contacts.sql`; menu sidebar `seller.customers`: `scripts/sql/20261215_customer_contacts_sidebar_menu.sql`.
 
 ---
 

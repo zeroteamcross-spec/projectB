@@ -3,6 +3,7 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { authStore } from "../../../state/authStore.js";
 import { resolveBuyerWhatsAppTarget } from "../services/buyerHomeShowroomService.js";
+import { customerContactsResource } from "../../../resources/customerContactsResource.js";
 
 const STYLE_ID = "pb-buyer-capsule-footer-style";
 
@@ -60,7 +61,7 @@ function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPre
   link.addEventListener("click", (event) => {
     event.preventDefault();
     if (item.action === "whatsapp") {
-      openWhatsAppForm();
+      startWhatsAppChat();
       return;
     }
     const destination = getTarget();
@@ -103,12 +104,113 @@ export function BuyerCapsuleNavLinks({ activePath = "", onNavigate = null, resol
 }
 
 const WHATSAPP_MODAL_KEY = "byr-whatsapp-form-modal";
+const WHATSAPP_CONTACT_STORAGE_KEY = "carlynk.whatsappContact";
 
 /**
  * Tombol Pesan: popup kecil berisi Nama dan Nmr WA pengunjung, lalu
- * WhatsApp showroom dibuka dengan pesan yang membawa data itu. Data tidak
- * disimpan ke sistem. Buyer yang login langsung terisi dari profilnya.
+ * WhatsApp showroom dibuka dengan pesan yang membawa data itu. Isiannya
+ * dicatat sebagai Data Pelanggan showroom tujuan (dasbor pemilik showroom).
+ * Popup hanya muncul sekali per browser: setelah diisi, tombol Pesan langsung
+ * membuka WhatsApp dengan nama dan nomor yang sama. Buyer yang login langsung
+ * terisi dari profilnya.
  */
+let chatStarting = false;
+
+function startWhatsAppChat() {
+  const saved = savedWhatsAppContact();
+  if (!saved) {
+    openWhatsAppForm();
+    return;
+  }
+  // Ketukan beruntun tidak membuka WhatsApp (dan mencatat chat) dua kali.
+  if (chatStarting) {
+    return;
+  }
+  chatStarting = true;
+  window.setTimeout(() => {
+    chatStarting = false;
+  }, 2000);
+
+  // Desktop: tab baru dibuka di dalam klik supaya tidak diblokir.
+  const mobile = isMobileDevice();
+  const popup = mobile ? null : window.open("", "_blank");
+  resolveBuyerWhatsAppTarget()
+    .catch(() => null)
+    .then((target) => {
+      const chat = whatsAppChat(target, saved);
+      if (!chat) {
+        popup?.close();
+        showToast("Nomor WhatsApp showroom belum tersedia.", { type: "info", key: "buyer-whatsapp-missing" });
+        return;
+      }
+      recordCustomerContact(target, saved);
+      openWhatsAppChat(chat, { mobile, popup });
+    });
+}
+
+function savedWhatsAppContact() {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(WHATSAPP_CONTACT_STORAGE_KEY) || "null");
+    const name = String(value?.name ?? "").trim();
+    const phone = String(value?.phone ?? "").trim();
+    const digits = phone.replace(/[^\d]/g, "");
+    return name && digits.length >= 9 && digits.length <= 15 ? { name, phone } : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberWhatsAppContact(contact) {
+  try {
+    window.localStorage.setItem(WHATSAPP_CONTACT_STORAGE_KEY, JSON.stringify({ name: contact.name, phone: contact.phone }));
+  } catch {
+    // Penyimpanan browser diblokir: popup muncul lagi di ketukan berikutnya.
+  }
+}
+
+/** Nomor tujuan + isi pesan; null bila nomor WhatsApp tujuan belum ada. */
+function whatsAppChat(target, contact) {
+  const phone = String(target?.phone ?? "").replace(/[^\d]/g, "").replace(/^0/, "62");
+  if (!phone) {
+    return null;
+  }
+  const message = [
+    "Halo, saya ingin bertanya tentang mobil di showroom Anda.",
+    "",
+    `Nama: ${contact.name}`,
+    `Nmr WA: ${contact.phone}`,
+  ].join("\n");
+  return { phone, message, url: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` };
+}
+
+function openWhatsAppChat(chat, { mobile, popup }) {
+  if (mobile) {
+    openWhatsAppApp(chat.phone, chat.message, chat.url);
+  } else if (popup) {
+    popup.opener = null;
+    popup.location.href = chat.url;
+  } else {
+    window.location.href = chat.url;
+  }
+}
+
+/**
+ * Dicatat untuk Data Pelanggan showroom tujuan. Nomor bawaan Carlynk (tanpa
+ * showroom) tidak dicatat. Gagal mencatat tidak boleh menghalangi chat.
+ */
+function recordCustomerContact(target, contact) {
+  const showroomSlug = String(target?.showroomSlug ?? "").trim();
+  if (!showroomSlug) {
+    return;
+  }
+  customerContactsResource.record({
+    customerName: contact.name,
+    customerPhone: contact.phone,
+    showroomSlug,
+    referralCode: String(target?.referralCode ?? "").trim(),
+  }).catch(() => {});
+}
+
 function isMobileDevice() {
   const ua = navigator.userAgent || "";
   return /Android|iPhone|iPad|iPod|Mobile/i.test(ua)
@@ -170,13 +272,18 @@ function openWhatsAppForm() {
   error.className = "byr-wa-form__error";
   error.hidden = true;
 
+  const note = document.createElement("p");
+  note.id = "byr_whatsapp_form_note";
+  note.className = "byr-wa-form__note";
+  note.textContent = "Nama dan nomor Anda akan disimpan dan diteruskan ke showroom.";
+
   const submit = document.createElement("button");
   submit.id = "byr_whatsapp_submit_button";
   submit.type = "submit";
   submit.className = "byr-wa-form__submit";
   submit.append(createIcon("whatsapp"), document.createTextNode("Lanjut ke WhatsApp"));
 
-  form.append(name.wrap, phone.wrap, error, submit);
+  form.append(name.wrap, phone.wrap, error, note, submit);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const nameValue = name.input.value.trim();
@@ -190,34 +297,29 @@ function openWhatsAppForm() {
       (nameValue ? phone.input : name.input).focus();
       return;
     }
+    // Tekan dua kali tidak membuka WhatsApp (dan mencatat chat) dua kali.
+    if (submit.disabled) {
+      return;
+    }
+    submit.disabled = true;
 
     // HP: langsung buka aplikasi WhatsApp di tab ini (tanpa tab kosong).
     // Desktop: tab baru dibuka di dalam klik supaya tidak diblokir.
     const mobile = isMobileDevice();
     const popup = mobile ? null : window.open("", "_blank");
     const target = await targetPromise;
-    const showroomPhone = String(target?.phone ?? "").replace(/[^\d]/g, "").replace(/^0/, "62");
-    if (!showroomPhone) {
+    const contact = { name: nameValue, phone: phone.input.value.trim() };
+    const chat = whatsAppChat(target, contact);
+    if (!chat) {
+      submit.disabled = false;
       popup?.close();
       showToast("Nomor WhatsApp showroom belum tersedia.", { type: "info", key: "buyer-whatsapp-missing" });
       return;
     }
-    const message = [
-      "Halo, saya ingin bertanya tentang mobil di showroom Anda.",
-      "",
-      `Nama: ${nameValue}`,
-      `Nmr WA: ${phone.input.value.trim()}`,
-    ].join("\n");
-    const url = `https://wa.me/${showroomPhone}?text=${encodeURIComponent(message)}`;
+    rememberWhatsAppContact(contact);
+    recordCustomerContact(target, contact);
     closeModal({ notify: false });
-    if (mobile) {
-      openWhatsAppApp(showroomPhone, message, url);
-    } else if (popup) {
-      popup.opener = null;
-      popup.location.href = url;
-    } else {
-      window.location.href = url;
-    }
+    openWhatsAppChat(chat, { mobile, popup });
   });
 
   openModal(form, {
@@ -405,6 +507,7 @@ function ensureCapsuleStyles() {
     }
     .byr-wa-form__input:focus { border-color: #1f5b60; box-shadow: 0 0 0 3px rgba(31, 91, 96, 0.15); }
     .byr-wa-form__error { margin: -4px 0 0; font-size: 12px; font-weight: 600; color: #b91c1c; }
+    .byr-wa-form__note { margin: -4px 0 0; font-size: 11px; line-height: 1.5; color: #6b7280; }
     .byr-wa-form__submit {
       display: inline-flex;
       align-items: center;

@@ -559,10 +559,14 @@ export const publicContextService = {
   resolveWhatsAppTarget(car = null) {
     const affiliate = this.activeAffiliate();
 
+    // showroomSlug/referralCode dipakai untuk mencatat Data Pelanggan dari
+    // popup "Chat dengan Showroom"; nomor tujuannya tetap ditentukan di atas.
     if (affiliate?.contactWhatsapp) {
       return {
         phone: affiliate.contactWhatsapp,
         label: affiliate.profile?.name ? `Affiliate ${affiliate.profile.name}` : "Marketing",
+        showroomSlug: affiliate.showroom?.slug ?? "",
+        referralCode: affiliate.slug ?? "",
       };
     }
 
@@ -571,6 +575,7 @@ export const publicContextService = {
       return {
         phone: showroom.contactWhatsapp,
         label: showroom.showroom?.name ? `Showroom ${showroom.showroom.name}` : "Showroom",
+        showroomSlug: showroom.slug ?? showroom.showroom?.slug ?? "",
       };
     }
 

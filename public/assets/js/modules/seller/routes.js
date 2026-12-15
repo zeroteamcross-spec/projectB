@@ -17,6 +17,8 @@ import { SellerInspectionPage } from "./pages/inspectionPage.js";
 import { SellerMasterInspectionPage } from "./pages/masterInspectionPage.js";
 import { SellerShowroomPage } from "./pages/showroomPage.js";
 import { SellerBillingPage } from "./pages/billingPage.js";
+import { SellerCustomersPage } from "./pages/customersPage.js";
+import { sellerCustomerService } from "./services/sellerCustomerService.js";
 import { SellerTransactionDetailPage } from "./pages/transactionDetailPage.js";
 import { SellerTransactionsPage } from "./pages/transactionsPage.js";
 import { loadSellerCarPreview } from "../public/services/carPreviewService.js";
@@ -85,6 +87,23 @@ export const sellerRoutes = [
         {
           key: "destination",
           loader: ({ signal }) => adminMasterService.getSubscriptionDestinationMaster({ signal }).catch(() => adminMasterService.normalizeSubscriptionDestinationMaster(null)),
+        },
+      ],
+    },
+  },
+  {
+    // Data Pelanggan: hanya pemilik showroom (role "seller", bukan staf).
+    name: "seller.customers",
+    path: "/seller/customers",
+    shell: "app",
+    role: "seller",
+    page: SellerCustomersPage,
+    workingStateKey: "sellerCustomers",
+    preload: {
+      working: [
+        {
+          key: "contacts",
+          loader: ({ signal }) => sellerCustomerService.load({ signal }),
         },
       ],
     },

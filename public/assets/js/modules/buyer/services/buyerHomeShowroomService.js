@@ -110,7 +110,7 @@ export async function resolveBuyerWhatsAppTarget() {
   }
   const showroom = await loadBuyerHomeShowroom();
   if (showroom?.whatsapp) {
-    return { phone: showroom.whatsapp, label: showroom.name ? `Showroom ${showroom.name}` : "Showroom" };
+    return { phone: showroom.whatsapp, label: showroom.name ? `Showroom ${showroom.name}` : "Showroom", showroomSlug: showroom.slug ?? "" };
   }
   return publicContextService.resolveWhatsAppTarget(null);
 }
