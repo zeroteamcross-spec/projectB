@@ -1,186 +1,316 @@
-import { DataTable, DataTablePagination } from "../../../ui/composites/dataTable.js";
-import { Badge } from "../../../ui/primitives/badge.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
-import { SellerTransactionStatusBadge } from "./sellerTransactionStatusBadge.js";
+import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
 
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+// Warna pil mengikuti variant dari utils/transactionStatus.js; labelnya
+// tetap label status dari sana.
+const VARIANT_TONES = { success: "ok", warning: "warn", danger: "bad", info: "info" };
+
+/**
+ * Kartu "Daftar transaksi": alat cari/saring dari halaman (toolbar), lalu
+ * baris transaksi. Satu baris = satu tombol yang membuka modal detail, jadi
+ * di HP tidak ada tumpukan tombol di setiap transaksi.
+ */
 export function SellerTransactionsList({
   transactions = [],
   totalItems = 0,
   loading = false,
+  hasTransactions = true,
   page = 1,
   perPage = 10,
   selectedTransactionId = "",
+  toolbar = null,
   onOpen = null,
   onPageChange = null,
   onPerPageChange = null,
+  onReset = null,
 } = {}) {
-  const icon = document.createElement("span");
-  icon.className = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-btn-primary-from),var(--pb-btn-primary-to))] text-white leading-none shadow-[0_14px_34px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("transaction", { className: "block h-4 w-4 leading-none" }));
+  const countPill = ShowroomPill(`${totalItems} transaksi`);
+  countPill.id = "slrtx_list_count";
 
-  const pagination = totalItems > perPage
-    ? DataTablePagination({
-      page,
-      totalPages: Math.max(1, Math.ceil(totalItems / Math.max(1, perPage))),
-      totalItems,
-      perPage,
-      pageSizeOptions: [10, 20, 50, 100],
-      itemLabel: "transaksi",
-      onChange: onPageChange,
-      onPerPageChange,
-      onJump: onPageChange,
-      buttonIds: {
-        previous: "slrtx_pagination_previous_button",
-        next: "slrtx_pagination_next_button",
-        jump: "slrtx_pagination_jump_button",
-        page: (targetPage, isCurrent) => isCurrent
-          ? `slrtx_pagination_page_current_${targetPage}`
-          : `slrtx_pagination_page_button_${targetPage}`,
-      },
-      inputIds: {
-        perPage: "slrtx_rows_per_page_input",
-        jump: "slrtx_jump_page_input",
-      },
-    })
-    : null;
-
-  return DataTable({
-    shellId: "slrtx_transactions_table",
+  const { card, body } = ShowroomSectionCard({
+    id: "slrtx_transactions_table",
+    icon: "transaction",
     title: "Daftar transaksi",
-    subtitle: `${totalItems} transaksi cocok dengan filter aktif`,
-    icon,
-    columns: [
-      { label: "Transaksi", render: (transaction) => transactionBlock(transaction) },
-      { label: "Mobil", render: (transaction) => carBlock(transaction) },
-      { label: "Buyer", render: (transaction) => buyerBlock(transaction) },
-      { label: "Nilai", render: (transaction) => valueBlock(transaction) },
-      { label: "Pembayaran", render: (transaction) => paymentBlock(transaction) },
-      { label: "Status", render: (transaction) => statusBlock(transaction) },
-      { label: "Aksi", render: (transaction) => actionGroup({ transaction, selectedTransactionId, onOpen, idScope: "desktop" }) },
-    ],
-    rows: transactions,
-    loading,
-    emptyTitle: "Belum ada transaksi",
-    emptyDescription: "Transaksi akan muncul setelah buyer melakukan pembelian atau pembayaran tercatat.",
-    mobileMode: "stack",
-    tableMinWidth: "min-w-[1120px]",
-    getRowKey: (transaction) => transaction.id,
-    rowClassName: (transaction) => Number(selectedTransactionId) === Number(transaction.id)
-      ? "bg-[var(--pb-surface-muted)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]"
-      : "bg-white/55",
-    mobileCardId: (transaction) => `slrtx_mobile_row_${transaction.id}_section`,
-    mobileCardTitle: (transaction) => transaction.transaction_code || `Transaksi #${transaction.id ?? "-"}`,
-    mobileCardSubtitle: (transaction) => carLabel(transaction),
-    mobileCardBadges: (transaction) => [
-      SellerTransactionStatusBadge({ status: transaction.transaction_status }),
-      ...extraStatusBadges(transaction),
-    ],
-    mobileCardFields: (transaction) => {
-      const financials = sellerTransactionService.financials(transaction);
-      return [
-        { label: "Buyer", value: buyerLabel(transaction) },
-        { label: "Total", value: formatCurrency(financials.total) },
-        { label: financials.dueNowLabel, value: formatCurrency(financials.dueNow) },
-        { label: "Dibuat", value: formatDate(transaction.created_at) },
-      ];
-    },
-    mobileCardActions: (transaction) => actionGroup({ transaction, selectedTransactionId, onOpen, idScope: "mobile" }),
-    pagination,
+    note: "Pilih transaksi untuk melihat detail dan mengurus pembayarannya.",
+    aside: loading ? null : countPill,
   });
-}
 
-function transactionBlock(transaction) {
-  const wrap = document.createElement("section");
-  wrap.className = "flex min-w-0 items-start gap-3";
-  const avatar = document.createElement("span");
-  avatar.className = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-[var(--pb-border)] bg-[var(--pb-surface-inset)] text-[var(--pb-brand-secondary)] leading-none";
-  avatar.append(createIcon("transaction", { className: "block h-4 w-4 leading-none" }));
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-1";
-  copy.append(
-    textNode("p", "break-words text-xs font-black text-gray-950", transaction.transaction_code || `Transaksi #${transaction.id ?? "-"}`),
-    textNode("p", "break-words text-[10px] font-semibold text-gray-500", formatDate(transaction.created_at)),
-  );
-  wrap.append(avatar, copy);
-  return wrap;
-}
+  if (loading) {
+    body.append(loadingRows());
+    return card;
+  }
 
-function carBlock(transaction) {
-  const wrap = document.createElement("section");
-  wrap.className = "grid min-w-0 gap-1";
-  wrap.append(
-    textNode("p", "break-words text-xs font-black text-gray-950", carLabel(transaction)),
-    textNode("p", "break-words text-[10px] font-semibold text-gray-500", transaction?.car?.year ? `Tahun ${transaction.car.year}` : `Mobil #${transaction?.car_id ?? "-"}`),
-  );
-  return wrap;
-}
+  if (!hasTransactions) {
+    body.append(emptyBlock({
+      id: "slrtx_empty_section",
+      icon: "transaction",
+      title: "Belum ada transaksi",
+      text: "Transaksi akan muncul setelah pembeli melakukan pembelian atau pembayaran tercatat.",
+    }));
+    return card;
+  }
 
-function buyerBlock(transaction) {
-  const wrap = document.createElement("section");
-  wrap.className = "grid min-w-0 gap-1";
-  wrap.append(
-    textNode("p", "break-words text-xs font-black text-gray-950", transaction?.buyer?.name || "Buyer terdaftar"),
-    textNode("p", "break-words text-[10px] font-semibold text-gray-500", transaction?.buyer?.email || transaction?.buyer?.phone_number || "-"),
-  );
-  return wrap;
-}
+  if (toolbar) {
+    body.append(toolbar);
+  }
 
-function valueBlock(transaction) {
-  const financials = sellerTransactionService.financials(transaction);
-  const wrap = document.createElement("section");
-  wrap.className = "grid min-w-0 gap-1";
-  wrap.append(
-    textNode("p", "text-xs font-black text-gray-950", formatCurrency(financials.total)),
-    textNode("p", "text-[10px] font-semibold text-gray-500", `Sisa ${formatCurrency(financials.remaining)}`),
-  );
-  return wrap;
-}
+  if (!transactions.length) {
+    const reset = Button({ label: "Tampilkan semua transaksi", variant: "netral", onClick: () => onReset?.() });
+    reset.id = "slrtx_reset_filter_button";
+    body.append(emptyBlock({
+      id: "slrtx_filter_empty_section",
+      icon: "search",
+      title: "Tidak ada transaksi yang cocok",
+      text: "Coba kata kunci lain, pilih status lain, atau ganti periodenya.",
+      action: reset,
+    }));
+    return card;
+  }
 
-function paymentBlock(transaction) {
-  const financials = sellerTransactionService.financials(transaction);
-  const wrap = document.createElement("section");
-  wrap.className = "grid min-w-0 gap-1";
-  wrap.append(
-    textNode("p", "text-xs font-black text-gray-950", sellerTransactionService.paymentTypeLabel(transaction.payment_type)),
-    textNode("p", "break-words text-[10px] font-semibold text-gray-500", `${financials.dueNowLabel}: ${formatCurrency(financials.dueNow)}`),
-  );
-  return wrap;
-}
-
-function statusBlock(transaction) {
-  const wrap = document.createElement("section");
-  wrap.className = "flex flex-wrap gap-2";
-  wrap.append(SellerTransactionStatusBadge({ status: transaction.transaction_status }), ...extraStatusBadges(transaction));
-  return wrap;
-}
-
-function actionGroup({ transaction, selectedTransactionId, onOpen, idScope = "desktop" }) {
-  const actions = document.createElement("section");
-  actions.className = "flex flex-wrap gap-2";
-  const selected = Number(selectedTransactionId) === Number(transaction.id);
-  const detail = Button({
-    label: selected ? "Detail aktif" : "Detail",
-    variant: selected ? "primary" : "secondary",
-    onClick: () => onOpen?.(transaction),
-    designHook: selected ? "shared.button.primary" : "shared.button.secondary",
+  const pager = pagination({ page, perPage, totalItems, onPageChange, onPerPageChange });
+  const list = document.createElement("div");
+  list.id = "slrtx_list_section";
+  list.className = pager ? "slrtx-list" : "slrtx-list is-last";
+  list.append(columnsHeader());
+  transactions.forEach((transaction) => {
+    list.append(transactionRow({ transaction, selectedTransactionId, onOpen }));
   });
-  detail.id = `slrtx_detail_button_${idScope}_${transaction.id}`;
-  detail.prepend(createIcon("eye", { className: "block h-4 w-4 leading-none" }));
-  actions.append(detail);
+  body.append(list);
 
-  return actions;
+  if (pager) {
+    body.append(pager);
+  }
+  return card;
 }
 
-function extraStatusBadges(transaction) {
+/** Judul kolom, hanya tampil di layar lebar (lihat sellerTransactionsStyle.js). */
+function columnsHeader() {
+  const header = document.createElement("div");
+  header.className = "slrtx-cols";
+  header.setAttribute("aria-hidden", "true");
+  header.append(textNode("span", "", "Transaksi"), textNode("span", "", "Nilai"), textNode("span", "", "Status"));
+  return header;
+}
+
+function transactionRow({ transaction, selectedTransactionId, onOpen }) {
+  const id = transaction.id ?? "";
+  const selected = Number(selectedTransactionId) === Number(id);
+  const financials = sellerTransactionService.financials(transaction);
+  const statusMeta = sellerTransactionService.statusMeta(transaction.transaction_status);
+  const created = formatDate(transaction.created_at);
+
+  const row = document.createElement("article");
+  row.id = `slrtx_row_${id}_section`;
+  row.className = selected ? "slrtx-row is-active" : "slrtx-row";
+  row.dataset.rowKey = String(id);
+
+  const open = document.createElement("button");
+  open.type = "button";
+  open.id = `slrtx_detail_button_${id}`;
+  open.className = "slrtx-row-btn";
+  open.setAttribute("aria-haspopup", "dialog");
+  open.addEventListener("click", () => onOpen?.(transaction));
+
+  // Di HP: mobil dan nilai di baris pertama, lalu pembeli, kode, dan status
+  // bersama nominal yang ditunggu. Di layar lebar: kolom Transaksi, Nilai,
+  // Status (lihat sellerTransactionsStyle.js). Tanggal dan nominal yang
+  // ditunggu ditulis di dua tempat; hanya satu yang tampil per lebar.
+  const due = dueText(transaction, financials);
+  const main = document.createElement("span");
+  main.className = "slrtx-main";
+  const buyer = textNode("span", "slrtx-buyer", buyerLabel(transaction));
+  const contact = transaction?.buyer?.email || transaction?.buyer?.phone_number || "";
+  if (contact) {
+    buyer.append(textNode("span", "slrtx-only-wide", ` · ${contact}`));
+  }
+  buyer.append(textNode("span", "slrtx-only-narrow", ` · ${created}`));
+  main.append(
+    textNode("span", "slrtx-car", carLabel(transaction)),
+    buyer,
+    textNode("span", "slrtx-code", transaction.transaction_code || `Transaksi #${id || "-"}`),
+  );
+
+  const money = document.createElement("span");
+  money.className = "slrtx-money";
+  money.append(
+    textNode("span", "slrtx-total", formatCurrency(financials.total)),
+    textNode("span", "slrtx-due", due),
+    textNode("span", "slrtx-due slrtx-only-wide", `Sisa ${formatCurrency(financials.remaining)}`),
+  );
+
+  const status = document.createElement("span");
+  status.className = "slrtx-status";
+  const pills = document.createElement("span");
+  pills.className = "slrtx-status-pills";
+  pills.append(ShowroomPill(statusMeta.label, VARIANT_TONES[statusMeta.variant] ?? "muted"), ...extraPills(transaction));
+  status.append(
+    pills,
+    textNode("span", "slrtx-due slrtx-only-narrow", due),
+    textNode("span", "slrtx-date slrtx-only-wide", created),
+  );
+
+  const go = document.createElement("span");
+  go.className = "slrtx-go";
+  go.append(textNode("span", "slrtx-go-label", "Detail"), createIcon("chevronRight"));
+
+  open.append(thumbnail(transaction), main, money, status, go);
+  row.append(open);
+  return row;
+}
+
+/**
+ * Baris kedua kolom Nilai: label dari sellerTransactionService.financials().
+ * Nominal Rp 0 tidak ditulis; tipe pembayaran ditambahkan bila labelnya belum
+ * menyebut DP.
+ */
+function dueText(transaction, financials) {
+  const label = financials.dueNow > 0
+    ? `${financials.dueNowLabel} ${formatCurrency(financials.dueNow)}`
+    : financials.dueNowLabel;
+  return /^DP\b/.test(label)
+    ? label
+    : `${sellerTransactionService.paymentTypeLabel(transaction.payment_type)} · ${label}`;
+}
+
+function extraPills(transaction) {
+  const pills = [];
   const status = String(transaction?.transaction_status ?? "").toLowerCase();
   if (status === "dp_paid") {
-    return [Badge({ label: "Mobil Terjual", variant: "info" })];
+    pills.push(ShowroomPill("Mobil Terjual", "info"));
   }
-  return [];
+  // Syarat yang sama dengan kartu "Konfirmasi Transfer Manual" di modal
+  // detail (sellerTransactionDetailPanel.js), supaya transaksi yang menunggu
+  // dicek terlihat dari daftar.
+  if (transaction?.payment_method === "manual_transfer" && status === "pending_payment" && transaction?.manual_transfer?.proof_path) {
+    pills.push(ShowroomPill("Bukti transfer perlu dicek", "warn"));
+  }
+  return pills;
+}
+
+function thumbnail(transaction) {
+  const tile = document.createElement("span");
+  tile.className = "slrtx-thumb";
+  const src = imageUrl(transaction?.car?.cover_image_url || transaction?.car?.cover_image);
+  if (src) {
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = "";
+    image.loading = "lazy";
+    image.decoding = "async";
+    image.addEventListener("error", () => {
+      image.remove();
+      tile.append(createIcon("carFront"));
+    }, { once: true });
+    tile.append(image);
+  } else {
+    tile.append(createIcon("carFront"));
+  }
+  return tile;
+}
+
+function pagination({ page, perPage, totalItems, onPageChange, onPerPageChange }) {
+  // Pilihan jumlah per halaman tetap terlihat selama transaksinya lebih dari
+  // pilihan terkecil, supaya bisa dikembalikan setelah diubah.
+  if (totalItems <= PAGE_SIZE_OPTIONS[0]) {
+    return null;
+  }
+
+  const size = Math.max(1, Number(perPage) || PAGE_SIZE_OPTIONS[0]);
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const current = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  const from = (current - 1) * size + 1;
+  const to = Math.min(totalItems, current * size);
+
+  const section = document.createElement("nav");
+  section.id = "slrtx_pagination_section";
+  section.className = "slrtx-pager";
+  section.setAttribute("aria-label", "Halaman daftar transaksi");
+
+  const info = textNode("p", "slrtx-pager-info", `${from}–${to} dari ${totalItems} transaksi`);
+  if (totalPages > 1) {
+    info.append(document.createTextNode(` · Halaman ${current} dari ${totalPages}`));
+  }
+
+  const tools = document.createElement("div");
+  tools.className = "slrtx-pager-tools";
+
+  if (totalPages > 1) {
+    const nav = document.createElement("div");
+    nav.className = "slrtx-pager-nav";
+    const previous = Button({ label: "Sebelumnya", variant: "ghost", disabled: current <= 1, onClick: () => onPageChange?.(current - 1) });
+    previous.id = "slrtx_pagination_previous_button";
+    previous.classList.add("slrs-btn-quiet");
+    previous.prepend(createIcon("arrowLeft", { className: "block h-4 w-4 leading-none" }));
+    const next = Button({ label: "Berikutnya", variant: "ghost", disabled: current >= totalPages, onClick: () => onPageChange?.(current + 1) });
+    next.id = "slrtx_pagination_next_button";
+    next.classList.add("slrs-btn-quiet");
+    next.append(createIcon("arrowRight", { className: "block h-4 w-4 leading-none" }));
+    nav.append(previous, next);
+    tools.append(nav);
+  }
+
+  const sizeLabel = document.createElement("label");
+  sizeLabel.className = "slrtx-pager-size";
+  sizeLabel.append(document.createTextNode("Per halaman"));
+  const select = document.createElement("select");
+  select.id = "slrtx_rows_per_page_input";
+  select.className = "slrtx-control";
+  PAGE_SIZE_OPTIONS.forEach((option) => {
+    const node = document.createElement("option");
+    node.value = String(option);
+    node.textContent = String(option);
+    node.selected = Number(option) === size;
+    select.append(node);
+  });
+  if (!PAGE_SIZE_OPTIONS.includes(size)) {
+    const custom = document.createElement("option");
+    custom.value = String(size);
+    custom.textContent = String(size);
+    custom.selected = true;
+    select.append(custom);
+  }
+  select.addEventListener("change", () => onPerPageChange?.(Number(select.value)));
+  sizeLabel.append(select);
+  tools.append(sizeLabel);
+
+  section.append(info, tools);
+  return section;
+}
+
+function loadingRows() {
+  const wrap = document.createElement("div");
+  wrap.id = "slrtx_loading_section";
+  wrap.className = "slrtx-list is-last";
+  wrap.setAttribute("role", "status");
+  wrap.setAttribute("aria-label", "Memuat transaksi");
+  for (let index = 0; index < 4; index += 1) {
+    const row = document.createElement("div");
+    row.className = "slrtx-skel";
+    const lines = document.createElement("div");
+    lines.className = "slrtx-skel-lines";
+    lines.append(textNode("span", "slrtx-skel-bar", ""), textNode("span", "slrtx-skel-bar", ""));
+    row.append(textNode("span", "slrtx-skel-box", ""), lines);
+    wrap.append(row);
+  }
+  return wrap;
+}
+
+function emptyBlock({ id, icon, title, text, action = null }) {
+  const section = document.createElement("div");
+  section.id = id;
+  section.className = "slrtx-empty";
+  const tile = textNode("span", "slrtx-empty-icon", "");
+  tile.append(createIcon(icon));
+  section.append(tile, textNode("p", "slrtx-empty-title", title), textNode("p", "slrtx-empty-text", text));
+  if (action) {
+    section.append(action);
+  }
+  return section;
 }
 
 function carLabel(transaction) {
@@ -191,9 +321,22 @@ function buyerLabel(transaction) {
   return transaction?.buyer?.name || transaction?.buyer?.email || "Buyer terdaftar";
 }
 
+function imageUrl(url) {
+  const value = String(url ?? "").trim();
+  if (!value) {
+    return "";
+  }
+  if (/^(https?:|data:|blob:)/.test(value) || value.startsWith("/")) {
+    return value;
+  }
+  return `/${value}`;
+}
+
 function textNode(tagName, className, text) {
   const node = document.createElement(tagName);
-  node.className = className;
+  if (className) {
+    node.className = className;
+  }
   node.textContent = text ?? "";
   return node;
 }

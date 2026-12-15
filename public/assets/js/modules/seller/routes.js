@@ -20,7 +20,7 @@ import { SellerBillingPage } from "./pages/billingPage.js";
 import { SellerCustomersPage } from "./pages/customersPage.js";
 import { sellerCustomerService } from "./services/sellerCustomerService.js";
 import { SellerTransactionDetailPage } from "./pages/transactionDetailPage.js";
-import { SellerTransactionsPage } from "./pages/transactionsPage.js";
+import { SellerTransactionsPage, loadAllSellerTransactions } from "./pages/transactionsPage.js";
 import { loadSellerCarPreview } from "../public/services/carPreviewService.js";
 
 export const sellerRoutes = [
@@ -206,7 +206,7 @@ export const sellerRoutes = [
       working: [
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 20 }, { signal }).catch(() => ({ transactions: [] })),
+          loader: ({ signal }) => loadAllSellerTransactions({ signal }).catch(() => ({ transactions: [] })),
         },
       ],
     },

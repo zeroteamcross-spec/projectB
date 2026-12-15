@@ -1,10 +1,9 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { syncBusinessTransaction } from "../../../state/sync/businessStatusSync.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { CANON_TRANSACTION_STATUSES } from "../../../utils/transactionStatus.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { sellerState } from "../state/sellerState.js";
@@ -13,6 +12,8 @@ import { SellerTransactionSummaryCards } from "../components/sellerTransactionSu
 import { SellerTransactionsList } from "../components/sellerTransactionsList.js";
 import { SellerTransactionDetailPanel } from "../components/sellerTransactionDetailPanel.js";
 import { localPaidAtValue } from "../components/sellerOfflinePaymentFields.js";
+import { ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
+import { ensureSellerTransactionsStyle } from "../components/sellerTransactionsStyle.js";
 
 const DEFAULT_QUERY = {
   keyword: "",
@@ -26,7 +27,8 @@ const DEFAULT_QUERY = {
 };
 
 const TRANSACTIONS_POLL_INTERVAL_MS = 45_000;
-const TRANSACTIONS_POLL_LIMIT = 20;
+const TRANSACTIONS_PAGE_LIMIT = 100;
+const TRANSACTIONS_MAX_PAGES = 20;
 
 export function SellerTransactionsPage() {
   let root = null;
@@ -50,6 +52,13 @@ export function SellerTransactionsPage() {
     offlinePaymentDraft: {},
     offlinePaymentError: "",
     isRecordingOfflinePayment: false,
+    // Hanya tampilan: ketikan di kolom cari yang belum diterapkan (Enter atau
+    // keluar dari kolom), supaya tidak hilang kalau halaman dirender ulang
+    // oleh pembaruan data berkala.
+    keywordDraft: null,
+    // Hanya tampilan: tombol baris yang difokuskan lagi setelah modal detail
+    // ditutup.
+    focusAfterRender: "",
   };
 
   const rerender = () => render(root, currentContext, state, actions);
@@ -77,10 +86,7 @@ export function SellerTransactionsPage() {
     pollingRequest = controller;
 
     try {
-      const payload = await sellerTransactionService.list(
-        { limit: TRANSACTIONS_POLL_LIMIT },
-        { signal: controller.signal },
-      );
+      const payload = await loadAllSellerTransactions({ signal: controller.signal });
 
       if (!pollingEnabled || controller.signal.aborted || isDocumentHidden()) {
         return;
@@ -133,6 +139,9 @@ export function SellerTransactionsPage() {
       rerender();
     },
     applyFilters(nextFilters) {
+      if (Object.prototype.hasOwnProperty.call(nextFilters ?? {}, "keyword")) {
+        state.keywordDraft = null;
+      }
       state.query = {
         ...state.query,
         ...nextFilters,
@@ -172,6 +181,7 @@ export function SellerTransactionsPage() {
     },
     closeDetail() {
       resetOfflinePaymentForm(state);
+      state.focusAfterRender = state.query.transactionId ? `slrtx_detail_button_${state.query.transactionId}` : "";
       state.query = {
         ...state.query,
         transactionId: "",
@@ -205,6 +215,9 @@ export function SellerTransactionsPage() {
     },
     getFlags() {
       return state;
+    },
+    setKeywordDraft(value) {
+      state.keywordDraft = value;
     },
     async cancelTransaction(transaction) {
       if (!transaction?.id || state.isCancelling || !canSellerCancel(transaction)) {
@@ -394,6 +407,7 @@ export function SellerTransactionsPage() {
         resetOfflinePaymentForm(state);
       }
       state.query = nextQuery;
+      state.keywordDraft = null;
       rerender();
       startPolling();
     },
@@ -421,6 +435,29 @@ export function SellerTransactionsPage() {
   });
 }
 
+/**
+ * Semua transaksi seller. Server membatasi satu permintaan paling banyak 100
+ * transaksi, jadi halaman berikutnya diambil sampai jumlahnya sama dengan
+ * meta.total (paling banyak 2.000 transaksi). Dulu halaman ini hanya meminta
+ * 20 transaksi terbaru, sehingga ringkasan, filter periode, pencarian dan
+ * halaman daftar tidak pernah melihat transaksi yang lebih lama.
+ */
+export async function loadAllSellerTransactions(options = {}) {
+  const first = await sellerTransactionService.list({ limit: TRANSACTIONS_PAGE_LIMIT, page: 1 }, options);
+  let transactions = Array.isArray(first?.transactions) ? first.transactions : [];
+  const total = Number(first?.meta?.total ?? transactions.length);
+  let page = 1;
+  while (transactions.length < total && page < TRANSACTIONS_MAX_PAGES) {
+    page += 1;
+    const next = await sellerTransactionService.list({ limit: TRANSACTIONS_PAGE_LIMIT, page }, options);
+    if (!Array.isArray(next?.transactions) || !next.transactions.length) {
+      break;
+    }
+    transactions = transactions.concat(next.transactions);
+  }
+  return { ...first, transactions, meta: { ...(first?.meta ?? {}), page: 1, limit: transactions.length, total } };
+}
+
 function render(root, context, state, actions) {
   if (!root) {
     return;
@@ -440,32 +477,52 @@ function render(root, context, state, actions) {
   const selectedTransaction = resolveTransaction(transactions, query.transactionId);
   const loading = !listHydratedAt && !hasSource;
 
+  ensureShowroomPageStyle();
+  ensureSellerTransactionsStyle();
+  const focus = captureFocus(root);
+
   const layout = document.createElement("section");
   layout.id = "slrtx_page";
-  layout.className = "grid min-w-0 gap-5";
+  layout.className = "slrs slrtx";
   layout.dataset.ds = "seller.transactions.page";
   layout.append(
-    transactionsHero({ transactions, filteredTransactions, onDashboard: actions.goDashboard }),
-    applyDesignHook(SellerTransactionSummaryCards({ transactions }), "seller.transactions.summary"),
-    transactionsFilterBar({
-      query,
+    pageHeader(actions.goDashboard),
+    applyDesignHook(SellerTransactionSummaryCards({
       transactions,
-      onChange: (nextFilters) => actions.applyFilters(nextFilters),
-    }),
+      total: Number((workingTransactions ?? snapshotTransactions)?.meta?.total ?? 0),
+    }), "seller.transactions.summary"),
     applyDesignHook(SellerTransactionsList({
       transactions: pagedTransactions,
       totalItems: filteredTransactions.length,
       loading,
+      hasTransactions: transactions.length > 0,
       page: safePage,
       perPage: pageSize,
       selectedTransactionId: query.transactionId,
+      toolbar: transactionsFilterBar({
+        query,
+        transactions,
+        keywordDraft: state.keywordDraft,
+        onDraft: (value) => actions.setKeywordDraft(value),
+        onChange: (nextFilters) => actions.applyFilters(nextFilters),
+      }),
       onOpen: (transaction) => actions.openDetail(transaction),
-      onPageChange: (nextPage) => actions.changePage(nextPage),
+      onPageChange: (nextPage) => {
+        actions.changePage(nextPage);
+        scrollListIntoView(root);
+      },
       onPerPageChange: (nextPageSize) => actions.changePerPage(nextPageSize),
+      onReset: () => actions.applyFilters({ keyword: "", status: "", paymentType: "", period: "", customMonth: "" }),
     }), "seller.transactions.list"),
   );
 
   root.replaceChildren(layout);
+  if (state.focusAfterRender && !query.transactionId) {
+    restoreFocus(root, { id: state.focusAfterRender, start: null, end: null });
+    state.focusAfterRender = "";
+  } else {
+    restoreFocus(root, focus);
+  }
 
   if (query.transactionId) {
     openTransactionModal({ transaction: selectedTransaction, actions });
@@ -627,132 +684,224 @@ function resetOfflinePaymentForm(state) {
   state.offlinePaymentError = "";
 }
 
-function transactionsHero({ transactions, filteredTransactions, onDashboard }) {
-  const summary = transactionSummary(transactions);
-  const section = document.createElement("section");
-  section.id = "slrtx_header";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.84),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-6 lg:p-7";
-  section.dataset.ds = "seller.transactions.hero";
+/** Judul halaman. "Home" membawa kembali ke dasbor seller. */
+function pageHeader(onHome) {
+  const header = document.createElement("header");
+  header.id = "slrtx_header";
+  header.className = "slrs-head";
+  header.dataset.ds = "seller.transactions.hero";
 
-  const layout = document.createElement("section");
-  layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
+  const crumb = textNode("p", "slrs-crumb", "");
+  const home = document.createElement("button");
+  home.type = "button";
+  home.id = "slrtx_dashboard_button";
+  home.className = "slrs-crumb-link";
+  home.textContent = "Home";
+  home.addEventListener("click", () => onHome?.());
+  crumb.append(home, document.createTextNode(" / Transaksi"));
 
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-3";
-  const icon = document.createElement("span");
-  icon.className = "inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-btn-primary-from),var(--pb-btn-primary-to))] text-white leading-none shadow-[0_16px_40px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("transaction", { className: "block h-5 w-5 leading-none" }));
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", "Seller transaction desk"),
-    textNode("h1", "max-w-3xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Transaksi"),
+  header.append(
+    crumb,
+    textNode("h1", "slrs-title", "Transaksi"),
+    textNode("p", "slrs-sub", "Pantau pembayaran dan status setiap transaksi pembeli di showroom Anda."),
   );
-
-  const side = document.createElement("section");
-  side.className = "grid gap-3 lg:min-w-[420px]";
-  const stats = document.createElement("section");
-  stats.className = "grid gap-2 sm:grid-cols-3";
-  [
-    ["Total", transactions.length],
-    ["Tampil", filteredTransactions.length],
-    ["Nilai", formatCurrency(summary.totalValue)],
-  ].forEach(([label, value]) => {
-    const card = document.createElement("section");
-    card.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm";
-    card.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
-      textNode("p", "break-words text-xl font-black text-gray-950", String(value)),
-    );
-    stats.append(card);
-  });
-
-  const dashboard = Button({
-    label: "Dashboard",
-    variant: "secondary",
-    onClick: onDashboard,
-    designHook: "shared.button.secondary",
-  });
-  dashboard.id = "slrtx_dashboard_button";
-  dashboard.classList.add("max-w-[160px]", "justify-self-start", "truncate", "lg:justify-self-end");
-  dashboard.prepend(createIcon("dashboard", { className: "block h-4 w-4 leading-none" }));
-  side.append(stats, dashboard);
-
-  layout.append(copy, side);
-  section.append(layout);
-  return section;
+  return header;
 }
 
-function transactionsFilterBar({ query, transactions, onChange }) {
-  const statuses = uniqueValues(transactions.map((transaction) => transaction.transaction_status));
+const PERIOD_OPTIONS = [
+  ["this_month", "Bulan ini"],
+  ["last_month", "Bulan lalu"],
+  ["custom_month", "Pilih bulan"],
+  ["", "Semua periode"],
+];
+
+/**
+ * Alat cari dan saring di dalam kartu Daftar transaksi. Nilai dan aturan
+ * saringannya sama seperti sebelumnya (filterTransactions); status kini
+ * dipilih lewat tombol pil, bukan dropdown.
+ */
+function transactionsFilterBar({ query, transactions, keywordDraft = null, onDraft, onChange }) {
+  const statuses = sortStatuses(uniqueValues(transactions.map((transaction) => transaction.transaction_status)));
   const paymentTypes = uniqueValues(transactions.map((transaction) => transaction.payment_type));
-  const section = document.createElement("section");
+  const section = document.createElement("div");
   section.id = "slrtx_filter_section";
-  section.className = query.period === "custom_month"
-    ? "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/80 p-4 shadow-[0_18px_55px_rgba(15,23,42,0.07)] backdrop-blur-xl md:grid-cols-[minmax(0,1fr)_190px_170px_170px_170px] md:items-end"
-    : "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/80 p-4 shadow-[0_18px_55px_rgba(15,23,42,0.07)] backdrop-blur-xl md:grid-cols-[minmax(0,1fr)_190px_170px_170px] md:items-end";
+  section.className = "slrtx-tools";
   section.dataset.ds = "seller.transactions.filters";
 
-  const searchWrap = controlWrap("Cari transaksi");
+  const topRow = document.createElement("div");
+  topRow.className = "slrtx-tools-row";
+
+  const searchWrap = document.createElement("label");
+  searchWrap.className = "slrtx-search";
   const search = document.createElement("input");
   search.id = "slrtx_search_input";
-  search.value = query.keyword ?? "";
-  search.placeholder = "Buyer, invoice, mobil";
-  search.className = controlClassName();
+  search.type = "search";
+  search.value = keywordDraft ?? query.keyword ?? "";
+  search.placeholder = "Cari pembeli, kode, atau mobil";
+  search.autocomplete = "off";
+  search.enterKeyHint = "search";
+  search.setAttribute("aria-label", "Cari transaksi");
+  search.addEventListener("input", () => onDraft?.(search.value));
   search.addEventListener("change", () => onChange?.({ keyword: search.value }));
   search.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       onChange?.({ keyword: search.value });
     }
   });
-  searchWrap.append(search);
+  // Tombol silang bawaan kolom cari mengosongkan isi tanpa memicu "change".
+  search.addEventListener("search", () => {
+    if (!search.value && query.keyword) {
+      onChange?.({ keyword: "" });
+    }
+  });
+  searchWrap.append(createIcon("search"), search);
 
-  const statusWrap = controlWrap("Status");
-  const status = document.createElement("select");
-  status.id = "slrtx_status_filter";
-  status.className = controlClassName();
-  status.append(optionNode("", "Semua status", !query.status));
-  statuses.forEach((value) => status.append(optionNode(value, sellerTransactionService.statusMeta(value).label, value === query.status)));
-  status.addEventListener("change", () => onChange?.({ status: status.value }));
-  statusWrap.append(status);
+  // Kata kunci yang sudah diketik tapi belum diterapkan ikut diterapkan bila
+  // saringan lain dipilih. Dibaca dari kolomnya saat itu, bukan saat render.
+  const hasPendingKeyword = () => search.value !== String(query.keyword ?? "");
+  const withDraft = (patch) => (hasPendingKeyword() ? { keyword: search.value, ...patch } : patch);
 
-  const paymentWrap = controlWrap("Pembayaran");
-  const payment = document.createElement("select");
-  payment.id = "slrtx_payment_filter";
-  payment.className = controlClassName();
-  payment.append(optionNode("", "Semua tipe", !query.paymentType));
-  paymentTypes.forEach((value) => payment.append(optionNode(value, sellerTransactionService.paymentTypeLabel(value), value === query.paymentType)));
-  payment.addEventListener("change", () => onChange?.({ paymentType: payment.value }));
-  paymentWrap.append(payment);
+  const filters = document.createElement("div");
+  filters.className = "slrtx-filters";
 
-  const periodWrap = controlWrap("Periode");
-  const period = document.createElement("select");
-  period.id = "slrtx_period_filter";
-  period.className = controlClassName();
-  [
-    ["this_month", "Bulan ini"],
-    ["last_month", "Bulan Kemarin"],
-    ["custom_month", "Pilih Bulan"],
-    ["", "Semua Periode"],
-  ].forEach(([value, label]) => period.append(optionNode(value, label, value === query.period)));
-  period.addEventListener("change", () => onChange?.({
+  const period = selectControl("slrtx_period_filter", PERIOD_OPTIONS.map(([value, label]) => [value, label, value === query.period]));
+  period.addEventListener("change", () => onChange?.(withDraft({
     period: period.value,
     customMonth: period.value === "custom_month" ? (query.customMonth || currentMonthValue()) : "",
-  }));
-  periodWrap.append(period);
+  })));
+  filters.append(fieldWrap("Periode", period));
 
-  const monthPickerWrap = query.period === "custom_month" ? controlWrap("Pilih bulan") : null;
-  if (monthPickerWrap) {
+  if (query.period === "custom_month") {
     const monthInput = document.createElement("input");
     monthInput.type = "month";
     monthInput.id = "slrtx_period_month_input";
-    monthInput.className = controlClassName();
+    monthInput.className = "slrtx-control";
     monthInput.value = query.customMonth || currentMonthValue();
-    monthInput.addEventListener("change", () => onChange?.({ customMonth: monthInput.value }));
-    monthPickerWrap.append(monthInput);
+    monthInput.addEventListener("change", () => onChange?.(withDraft({ customMonth: monthInput.value })));
+    filters.append(fieldWrap("Bulan", monthInput));
   }
 
-  section.append(searchWrap, statusWrap, paymentWrap, periodWrap, ...(monthPickerWrap ? [monthPickerWrap] : []));
+  const payment = selectControl("slrtx_payment_filter", [
+    ["", "Semua tipe", !query.paymentType],
+    ...paymentTypes.map((value) => [value, sellerTransactionService.paymentTypeLabel(value), value === query.paymentType]),
+  ]);
+  payment.addEventListener("change", () => onChange?.(withDraft({ paymentType: payment.value })));
+  filters.append(fieldWrap("Tipe pembayaran", payment));
+
+  topRow.append(searchWrap, filters);
+
+  // Jumlah di tiap pil mengikuti saringan lain yang sedang aktif.
+  const counts = statusCounts(filterTransactions(transactions, { ...query, status: "" }));
+  const chips = document.createElement("div");
+  chips.id = "slrtx_status_filter";
+  chips.className = "slrtx-chips";
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Saring status transaksi");
+  [["", "Semua"], ...statuses.map((value) => [value, sellerTransactionService.statusMeta(value).label])].forEach(([value, label]) => {
+    const active = value === String(query.status ?? "");
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.id = `slrtx_status_filter_${value || "all"}`;
+    chip.className = active ? "slrtx-chip is-active" : "slrtx-chip";
+    chip.setAttribute("aria-pressed", active ? "true" : "false");
+    chip.append(document.createTextNode(label), textNode("span", "slrtx-chip-count", String(counts[value] ?? 0)));
+    // Kolom cari menerapkan ketikan saat kehilangan fokus, dan itu menggambar
+    // ulang halaman sebelum ketukan pada pil sampai. Jadi selama ada ketikan
+    // yang belum diterapkan, kolom cari tidak dilepas fokusnya; klik pil
+    // membawa ketikan itu sekaligus (withDraft).
+    chip.addEventListener("mousedown", (event) => {
+      if (hasPendingKeyword()) {
+        event.preventDefault();
+      }
+    });
+    chip.addEventListener("click", () => {
+      if (!active || hasPendingKeyword()) {
+        onChange?.(withDraft({ status: value }));
+      }
+    });
+    chips.append(chip);
+  });
+
+  section.append(topRow, chips);
   return section;
+}
+
+function statusCounts(transactions = []) {
+  return transactions.reduce((carry, transaction) => {
+    const status = String(transaction.transaction_status ?? "");
+    return { ...carry, [status]: (carry[status] ?? 0) + 1 };
+  }, { "": transactions.length });
+}
+
+/** Urutan pil status mengikuti alur transaksi; status lain di belakang. */
+function sortStatuses(values = []) {
+  const order = (value) => {
+    const index = CANON_TRANSACTION_STATUSES.indexOf(value);
+    return index === -1 ? CANON_TRANSACTION_STATUSES.length : index;
+  };
+  return [...values].sort((left, right) => order(left) - order(right));
+}
+
+function fieldWrap(label, control) {
+  const wrap = document.createElement("label");
+  wrap.className = "slrtx-field";
+  wrap.append(document.createTextNode(label), control);
+  return wrap;
+}
+
+function selectControl(id, options = []) {
+  const select = document.createElement("select");
+  select.id = id;
+  select.className = "slrtx-control";
+  options.forEach(([value, label, selected]) => select.append(optionNode(value, label, selected)));
+  return select;
+}
+
+/** Setelah pindah halaman, bawa awal daftar ke layar. */
+function scrollListIntoView(root) {
+  const list = root?.querySelector("#slrtx_transactions_table");
+  if (!list || typeof list.scrollIntoView !== "function") {
+    return;
+  }
+  const top = list.getBoundingClientRect().top;
+  if (top < 0) {
+    list.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+}
+
+/**
+ * render() membuat ulang seluruh halaman; kembalikan fokus ke kontrol yang
+ * sama (misalnya pil status yang baru diklik) supaya pengguna keyboard tidak
+ * terlempar ke awal halaman.
+ */
+function captureFocus(root) {
+  const active = document.activeElement;
+  if (!active || !active.id || !root.contains(active)) {
+    return null;
+  }
+  return {
+    id: active.id,
+    start: typeof active.selectionStart === "number" ? active.selectionStart : null,
+    end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+  };
+}
+
+function restoreFocus(root, focus) {
+  if (!focus?.id) {
+    return;
+  }
+  const target = root.querySelector(`#${CSS.escape(focus.id)}`);
+  if (!target) {
+    return;
+  }
+  target.focus({ preventScroll: true });
+  if (focus.start !== null && typeof target.setSelectionRange === "function") {
+    try {
+      target.setSelectionRange(focus.start, focus.end ?? focus.start);
+    } catch {
+      // Kolom seperti type="month" tidak mendukung seleksi teks.
+    }
+  }
 }
 
 function filterTransactions(transactions = [], query = {}) {
@@ -798,16 +947,6 @@ function resolveTransaction(transactions = [], transactionId = "") {
     return null;
   }
   return transactions.find((transaction) => Number(transaction.id) === Number(transactionId)) ?? null;
-}
-
-function transactionSummary(transactions = []) {
-  return transactions.reduce((carry, transaction) => {
-    const financials = sellerTransactionService.financials(transaction);
-    return {
-      ...carry,
-      totalValue: carry.totalValue + Number(financials.total || 0),
-    };
-  }, { totalValue: 0 });
 }
 
 function buildTransactionsPath(query = {}) {
@@ -884,23 +1023,12 @@ function uniqueValues(values = []) {
   return [...new Set(values.filter(Boolean).map(String))];
 }
 
-function controlWrap(label) {
-  const wrap = document.createElement("label");
-  wrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700";
-  wrap.textContent = label;
-  return wrap;
-}
-
 function optionNode(value, label, selected = false) {
   const option = document.createElement("option");
   option.value = value;
   option.textContent = label;
   option.selected = selected;
   return option;
-}
-
-function controlClassName() {
-  return "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
 }
 
 function textNode(tagName, className, text) {
