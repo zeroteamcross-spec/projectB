@@ -16,9 +16,16 @@ import { publicReservedRoutePrefixes } from "../core/publicReservedRouteWords.js
  * Rute publik yang sengaja tidak menampilkan tombol Login di header.
  *
  * Halaman pendaftaran showroom memang dirancang hanya untuk mendaftar; jalan
- * masuk login-nya ada di landing page, bukan di sini.
+ * masuk login-nya ada di landing page, bukan di sini. Halaman Syarat &
+ * Ketentuan dan Kebijakan Privasi hanya untuk dibaca.
  */
-const RUTE_TANPA_TOMBOL_LOGIN = Object.freeze(["/daftar-showroom", "/login/seller", "/google-login/buyer"]);
+const RUTE_TANPA_TOMBOL_LOGIN = Object.freeze([
+  "/daftar-showroom",
+  "/login/seller",
+  "/google-login/buyer",
+  "/syarat-ketentuan",
+  "/kebijakan-privasi",
+]);
 
 const RESERVED_ROOT_WORD_PATTERN = new RegExp(`^(?:${publicReservedRoutePrefixes.join("|")})$`);
 

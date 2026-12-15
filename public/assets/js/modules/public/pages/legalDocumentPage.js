@@ -140,7 +140,6 @@ function render(document, type) {
   nav.setAttribute("aria-label", "Navigasi dokumen legal");
   nav.append(
     linkNode("/", brandConfig.appName || "Carlynk.id", "text-sm font-black text-slate-900 hover:text-[var(--pb-brand-secondary)]"),
-    linkNode("/", "Kembali ke beranda", "rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 shadow-sm hover:border-slate-400"),
   );
 
   const panel = documentNode("article", "grid min-w-0 gap-5 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm sm:gap-6 sm:p-7 lg:p-9");
