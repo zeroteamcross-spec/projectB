@@ -84,6 +84,10 @@ class AffiliateService
             ]);
         }
 
+        if (($data['status'] ?? 'active') === 'active') {
+            $this->ensureMarketingQuotaAvailable($user, $sellerUserId);
+        }
+
         $affiliateId = $this->repository->create([
             'user_id' => (int) $data['user_id'],
             'seller_user_id' => $sellerUserId,
@@ -111,6 +115,8 @@ class AffiliateService
                 'page' => $page,
                 'limit' => $limit,
                 'total' => $this->repository->countBySeller($sellerUserId),
+                // Batas marketing aktif dari paket showroom; null = tanpa batas.
+                'marketing_limit' => $this->repository->marketingLimitForSeller($sellerUserId),
             ],
         ];
     }
@@ -146,6 +152,10 @@ class AffiliateService
 
         $now = date('Y-m-d H:i:s');
         $status = ($data['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
+
+        if ($status === 'active') {
+            $this->ensureMarketingQuotaAvailable($user, $sellerUserId);
+        }
 
         try {
             $this->pdo->beginTransaction();
@@ -208,6 +218,10 @@ class AffiliateService
         $now = date('Y-m-d H:i:s');
         $status = ($data['status'] ?? $affiliate['status']) === 'inactive' ? 'inactive' : 'active';
         $password = trim((string) ($data['password'] ?? ''));
+
+        if ($status === 'active' && ($affiliate['status'] ?? null) !== 'active') {
+            $this->ensureMarketingQuotaAvailable($user, (int) $affiliate['seller_user_id']);
+        }
 
         try {
             $this->pdo->beginTransaction();
@@ -272,6 +286,10 @@ class AffiliateService
             throw new ValidationException([
                 'referral_code' => 'Kode referral sudah dipakai.',
             ]);
+        }
+
+        if (($data['status'] ?? $affiliate['status']) === 'active' && ($affiliate['status'] ?? null) !== 'active') {
+            $this->ensureMarketingQuotaAvailable($user, (int) $affiliate['seller_user_id']);
         }
 
         $this->repository->updateSettings($affiliateId, [
@@ -1081,6 +1099,38 @@ class AffiliateService
         $affiliate = $this->repository->findByUserId((int) $user['id']);
         if (! $affiliate || (int) $affiliate['id'] !== (int) $batch['affiliate_id']) {
             throw new NotFoundException('Settlement affiliate tidak ditemukan.');
+        }
+    }
+
+    /**
+     * Batas marketing aktif dari Master Harga ("Batasi jumlah marketing"),
+     * dicek saat marketing dibuat aktif atau diaktifkan kembali. Marketing
+     * nonaktif tidak dihitung, jadi menonaktifkan satu marketing membuka satu
+     * tempat. Seperti batas listing (CarService::enforceListingLimit()), Admin
+     * dikecualikan; Admin yang sedang masuk sebagai showroom tetap terkena
+     * batas, karena saat itu ia beraksi sebagai showroom.
+     */
+    private function ensureMarketingQuotaAvailable(array $user, int $sellerUserId): void
+    {
+        if (in_array(($user['role'] ?? null), ['admin', 'super_admin'], true)) {
+            return;
+        }
+
+        $limit = $this->repository->marketingLimitForSeller($sellerUserId);
+        if ($limit === null) {
+            return;
+        }
+
+        if ($limit <= 0) {
+            throw new ValidationException([
+                'marketing_limit' => 'Paket showroom Anda belum termasuk marketing aktif. Ganti paket untuk mengaktifkan marketing.',
+            ]);
+        }
+
+        if ($this->repository->countActiveBySeller($sellerUserId) >= $limit) {
+            throw new ValidationException([
+                'marketing_limit' => "Paket showroom Anda membolehkan maksimal {$limit} marketing aktif, dan batas itu sudah tercapai. Nonaktifkan marketing lain atau ganti paket untuk menambah.",
+            ]);
         }
     }
 

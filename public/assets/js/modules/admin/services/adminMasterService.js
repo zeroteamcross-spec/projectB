@@ -2,6 +2,7 @@ import { normalizeCarBodyType } from "../../../core/carBodyTypes.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { iconRegistry } from "../../../theme/iconRegistry.js";
 import { normalizeOriginalPrice } from "../../../utils/planPrice.js";
+import { normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 
 export const MASTER_BRANDS_KEY = "cars.brands";
 export const MASTER_SIDEBAR_KEY = "app.sidebar";
@@ -618,6 +619,8 @@ function normalizePlans(plans = []) {
       listing_limit: normalizeListingLimit(plan.listing_limit),
       allows_multi_branch: Boolean(plan.allows_multi_branch),
       staff_limit: normalizeStaffLimit(plan.staff_limit),
+      // "Batasi jumlah marketing": null = tanpa batas (utils/marketingLimit.js).
+      marketing_limit: normalizeMarketingLimit(plan.marketing_limit),
       status: ["active", "inactive"].includes(plan.status) ? plan.status : "active",
       updated_at: plan.updated_at ?? null,
     };
@@ -740,6 +743,7 @@ function createEmptyPlan() {
     price: 0,
     original_price: null,
     discount_first_payment_only: false,
+    marketing_limit: null,
     billing_period: "/bulan",
     features: [],
     is_recommended: false,
@@ -837,6 +841,7 @@ function pricingSeed(id, name, price, billingPeriod, features = [], isRecommende
     price,
     original_price: null,
     discount_first_payment_only: false,
+    marketing_limit: null,
     billing_period: billingPeriod,
     features,
     is_recommended: isRecommended,

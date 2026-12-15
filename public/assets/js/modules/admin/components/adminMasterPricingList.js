@@ -5,6 +5,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { planPriceView } from "../../../utils/planPrice.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
+import { marketingLimitText } from "../../../utils/marketingLimit.js";
 
 export function AdminMasterPricingList({
   loading = false,
@@ -55,6 +56,7 @@ export function AdminMasterPricingList({
       { label: "Paket", render: (plan) => planCell(plan) },
       { label: "Harga", render: (plan) => priceCell(plan) },
       { label: "Batas Listing", render: (plan) => textBlock("text-xs text-gray-600", listingLimitLabel(plan)) },
+      { label: "Batas Marketing", render: (plan) => textBlock("text-xs text-gray-600", marketingLimitText(plan.marketing_limit)) },
       { label: "Fitur", render: (plan) => textBlock("text-xs text-gray-600", plan.features?.length ? plan.features.join(", ") : "-") },
       { label: "Status", render: (plan) => statusBadge(plan.status) },
       { label: "Aksi", render: (plan) => actionGroup({ plan, onEdit, onToggleStatus, onDelete, idScope: "desktop" }) },
@@ -69,7 +71,6 @@ export function AdminMasterPricingList({
     mobileCardBadges: (plan) => [
       statusBadge(plan.status),
       ...(plan.is_recommended ? [Badge({ label: "Rekomendasi", variant: "info" })] : []),
-      ...(plan.allows_multi_branch ? [Badge({ label: "Multi-cabang", variant: "success" })] : []),
     ],
     mobilePrimaryFields: (plan) => [
       { label: "Harga", value: priceText(plan) },
@@ -77,6 +78,7 @@ export function AdminMasterPricingList({
     ],
     mobileDisclosureFields: (plan) => [
       { label: "Batas Listing", value: listingLimitLabel(plan) },
+      { label: "Batas Marketing", value: marketingLimitText(plan.marketing_limit) },
       { label: "Fitur", value: plan.features?.length ? plan.features.join(", ") : "-" },
       { label: "Slug", value: plan.slug || "-" },
     ],
@@ -100,9 +102,6 @@ function planCell(plan) {
   nameRow.append(textBlock("font-black text-gray-950", plan.name));
   if (plan.is_recommended) {
     nameRow.append(Badge({ label: "Rekomendasi", variant: "info" }));
-  }
-  if (plan.allows_multi_branch) {
-    nameRow.append(Badge({ label: "Multi-cabang", variant: "success" }));
   }
   copy.append(nameRow, textBlock("text-xs text-gray-500", plan.slug || "-"));
   wrap.append(copy);

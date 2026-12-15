@@ -252,6 +252,42 @@ class AffiliateRepository
         return $stmt->fetchAll();
     }
 
+    /** Marketing aktif milik akun pemilik ini (yang dihitung untuk batas paket). */
+    public function countActiveBySeller(int $sellerUserId): int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) AS total FROM affiliates
+             WHERE seller_user_id = :seller_user_id
+             AND status = \'active\'
+             AND deleted_at IS NULL'
+        );
+        $stmt->execute(['seller_user_id' => $sellerUserId]);
+
+        return (int) ($stmt->fetch()['total'] ?? 0);
+    }
+
+    /**
+     * Batas marketing aktif dari paket cabang utama -- cabang pertama, sama
+     * seperti MAIN_SHOWROOM_JOIN -- karena marketing terikat ke akun, bukan
+     * ke cabang. Snapshot saat showroom memilih paket
+     * (showrooms.selected_plan_marketing_limit). NULL = tanpa batas.
+     */
+    public function marketingLimitForSeller(int $sellerUserId): ?int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT selected_plan_marketing_limit
+             FROM showrooms
+             WHERE user_id = :seller_user_id
+             AND deleted_at IS NULL
+             ORDER BY created_at ASC, id ASC
+             LIMIT 1'
+        );
+        $stmt->execute(['seller_user_id' => $sellerUserId]);
+        $limit = $stmt->fetchColumn();
+
+        return $limit === false || $limit === null ? null : (int) $limit;
+    }
+
     public function countBySeller(int $sellerUserId): int
     {
         $stmt = $this->pdo->prepare(

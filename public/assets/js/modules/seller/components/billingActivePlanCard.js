@@ -2,6 +2,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { parseServerDateTime, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { billingCycleMonths, billingCycleText } from "../../../utils/billingCycle.js";
+import { marketingLimitText, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 
 const STYLE_ID = "slrbil_plan_style";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -222,10 +223,13 @@ function facts(showroom, vaState) {
   if (renewalPrice > 0) {
     rows.push(["history", "Harga perpanjangan", `${formatCurrency(renewalPrice)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`]);
   }
-  rows.push(
-    ["car", "Batas listing", limit > 0 ? `Maks ${limit} mobil` : "Tanpa batas"],
-    ["showroom", "Cabang", showroom.selected_plan_allows_multi_branch ? "Bisa tambah cabang" : "1 showroom"],
-  );
+  rows.push(["car", "Batas listing", limit > 0 ? `Maks ${limit} mobil` : "Tanpa batas"]);
+  // Hanya untuk paket yang membatasi marketing (Master Harga "Batasi jumlah
+  // marketing"); paket lain tidak menyebut marketing sama sekali.
+  if (normalizeMarketingLimit(showroom.selected_plan_marketing_limit) !== null) {
+    rows.push(["affiliate", "Batas marketing", marketingLimitText(showroom.selected_plan_marketing_limit)]);
+  }
+  rows.push(["showroom", "Cabang", showroom.selected_plan_allows_multi_branch ? "Bisa tambah cabang" : "1 showroom"]);
   const paidAt = parseServerDateTime(showroom.subscription_confirmed_at);
   if (paidAt) {
     // VA baru untuk siklus ini mengganti subscription_payment_method, jadi

@@ -619,6 +619,9 @@ class ShowroomService
             'selected_plan_staff_limit' => $hasPlanSelection
                 ? $plan['staff_limit']
                 : ($existing['selected_plan_staff_limit'] ?? 0),
+            'selected_plan_marketing_limit' => $hasPlanSelection
+                ? $plan['marketing_limit']
+                : ($existing['selected_plan_marketing_limit'] ?? null),
             'selected_plan_selected_at' => $hasPlanSelection ? date('Y-m-d H:i:s') : $existing['selected_plan_selected_at'],
             'subscription_payment_status' => $planChanged ? 'unpaid' : $existing['subscription_payment_status'],
             'subscription_proof_path' => $planChanged ? null : $existing['subscription_proof_path'],
@@ -1434,7 +1437,7 @@ class ShowroomService
         $planName = is_string($planName) ? trim($planName) : '';
 
         if ($planName === '') {
-            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0];
+            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null];
         }
 
         $plans = [];
@@ -1452,6 +1455,9 @@ class ShowroomService
 
             if ($isMatch && $isActive) {
                 $listingLimit = $candidate['listing_limit'] ?? null;
+                // "Batasi jumlah marketing": NULL = tanpa batas, 0 = paket tanpa
+                // marketing aktif. Ditegakkan di AffiliateService.
+                $marketingLimit = $candidate['marketing_limit'] ?? null;
                 $price = (float) ($candidate['price'] ?? 0);
                 // Harga asli sebelum diskon. Di Master Harga ini hanya tampilan
                 // (dicoret), kecuali paketnya memakai opsi "Pembayaran pertama":
@@ -1468,6 +1474,7 @@ class ShowroomService
                     'listing_limit' => $listingLimit !== null && $listingLimit !== '' ? (int) $listingLimit : null,
                     'allows_multi_branch' => (bool) ($candidate['allows_multi_branch'] ?? false),
                     'staff_limit' => (int) ($candidate['staff_limit'] ?? 0),
+                    'marketing_limit' => is_numeric($marketingLimit) ? max(0, (int) $marketingLimit) : null,
                 ];
             }
         }
@@ -1588,6 +1595,8 @@ class ShowroomService
             'selected_plan_listing_limit' => isset($showroom['selected_plan_listing_limit']) ? (int) $showroom['selected_plan_listing_limit'] : null,
             'selected_plan_allows_multi_branch' => (bool) ($showroom['selected_plan_allows_multi_branch'] ?? false),
             'selected_plan_staff_limit' => (int) ($showroom['selected_plan_staff_limit'] ?? 0),
+            // Batas marketing aktif paket ini; NULL = tanpa batas.
+            'selected_plan_marketing_limit' => isset($showroom['selected_plan_marketing_limit']) ? (int) $showroom['selected_plan_marketing_limit'] : null,
             'selected_plan_selected_at' => $showroom['selected_plan_selected_at'] ?? null,
             'subscription_payment_status' => $showroom['subscription_payment_status'] ?? 'unpaid',
             'subscription_proof_path' => self::subscriptionProofUrl($showroom),

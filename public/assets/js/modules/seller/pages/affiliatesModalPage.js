@@ -9,6 +9,7 @@ import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
+import { normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import { sellerState } from "../state/sellerState.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
@@ -317,6 +318,9 @@ function render(root, context, actions) {
   const runtime = runtimeState();
   const query = runtime.query ?? DEFAULT_RUNTIME.query;
   const counts = sellerAffiliateService.counts(affiliates);
+  // Batas marketing aktif dari paket showroom (Master Harga); null = tanpa
+  // batas. Server tetap yang menolak bila batasnya tercapai.
+  const marketingLimit = normalizeMarketingLimit(listPayload.meta?.marketing_limit);
   // Status disaring saat daftar dibuat. Kata kunci dan halaman disaring di
   // daftar yang sudah tampil (applyAffiliateListView) supaya kolom cari
   // tidak dibuat ulang setiap ketikan.
@@ -338,8 +342,13 @@ function render(root, context, actions) {
     layout.append(messageNode("slraf_error_section", "error", runtime.error));
   }
 
+  const limitNotice = marketingLimitNotice(marketingLimit, counts.active);
+  if (limitNotice) {
+    layout.append(messageNode("slraf_marketing_limit_notice", "warn", limitNotice));
+  }
+
   layout.append(
-    applyDesignHook(summarySection({ affiliates, counts }), "seller.affiliates.summary"),
+    applyDesignHook(summarySection({ affiliates, counts, marketingLimit }), "seller.affiliates.summary"),
     applyDesignHook(listSection({
       affiliates: statusAffiliates,
       counts,
@@ -547,7 +556,17 @@ function createButton(onClick, id = "slraf_create_button") {
   return button;
 }
 
-function summarySection({ affiliates, counts }) {
+/** Keterangan saat batas marketing aktif paket showroom sudah tercapai. */
+function marketingLimitNotice(limit, activeCount) {
+  if (limit === null || activeCount < limit) {
+    return "";
+  }
+  return limit === 0
+    ? "Paket showroom Anda belum termasuk marketing aktif. Ganti paket untuk mengaktifkan marketing."
+    : `Batas paket tercapai: ${limit} marketing aktif. Nonaktifkan marketing lain atau ganti paket untuk menambah marketing aktif.`;
+}
+
+function summarySection({ affiliates, counts, marketingLimit = null }) {
   const totals = summarizeMetrics(affiliates);
   const { card, body } = ShowroomSectionCard({
     id: "slraf_summary_section",
@@ -559,7 +578,12 @@ function summarySection({ affiliates, counts }) {
   const stats = node("dl", "slraf_summary_stats", "slraf-stats");
   stats.append(
     statItem("slraf_summary_total", "Total marketing", counts.total.toLocaleString("id-ID")),
-    statItem("slraf_summary_active", "Marketing aktif", counts.active.toLocaleString("id-ID"), `${counts.inactive.toLocaleString("id-ID")} nonaktif`),
+    statItem(
+      "slraf_summary_active",
+      "Marketing aktif",
+      counts.active.toLocaleString("id-ID"),
+      `${counts.inactive.toLocaleString("id-ID")} nonaktif${marketingLimit !== null ? ` · batas paket ${marketingLimit.toLocaleString("id-ID")}` : ""}`,
+    ),
     statItem("slraf_summary_clicks", "Klik link", totals.clicks.toLocaleString("id-ID"), `${totals.leads.toLocaleString("id-ID")} prospek`),
     statItem("slraf_summary_commission", "Total komisi", totals.commission),
   );

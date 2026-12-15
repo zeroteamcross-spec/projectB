@@ -8,6 +8,7 @@ import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { planPriceForShowroom } from "../../../utils/planPrice.js";
+import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -481,6 +482,10 @@ function planChangeCard(plan, showroom, state, actions) {
     card.append(firstPayment);
   }
   card.append(textNode("p", "text-gray-600", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas"));
+  const marketingLine = marketingLimitLine(plan.marketing_limit);
+  if (marketingLine) {
+    card.append(textNode("p", "text-gray-600", marketingLine));
+  }
 
   if (plan.features?.length) {
     card.append(textNode("p", "text-gray-500", plan.features.join(", ")));

@@ -4,6 +4,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../services/adminMasterService.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { planPriceView } from "../../../utils/planPrice.js";
+import { MAX_MARKETING_LIMIT, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import {
   billingCycleEvery,
   billingCycleMonths,
@@ -79,15 +80,9 @@ export function AdminMasterPricingForm({
   recommended.className = "h-4 w-4 rounded border-[var(--pb-form-border)]";
   recommendedWrap.append(recommended, document.createTextNode("Tandai sebagai \"Rekomendasi\""));
 
-  const multiBranchWrap = document.createElement("label");
-  multiBranchWrap.className = "flex items-center gap-2 text-xs font-semibold text-gray-700";
-  const multiBranch = document.createElement("input");
-  multiBranch.id = "admstpr_plan_allows_multi_branch_input";
-  multiBranch.name = "allows_multi_branch";
-  multiBranch.type = "checkbox";
-  multiBranch.checked = Boolean(draft.allows_multi_branch);
-  multiBranch.className = "h-4 w-4 rounded border-[var(--pb-form-border)]";
-  multiBranchWrap.append(multiBranch, document.createTextNode("Boleh multi-cabang (showroom bisa menambah cabang lain)"));
+  // Pilihan "Boleh multi-cabang" disembunyikan dari form; nilai paket yang
+  // sudah ada tetap disimpan apa adanya (lihat onSubmit di bawah).
+  const marketingLimit = marketingLimitField(draft.marketing_limit);
 
   const featuresWrap = document.createElement("label");
   featuresWrap.className = "grid gap-1 text-xs font-semibold text-gray-700";
@@ -129,7 +124,7 @@ export function AdminMasterPricingForm({
   right.append(cancel, submit);
   actions.append(left, right);
 
-  form.append(intro, fields, recommendedWrap, multiBranchWrap, featuresWrap);
+  form.append(intro, fields, recommendedWrap, marketingLimit.wrap, featuresWrap);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData(form);
@@ -142,7 +137,8 @@ export function AdminMasterPricingForm({
       billing_period: billingPeriod.value(),
       features: String(formData.get("features") ?? "").split("\n").map((line) => line.trim()).filter(Boolean),
       is_recommended: formData.get("is_recommended") === "on",
-      allows_multi_branch: formData.get("allows_multi_branch") === "on",
+      allows_multi_branch: Boolean(draft.allows_multi_branch),
+      marketing_limit: marketingLimit.value(),
       listing_limit: (() => {
         const raw = String(formData.get("listing_limit") ?? "").trim();
         if (raw === "") {
@@ -261,6 +257,96 @@ function priceFields(draft) {
         ? { price: diskon, original_price: asli, discount_first_payment_only: isFirstPaymentOnly() }
         : { price: asli, original_price: null, discount_first_payment_only: false };
     },
+  };
+}
+
+/**
+ * "Batasi jumlah marketing": kalau dicentang, showroom dengan paket ini hanya
+ * bisa punya marketing aktif sebanyak angka di bawahnya (0 = tidak ada).
+ * Tidak dicentang = tanpa batas (null). Disalin ke showroom saat memilih paket
+ * (selected_plan_marketing_limit) dan ditegakkan di server
+ * (AffiliateService::ensureMarketingQuotaAvailable()).
+ */
+function marketingLimitField(limit) {
+  const initial = normalizeMarketingLimit(limit);
+
+  const wrap = document.createElement("div");
+  wrap.id = "admstpr_plan_marketing_limit_field";
+  wrap.className = "grid gap-2";
+
+  const toggleWrap = document.createElement("label");
+  toggleWrap.className = "flex items-center gap-2 text-xs font-semibold text-gray-700";
+  const toggle = document.createElement("input");
+  toggle.id = "admstpr_plan_marketing_limit_enabled_input";
+  toggle.name = "marketing_limit_enabled";
+  toggle.type = "checkbox";
+  toggle.checked = initial !== null;
+  toggle.className = "h-4 w-4 rounded border-[var(--pb-form-border)]";
+  toggleWrap.append(toggle, document.createTextNode("Batasi jumlah marketing"));
+
+  const countRow = document.createElement("div");
+  countRow.className = "grid items-start gap-4 pl-6 md:grid-cols-2";
+  const count = inputField(
+    "admstpr_plan_marketing_limit_input",
+    "marketing_limit",
+    `Maksimal marketing aktif (0-${MAX_MARKETING_LIMIT})`,
+    initial ?? "",
+    "Contoh: 3",
+    "number",
+  );
+  count.input.min = "0";
+  count.input.max = String(MAX_MARKETING_LIMIT);
+  count.input.step = "1";
+  count.input.inputMode = "numeric";
+  countRow.append(count.wrap);
+
+  const hint = document.createElement("span");
+  hint.id = "admstpr_plan_marketing_limit_hint";
+  hint.className = "block pl-6 text-[11px] font-medium leading-5 text-gray-500";
+  toggle.setAttribute("aria-describedby", hint.id);
+  count.input.setAttribute("aria-describedby", hint.id);
+
+  const readCount = () => {
+    const raw = String(count.input.value ?? "").trim();
+    if (raw === "") {
+      return null;
+    }
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= 0 && n <= MAX_MARKETING_LIMIT ? n : null;
+  };
+  const sync = () => {
+    const on = toggle.checked;
+    countRow.classList.toggle("hidden", !on);
+    // Kolom yang tersembunyi tidak boleh ikut menahan simpan.
+    count.input.disabled = !on;
+    count.input.required = on;
+    if (!on) {
+      hint.textContent = "Tanpa batas: showroom dengan paket ini bisa punya marketing aktif sebanyak apa pun.";
+      return;
+    }
+    const n = readCount();
+    if (n === null) {
+      hint.textContent = `Isi jumlah marketing aktif dari 0 sampai ${MAX_MARKETING_LIMIT}.`;
+    } else if (n === 0) {
+      hint.textContent = "Showroom dengan paket ini tidak bisa mengaktifkan marketing. Showroom yang sudah memakai paket ini tidak ikut berubah.";
+    } else {
+      hint.textContent = `Showroom dengan paket ini bisa punya maksimal ${n} marketing aktif. Marketing yang dinonaktifkan tidak dihitung. Showroom yang sudah memakai paket ini tidak ikut berubah.`;
+    }
+  };
+  toggle.addEventListener("change", () => {
+    sync();
+    if (toggle.checked && count.input.value === "") {
+      count.input.focus();
+    }
+  });
+  count.input.addEventListener("input", sync);
+  sync();
+
+  wrap.append(toggleWrap, countRow, hint);
+  return {
+    wrap,
+    /** null kalau tidak dibatasi; isian tidak sah ditahan validasi form. */
+    value: () => (toggle.checked ? readCount() : null),
   };
 }
 
