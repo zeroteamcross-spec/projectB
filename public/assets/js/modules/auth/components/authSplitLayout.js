@@ -520,14 +520,22 @@ function ensureAuthStyle() {
     @media (min-width: 640px) {
       .pbauth-title { font-size: 2rem; }
     }
+    /* Desktop: latar bergambar mengambil sebagian besar layar (sekitar dua
+       pertiga), kartu login kolom ramping di kanan dengan bayangan halus di
+       tepinya, seolah diletakkan di atas latar. */
     @media (min-width: 1024px) {
-      .pbauth { grid-template-columns: minmax(0, 1.15fr) minmax(30rem, 1fr); background: #f4f7f7; }
+      .pbauth { grid-template-columns: minmax(0, 1fr) clamp(25rem, 32vw, 32rem); background: #f4f7f7; }
       .pbauth-art {
         position: sticky; top: 0; display: grid; place-items: center; height: 100vh; height: 100dvh;
         overflow: hidden; isolation: isolate;
       }
-      .pbauth-panel { padding: 3rem 3.5rem; }
-      .pbauth-title { font-size: 2.25rem; }
+      .pbauth-art-brand { width: min(60%, 34rem); }
+      .pbauth-panel {
+        position: relative; z-index: 1; padding: 2.5rem clamp(1.75rem, 3vw, 3rem);
+        background: #f4f7f7; box-shadow: -28px 0 56px -36px rgba(0, 20, 24, 0.55);
+      }
+      .pbauth-inner { max-width: 23rem; gap: 1.25rem; }
+      .pbauth-title { font-size: 1.875rem; }
     }
     @media (prefers-reduced-motion: no-preference) {
       .pbauth.is-enter .pbauth-inner { animation: pbauth-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
