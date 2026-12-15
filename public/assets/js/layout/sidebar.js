@@ -6,7 +6,7 @@ import { adminMasterService } from "../modules/admin/services/adminMasterService
 import { uiStore } from "../state/uiStore.js";
 import { designStudioV2MenuItem, isDesignStudioV2Allowed } from "../modules/designStudioV2/accessGuard.js";
 import { navigateToOwnShowroom, hasOwnShowroomLink } from "./ownShowroomLink.js";
-import { sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
+import { sellerShowroomIconUrl, sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
 import { ensureSidebarStyle, sidebarGroupTone } from "./sidebarStyle.js";
 
 /**
@@ -145,7 +145,8 @@ export function sidebar(store = null, options = {}) {
     [brandName, tagline],
     mode === "drawer" ? "hidden" : compactMarkClassName(collapsed),
     collapsed,
-    sellerShowroomLogoUrl(store)
+    sellerShowroomLogoUrl(store),
+    sellerShowroomIconUrl(store)
   );
 
   brandCopy.append(compactMark, brandName, tagline);
@@ -187,7 +188,8 @@ export function sidebar(store = null, options = {}) {
       [brandName, tagline],
       mode === "drawer" ? "hidden" : compactMarkClassName(collapsed),
       collapsed,
-      sellerShowroomLogoUrl(store)
+      sellerShowroomLogoUrl(store),
+      sellerShowroomIconUrl(store)
     );
   };
 
@@ -219,7 +221,15 @@ function syncBrandLink(brandCopyNode, role) {
   brandCopyNode.onclick = hasLink ? () => { navigateToOwnShowroom(); } : null;
 }
 
-function renderBrandMark(mark, teks = [], markClass = "", collapsed = false, logoUrlOverride = "") {
+function renderBrandMark(mark, teks = [], markClass = "", collapsed = false, logoUrlOverride = "", iconUrl = "") {
+  // Ikon showroom yang sudah tampil tidak dibangun ulang pada setiap
+  // perubahan state, supaya tidak berkedip ke icon aplikasi lalu kembali.
+  const shown = mark.querySelector("img.pbsb-brand-mark-img");
+  if (collapsed && iconUrl && shown?.getAttribute("src") === iconUrl) {
+    hideBrandText(teks);
+    return;
+  }
+
   renderBrandLockup(mark, teks, {
     markClass,
     imageClass: KELAS_GAMBAR_LOGO,
@@ -233,11 +243,38 @@ function renderBrandMark(mark, teks = [], markClass = "", collapsed = false, log
   });
 
   if (collapsed) {
-    teks.filter(Boolean).forEach((simpul) => {
-      simpul.hidden = true;
-      simpul.style.display = "none";
-    });
+    hideBrandText(teks);
+    // Rail dasbor showroom: ikon persegi showroom itu (favicon) menggantikan
+    // icon aplikasi, setelah gambarnya selesai dimuat. Selama memuat, atau
+    // bila gagal, icon aplikasi tetap tampil.
+    if (iconUrl) {
+      const image = document.createElement("img");
+      image.alt = "Ikon showroom";
+      image.className = "pbsb-brand-mark-img";
+      // Gambar milik showroom: tidak ikut diputihkan di atas warna header
+      // gelap seperti logo Carlynk (lihat theme/showroomHeaderColor.js).
+      image.dataset.brandLogo = "showroom";
+      image.addEventListener("load", () => {
+        // Rail sudah dibuka lagi atau showroom berganti selama memuat.
+        if (!mark.isConnected || mark.dataset.iconUrl !== iconUrl) {
+          return;
+        }
+        mark.className = "pbsb-brand-mark pbsb-brand-mark--image";
+        mark.replaceChildren(image);
+      }, { once: true });
+      mark.dataset.iconUrl = iconUrl;
+      image.src = iconUrl;
+      return;
+    }
   }
+  delete mark.dataset.iconUrl;
+}
+
+function hideBrandText(teks) {
+  teks.filter(Boolean).forEach((simpul) => {
+    simpul.hidden = true;
+    simpul.style.display = "none";
+  });
 }
 
 /**

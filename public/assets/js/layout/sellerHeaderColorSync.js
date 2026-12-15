@@ -5,6 +5,9 @@ const SELLER_ROLES = new Set(["seller", "seller_staff"]);
 // Logo header showroom yang sedang dikelola; dibaca header + sidebar dasbor
 // lewat sellerShowroomLogoUrl(). Kosong = logo Carlynk seperti biasa.
 const BRAND_LOGO_PATH = "runtime.sellerShowroomBrand.logoUrl";
+// Ikon persegi showroom (favicon, showrooms.icon_url); dipakai sidebar saat
+// diciutkan, karena logo memanjang tidak terbaca di kotak sekecil itu.
+const BRAND_ICON_PATH = "runtime.sellerShowroomBrand.iconUrl";
 
 /**
  * Logo yang diunggah showroom di "Showroom Saya", untuk header dan sidebar
@@ -21,6 +24,19 @@ export function sellerShowroomLogoUrl(store) {
 }
 
 /**
+ * Ikon persegi yang diunggah showroom di "Showroom Saya" (favicon). Kosong
+ * bila akun ini bukan akun showroom atau showroomnya belum mengunggah ikon.
+ */
+export function sellerShowroomIconUrl(store) {
+  const role = store?.get?.("auth.role", "") || "";
+  if (!SELLER_ROLES.has(role)) {
+    return "";
+  }
+
+  return String(store?.get?.(BRAND_ICON_PATH, "") ?? "");
+}
+
+/**
  * Mewarnai header atas dasbor showroom sesuai warna header
  * showroom yang sedang dikelola, dan memakai logo yang diunggah showroom itu.
  * Showroom dimuat sekali per cabang aktif; setelah seller menyimpan
@@ -32,6 +48,7 @@ export function createSellerHeaderColorSync(store) {
   let showroomId = null;
   let color = "";
   let logoUrl = "";
+  let iconUrl = "";
   let publishQueued = false;
 
   // Dipanggil dari dalam subscriber store, jadi perubahannya ditunda sampai
@@ -46,6 +63,9 @@ export function createSellerHeaderColorSync(store) {
       if ((store?.get?.(BRAND_LOGO_PATH, "") ?? "") !== logoUrl) {
         store?.patchState?.(BRAND_LOGO_PATH, logoUrl, "seller:showroom-brand-logo");
       }
+      if ((store?.get?.(BRAND_ICON_PATH, "") ?? "") !== iconUrl) {
+        store?.patchState?.(BRAND_ICON_PATH, iconUrl, "seller:showroom-brand-icon");
+      }
     });
   };
 
@@ -58,6 +78,7 @@ export function createSellerHeaderColorSync(store) {
       showroomId = null;
       color = "";
       logoUrl = "";
+      iconUrl = "";
       applySellerHeaderColor("");
       publishLogo();
       return;
@@ -67,6 +88,7 @@ export function createSellerHeaderColorSync(store) {
     if (saved && showroomId !== null && Number(saved.id) === showroomId) {
       color = String(saved.header_color ?? "");
       logoUrl = normalizeLogoUrl(saved.header_logo_url);
+      iconUrl = normalizeLogoUrl(saved.icon_url);
     }
 
     const userId = store?.get?.("auth.user.id", "") ?? "";
@@ -81,6 +103,7 @@ export function createSellerHeaderColorSync(store) {
           showroomId = showroom?.id ? Number(showroom.id) : null;
           color = String(showroom?.header_color ?? "");
           logoUrl = normalizeLogoUrl(showroom?.header_logo_url);
+          iconUrl = normalizeLogoUrl(showroom?.icon_url);
           applySellerHeaderColor(color);
           publishLogo();
         })
@@ -103,6 +126,7 @@ export function createSellerHeaderColorSync(store) {
     unsubscribe?.();
     applySellerHeaderColor("");
     logoUrl = "";
+    iconUrl = "";
     publishLogo();
   };
 }

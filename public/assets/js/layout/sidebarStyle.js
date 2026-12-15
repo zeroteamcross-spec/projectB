@@ -114,6 +114,20 @@ export function ensureSidebarStyle() {
       color: #334155;
     }
 
+    /* Ikon showroom di rail: gambar persegi apa adanya, tanpa kotak abu.
+       Garis tipis supaya ikon berlatar putih tetap terlihat di atas putih;
+       di atas warna showroom diganti cincin putih. */
+    .pbsb-brand-mark--image { background: transparent; }
+    .pbsb-brand-mark-img {
+      display: block;
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      object-fit: cover;
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.1);
+    }
+    html[data-slr-header] .pbsb-band .pbsb-brand-mark-img { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+
     /* Tombol alat (ciutkan sidebar, tutup drawer). Display-nya sengaja tidak
        diatur di sini: kelas Tailwind hidden / md:inline-flex yang mengurusnya. */
     .pbsb-tool {
