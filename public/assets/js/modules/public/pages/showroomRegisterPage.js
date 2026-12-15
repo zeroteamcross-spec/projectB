@@ -232,9 +232,6 @@ export function ShowroomRegisterPage() {
     goToLogin(context) {
       context?.router?.navigate("/login/seller");
     },
-    goHome(context) {
-      context?.router?.navigate("/");
-    },
     switchPaymentMethodTab(context, tab) {
       state.paymentMethodTab = tab;
       rerender(context);
@@ -327,7 +324,7 @@ export function ShowroomRegisterPage() {
 
     const frame = document.createElement("div");
     frame.className = "relative z-10 mx-auto grid w-full max-w-[720px] gap-5 px-4 py-8 sm:px-6";
-    frame.append(pageHeader(actions, context));
+    frame.append(pageHeader());
     if (!pageState.registered) {
       releaseMidtransPanel(pageState);
       frame.append(registerPanel(pageState, actions, context));
@@ -349,17 +346,10 @@ export function ShowroomRegisterPage() {
   }
 }
 
-function pageHeader(actions, context) {
+function pageHeader() {
   const header = document.createElement("header");
   header.id = "shr_register_header";
   header.className = "grid gap-2";
-
-  const back = document.createElement("button");
-  back.id = "shr_register_back_button";
-  back.type = "button";
-  back.className = `inline-flex w-fit items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold transition hover:brightness-95 ${tw.button.tidak}`;
-  back.append(createIcon("chevronRight", { className: "block h-3.5 w-3.5 rotate-180 leading-none" }), document.createTextNode("Kembali ke beranda"));
-  back.addEventListener("click", () => actions.goHome(context));
 
   const eyebrow = document.createElement("p");
   eyebrow.className = tw.text.eyebrow;
@@ -374,7 +364,7 @@ function pageHeader(actions, context) {
   body.className = "text-xs leading-6 text-[var(--pb-text-muted)]";
   body.textContent = "Isi data pemilik dan showroom.";
 
-  header.append(back, eyebrow, title, body);
+  header.append(eyebrow, title, body);
   return header;
 }
 
