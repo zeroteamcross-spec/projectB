@@ -1,13 +1,11 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
 import { googleLoginService } from "../services/googleLoginService.js";
 import { apiClient } from "../../../core/apiClient.js";
 import { authStore } from "../../../state/authStore.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
-
-const PAGE_BG = "bg-[radial-gradient(circle_at_18%_10%,color-mix(in_srgb,var(--pb-brand-primary)_16%,transparent),transparent_34%),linear-gradient(135deg,#f8fafc,#faf4ed_50%,#eaf4f9)]";
+import { AuthSplitLayout, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
 
 export function GoogleLoginCompletePage() {
   let root = null;
@@ -58,8 +56,8 @@ export function GoogleLoginCompletePage() {
       }
     },
     mount(context) {
-      root = document.createElement("main");
-      root.className = `min-h-screen ${PAGE_BG} px-4 py-8 sm:px-6 lg:px-10`;
+      root = document.createElement("div");
+      root.className = "min-w-0";
       render(root, context, state, startPolling);
       return root;
     },
@@ -96,12 +94,11 @@ function render(root, context, state, startPolling) {
   const isPendingApproval = context.query?.status === "pending_approval" || 
                             (authStore.isAuthenticated() && !authStore.user()?.is_approved && authStore.role() === "seller");
 
-  const panel = document.createElement("section");
-  panel.id = "google_login_complete_panel";
-  panel.className = "mx-auto grid min-h-[calc(100vh-4rem)] max-w-2xl items-center";
-
-  const card = document.createElement("div");
-  card.className = "grid gap-5 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/86 p-5 shadow-[0_34px_100px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-8";
+  // Isi halaman ini berada di kartu login yang sama dengan halaman login
+  // lain (AuthSplitLayout), tanpa kartu sendiri.
+  const card = document.createElement("section");
+  card.id = "google_login_complete_card";
+  card.className = "grid min-w-0 gap-5";
 
   // Login Google yang gagal atau dibatalkan. Hanya pembeli yang memakai Google,
   // kecuali server menandai alurnya sebagai showroom.
@@ -127,13 +124,11 @@ function render(root, context, state, startPolling) {
     card.append(messageBox("Tidak ada data Google yang perlu dilengkapi.", "info"), navButton("Kembali ke Google Login", () => context.router.navigate(defaultLoginPath("buyer"))));
   }
 
-  panel.append(card);
-  root.replaceChildren(panel);
+  root.replaceChildren(AuthSplitLayout({ id: "google_login_complete_panel", content: [card] }));
 }
 
 function buyerErrorHeader() {
   return pageHeader({
-    eyebrow: "Login Google",
     title: "Login belum berhasil",
     body: "Anda belum masuk. Silakan coba lagi dari halaman login.",
   });
@@ -141,36 +136,19 @@ function buyerErrorHeader() {
 
 function header() {
   return pageHeader({
-    eyebrow: "Google profile completion",
     title: "Lengkapi Data Google Login",
     body: "Showroom wajib melengkapi WhatsApp format 62 dan data showroom sebelum proses approval admin.",
   });
 }
 
-function pageHeader({ eyebrow: eyebrowText, title: titleText, body: bodyText }) {
-  const headerEl = document.createElement("header");
-  headerEl.className = "grid gap-2";
-
-  const eyebrow = document.createElement("p");
-  eyebrow.className = "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]";
-  eyebrow.textContent = eyebrowText;
-
-  const title = document.createElement("h1");
-  title.className = "text-2xl font-black tracking-[-0.04em] text-gray-950";
-  title.textContent = titleText;
-
-  const body = document.createElement("p");
-  body.className = "text-xs leading-7 text-gray-600";
-  body.textContent = bodyText;
-
-  headerEl.append(eyebrow, title, body);
-  return headerEl;
+function pageHeader({ title, body }) {
+  return authHeading({ title, subtitle: body });
 }
 
 function completionForm(root, context, state) {
   const completion = state.status.completion;
   const form = document.createElement("form");
-  form.className = "grid gap-4";
+  form.className = "pbauth-form";
 
   form.append(
     field({ name: "name", label: "Nama", value: completion.user?.name || "", required: true }),
@@ -180,20 +158,14 @@ function completionForm(root, context, state) {
     field({ name: "showroom_address", label: "Alamat Showroom", value: completion.showroom?.address || "", required: false }),
   );
 
-  const hint = document.createElement("p");
-  hint.className = "rounded-2xl bg-[var(--pb-surface-muted)] px-4 py-3 text-xs leading-6 text-gray-700";
-  hint.textContent = "Nomor WhatsApp wajib diawali 62 dan hanya angka. Contoh: 6281234567890.";
-  form.append(hint);
-
-  const submit = Button({
-    label: state.submitting ? "Menyimpan..." : "Simpan data showroom",
-    variant: "primary",
-    disabled: state.submitting,
-  });
-  submit.type = "submit";
-  submit.id = "google_login_complete_submit_button";
-  submit.classList.add("w-full", "justify-center");
-  form.append(submit);
+  form.append(
+    authMessage("Nomor WhatsApp wajib diawali 62 dan hanya angka. Contoh: 6281234567890.", "info"),
+    authSubmitButton({
+      id: "google_login_complete_submit_button",
+      label: state.submitting ? "Menyimpan..." : "Simpan data showroom",
+      busy: state.submitting,
+    }),
+  );
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -234,7 +206,7 @@ async function submitCompletion(root, context, state, form) {
 
 function donePanel(context, done) {
   const wrap = document.createElement("div");
-  wrap.className = "grid gap-4";
+  wrap.className = "pbauth-actions";
   wrap.append(messageBox(done.message || "Profil Google berhasil dilengkapi.", done.status === "ready" ? "info" : "warning"));
 
   if (done.target) {
@@ -244,46 +216,48 @@ function donePanel(context, done) {
   return wrap;
 }
 
-function field({ name, label, value = "", placeholder = "", required = false, readonly = false }) {
-  const wrap = document.createElement("label");
-  wrap.className = "grid gap-1.5 text-xs font-semibold text-gray-700";
-  wrap.textContent = label;
+let fieldCount = 0;
 
+/** Kolom isian bergaya halaman login, tanpa ikon. */
+function field({ name, label, value = "", placeholder = "", required = false, readonly = false }) {
+  fieldCount += 1;
+  const id = `google_login_complete_${name}_input_${fieldCount}`;
+  const wrap = document.createElement("div");
+  wrap.className = "pbauth-field";
+
+  const labelNode = document.createElement("label");
+  labelNode.className = "pbauth-label";
+  labelNode.htmlFor = id;
+  labelNode.textContent = label;
+
+  const box = document.createElement("div");
+  box.className = "pbauth-input no-icon";
   const input = document.createElement("input");
+  input.id = id;
   input.name = name;
   input.value = value;
   input.placeholder = placeholder;
   input.required = required;
   input.readOnly = readonly;
-  input.className = "min-h-11 w-full rounded-2xl border border-gray-200 bg-white/90 px-4 py-2.5 text-xs text-gray-950 outline-none transition placeholder:text-[var(--pb-text-muted)] focus:border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] focus:ring-4 focus:ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)] read-only:bg-gray-50 read-only:text-gray-500";
+  box.append(input);
 
-  wrap.append(input);
+  wrap.append(labelNode, box);
   return wrap;
 }
 
 function text(value) {
   const paragraph = document.createElement("p");
-  paragraph.className = "text-xs leading-6 text-gray-600";
+  paragraph.className = "pbauth-sub";
   paragraph.textContent = value;
   return paragraph;
 }
 
 function messageBox(message, type) {
-  const box = document.createElement("p");
-  const classes = {
-    error: "border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]",
-    warning: "border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] bg-[var(--pb-surface-muted)] text-[var(--pb-brand-secondary)]",
-    info: "border-[color-mix(in_srgb,var(--pb-brand-primary)_14%,white)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] text-[color-mix(in_srgb,var(--pb-brand-primary)_84%,black)]",
-  };
-  box.className = `rounded-2xl border px-4 py-3 text-xs font-semibold leading-6 ${classes[type] ?? classes.info}`;
-  box.textContent = message;
-  return box;
+  return authMessage(message, type === "error" ? "error" : "info");
 }
 
 function navButton(label, onClick) {
-  const button = Button({ label, variant: "primary", onClick });
-  button.classList.add("w-full", "justify-center");
-  return button;
+  return authSubmitButton({ type: "button", label, onClick });
 }
 
 function pendingApprovalPanel(context, state, root, startPolling) {
@@ -302,32 +276,39 @@ function pendingApprovalPanel(context, state, root, startPolling) {
 
   pulseContainer.append(pulseOuter, pulseInner);
 
-  const title = document.createElement("h2");
-  title.className = "text-xl font-black tracking-tight text-gray-900";
+  const title = document.createElement("h1");
+  title.className = "pbauth-title";
   title.textContent = "Menunggu Persetujuan Admin";
 
   const user = authStore.user() || {};
   const emailStr = user.email ? ` (${user.email})` : "";
 
+  // Nama dan email datang dari profil Google, jadi ditulis sebagai teks,
+  // bukan HTML.
   const infoBox = document.createElement("div");
-  infoBox.className = "grid gap-3 rounded-2xl border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-5 text-xs leading-relaxed text-gray-700 max-w-md";
-  infoBox.innerHTML = `
-    <p class="font-semibold text-gray-900">Halo, ${user.name || "Seller"}!</p>
-    <p>Akun Anda${emailStr} berhasil didaftarkan dan data showroom telah disimpan.</p>
-    <p>Saat ini pendaftaran Anda sedang dalam antrean verifikasi oleh Administrator. Jika Anda belum menyelesaikan pembayaran paket, gunakan tombol "Lanjutkan Pembayaran" di bawah.</p>
-    <p class="text-[10px] font-semibold text-[var(--pb-brand-secondary)] flex items-center justify-center gap-1.5 mt-1 animate-pulse">
-      <span class="h-2 w-2 rounded-full bg-[var(--pb-brand-primary)]"></span>
-      Mengecek persetujuan secara otomatis...
-    </p>
-  `;
+  infoBox.className = "pbauth-session";
+  const greet = document.createElement("p");
+  greet.className = "pbauth-session-name";
+  greet.textContent = `Halo, ${user.name || "Seller"}!`;
+  const saved = document.createElement("p");
+  saved.className = "pbauth-session-text";
+  saved.textContent = `Akun Anda${emailStr} berhasil didaftarkan dan data showroom telah disimpan.`;
+  const queue = document.createElement("p");
+  queue.className = "pbauth-session-text";
+  queue.textContent = "Saat ini pendaftaran Anda sedang dalam antrean verifikasi oleh Administrator. Jika Anda belum menyelesaikan pembayaran paket, gunakan tombol \"Lanjutkan Pembayaran\" di bawah.";
+  const polling = document.createElement("p");
+  polling.className = "pbauth-session-eyebrow";
+  polling.textContent = "Mengecek persetujuan secara otomatis...";
+  infoBox.append(greet, saved, queue, polling);
 
   const btnGroup = document.createElement("div");
-  btnGroup.className = "grid w-full gap-3 max-w-sm mt-2";
+  btnGroup.className = "pbauth-actions w-full text-left";
 
-  const btnCheck = Button({
+  const btnCheck = authSubmitButton({
+    id: "pending_approval_check_button",
+    type: "button",
     label: state.submitting ? "Memeriksa..." : "Periksa Status Sekarang",
-    variant: "primary",
-    disabled: state.submitting,
+    busy: state.submitting,
     onClick: async () => {
       state.submitting = true;
       render(root, context, state, startPolling);
@@ -355,12 +336,10 @@ function pendingApprovalPanel(context, state, root, startPolling) {
       }
     }
   });
-  btnCheck.id = "pending_approval_check_button";
-  btnCheck.classList.add("w-full", "justify-center", "shadow-md");
 
-  const btnLogout = Button({
+  const btnLogout = authSecondaryButton({
+    id: "pending_approval_logout_button",
     label: "Keluar / Gunakan Akun Lain",
-    variant: "secondary",
     onClick: async () => {
       try {
         await apiClient.post("/auth/logout");
@@ -372,16 +351,12 @@ function pendingApprovalPanel(context, state, root, startPolling) {
       }
     }
   });
-  btnLogout.id = "pending_approval_logout_button";
-  btnLogout.classList.add("w-full", "justify-center");
 
-  const btnPay = Button({
+  const btnPay = authSecondaryButton({
+    id: "pending_approval_continue_payment_button",
     label: "Lanjutkan Pembayaran",
-    variant: "secondary",
     onClick: () => context.router.navigate("/daftar-showroom"),
   });
-  btnPay.id = "pending_approval_continue_payment_button";
-  btnPay.classList.add("w-full", "justify-center");
 
   btnGroup.append(btnCheck, btnPay, btnLogout);
   wrap.append(pulseContainer, title, infoBox, btnGroup);

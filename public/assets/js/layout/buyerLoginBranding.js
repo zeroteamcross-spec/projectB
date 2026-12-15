@@ -7,6 +7,8 @@ const STYLE_ID = "buyer_login_header_style";
 
 // Hasil per alamat showroom: { loading, valid, slug, logoUrl, headerColor }.
 const results = new Map();
+// Yang menunggu hasilnya per alamat showroom (header shell dan halaman login).
+const waiting = new Map();
 
 /**
  * Alamat katalog showroom asal pengunjung di halaman login pembeli. Di
@@ -38,6 +40,23 @@ export function isBuyerLoginLogoLoading(currentPath) {
 /** Logo header showroom asal; kosong berarti memakai logo bawaan. */
 export function buyerLoginLogoUrl(currentPath) {
   return results.get(buyerLoginContextPath(currentPath))?.logoUrl ?? "";
+}
+
+/**
+ * Merek showroom asal untuk halaman login (modules/auth): null bila tidak
+ * ada showroom asal atau showroomnya tidak ditemukan, { loading: true } selama
+ * diambil, selain itu { name, logoUrl, headerColor }.
+ */
+export function buyerLoginBrand(currentPath) {
+  const contextPath = buyerLoginContextPath(currentPath);
+  if (!contextPath) {
+    return null;
+  }
+  const result = results.get(contextPath);
+  if (!result || result.loading) {
+    return { loading: true };
+  }
+  return result.valid ? { name: result.name, logoUrl: result.logoUrl, headerColor: result.headerColor } : null;
 }
 
 /** Nama showroom asal, untuk header showroom yang belum punya logo. */
@@ -153,10 +172,27 @@ export function buyerLoginShowroomSlug(currentPath) {
   return result?.valid ? result.slug : "";
 }
 
-/** Ambil logonya sekali per showroom, lalu panggil onReady. */
+/**
+ * Ambil logonya sekali per showroom. onReady dipanggil saat hasilnya datang,
+ * untuk setiap pemanggil yang meminta selama masih diambil; yang meminta
+ * sesudahnya langsung membaca hasilnya (tidak dipanggil lagi).
+ */
 export function loadBuyerLoginLogo(currentPath, onReady) {
   const contextPath = buyerLoginContextPath(currentPath);
-  if (!contextPath || results.has(contextPath)) {
+  if (!contextPath) {
+    return;
+  }
+  const known = results.get(contextPath);
+  if (known && !known.loading) {
+    return;
+  }
+  if (typeof onReady === "function") {
+    if (!waiting.has(contextPath)) {
+      waiting.set(contextPath, new Set());
+    }
+    waiting.get(contextPath).add(onReady);
+  }
+  if (known) {
     return;
   }
 
@@ -172,6 +208,8 @@ export function loadBuyerLoginLogo(currentPath, onReady) {
         logoUrl: String(showroom?.header_logo_url ?? "").trim(),
         headerColor: String(showroom?.header_color ?? "").trim(),
       });
-      onReady();
+      const callbacks = [...(waiting.get(contextPath) ?? [])];
+      waiting.delete(contextPath);
+      callbacks.forEach((callback) => callback());
     });
 }

@@ -235,7 +235,9 @@ export class PublicShell {
       // ditampilkan: bagi yang sudah login header ini disembunyikan, jadi
       // menampilkannya dulu membuatnya berkedip.
       const authChecked = this.store?.get("auth.checked", true) ?? true;
-      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath) || isExampleCatalogPage);
+      // Halaman login (modules/auth/components/authSplitLayout.js) membawa
+      // logo dan merek sendiri, selebar layar, jadi header shell tidak perlu.
+      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath) || isExampleCatalogPage || isLoginPath(currentPath));
       this.headerNode.classList.toggle("sm:block", false);
     }
 

@@ -1,22 +1,17 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { authStore } from "../../../state/authStore.js";
-import { Button } from "../../../ui/primitives/button.js";
-import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVideo.js";
 import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { createIcon } from "../../../theme/iconRegistry.js";
 import { roleSpecificLoginService } from "../services/roleSpecificLoginService.js";
 import { emailVerificationFromError } from "../services/emailVerificationService.js";
 import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
 import { hostForRole, currentHost } from "../../../core/roleHosts.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
-
-const AUTH_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fafc_44%,#eaf4f9)]";
+import { AuthSplitLayout, authField, authHeading, authMessage, authSubmitButton } from "../components/authSplitLayout.js";
 
 export function RoleSpecificLoginPage({ roleSlug } = {}) {
   let root = null;
-  let backgroundVideoLayer = null;
   const config = roleSpecificLoginService.configForSlug(roleSlug);
   const state = {
     isSubmitting: false,
@@ -30,15 +25,8 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     // panel kode terbuka, untuk kirim ulang atau ganti email.
     verification: null,
     verificationWidget: null,
-  };
-
-  const getBackgroundVideoLayer = () => {
-    backgroundVideoLayer ??= createBackgroundVideoLayer({
-      id: `auth_${roleSlug}_background_video_layer`,
-      fallbackClassName: AUTH_FALLBACK,
-      overlayClassName: "bg-white/42",
-    });
-    return backgroundVideoLayer;
+    // Animasi masuk hanya pada gambar pertama halaman ini.
+    entered: false,
   };
 
   return createPageLifecycle({
@@ -47,20 +35,19 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
       state.error = "";
       state.fieldErrors = {};
       state.identifier = "";
+      state.entered = false;
       closeVerification(state);
     },
     mount(context) {
       root = document.createElement("div");
-      root.className = "relative isolate min-h-screen overflow-hidden bg-transparent";
-      render(root, context, config, state, getBackgroundVideoLayer);
+      root.className = "min-w-0";
+      render(root, context, config, state);
       return root;
     },
     hydrate(context) {
-      render(root, context, config, state, getBackgroundVideoLayer);
+      render(root, context, config, state);
     },
     dispose() {
-      backgroundVideoLayer?.dispose?.();
-      backgroundVideoLayer = null;
       closeVerification(state);
     },
   });
@@ -76,14 +63,15 @@ function closeVerification(state) {
  * Panel kode konfirmasi email, dibuat sekali selama pendaftar berada di
  * langkah ini supaya kode yang sedang diketik tidak hilang saat render ulang.
  */
-function verificationPanel(context, config, state, root, getBackgroundVideoLayer) {
+function verificationPanel(context, config, state, root) {
   if (!state.verificationWidget) {
-    const rerender = () => render(root, context, config, state, getBackgroundVideoLayer);
+    const rerender = () => render(root, context, config, state);
     state.verificationWidget = EmailVerificationPanel({
       idPrefix: `role_login_${config.slug}_verify`,
       credentials: { email: state.verification.email, password: state.verification.password },
       state: state.verification.state,
-      className: "relative overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/80 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6",
+      // Tanpa kartu sendiri: panel ini sudah berada di kartu login.
+      className: "grid min-w-0 gap-4",
       onConfirmed: (user) => {
         closeVerification(state);
         showToast("Email berhasil dikonfirmasi.", {
@@ -116,7 +104,7 @@ function verificationPanel(context, config, state, root, getBackgroundVideoLayer
   return state.verificationWidget.element;
 }
 
-function render(root, context, config, state, getBackgroundVideoLayer) {
+function render(root, context, config, state) {
   if (!root) {
     return;
   }
@@ -137,32 +125,30 @@ function render(root, context, config, state, getBackgroundVideoLayer) {
     return;
   }
 
-  const frame = document.createElement("main");
-  frame.id = `role_login_${config.slug}_frame`;
-  frame.className = "relative z-10 mx-auto grid min-h-screen w-full items-center justify-items-center px-4 py-6 sm:px-6 sm:py-10 lg:justify-items-end lg:px-10";
-
-  const panelWrap = document.createElement("aside");
-  panelWrap.className = "grid w-full max-w-[460px] gap-4";
-  panelWrap.append(backToLandingButton(context.router));
-
+  let content;
   if (authStore.isAuthenticated()) {
-    panelWrap.append(activeSessionPanel({ config, router: context.router }));
+    content = activeSessionPanel({ config, router: context.router });
   } else if (state.verification) {
-    panelWrap.append(verificationPanel(context, config, state, root, getBackgroundVideoLayer));
+    content = verificationPanel(context, config, state, root);
   } else {
-    panelWrap.append(loginPanel({
+    content = loginPanel({
       config,
       isSubmitting: state.isSubmitting,
       error: state.error,
       fieldErrors: state.fieldErrors,
       identifier: state.identifier,
-      onSubmit: (payload) => submitRoleLogin(payload, context, config, state, root, getBackgroundVideoLayer),
-    }));
+      onSubmit: (payload) => submitRoleLogin(payload, context, config, state, root),
+    });
   }
 
-  frame.append(panelWrap);
-  root.replaceChildren(getBackgroundVideoLayer(), frame);
-  runEntranceAnimation(frame);
+  const frame = AuthSplitLayout({
+    id: `role_login_${config.slug}_frame`,
+    back: backToLanding(context.router),
+    content: [content],
+    enter: !state.entered,
+  });
+  state.entered = true;
+  root.replaceChildren(frame);
 }
 
 // Host peran (showroom/app/marketing/admin) tidak melayani halaman landing
@@ -171,10 +157,10 @@ function render(root, context, config, state, getBackgroundVideoLayer) {
 // sebenarnya. Jadi dari host peran, tombol ini harus benar-benar pindah host
 // ke domain utama, bukan sekadar router.navigate("/") yang cuma pushState di
 // host yang sama.
-function backToLandingButton(router) {
-  const button = Button({
-    label: "Kembali ke landing page",
-    variant: "secondary",
+function backToLanding(router) {
+  return {
+    id: "role_login_back_landing_button",
+    label: "Kembali ke beranda",
     onClick: () => {
       const defaultHost = hostForRole("default");
       if (defaultHost && defaultHost !== currentHost()) {
@@ -183,69 +169,57 @@ function backToLandingButton(router) {
       }
       router.navigate("/");
     },
-  });
-  button.id = "role_login_back_landing_button";
-  button.classList.add("justify-self-start", "rounded-full", "bg-green/75", "px-4", "shadow-sm", "backdrop-blur", "transition", "duration-200", "hover:-translate-y-0.5");
-  return button;
+  };
 }
 
 function loginPanel({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }) {
   const section = document.createElement("section");
   section.id = `role_login_${config.slug}_panel`;
-  section.className = "relative grid gap-5 overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/80 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl transition duration-300 sm:p-6";
-
-  const iconWrap = document.createElement("div");
-  iconWrap.className = "mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-primary),var(--pb-brand-accent))] text-white shadow-[0_16px_40px_rgba(30,129,176,0.28)]";
-  iconWrap.append(createIcon(config.icon, { className: "h-6 w-6" }));
-
-  const header = document.createElement("header");
-  header.className = "grid gap-1.5 text-center";
-  const title = document.createElement("h1");
-  title.className = "text-xl font-black tracking-[-0.03em] text-gray-950";
-  title.textContent = config.title;
-  const subtitle = document.createElement("p");
-  subtitle.className = "text-xs leading-6 text-gray-600";
-  subtitle.textContent = config.subtitle;
-  header.append(title, subtitle);
-
-  section.append(iconWrap, header, loginForm({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }));
+  section.className = "grid min-w-0 gap-6";
+  section.append(
+    authHeading({ title: config.title, subtitle: "Selamat datang kembali. Masuk untuk melanjutkan." }),
+    loginForm({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }),
+  );
   return section;
 }
 
 function loginForm({ config, isSubmitting, error, fieldErrors = {}, identifier = "", onSubmit }) {
   const form = document.createElement("form");
-  form.className = "grid gap-3";
+  form.className = "pbauth-form";
   const isBuyer = config.role === "buyer";
   form.append(
-    field({
+    authField({
       id: `role_login_${config.slug}_email_input`,
       name: isBuyer ? "identifier" : "email",
       label: isBuyer ? "Username atau email" : "Email",
       type: isBuyer ? "text" : "email",
-      placeholder: config.emailPlaceholder,
+      icon: isBuyer ? "user" : "envelope",
+      placeholder: isBuyer ? "Masukkan username atau email" : "Masukkan email",
       value: identifier,
+      autocomplete: "username",
       error: fieldErrors.email || fieldErrors.buyer_username,
     }),
-    field({ id: `role_login_${config.slug}_password_input`, name: "password", label: "Password", type: "password", placeholder: "Password akun", error: fieldErrors.password }),
+    authField({
+      id: `role_login_${config.slug}_password_input`,
+      name: "password",
+      label: "Password",
+      type: "password",
+      icon: "lock",
+      placeholder: "Masukkan password",
+      autocomplete: "current-password",
+      error: fieldErrors.password,
+    }),
   );
 
   if (error) {
-    const message = document.createElement("p");
-    message.id = `role_login_${config.slug}_error`;
-    message.className = "rounded-lg border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-3 py-2 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-    message.textContent = error;
-    form.append(message);
+    form.append(authMessage(error, "error", `role_login_${config.slug}_error`));
   }
 
-  const submit = Button({
-    label: isSubmitting ? "Memproses..." : config.subtitle,
-    variant: "primary",
-    disabled: isSubmitting,
-  });
-  submit.id = `role_login_${config.slug}_submit_button`;
-  submit.type = "submit";
-  submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(30,129,176,0.24)]", "transition", "duration-200", "hover:-translate-y-0.5", "active:translate-y-0");
-  form.append(submit);
+  form.append(authSubmitButton({
+    id: `role_login_${config.slug}_submit_button`,
+    label: isSubmitting ? "Memproses..." : "Masuk",
+    busy: isSubmitting,
+  }));
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -263,72 +237,40 @@ function activeSessionPanel({ config, router }) {
   const currentRole = authStore.role();
   const section = document.createElement("section");
   section.id = `role_login_${config.slug}_active_session`;
-  section.className = "grid gap-4 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/80 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6";
+  section.className = "grid min-w-0 gap-6";
 
-  const header = document.createElement("header");
-  header.className = "grid gap-1";
+  const card = document.createElement("div");
+  card.className = "pbauth-session";
   const eyebrow = document.createElement("p");
-  eyebrow.className = "text-[10px] font-black uppercase tracking-normal text-[var(--pb-brand-secondary)]";
+  eyebrow.className = "pbauth-session-eyebrow";
   eyebrow.textContent = "Sesi aktif";
-  const title = document.createElement("h1");
-  title.className = "text-lg font-bold tracking-normal text-gray-950";
-  title.textContent = currentUser?.name ?? currentUser?.email ?? "Akun aktif";
+  const name = document.createElement("p");
+  name.className = "pbauth-session-name";
+  name.textContent = currentUser?.name ?? currentUser?.email ?? "Akun aktif";
   const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-gray-600";
+  body.className = "pbauth-session-text";
   body.textContent = currentRole === config.role
     ? `Anda sudah masuk sebagai ${config.label}.`
     : `Anda sedang masuk sebagai ${roleLabel(currentRole)}. Logout dari profil sebelum masuk sebagai ${config.label}.`;
-  header.append(eyebrow, title, body);
+  card.append(eyebrow, name, body);
 
-  const dashboard = Button({
+  const dashboard = authSubmitButton({
+    id: `role_login_${config.slug}_session_dashboard_button`,
+    type: "button",
     label: currentRole === config.role ? "Buka dashboard" : "Buka dashboard aktif",
-    variant: "primary",
     onClick: () => router.navigate(currentRole === config.role ? config.home : roleSpecificLoginService.configForRole(currentRole).home),
   });
-  dashboard.id = `role_login_${config.slug}_session_dashboard_button`;
-  dashboard.classList.add("w-full");
 
-  section.append(header, dashboard);
+  section.append(authHeading({ title: config.title }), card, dashboard);
   return section;
 }
 
-function field({ id, name, label, type = "text", placeholder = "", value = "", error = "" }) {
-  const wrap = document.createElement("label");
-  wrap.className = "grid gap-1.5 text-xs font-semibold text-gray-700";
-  wrap.textContent = label;
-
-  const input = document.createElement("input");
-  input.id = id;
-  input.name = name;
-  input.type = type;
-  input.required = true;
-  input.placeholder = placeholder;
-  input.value = value;
-  input.className = "min-h-11 min-w-0 w-full rounded-2xl border border-gray-200 bg-white/90 px-4 py-2.5 text-xs text-gray-950 outline-none transition duration-200 placeholder:text-[var(--pb-text-muted)] focus:border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] focus:bg-white focus:ring-4 focus:ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]";
-
-  wrap.append(input);
-
-  // Alasan penolakan dari server, tepat di bawah kolomnya.
-  if (error) {
-    const message = document.createElement("span");
-    message.id = `${id}_error`;
-    message.className = "text-[10px] font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-    message.textContent = error;
-    input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", message.id);
-    input.style.borderColor = "color-mix(in srgb, var(--pb-danger) 42%, white)";
-    wrap.append(message);
-  }
-
-  return wrap;
-}
-
-async function submitRoleLogin(payload, context, config, state, root, getBackgroundVideoLayer) {
+async function submitRoleLogin(payload, context, config, state, root) {
   state.isSubmitting = true;
   state.error = "";
   state.fieldErrors = {};
   state.identifier = payload.email ?? payload.buyer_username ?? "";
-  render(root, context, config, state, getBackgroundVideoLayer);
+  render(root, context, config, state);
 
   try {
     const result = await roleSpecificLoginService.login(config, payload);
@@ -356,13 +298,13 @@ async function submitRoleLogin(payload, context, config, state, root, getBackgro
     if (verification) {
       state.isSubmitting = false;
       state.verification = { email: payload.email, password: payload.password, state: verification };
-      render(root, context, config, state, getBackgroundVideoLayer);
+      render(root, context, config, state);
       return;
     }
 
     if (error?.response?.meta?.google_login_required) {
       state.isSubmitting = false;
-      render(root, context, config, state, getBackgroundVideoLayer);
+      render(root, context, config, state);
 
       const useGoogle = await confirmDialog({
         title: "Masuk dengan Google",
@@ -391,21 +333,7 @@ async function submitRoleLogin(payload, context, config, state, root, getBackgro
   }
 
   state.isSubmitting = false;
-  render(root, context, config, state, getBackgroundVideoLayer);
-}
-
-function runEntranceAnimation(frame) {
-  if (!frame || typeof frame.animate !== "function") {
-    return;
-  }
-
-  frame.animate([
-    { opacity: 0, transform: "translateY(10px)" },
-    { opacity: 1, transform: "translateY(0)" },
-  ], {
-    duration: 240,
-    easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-  });
+  render(root, context, config, state);
 }
 
 function roleLabel(role) {
