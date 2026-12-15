@@ -9,8 +9,7 @@
  * Satu-satunya atribut style di sini menitipkan alamat gambar latar sebagai
  * variabel --ck-latar, bukan sebagai background-image langsung. Deklarasi
  * inline mengalahkan stylesheet, jadi background-image inline membuat media
- * query tidak bisa mematikannya -- itu yang membuat navbar tetap bergambar di
- * layar 320 px padahal seharusnya putih polos.
+ * query tidak bisa mematikannya.
  */
 
 import { KONTEN } from "./content.js";
@@ -39,42 +38,17 @@ function nav({ daftar, masuk }) {
   const { logoTeal } = KONTEN.nav;
 
   return `
-<header class="ck-nav" data-nav style="--ck-latar:url('${KONTEN.masalah.latar}')">
-  ${lengkungNav()}
+<header class="ck-nav" data-nav>
   <div class="ck-lajur ck-nav__isi">
     <a href="/" aria-label="Carlynk">
       <img class="ck-nav__logo" src="${logoTeal}" alt="Carlynk" width="1930" height="365">
     </a>
     <div class="ck-nav__aksi">
       <a class="ck-tombol ck-tombol--emas" href="${daftar}">${teks(KONTEN.nav.daftar)}</a>
-      <a class="ck-tombol ck-tombol--putih" href="${masuk}">${teks(KONTEN.nav.masuk)}</a>
+      <a class="ck-tombol ck-tombol--teal" href="${masuk}">${teks(KONTEN.nav.masuk)}</a>
     </div>
   </div>
 </header>`;
-}
-
-/**
- * Bidang putih navbar: satu kotak rata, lalu satu baji melengkung di ujungnya.
- *
- * Dulu keduanya jadi satu SVG yang dibentangkan selebar navbar dengan
- * preserveAspectRatio="none". Itu salah. Pita di berkas desain jauh lebih
- * tinggi dibanding lebarnya ketimbang navbar web, jadi lengkungnya ikut
- * ditarik mendatar dan melarnya kelihatan -- gerak mendatarnya jadi 1,64 kali
- * tinggi bidang putih, padahal di desain hanya 1,0 kali.
- *
- * Sekarang kotaknya yang melar mengikuti lebar layar, dan bajinya dikunci
- * pada perbandingan aslinya lewat aspect-ratio di stylesheet. Bentuk
- * lengkungnya karena itu selalu sama persis, selebar apa pun layarnya.
- *
- * Koordinatnya hasil melacak batas putih/teal pada gambar acuan baris demi
- * baris. Sudut atasnya siku, bukan dibulatkan.
- */
-function lengkungNav() {
-  return `
-<div class="ck-nav__putih" aria-hidden="true"></div>
-<svg class="ck-nav__lengkung" viewBox="0 0 308 318" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-  <path d="M0 0 C12 110 85 315 308 318 H0 Z" fill="#ffffff"/>
-</svg>`;
 }
 
 function hero({ daftar, demo }) {

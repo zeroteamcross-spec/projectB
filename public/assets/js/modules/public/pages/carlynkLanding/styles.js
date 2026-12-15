@@ -44,20 +44,6 @@ const CSS = `
   --ck-garis:#d8e7ea;
   --ck-lajur:1160px;
   --ck-nav:104px;
-  /* Tempat tepi lurus bidang putih berhenti dan bajinya mulai.
-
-     Dihitung mundur dari tepi kanan lajur isi, bukan sebagai persentase lebar
-     layar: yang harus tetap adalah jarak lengkung ke tombol Daftar, dan tombol
-     itu menempel di kanan lajur. Kalau dipatok dari kiri, jaraknya menyempit
-     sendiri begitu layar melebar.
-
-     --ck-nav-kanan menampung padding lajur, lebar dua tombol, dan jarak
-     lengkung ke tombol. Lebar bajinya sendiri lahir dari tinggi navbar
-     (86,5% tinggi pita putih, dikali perbandingan 308/318). */
-  --ck-nav-kanan:294px;
-  --ck-nav-belok:calc(
-    min(100%,calc(50% + var(--ck-lajur) / 2)) - var(--ck-nav-kanan) - var(--ck-nav) * .837
-  );
 
   color:var(--ck-tinta);
   font-family:"Plus Jakarta Sans",system-ui,-apple-system,Segoe UI,sans-serif;
@@ -101,44 +87,26 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-tombol--abu:hover{background:#dcdcdc;color:#3f3f3f}
 #carlynk_landing_root .ck-tombol--teal{background:var(--ck-teal);color:#fff;box-shadow:0 10px 26px rgba(0,73,80,.3)}
 #carlynk_landing_root .ck-tombol--teal:hover{background:var(--ck-teal-terang);box-shadow:0 16px 36px rgba(0,73,80,.42)}
-#carlynk_landing_root .ck-tombol--putih{background:#fff;color:var(--ck-teal-judul)}
-#carlynk_landing_root .ck-tombol--putih:hover{background:#eaf5f9}
 
 /* --- Navbar ----------------------------------------------------------
-   Pita teal memakai foto showroom yang sudah ditint, dan bidang putihnya
-   adalah satu SVG selebar header dengan preserveAspectRatio="none" supaya
-   lengkungnya ikut melar mengikuti lebar layar. Dicoba dengan border-radius
-   lebih dulu, tapi tepi kanannya bukan busur tunggal. */
+   Menyatu dengan hero. Di puncak halaman navbar transparan dan duduk di atas
+   latar hero: margin bawahnya minus setinggi dirinya sendiri, dan hero
+   menambah ruang atasnya sebanyak tinggi navbar awal. Tinggi dan margin
+   memakai variabel yang sama, jadi saat navbar menyusut keduanya bergerak
+   bersama dan isi halaman tidak ikut bergeser.
+
+   Setelah digulir navbar memakai latar langit buram supaya logo dan
+   tombolnya tetap terbaca di atas bagian teal yang gelap. */
 #carlynk_landing_root .ck-nav{
-  position:sticky;top:0;z-index:70;height:var(--ck-nav);
-  background:var(--ck-latar,none) var(--ck-teal) center/cover no-repeat;
-  transition:height .28s ease;
+  position:sticky;top:0;z-index:70;height:var(--ck-nav);margin-bottom:calc(-1 * var(--ck-nav));
+  background:transparent;border-bottom:1px solid transparent;
+  transition:height .28s ease,margin .28s ease,background-color .28s ease,border-color .28s ease,box-shadow .28s ease;
 }
-/* Kotak putih dan bajinya.
-
-   Lebar kotak diukur dari tepi kanan lajur isi, bukan tepi layar: tombol
-   Daftar/Masuk berhenti di situ juga, jadi keduanya tidak saling kejar
-   berapa pun lebar layarnya -- tanpa itu putihnya terus melar dan menelan
-   tombol di 1920 px ke atas.
-
-   Baji lengkungnya tidak ikut melar. Tingginya mengikuti navbar, lebarnya
-   lahir dari aspect-ratio, jadi perbandingan aslinya terjaga. Itu pokok
-   soalnya: dulu baji dan kotak jadi satu SVG yang dibentangkan, dan
-   lengkungnya terbaca melar. */
-#carlynk_landing_root .ck-nav__putih,
-#carlynk_landing_root .ck-nav__lengkung{
-  position:absolute;top:13.5%;bottom:0;pointer-events:none;
-}
-#carlynk_landing_root .ck-nav__putih{
-  left:0;width:var(--ck-nav-belok);background:#fff;
-}
-/* Tingginya dipatok, lebarnya dibiarkan lahir dari aspect-ratio. Dipasang
-   dengan top+bottom sekaligus, peramban justru menghitung lebarnya dulu
-   (mengisi sampai tepi kanan) lalu tingginya ikut aspect-ratio -- bajinya
-   membengkak jadi 731 px. */
-#carlynk_landing_root .ck-nav__lengkung{
-  left:var(--ck-nav-belok);bottom:auto;
-  height:86.5%;width:auto;aspect-ratio:308 / 318;
+#carlynk_landing_root .ck-nav--kecil{
+  background:rgba(243,250,252,.95);
+  -webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);
+  border-bottom-color:rgba(216,231,234,.9);
+  box-shadow:0 14px 32px -24px rgba(0,73,80,.5);
 }
 #carlynk_landing_root .ck-nav__isi{
   position:relative;height:100%;display:flex;align-items:center;justify-content:space-between;gap:24px;
@@ -147,11 +115,12 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-nav__aksi{display:flex;align-items:center;gap:12px}
 #carlynk_landing_root .ck-nav .ck-tombol{padding:13px 30px;font-size:15px}
 #carlynk_landing_root .ck-nav--kecil{--ck-nav:74px}
+#carlynk_landing_root .ck-nav--kecil .ck-tombol{box-shadow:none}
 
 /* --- Hero ------------------------------------------------------------ */
 #carlynk_landing_root .ck-hero{
   background:linear-gradient(118deg,var(--ck-langit-1) 0%,var(--ck-langit-2) 55%,#e4f2f7 100%);
-  padding:clamp(40px,5vw,72px) 0 clamp(48px,6vw,88px);
+  padding:calc(var(--ck-nav) + clamp(40px,5vw,72px)) 0 clamp(48px,6vw,88px);
 }
 #carlynk_landing_root .ck-hero__kisi{
   display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);
@@ -393,29 +362,11 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-footer__kisi{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 }
 
-/* Di bawah 355 px lengkungnya sudah tidak mungkin: menyeberang dari 56% ke
-   67% lebar butuh 39 px, dan logo beserta dua tombol sudah menghabiskan
-   seluruh baris. Daripada memaksakannya sampai saling tindih, pitanya dibuat
-   putih polos. Tombol Masuk yang tadinya putih di atas teal diberi garis tepi
-   supaya tetap terbaca. */
-@media (max-width:355px){
-  #carlynk_landing_root .ck-nav{background:#fff}
-  #carlynk_landing_root .ck-nav__putih,
-  #carlynk_landing_root .ck-nav__lengkung{display:none}
-  #carlynk_landing_root .ck-nav__logo{height:22px}
-  #carlynk_landing_root .ck-tombol--putih{border-color:var(--ck-teal-judul)}
-}
-
 @media (max-width:680px){
   #carlynk_landing_root{--ck-nav:72px}
   #carlynk_landing_root .ck-nav--kecil{--ck-nav:62px}
-  /* Lengkungnya memakan 11% lebar untuk menyeberang dari 56% ke 67%. Di 390 px
-     itu 43 px yang tidak boleh ditempati logo maupun tombol, dan ketiganya
-     tidak muat. Jadi di sini bidang putihnya dipersempit, logonya dikecilkan,
-     dan tombolnya dirapatkan -- ketiganya sekaligus. Menyempitkan yang putih
-     saja membuat ekor logo jatuh di atas teal dan hilang, karena warnanya
-     sama. */
-  #carlynk_landing_root{--ck-nav-kanan:193px}
+  /* Logo dan dua tombol harus muat dalam satu baris: logonya dikecilkan dan
+     tombolnya dirapatkan. */
   #carlynk_landing_root .ck-nav__logo{height:clamp(25px,4.4vw,34px)}
   #carlynk_landing_root .ck-nav__aksi{gap:8px}
   #carlynk_landing_root .ck-lajur{padding:0 18px}
@@ -433,15 +384,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-korsel__panah{display:none}
 }
 
-/* Baji lengkungnya memakan 60 px yang tidak boleh ditempati apa pun. Di lebar
-   ini logo dan dua tombol sudah menghabiskan barisnya, jadi keduanya
-   dirapatkan lagi -- kalau tidak, logo jatuh di atas teal dan tombol Daftar
-   tertindih lengkungnya. */
 @media (max-width:420px){
-  /* Di lebar ini menghitung mundur dari kanan membuat belok jatuh di kiri
-     logo. Diambil sebagai rasio lebar saja, lalu logo dan tombol dirapatkan
-     supaya tetap muat. */
-  #carlynk_landing_root{--ck-nav-belok:calc(100% * .40)}
   #carlynk_landing_root .ck-nav__logo{height:22px}
   #carlynk_landing_root .ck-nav__aksi{gap:6px}
   #carlynk_landing_root .ck-nav .ck-tombol{padding:8px 11px;font-size:12.5px}
