@@ -568,6 +568,25 @@ class AuthService
         return [$selector, $validator];
     }
 
+    /**
+     * Setelah password diganti, sesi di perangkat lain ikut keluar. Sesi yang
+     * dipakai untuk mengganti password (cookie remember saat ini) tetap masuk.
+     */
+    public function endOtherSessions(int $userId, ?string $currentRawToken): void
+    {
+        $selector = '';
+        if (is_string($currentRawToken) && strpos($currentRawToken, ':') !== false) {
+            $selector = (string) explode(':', $currentRawToken, 2)[0];
+        }
+
+        if ($selector === '') {
+            $this->tokens->revokeByUserId($userId);
+            return;
+        }
+
+        $this->tokens->revokeByUserIdExceptSelector($userId, $selector);
+    }
+
     private function ensureCanAuthenticate(array $user): void
     {
         if (EmailVerificationService::isPending($user)) {
@@ -576,6 +595,11 @@ class AuthService
 
         if (! $this->canAuthenticate($user)) {
             if (($user['account_status'] ?? null) === 'suspended') {
+                // Akun marketing hanya dinonaktifkan oleh showroom pemiliknya.
+                if (($user['role'] ?? null) === 'affiliate_admin') {
+                    throw new ForbiddenException('Akun marketing Anda dinonaktifkan oleh showroom. Hubungi pemilik showroom.');
+                }
+
                 throw new ForbiddenException('Akun Anda sedang disuspended.');
             }
 

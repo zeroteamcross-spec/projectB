@@ -101,6 +101,10 @@ class ProfileController extends Controller
         $payload = (new ChangePasswordRequest($request))->validate();
 
         $this->users->changePassword((int) $user['id'], $payload);
+        if (($user['role'] ?? null) === 'affiliate_admin') {
+            $currentToken = $request->cookie((string) config('auth.remember_cookie.name', 'remember_me'));
+            $this->auth->endOtherSessions((int) $user['id'], is_string($currentToken) ? $currentToken : null);
+        }
 
         return JsonResponse::success([
             'changed' => true,

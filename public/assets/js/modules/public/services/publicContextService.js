@@ -7,6 +7,7 @@ import { getLastViewedPublicContextPath, lastViewedMarketingSlug, persistLastVie
 import { buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
 import { persistBuyerShowroomIcon } from "../../../utils/buyerShowroomIcon.js";
 import { publicReservedRoutePrefixes } from "../../../core/publicReservedRouteWords.js";
+import { showroomPathWithoutMarketing } from "../../../utils/marketingLinkPath.js";
 
 const ICON_RELS = ["icon", "shortcut icon", "apple-touch-icon"];
 const MAIN_CARLYNK_REGISTER_ICON = String(globalThis.__PROJECTB_CARLYNK_REGISTER_ICON__ ?? "");
@@ -22,6 +23,9 @@ let buyerShowroomBrandingRequestSlug = "";
 let buyerShowroomBrandingAttemptedSlug = "";
 let marketingRestorePromise = null;
 let marketingRestoreRejectedPath = "";
+// Kode marketing terakhir yang ada tetapi sudah nonaktif, beserta slug
+// showroom pemiliknya (lihat redirectInactiveMarketingLink()).
+let inactiveMarketingLink = null;
 
 function applyShowroomBranding(showroom) {
   const iconUrl = String(showroom?.showroom?.icon_url ?? "").trim();
@@ -202,9 +206,15 @@ export const publicContextService = {
       return null;
     }
     if (!result?.is_valid || !result?.affiliate_id || !result?.seller_user_id) {
+      // affiliate_id terisi berarti kodenya ada, hanya statusnya nonaktif.
+      // Kode yang tidak ada sama sekali tetap ke "Marketing tidak ditemukan".
+      inactiveMarketingLink = result?.affiliate_id
+        ? { slug: normalizedSlug, showroomSlug: String(result?.showroom?.slug ?? "").trim() }
+        : null;
       this.clearInvalidSlug(normalizedSlug);
       return null;
     }
+    inactiveMarketingLink = null;
 
     const affiliate = {
       id: Number(result.affiliate_id),
@@ -470,6 +480,34 @@ export const publicContextService = {
 
   clearInvalidSlug(slug) {
     publicContextState.setInvalidSlug(slug);
+  },
+
+  /**
+   * Tautan marketing yang sudah tidak aktif dibuka sebagai halaman showroom
+   * pemilik marketing itu tanpa kode marketing ("/showroom/kode/cars/9" ->
+   * "/showroom/cars/9"), jadi pengunjung tetap melihat showroom itu dan
+   * chat-nya masuk ke nomor showroom (tercatat di Data Pelanggan).
+   * location.replace dipakai supaya tombol Kembali tidak memantul ke tautan
+   * mati. Panggil sesudah activateAffiliateBySlug(); true bila halaman
+   * sedang dialihkan.
+   */
+  async redirectInactiveMarketingLink(context = {}) {
+    const affiliateSlug = this.routeAffiliateSlug(context);
+    const inactive = inactiveMarketingLink;
+    if (!affiliateSlug || !context.params?.marketingSlug || inactive?.slug !== affiliateSlug || this.customDomainShowroomSlug()) {
+      return false;
+    }
+
+    const target = showroomPathWithoutMarketing(window.location.pathname, window.location.search, inactive.showroomSlug);
+    if (!target) {
+      return false;
+    }
+
+    window.location.replace(target);
+    // Tahan render halaman ini selagi browser pindah, supaya "Marketing tidak
+    // ditemukan" tidak sempat berkedip. Batas waktu hanya jaga-jaga.
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    return true;
   },
 
   syncRouteContext(context = {}) {

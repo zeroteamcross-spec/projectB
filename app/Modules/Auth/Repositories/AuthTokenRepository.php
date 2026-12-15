@@ -85,6 +85,29 @@ class AuthTokenRepository
         ]);
     }
 
+    /**
+     * Akhiri semua sesi user kecuali sesi dengan selector ini (sesi yang
+     * sedang dipakai). Dipakai setelah password diganti.
+     */
+    public function revokeByUserIdExceptSelector(int $userId, string $keepSelector): void
+    {
+        $now = date('Y-m-d H:i:s');
+        $stmt = $this->pdo->prepare(
+            'UPDATE user_auth_tokens
+             SET revoked_at = :revoked_at,
+                 updated_at = :updated_at
+             WHERE user_id = :user_id
+             AND selector <> :selector
+             AND revoked_at IS NULL'
+        );
+        $stmt->execute([
+            'user_id' => $userId,
+            'selector' => $keepSelector,
+            'revoked_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
     public function revokeByUserId(int $userId): void
     {
         $stmt = $this->pdo->prepare(

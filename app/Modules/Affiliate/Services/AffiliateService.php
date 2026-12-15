@@ -15,6 +15,7 @@ use App\Modules\Affiliate\Repositories\AffiliateCommissionLedgerRepository;
 use App\Modules\Affiliate\Repositories\AffiliateCommissionRuleRepository;
 use App\Modules\Affiliate\Repositories\AffiliateRepository;
 use App\Modules\Affiliate\Repositories\AffiliateSettlementRepository;
+use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Notifications\Services\NotificationService;
 use PDO;
 use Throwable;
@@ -37,6 +38,8 @@ class AffiliateService
 
     private ?StorageServiceInterface $storage;
 
+    private ?AuthTokenRepository $tokens;
+
     public function __construct(
         PDO $pdo,
         AffiliateRepository $repository,
@@ -45,7 +48,8 @@ class AffiliateService
         AffiliateCommissionRuleRepository $commissionRules,
         AffiliateSettlementRepository $settlements,
         ?NotificationService $notificationService = null,
-        ?StorageServiceInterface $storage = null
+        ?StorageServiceInterface $storage = null,
+        ?AuthTokenRepository $tokens = null
     ) {
         $this->pdo = $pdo;
         $this->repository = $repository;
@@ -55,6 +59,7 @@ class AffiliateService
         $this->settlements = $settlements;
         $this->notificationService = $notificationService;
         $this->storage = $storage;
+        $this->tokens = $tokens;
     }
 
     public function create(array $user, array $data): array
@@ -230,6 +235,12 @@ class AffiliateService
             }
 
             throw $exception;
+        }
+
+        // Password direset showroom: login marketing yang lama di semua
+        // perangkat ikut keluar, jadi hanya password baru yang berlaku.
+        if ($password !== '' && $this->tokens !== null) {
+            $this->tokens->revokeByUserId((int) $affiliate['user_id']);
         }
 
         return AffiliateMapper::affiliate($this->requireAffiliate($affiliateId));

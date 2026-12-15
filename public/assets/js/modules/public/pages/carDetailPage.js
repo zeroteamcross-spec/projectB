@@ -63,6 +63,9 @@ export function PublicCarDetailPage({
 
       if (affiliateSlug) {
         await publicContextService.activateAffiliateBySlug(affiliateSlug).catch(() => null);
+        if (await publicContextService.redirectInactiveMarketingLink(context)) {
+          return;
+        }
       }
 
       if (showroomSlug) {

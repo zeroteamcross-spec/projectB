@@ -95,6 +95,9 @@ export function TransactionEntryPage() {
       }
 
       await Promise.all(bootstrapTasks);
+      if (affiliateSlug && await publicContextService.redirectInactiveMarketingLink(context)) {
+        return;
+      }
     },
     mount(context) {
       transactionEntryState.ensureForm();

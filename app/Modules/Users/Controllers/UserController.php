@@ -9,6 +9,7 @@ use App\Core\JsonResponse;
 use App\Core\Request;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Auth\Policies\ImpersonationPolicy;
+use App\Modules\Auth\Services\AuthService;
 use App\Modules\Users\Requests\ChangePasswordRequest;
 use App\Modules\Users\Requests\UpdateProfileRequest;
 use App\Modules\Users\Services\UserService;
@@ -17,9 +18,12 @@ class UserController extends Controller
 {
     private UserService $service;
 
-    public function __construct(UserService $service)
+    private ?AuthService $auth;
+
+    public function __construct(UserService $service, ?AuthService $auth = null)
     {
         parent::__construct();
+        $this->auth = $auth;
 
         $this->service = $service;
     }
@@ -57,6 +61,10 @@ class UserController extends Controller
         $payload = (new ChangePasswordRequest($request))->validate();
 
         $this->service->changePassword((int) $user['id'], $payload);
+        if ($this->auth !== null && ($user['role'] ?? null) === 'affiliate_admin') {
+            $currentToken = $request->cookie((string) config('auth.remember_cookie.name', 'remember_me'));
+            $this->auth->endOtherSessions((int) $user['id'], is_string($currentToken) ? $currentToken : null);
+        }
 
         return JsonResponse::success([
             'changed' => true,
