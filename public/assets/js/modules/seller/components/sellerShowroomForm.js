@@ -503,16 +503,33 @@ function textNode(tagName, className, text) {
   return node;
 }
 
+/**
+ * Pilihan kolom Kota dalam bentuk { value, label } yang diminta
+ * SearchableSelect. Dulu daftar ini berisi teks biasa, sehingga semua kota
+ * terbaca sebagai placeholder: kolom tampil kosong, tidak ada kota yang bisa
+ * dipilih, dan menyimpan form mengirim city_name kosong yang menghapus kota
+ * showroom. Kota lama yang sudah tidak ada di Master Lokasi tetap ikut
+ * sebagai pilihan supaya tidak hilang saat form disimpan.
+ */
 function cityOptionsList(cities = [], selectedValue = "") {
   const active = (Array.isArray(cities) ? cities : [])
     .filter((city) => (city?.status ?? "active") === "active")
-    .map((city) => String(city?.name ?? "").trim())
-    .filter(Boolean);
+    .map((city) => ({
+      name: String(city?.name ?? "").trim(),
+      provinceName: String(city?.province_name ?? "").trim(),
+    }))
+    .filter((city) => city.name);
+
+  const options = [{ value: "", label: active.length ? "Pilih kota" : "Master Lokasi belum tersedia" }];
+  active.forEach(({ name, provinceName }) => options.push({
+    value: name,
+    label: provinceName ? `${name}, ${provinceName}` : name,
+  }));
 
   const current = String(selectedValue ?? "").trim();
-  if (current && !active.includes(current)) {
-    active.push(current);
+  if (current && !active.some((city) => city.name === current)) {
+    options.push({ value: current, label: current });
   }
 
-  return active;
+  return options;
 }
