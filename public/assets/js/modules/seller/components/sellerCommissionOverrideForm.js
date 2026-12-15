@@ -1,12 +1,12 @@
 import { Card } from "../../../ui/composites/card.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { Badge } from "../../../ui/primitives/badge.js";
-import { Input } from "../../../ui/primitives/input.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { tw } from "../../../theme/tailwindClasses.js";
 import { SellerCommissionRuleStatusBadge } from "./sellerCommissionRuleStatusBadge.js";
 import { sellerAffiliateCommissionService } from "../services/sellerAffiliateCommissionService.js";
+import { SellerCommissionValueField } from "./sellerCommissionValueField.js";
 
 export function SellerCommissionOverrideForm({
   rule = null,
@@ -15,6 +15,7 @@ export function SellerCommissionOverrideForm({
   presentation = "sidebar",
   saving = false,
   error = "",
+  pending = null,
   onSubmit = null,
   onCreateNew = null,
 } = {}) {
@@ -32,7 +33,10 @@ export function SellerCommissionOverrideForm({
     return card;
   }
 
-  const draft = rule ?? sellerAffiliateCommissionService.emptyOverride();
+  const saved = rule ?? sellerAffiliateCommissionService.emptyOverride();
+  // Isian terakhir yang dikirim tetap tampil selama menyimpan dan setelah
+  // gagal, jadi pengguna tidak perlu mengetik ulang.
+  const draft = pending ? { ...saved, ...pending } : saved;
   const header = document.createElement("div");
   header.className = "grid gap-2 rounded-[1.5rem] border border-[color-mix(in_srgb,var(--pb-brand-secondary)_20%,white)] bg-[linear-gradient(115deg,color-mix(in_srgb,var(--pb-brand-secondary)_12%,white),color-mix(in_srgb,var(--pb-brand-accent)_16%,white))] p-4 sm:p-5";
   header.append(
@@ -107,18 +111,12 @@ export function SellerCommissionOverrideForm({
   });
   typeField.append(typeSelect);
 
-  const valueField = Input({
-    name: "commission_value",
-    label: "Nilai komisi",
-    type: "text",
-    value: formatCommissionInput(draft.commission_value ?? 0),
+  const valueControl = SellerCommissionValueField({
+    errorId: "slrafc_override_commission_value_error",
+    value: draft.commission_value ?? 0,
     placeholder: "Contoh: 7.5 atau 750000",
   });
-  const valueInput = valueField.querySelector("input");
-  valueInput?.setAttribute("inputmode", "decimal");
-  valueInput?.addEventListener("blur", () => {
-    valueInput.value = formatCommissionInput(parseCommissionValue(valueInput.value));
-  });
+  const valueField = valueControl.field;
 
   const statusField = document.createElement("label");
   statusField.className = tw.form.label;
@@ -165,11 +163,15 @@ export function SellerCommissionOverrideForm({
   form.append(actions);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    const commissionValue = valueControl.read();
+    if (commissionValue === null) {
+      return;
+    }
     const formData = new FormData(form);
     onSubmit?.({
       car_id: Number(formData.get("car_id") ?? 0),
       commission_type: String(formData.get("commission_type") ?? "percent"),
-      commission_value: parseCommissionValue(formData.get("commission_value")),
+      commission_value: commissionValue,
       status: String(formData.get("status") ?? "active"),
     });
   });
@@ -183,30 +185,4 @@ function textBlock(className, text) {
   node.className = className;
   node.textContent = text;
   return node;
-}
-
-function formatCommissionInput(value) {
-  const number = Number(value ?? 0);
-  if (!Number.isFinite(number)) {
-    return "";
-  }
-
-  return new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 2,
-  }).format(number);
-}
-
-function parseCommissionValue(value) {
-  const raw = String(value ?? "").trim().replace(/[^\d,.-]/g, "");
-  if (!raw) {
-    return 0;
-  }
-
-  const normalized = raw.includes(",")
-    ? raw.replace(/\./g, "").replace(",", ".")
-    : /^\d{1,3}(\.\d{3})+$/.test(raw)
-      ? raw.replace(/\./g, "")
-      : raw;
-  const number = Number(normalized);
-  return Number.isFinite(number) ? number : 0;
 }

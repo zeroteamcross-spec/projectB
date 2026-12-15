@@ -46,7 +46,7 @@ export function SellerAffiliatesList({
     emptyDescription: sourceTotal
       ? "Ubah kata kunci atau status filter untuk melihat marketing lain."
       : "Tambahkan partner marketing untuk mulai membagikan link referral showroom Anda.",
-    tableMinWidth: "min-w-[1080px]",
+    tableMinWidth: "min-w-[900px]",
     mobileMode: "stack",
     getRowKey: (affiliate) => affiliate.id,
     mobileCardId: (affiliate) => `slraf_affiliate_row_${affiliate.id}_section`,
@@ -59,6 +59,7 @@ export function SellerAffiliatesList({
       { label: "Komisi", value: commissionText(affiliate) },
     ],
     mobileCardActions: (affiliate) => actionButtons(affiliate, {
+      card: true,
       copyingAffiliateId,
       togglingAffiliateId,
       onDetail,
@@ -137,18 +138,21 @@ function affiliateColumns({ copyingAffiliateId, togglingAffiliateId, onDetail, o
   ];
 }
 
-function actionButtons(affiliate, { copyingAffiliateId, togglingAffiliateId, onDetail, onEdit, onToggleStatus, onOpenLanding, onCopyLanding }) {
+function actionButtons(affiliate, { card = false, copyingAffiliateId, togglingAffiliateId, onDetail, onEdit, onToggleStatus, onOpenLanding, onCopyLanding }) {
   const affiliateId = affiliate?.id ?? "unknown";
+  // Tabel dan kartu HP dirender bersamaan; kartu memakai id sendiri supaya
+  // tidak ada id ganda di halaman.
+  const prefix = card ? "slraf_card" : "slraf";
   const actions = document.createElement("section");
-  actions.id = `slraf_affiliate_actions_${affiliateId}_section`;
+  actions.id = card ? `slraf_affiliate_card_actions_${affiliateId}_section` : `slraf_affiliate_actions_${affiliateId}_section`;
   actions.className = "flex flex-wrap gap-2";
 
   const detail = Button({ label: "Detail", variant: "secondary", onClick: () => onDetail?.(affiliate) });
-  detail.id = `slraf_detail_button_${affiliateId}`;
+  detail.id = `${prefix}_detail_button_${affiliateId}`;
   detail.prepend(createIcon("eye", { className: "h-4 w-4" }));
 
   const edit = Button({ label: "Edit", variant: "secondary", onClick: () => onEdit?.(affiliate) });
-  edit.id = `slraf_edit_button_${affiliateId}`;
+  edit.id = `${prefix}_edit_button_${affiliateId}`;
   edit.prepend(createIcon("edit", { className: "h-4 w-4" }));
 
   const copy = Button({
@@ -157,11 +161,11 @@ function actionButtons(affiliate, { copyingAffiliateId, togglingAffiliateId, onD
     disabled: copyingAffiliateId === affiliate.id,
     onClick: () => onCopyLanding?.(affiliate),
   });
-  copy.id = `slraf_copy_link_button_${affiliateId}`;
+  copy.id = `${prefix}_copy_link_button_${affiliateId}`;
   copy.prepend(createIcon("link", { className: "h-4 w-4" }));
 
   const open = Button({ label: "Buka", variant: "secondary", onClick: () => onOpenLanding?.(affiliate) });
-  open.id = `slraf_open_landing_button_${affiliateId}`;
+  open.id = `${prefix}_open_landing_button_${affiliateId}`;
   open.prepend(createIcon("globe", { className: "h-4 w-4" }));
 
   const toggle = Button({
@@ -172,7 +176,7 @@ function actionButtons(affiliate, { copyingAffiliateId, togglingAffiliateId, onD
     disabled: togglingAffiliateId === affiliate.id,
     onClick: () => onToggleStatus?.(affiliate),
   });
-  toggle.id = `slraf_toggle_status_button_${affiliateId}`;
+  toggle.id = `${prefix}_toggle_status_button_${affiliateId}`;
   toggle.prepend(createIcon(affiliate.status === "active" ? "lock" : "unlock", { className: "h-4 w-4" }));
 
   actions.append(detail, edit, copy, open);
@@ -184,7 +188,7 @@ function actionButtons(affiliate, { copyingAffiliateId, togglingAffiliateId, onD
 
 function landingBlock(affiliate, compact = false) {
   const wrap = document.createElement("section");
-  wrap.id = `slraf_affiliate_landing_${affiliate.id}_section`;
+  wrap.id = compact ? `slraf_affiliate_card_landing_${affiliate.id}_section` : `slraf_affiliate_landing_${affiliate.id}_section`;
   wrap.className = "grid min-w-0 gap-1";
   wrap.append(
     textNode("p", "break-words text-xs font-black text-gray-950", affiliate.referral_code || "-"),

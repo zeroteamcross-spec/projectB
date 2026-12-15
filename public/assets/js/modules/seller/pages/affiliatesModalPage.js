@@ -6,6 +6,8 @@ import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
+import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
+import { formatDate } from "../../../utils/formatDate.js";
 import { sellerState } from "../state/sellerState.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { SellerAffiliatesList } from "../components/sellerAffiliatesList.js";
@@ -158,11 +160,13 @@ export function SellerAffiliatesModalPage() {
         clearAffiliateFormDraft();
         currentContext?.router?.navigate(buildPath({ affiliateId: affiliate?.id, mode: "detail" }));
       } catch (error) {
+        // Mis. "Email sudah terdaftar." dari server, bukan pesan umum.
+        const message = apiErrorMessage(error, "Marketing gagal disimpan.");
         setRuntime({
           saving: false,
-          error: error?.message ?? "Marketing gagal disimpan.",
+          error: message,
         });
-        showToast(error?.message ?? "Marketing gagal disimpan.", { type: "error" });
+        showToast(message, { type: "error" });
       }
     },
     async toggleStatus(affiliate) {
@@ -181,8 +185,9 @@ export function SellerAffiliatesModalPage() {
         syncAffiliateSnapshot();
         showToast(nextStatus === "active" ? "Marketing diaktifkan." : "Marketing dinonaktifkan.", { type: "success" });
       } catch (error) {
-        setRuntime({ error: error?.message ?? "Status marketing gagal diperbarui." });
-        showToast(error?.message ?? "Status marketing gagal diperbarui.", { type: "error" });
+        const message = apiErrorMessage(error, "Status marketing gagal diperbarui.");
+        setRuntime({ error: message });
+        showToast(message, { type: "error" });
       } finally {
         setRuntime({ togglingId: null });
       }
@@ -728,8 +733,8 @@ function affiliateDetailPanel({ affiliate, actions = {} }) {
     ["Link", sellerAffiliateService.landingUrl(affiliate.referral_code, sellerState.snapshot("showroom", null)?.slug ?? "") || "-"],
     ["Showroom", affiliate.showroom?.name || "-"],
     ["Seller", affiliate.seller?.name || "-"],
-    ["Dibuat", affiliate.created_at || "-"],
-    ["Diupdate", affiliate.updated_at || "-"],
+    ["Dibuat", affiliate.created_at ? formatDate(affiliate.created_at) : "-"],
+    ["Diupdate", affiliate.updated_at ? formatDate(affiliate.updated_at) : "-"],
   ].forEach(([label, value]) => {
     const card = document.createElement("section");
     card.className = "grid min-w-0 gap-1 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3";

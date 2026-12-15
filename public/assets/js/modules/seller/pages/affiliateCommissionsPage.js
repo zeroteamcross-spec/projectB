@@ -19,6 +19,7 @@ import { SellerCommissionOverridesList } from "../components/sellerCommissionOve
 import { SellerCommissionOverrideForm } from "../components/sellerCommissionOverrideForm.js";
 import { SellerCommissionRuleStatusBadge } from "../components/sellerCommissionRuleStatusBadge.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
+import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
 const RUNTIME_KEY = "sellerAffiliateCommissions";
 const COMMISSION_MODAL_KEY = "slrafc-commission-modal";
@@ -27,6 +28,8 @@ const DEFAULT_RUNTIME = {
   overrideSaving: false,
   globalError: "",
   overrideError: "",
+  globalPending: null,
+  overridePending: null,
   query: {
     keyword: "",
     status: "",
@@ -92,27 +95,28 @@ export function SellerAffiliateCommissionsPage() {
       });
     },
     async saveGlobalRule(payload) {
-      setRuntime({ globalSaving: true, globalError: "" });
+      setRuntime({ globalSaving: true, globalError: "", globalPending: payload });
 
       try {
         await sellerAffiliateCommissionService.saveGlobalRule(payload);
         await refreshWorkingState(currentContext, currentContext?.query?.rule_id ?? null);
         syncCommissionSnapshot();
-        setRuntime({ globalSaving: false, globalError: "" });
+        setRuntime({ globalSaving: false, globalError: "", globalPending: null });
         showToast("Aturan komisi umum berhasil disimpan.", { type: "success" });
         currentContext?.router?.navigate("/seller/affiliate-commissions");
       } catch (error) {
+        const message = apiErrorMessage(error, "Aturan komisi umum gagal disimpan.");
         setRuntime({
           globalSaving: false,
-          globalError: error?.message ?? "Aturan komisi umum gagal disimpan.",
+          globalError: message,
         });
-        showToast(error?.message ?? "Aturan komisi umum gagal disimpan.", { type: "error" });
+        showToast(message, { type: "error" });
       }
     },
     async saveOverride(payload) {
       const mode = modeFromQuery(currentContext?.query);
       const ruleId = currentContext?.query?.rule_id ?? "";
-      setRuntime({ overrideSaving: true, overrideError: "" });
+      setRuntime({ overrideSaving: true, overrideError: "", overridePending: payload });
 
       try {
         const rule = mode === "edit" && ruleId
@@ -121,15 +125,16 @@ export function SellerAffiliateCommissionsPage() {
 
         await refreshWorkingState(currentContext, rule?.id ?? null);
         syncCommissionSnapshot();
-        setRuntime({ overrideSaving: false, overrideError: "" });
+        setRuntime({ overrideSaving: false, overrideError: "", overridePending: null });
         showToast(mode === "edit" ? "Aturan khusus berhasil diperbarui." : "Aturan khusus berhasil dibuat.", { type: "success" });
         currentContext?.router?.navigate(buildPath({ ruleId: rule?.id, mode: "detail" }));
       } catch (error) {
+        const message = apiErrorMessage(error, "Aturan khusus gagal disimpan.");
         setRuntime({
           overrideSaving: false,
-          overrideError: error?.message ?? "Aturan khusus gagal disimpan.",
+          overrideError: message,
         });
-        showToast(error?.message ?? "Aturan khusus gagal disimpan.", { type: "error" });
+        showToast(message, { type: "error" });
       }
     },
   };
@@ -547,6 +552,8 @@ function runtimeReset() {
     overrideSaving: false,
     globalError: "",
     overrideError: "",
+    globalPending: null,
+    overridePending: null,
   });
 }
 
@@ -639,6 +646,7 @@ function openGlobalRuleModal({ globalRule, runtime, actions }) {
     rule: globalRule,
     saving: runtime.globalSaving,
     error: runtime.globalError,
+    pending: runtime.globalPending,
     onSubmit: (payload) => actions.saveGlobalRule(payload),
   }), "seller.commissions.global_form"));
 
@@ -683,6 +691,7 @@ function openOverrideFormModal({ mode, selectedOverride, availableCars, carsSnap
       presentation: "modal",
       saving: runtime.overrideSaving,
       error: runtime.overrideError,
+      pending: runtime.overridePending,
       onSubmit: (payload) => actions.saveOverride(payload),
       onCreateNew: () => actions.createOverride(),
     }), "seller.commissions.override_form"));

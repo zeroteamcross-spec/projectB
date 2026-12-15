@@ -1,19 +1,23 @@
 import { Card } from "../../../ui/composites/card.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { Badge } from "../../../ui/primitives/badge.js";
-import { Input } from "../../../ui/primitives/input.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { tw } from "../../../theme/tailwindClasses.js";
 import { SellerCommissionRuleStatusBadge } from "./sellerCommissionRuleStatusBadge.js";
 import { sellerAffiliateCommissionService } from "../services/sellerAffiliateCommissionService.js";
+import { SellerCommissionValueField } from "./sellerCommissionValueField.js";
 
 export function SellerCommissionGlobalForm({
   rule = null,
   saving = false,
   error = "",
+  pending = null,
   onSubmit = null,
 } = {}) {
-  const draft = rule ?? sellerAffiliateCommissionService.emptyGlobalRule();
+  const saved = rule ?? sellerAffiliateCommissionService.emptyGlobalRule();
+  // Isian terakhir yang dikirim tetap tampil selama menyimpan dan setelah
+  // gagal, jadi pengguna tidak perlu mengetik ulang.
+  const draft = pending ? { ...saved, ...pending } : saved;
   const card = Card();
   card.classList.add("grid", "gap-4", "rounded-[1.75rem]", "bg-[var(--pb-surface-card)]", "p-5", "shadow-[var(--pb-shadow-card)]", "md:p-6");
 
@@ -28,11 +32,11 @@ export function SellerCommissionGlobalForm({
   const meta = document.createElement("div");
   meta.className = "flex flex-wrap items-center gap-2";
   meta.append(
-    SellerCommissionRuleStatusBadge(draft.status ?? "inactive"),
-    Badge(sellerAffiliateCommissionService.typeMeta(draft.commission_type)),
+    SellerCommissionRuleStatusBadge(saved.status ?? "inactive"),
+    Badge(sellerAffiliateCommissionService.typeMeta(saved.commission_type)),
   );
-  if (draft.created_at) {
-    meta.append(textBlock("text-[10px] font-medium text-gray-500", `Dibuat ${formatDate(draft.created_at)}`));
+  if (saved.created_at) {
+    meta.append(textBlock("text-[10px] font-medium text-gray-500", `Dibuat ${formatDate(saved.created_at)}`));
   }
   header.append(meta);
   card.append(header);
@@ -66,19 +70,13 @@ export function SellerCommissionGlobalForm({
   });
   typeField.append(typeSelect);
 
-  const valueField = Input({
+  const valueControl = SellerCommissionValueField({
     id: "slrafc_global_commission_value_input",
-    name: "commission_value",
-    label: "Nilai komisi",
-    type: "text",
-    value: formatCommissionInput(draft.commission_value ?? 0),
+    errorId: "slrafc_global_commission_value_error",
+    value: draft.commission_value ?? 0,
     placeholder: "Contoh: 5 atau 500000",
   });
-  const valueInput = valueField.querySelector("input");
-  valueInput?.setAttribute("inputmode", "decimal");
-  valueInput?.addEventListener("blur", () => {
-    valueInput.value = formatCommissionInput(parseCommissionValue(valueInput.value));
-  });
+  const valueField = valueControl.field;
 
   const valueHint = textBlock(`text-xs ${tw.text.muted}`, draft.commission_type === "percent"
     ? "Gunakan angka 0 sampai 100 untuk persen komisi."
@@ -125,10 +123,14 @@ export function SellerCommissionGlobalForm({
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    const commissionValue = valueControl.read();
+    if (commissionValue === null) {
+      return;
+    }
     const formData = new FormData(form);
     onSubmit?.({
       commission_type: String(formData.get("commission_type") ?? "percent"),
-      commission_value: parseCommissionValue(formData.get("commission_value")),
+      commission_value: commissionValue,
       status: String(formData.get("status") ?? "active"),
     });
   });
@@ -142,30 +144,4 @@ function textBlock(className, text) {
   node.className = className;
   node.textContent = text;
   return node;
-}
-
-function formatCommissionInput(value) {
-  const number = Number(value ?? 0);
-  if (!Number.isFinite(number)) {
-    return "";
-  }
-
-  return new Intl.NumberFormat("id-ID", {
-    maximumFractionDigits: 2,
-  }).format(number);
-}
-
-function parseCommissionValue(value) {
-  const raw = String(value ?? "").trim().replace(/[^\d,.-]/g, "");
-  if (!raw) {
-    return 0;
-  }
-
-  const normalized = raw.includes(",")
-    ? raw.replace(/\./g, "").replace(",", ".")
-    : /^\d{1,3}(\.\d{3})+$/.test(raw)
-      ? raw.replace(/\./g, "")
-      : raw;
-  const number = Number(normalized);
-  return Number.isFinite(number) ? number : 0;
 }
