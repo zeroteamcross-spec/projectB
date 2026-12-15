@@ -2,13 +2,13 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { inspectionsResource } from "../../../resources/inspectionsResource.js";
 import { appStore } from "../../../state/store.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerState } from "../state/sellerState.js";
-import { SellerInspectionStatusBadge } from "../components/sellerInspectionStatusBadge.js";
+import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
+import { ensureSellerInspectionStyle } from "../components/sellerInspectionStyle.js";
 
 const RUNTIME_KEY = "sellerInspection";
 const INSPECTION_MODAL_KEY = "seller-inspection-workspace-modal";
@@ -28,6 +28,24 @@ const ITEM_STATUS_ALIASES = {
   not_available: "not_available",
   tidak_tersedia: "not_available",
 };
+const ITEM_STATUS_TONES = { good: "ok", fair: "warn", bad: "bad", not_available: "muted" };
+const STATUS_FILTERS = [
+  ["", "Semua"],
+  ["not_checked", "Belum dicek"],
+  ["partial", "Sebagian"],
+  ["completed", "Selesai"],
+];
+const SUMMARY_STATUS_TONES = { not_checked: "muted", partial: "warn", completed: "ok" };
+// Sama dengan label status stok di dasbor seller (sellerDashboardAnalytics.js).
+const LISTING_LABELS = {
+  draft: "Draft",
+  published: "Tayang",
+  reserved: "Terkunci DP",
+  sold: "Terjual",
+  view_sold: "Terjual",
+  archived: "Diarsipkan",
+};
+const TRANSMISSION_LABELS = { manual: "Manual", automatic: "Otomatis", cvt: "CVT" };
 const DEFAULT_RUNTIME = {
   selectedCarId: null,
   saving: false,
@@ -48,22 +66,29 @@ const reportFormDrafts = new Map();
 export function SellerInspectionPage() {
   let root = null;
   let unsubscribe = null;
+  let pageRouter = null;
 
   return createPageLifecycle({
-    mount() {
+    mount({ router } = {}) {
+      pageRouter = router ?? null;
       ensureRuntime();
       reportFormDrafts.clear();
       root = document.createElement("div");
-      render(root);
+      render(root, pageRouter);
       return root;
     },
-    hydrate() {
-      render(root);
+    hydrate({ router } = {}) {
+      pageRouter = router ?? pageRouter;
+      render(root, pageRouter);
     },
-    bindEvents() {
+    bindEvents({ router } = {}) {
+      pageRouter = router ?? pageRouter;
+      // Ketikan di kolom cari disaring langsung di daftar yang sudah tampil
+      // (applyKeywordFilter), bukan lewat render ulang, supaya kolomnya tidak
+      // dibuat ulang di tengah ketikan dan keyboard HP tidak terganggu.
       unsubscribe = appStore.subscribe((state, action) => {
         if (!["seller:inspection-filter-draft"].includes(action)) {
-          render(root);
+          render(root, pageRouter);
         }
       });
       return () => unsubscribe?.();
@@ -72,34 +97,52 @@ export function SellerInspectionPage() {
       closeInspectionModal();
       reportFormDrafts.clear();
       unsubscribe = null;
+      pageRouter = null;
       appStore.destroyRuntimeState(RUNTIME_KEY);
     },
   });
 }
 
-function render(root) {
+function render(root, router = null) {
   if (!root) {
     return;
   }
 
+  ensureShowroomPageStyle();
+  ensureSellerInspectionStyle();
+
+  const focus = captureFocus(root);
   const snapshotOverview = sellerState.snapshot("inspectionOverview", emptyOverview());
   const workingNode = appStore.get("working.sellerInspection.overview", null);
   const overview = normalizeOverview(workingNode?.data ?? snapshotOverview);
   const runtime = runtimeState();
-  const cars = filterCars(overview.cars, runtime.filters);
   const selectedCar = overview.cars.find((car) => Number(car.id) === Number(runtime.selectedCarId)) ?? null;
   const isHydrated = Boolean(workingNode?.hydratedAt);
-  const layout = node("section", "slrinsp_page_section", "grid min-w-0 gap-5");
+  const ready = isHydrated || overview.cars.length > 0;
+  const templates = Object.values(overview.templates_by_showroom_id ?? {}).flat();
+  const isOwner = (appStore.get("auth.role", "") || "") === "seller";
+
+  const layout = node("section", "slrinsp_page_section", "slrs slri");
   layout.dataset.ds = "seller.inspection.page";
+  layout.append(pageHeader(router));
+
+  if (ready && overview.cars.length && !templates.length) {
+    layout.append(noMasterNotice(isOwner, router));
+  }
+
   layout.append(
-    heroSection(overview, cars, isHydrated),
-    toolbarSection(runtime.filters),
     messageSection("notice", runtime.notice),
     messageSection("error", runtime.error),
-    isHydrated || overview.cars.length ? workspaceSection({ overview, cars }) : loadingSection()
   );
 
+  if (!ready) {
+    layout.append(loadingSection());
+  } else {
+    layout.append(summarySection(overview, isHydrated), workspaceSection({ overview, filters: runtime.filters, templates, isOwner, router }));
+  }
+
   root.replaceChildren(layout);
+  restoreFocus(root, focus);
 
   if (selectedCar) {
     openInspectionModal({ car: selectedCar, overview, runtime });
@@ -108,218 +151,301 @@ function render(root) {
   }
 }
 
-function heroSection(overview, filteredCars, isHydrated) {
-  const summary = overview.summary ?? {};
-  const section = node(
-    "section",
-    "slrinsp_hero_section",
-    "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.84),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-6 lg:p-7"
+function pageHeader(router) {
+  const header = node("header", "slrinsp_page_header", "slrs-head");
+  const crumb = textNode("p", "slrs-crumb", "");
+  const home = document.createElement("button");
+  home.type = "button";
+  home.id = "slrinsp_dashboard_button";
+  home.className = "slrs-crumb-link";
+  home.textContent = "Home";
+  home.addEventListener("click", () => router?.navigate("/seller"));
+  crumb.append(home, document.createTextNode(" / Inspeksi"));
+  header.append(
+    crumb,
+    textNode("h1", "slrs-title", "Inspeksi Kendaraan"),
+    textNode("p", "slrs-sub", "Periksa kondisi tiap mobil dengan checklist showroom, lalu terbitkan laporannya untuk pembeli."),
   );
-  section.dataset.ds = "seller.inspection.hero";
+  return header;
+}
 
-  const layout = node("section", "slrinsp_hero_layout_section", "grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end");
-  const copy = node("section", "slrinsp_hero_copy_section", "grid min-w-0 gap-3");
-  const icon = document.createElement("span");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_16px_40px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("clipboard", { className: "h-5 w-5" }));
+function noMasterNotice(isOwner, router) {
+  const section = node("section", "slrinsp_no_master_notice_section", "slri-alert");
+  section.setAttribute("role", "status");
+  const copy = node("div", "slrinsp_no_master_notice_copy", "slri-alert-copy");
   copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", "Seller inspection"),
-    textNode("h1", "max-w-3xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Inspeksi Kendaraan"),
+    textNode("p", "slri-alert-title", "Checklist showroom belum dibuat"),
+    textNode("p", "", isOwner
+      ? "Inspeksi baru bisa diisi setelah Anda membuat checklist di Master Inspeksi."
+      : "Inspeksi baru bisa diisi setelah pemilik showroom membuat checklist di Master Inspeksi."),
   );
-
-  const stats = node("section", "slrinsp_summary_section", "grid gap-2 sm:grid-cols-2 lg:min-w-[560px] lg:grid-cols-4");
-  [
-    ["Total", summary.total_cars ?? overview.cars.length],
-    ["Filtered", filteredCars.length],
-    ["Selesai", summary.completed ?? 0],
-    ["Published", summary.published_reports ?? 0],
-  ].forEach(([label, value]) => {
-    stats.append(statSection(label, value));
-  });
-
-  const status = textNode(
-    "p",
-    isHydrated ? "text-[10px] font-bold text-[color-mix(in_srgb,var(--pb-success)_84%,black)]" : "text-[10px] font-bold text-[var(--pb-brand-secondary)]",
-    isHydrated ? "Data lengkap" : "Sedang dimuat"
-  );
-  status.id = "slrinsp_hydrate_status_section";
-  copy.append(status);
-
-  layout.append(copy, stats);
-  section.append(layout);
+  section.append(createIcon("triangleWarning", { className: "slri-alert-icon" }), copy);
+  if (isOwner) {
+    section.append(masterInspectionButton(router, "slrinsp_no_master_open_button"));
+  }
   return section;
 }
 
-function toolbarSection(filters) {
-  const section = node(
-    "section",
-    "slrinsp_toolbar_section",
-    "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/80 p-4 shadow-[0_18px_55px_rgba(15,23,42,0.07)] backdrop-blur-xl md:grid-cols-[minmax(0,1fr)_210px_auto] md:items-end"
-  );
-  section.dataset.ds = "seller.inspection.toolbar";
-
-  const searchWrap = node("section", "slrinsp_search_field_section", "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700");
-  const searchLabel = document.createElement("label");
-  searchLabel.setAttribute("for", "slrinsp_search_input");
-  searchLabel.textContent = "Cari mobil";
-  const search = document.createElement("input");
-  search.id = "slrinsp_search_input";
-  search.value = filters.keyword ?? "";
-  search.placeholder = "Brand, model, plat, lokasi";
-  search.className = inputClass();
-  search.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      setRuntime({ filters: { ...runtimeState().filters, keyword: search.value.trim() } });
-    }
+function summarySection(overview, isHydrated) {
+  const counts = statusCounts(overview);
+  const total = counts[""];
+  const done = counts.completed;
+  const percent = total ? Math.round((done / total) * 100) : 0;
+  const { card, body } = ShowroomSectionCard({
+    id: "slrinsp_hero_section",
+    icon: "clipboard",
+    title: "Progres inspeksi",
+    note: total ? `${done} dari ${total} mobil selesai diinspeksi` : "Belum ada mobil untuk diinspeksi.",
+    aside: ShowroomPill(`${percent}%`, total && done === total ? "ok" : "info"),
   });
-  searchWrap.append(searchLabel, search);
+  card.dataset.ds = "seller.inspection.hero";
 
-  const statusWrap = node("section", "slrinsp_status_field_section", "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700");
-  const statusLabel = document.createElement("label");
-  statusLabel.setAttribute("for", "slrinsp_status_filter_input");
-  statusLabel.textContent = "Status inspeksi";
-  const status = document.createElement("select");
-  status.id = "slrinsp_status_filter_input";
-  status.className = inputClass();
-  [
-    ["", "Semua"],
-    ["not_checked", "Belum inspeksi"],
-    ["partial", "Sebagian"],
-    ["completed", "Selesai"],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = value === (filters.status ?? "");
-    status.append(option);
-  });
-  status.addEventListener("change", () => setRuntime({ filters: { ...runtimeState().filters, status: status.value } }));
-  statusWrap.append(statusLabel, status);
+  const bar = node("div", "slrinsp_progress_bar", "slri-bar");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", "Mobil selesai diinspeksi");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", String(total));
+  bar.setAttribute("aria-valuenow", String(done));
+  const fill = document.createElement("span");
+  fill.className = "slri-bar-fill";
+  fill.style.width = `${percent}%`;
+  bar.append(fill);
 
-  const actions = node("section", "slrinsp_toolbar_actions_section", "grid gap-2 sm:flex sm:flex-wrap sm:justify-end");
-  const apply = Button({ label: "Terapkan", variant: "secondary", onClick: () => setRuntime({ filters: { ...runtimeState().filters, keyword: search.value.trim(), status: status.value } }) });
-  apply.id = "slrinsp_apply_filter_button";
-  apply.prepend(createIcon("filter", { className: "h-4 w-4" }));
-  const reset = Button({ label: "Reset", variant: "secondary", onClick: () => setRuntime({ filters: { keyword: "", status: "" } }) });
-  reset.id = "slrinsp_reset_filter_button";
-  reset.prepend(createIcon("history", { className: "h-4 w-4" }));
-  actions.append(apply, reset);
-
-  section.append(searchWrap, statusWrap, actions);
-  return section;
-}
-
-function workspaceSection({ overview, cars }) {
-  const section = node("section", "slrinsp_workspace_section", "grid min-w-0 gap-4 lg:grid-cols-[minmax(0,0.92fr)_minmax(320px,0.48fr)]");
-  section.append(carQueueSection({ cars, overview }), masterSection(overview));
-  return section;
-}
-
-function carQueueSection({ cars, overview }) {
-  const section = node("section", "slrinsp_queue_section", "grid min-w-0 gap-4 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/72 p-4 shadow-[0_22px_70px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:p-5");
-  section.dataset.ds = "seller.inspection.queue";
-  const header = node("section", "slrinsp_queue_header_section", "flex min-w-0 flex-col gap-2 border-b border-[var(--pb-card-border)] pb-4 sm:flex-row sm:items-end sm:justify-between");
-  const copy = node("section", "slrinsp_queue_copy_section", "grid min-w-0 gap-1");
-  copy.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", "Data halaman"),
-    textNode("h2", "text-lg font-black tracking-normal text-gray-950", "Daftar inspeksi showroom"),
-    textNode("p", "text-xs leading-6 text-gray-500", `${cars.length} mobil tersedia dari state halaman`)
-  );
-  const refreshHint = textNode("p", "rounded-full border border-[color-mix(in_srgb,var(--pb-success)_14%,white)] bg-[color-mix(in_srgb,var(--pb-success)_8%,white)] px-3 py-1 text-[10px] font-bold text-[color-mix(in_srgb,var(--pb-success)_84%,black)]", "Hydrate background aktif");
-  header.append(copy, refreshHint);
-  section.append(header);
-
-  if (!cars.length) {
-    section.append(EmptyState({
-      title: "Tidak ada mobil cocok",
-      description: "Ubah filter untuk melihat daftar inspection readiness.",
-    }));
-    return section;
+  const foot = node("div", "slrinsp_summary_section", "slri-progress-foot");
+  const published = document.createElement("p");
+  published.append(textNode("strong", "", `${counts.published} laporan`), document.createTextNode(" sudah diterbitkan untuk pembeli"));
+  foot.append(published);
+  if (!isHydrated) {
+    const status = textNode("p", "", "Memuat data terbaru...");
+    status.id = "slrinsp_hydrate_status_section";
+    foot.append(status);
   }
 
-  const list = node("section", "slrinsp_queue_list_section", "grid min-w-0 gap-3");
-  cars.forEach((car) => list.append(carInspectionCard(car, overview)));
-  section.append(list);
+  body.append(bar, foot);
+  return card;
+}
+
+function workspaceSection({ overview, filters, templates, isOwner, router }) {
+  const section = node("section", "slrinsp_workspace_section", "slri-layout");
+  const side = node("div", "slrinsp_workspace_side", "slri-side");
+  side.append(masterSection(templates, isOwner, router));
+  section.append(carQueueSection({ overview, filters, router }), side);
   return section;
+}
+
+function carQueueSection({ overview, filters, router }) {
+  const counts = statusCounts(overview);
+  const status = String(filters.status ?? "");
+  const cars = overview.cars.filter((car) => !status || inspectionState(car, overview).status === status);
+  const countPill = ShowroomPill(`${cars.length} mobil`);
+  countPill.id = "slrinsp_queue_count";
+
+  const { card, body } = ShowroomSectionCard({
+    id: "slrinsp_queue_section",
+    icon: "car",
+    title: "Daftar mobil",
+    note: "Pilih mobil untuk mulai atau melanjutkan inspeksi.",
+    aside: countPill,
+  });
+  card.dataset.ds = "seller.inspection.queue";
+
+  if (!overview.cars.length) {
+    body.append(emptyBlock({
+      id: "slrinsp_queue_empty_section",
+      icon: "car",
+      title: "Belum ada mobil",
+      text: "Tambahkan mobil di Katalog dulu, lalu kembali ke sini untuk inspeksi.",
+      action: (() => {
+        const button = Button({ label: "Buka Katalog", variant: "netral", onClick: () => router?.navigate("/seller/cars") });
+        button.id = "slrinsp_open_catalog_button";
+        return button;
+      })(),
+    }));
+    return card;
+  }
+
+  body.append(toolbarSection(filters, counts));
+
+  const list = node("div", "slrinsp_queue_list_section", "slri-cars");
+  cars.forEach((car) => list.append(carInspectionCard(car, overview)));
+  const reset = Button({
+    label: "Tampilkan semua mobil",
+    variant: "netral",
+    onClick: () => {
+      setRuntime({ filters: { keyword: "", status: "" } });
+    },
+  });
+  reset.id = "slrinsp_reset_filter_button";
+  list.append(emptyBlock({
+    id: "slrinsp_queue_empty_section",
+    icon: "search",
+    title: "Tidak ada mobil yang cocok",
+    text: "Coba kata kunci lain atau pilih status yang berbeda.",
+    action: reset,
+  }));
+  body.append(list);
+  applyKeywordFilter(card, filters.keyword);
+  return card;
+}
+
+function toolbarSection(filters, counts) {
+  const section = node("div", "slrinsp_toolbar_section", "slri-tools");
+  section.dataset.ds = "seller.inspection.toolbar";
+
+  const searchWrap = document.createElement("label");
+  searchWrap.className = "slri-search";
+  const search = document.createElement("input");
+  search.id = "slrinsp_search_input";
+  search.type = "search";
+  search.value = filters.keyword ?? "";
+  search.placeholder = "Cari merek, model, plat, atau lokasi";
+  search.autocomplete = "off";
+  search.setAttribute("aria-label", "Cari mobil");
+  search.addEventListener("input", () => {
+    const current = runtimeState();
+    appStore.patchState(`runtime.${RUNTIME_KEY}`, {
+      ...current,
+      filters: { ...current.filters, keyword: search.value },
+    }, "seller:inspection-filter-draft");
+    applyKeywordFilter(search.closest("#slrinsp_queue_section"), search.value);
+  });
+  searchWrap.append(createIcon("search"), search);
+
+  const chips = node("div", "slrinsp_status_filter_section", "slri-chips");
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Saring status inspeksi");
+  STATUS_FILTERS.forEach(([value, label]) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.id = `slrinsp_status_filter_${value || "all"}`;
+    const active = value === String(filters.status ?? "");
+    chip.className = active ? "slri-chip is-active" : "slri-chip";
+    chip.setAttribute("aria-pressed", active ? "true" : "false");
+    chip.append(document.createTextNode(label), textNode("span", "slri-chip-count", String(counts[value] ?? 0)));
+    chip.addEventListener("click", () => {
+      if (!active) {
+        setRuntime({ filters: { ...runtimeState().filters, status: value } });
+      }
+    });
+    chips.append(chip);
+  });
+
+  section.append(searchWrap, chips);
+  return section;
+}
+
+/**
+ * Saring daftar yang sudah tampil menurut kata kunci, tanpa render ulang.
+ * Status sudah disaring saat daftar dibuat (carQueueSection).
+ */
+function applyKeywordFilter(card, keyword) {
+  if (!card) {
+    return;
+  }
+  const needle = String(keyword ?? "").trim().toLowerCase();
+  let visible = 0;
+  card.querySelectorAll(".slri-car").forEach((row) => {
+    const match = !needle || (row.dataset.search ?? "").includes(needle);
+    row.hidden = !match;
+    if (match) {
+      visible += 1;
+    }
+  });
+  const empty = card.querySelector("#slrinsp_queue_empty_section");
+  if (empty) {
+    empty.hidden = visible > 0;
+  }
+  const count = card.querySelector("#slrinsp_queue_count");
+  if (count) {
+    count.textContent = `${visible} mobil`;
+  }
 }
 
 function carInspectionCard(car, overview) {
   const cardId = slugify(car.id);
-  const report = reportForCar(overview, car.id);
-  const legacyReport = rawReportForCar(overview, car.id);
-  const section = node("section", `slrinsp_car_card_section_${cardId}`, "grid min-w-0 gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white p-4 shadow-sm transition duration-150 hover:-translate-y-0.5 hover:shadow-md");
-  const header = node("section", `slrinsp_car_card_header_section_${cardId}`, "flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between");
-  const copy = node("section", `slrinsp_car_card_copy_section_${cardId}`, "grid min-w-0 gap-1");
-  copy.append(
-    textNode("h3", "break-words text-sm font-black tracking-normal text-gray-950", carTitle(car)),
-    textNode("p", "break-words text-xs text-gray-500", [car.license_plate_number, car.location_name, car.transmission].filter(Boolean).join(" | ") || "Metadata mobil belum lengkap")
-  );
-  const badges = node("section", `slrinsp_car_card_badges_section_${cardId}`, "flex flex-wrap gap-2");
-  badges.append(SellerInspectionStatusBadge({ status: car.inspection_summary_status ?? "not_checked", type: "summary" }));
-  if (report?.report_status) {
-    badges.append(SellerInspectionStatusBadge({ status: report.report_status, type: "report" }));
-  }
-  if (legacyReport && !report) {
-    badges.append(textNode("span", "rounded-full border border-[color-mix(in_srgb,var(--pb-warning)_26%,white)] bg-[color-mix(in_srgb,var(--pb-warning)_10%,white)] px-3 py-1 text-[10px] font-black text-[color-mix(in_srgb,var(--pb-warning)_84%,black)]", "Wajib inspeksi ulang"));
-  }
-  header.append(copy, badges);
+  const state = inspectionState(car, overview);
+  const row = node("article", `slrinsp_car_card_section_${cardId}`, "slri-car");
+  row.dataset.search = carSearchText(car);
 
-  const details = node("section", `slrinsp_car_card_detail_section_${cardId}`, "grid gap-2 text-xs text-gray-600 sm:grid-cols-3");
-  details.append(
-    miniMetric("Item", String(report?.items?.length ?? 0), cardId),
-    miniMetric("Catatan", report?.summary_notes ? "Ada" : "Belum", cardId),
-    miniMetric("Listing", normalizeStatus(car.listing_status), cardId)
-  );
-
-  const actions = node("section", `slrinsp_car_card_actions_section_${cardId}`, "grid gap-2 sm:flex sm:justify-end");
-  const open = Button({ label: report ? "Kelola checklist" : "Mulai inspeksi", onClick: () => setRuntime({ selectedCarId: car.id, error: "", notice: "" }) });
+  // Satu baris = satu tombol (pola sama dengan kartu Cabang Showroom), jadi
+  // seluruh baris bisa disentuh di HP tanpa tombol besar di tiap mobil.
+  const open = document.createElement("button");
+  open.type = "button";
   open.id = `slrinsp_car_open_button_${cardId}`;
-  open.prepend(createIcon(report ? "edit" : "plus", { className: "h-4 w-4" }));
-  actions.append(open);
+  open.className = "slri-car-btn";
+  open.addEventListener("click", () => setRuntime({ selectedCarId: car.id, error: "", notice: "" }));
 
-  section.append(header, details, actions);
-  return section;
+  const tone = SUMMARY_STATUS_TONES[state.status] ?? "muted";
+  const icon = node("span", `slrinsp_car_card_icon_${cardId}`, `slri-car-icon is-${tone}`);
+  icon.append(createIcon(state.status === "completed" ? "circleCheck" : state.status === "partial" ? "clock" : "carFront"));
+
+  const copy = node("span", `slrinsp_car_card_copy_section_${cardId}`, "slri-car-copy");
+  copy.append(
+    textNode("span", "slri-car-title", carTitle(car)),
+    textNode("span", "slri-car-meta", [car.license_plate_number, car.location_name, transmissionLabel(car.transmission)].filter(Boolean).join(" · ") || "Data mobil belum lengkap"),
+  );
+  const tags = node("span", `slrinsp_car_card_badges_section_${cardId}`, "slri-car-tags");
+  tags.append(...statusPills(state));
+  tags.append(textNode("span", "slri-tag", `Iklan: ${listingLabel(car.listing_status)}`));
+  copy.append(tags);
+
+  const label = state.report ? "Kelola checklist" : state.legacy ? "Inspeksi ulang" : "Mulai inspeksi";
+  const go = node("span", `slrinsp_car_card_actions_section_${cardId}`, "slri-car-go");
+  go.append(textNode("span", "slri-car-go-label", label), createIcon("chevronRight"));
+
+  open.append(icon, copy, go);
+  row.append(open);
+  return row;
 }
 
-function masterSection(overview) {
-  const section = node("section", "slrinsp_master_section", "grid min-w-0 content-start gap-4 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/72 p-4 shadow-[0_22px_70px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:p-5");
-  section.dataset.ds = "seller.inspection.master";
-  section.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[color-mix(in_srgb,var(--pb-brand-primary)_84%,black)]", "Master inspection"),
-    textNode("h2", "text-lg font-black tracking-normal text-gray-950", "Master Item Inspeksi Aktif"),
-    textNode("p", "text-xs leading-6 text-gray-500", "Section dan item inspeksi berasal dari master cabang showroom, bukan dari master admin global.")
-  );
-
-  const templates = Object.values(overview.templates_by_showroom_id ?? {}).flat();
+function masterSection(templates, isOwner, router) {
   const groups = groupTemplates(templates);
-  const list = node("section", "slrinsp_master_group_list_section", "grid min-w-0 gap-3");
-  groups.forEach(([category, group], index) => {
-    const item = node("section", `slrinsp_master_group_section_${slugify(category || index)}`, "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white p-3");
-    item.append(
-      textNode("h3", "text-xs font-black uppercase tracking-[0.12em] text-gray-600", categoryLabel(category)),
-      textNode("p", "mt-1 text-xs text-gray-500", `${group.length} item aktif`)
-    );
-    list.append(item);
+  const { card, body } = ShowroomSectionCard({
+    id: "slrinsp_master_section",
+    icon: "list",
+    title: "Checklist showroom",
+    note: templates.length
+      ? `${templates.length} item di ${groups.length} bagian, diperiksa di setiap mobil.`
+      : "Bagian yang diperiksa di setiap mobil.",
   });
+  card.dataset.ds = "seller.inspection.master";
 
-  if (!groups.length) {
-    list.append(EmptyState({
-      title: "Master Inspeksi showroom belum dibuat",
-      description: "Owner showroom harus membuat master inspeksi cabang sebelum checklist mobil dapat diisi.",
-    }));
+  if (groups.length) {
+    const list = node("ul", "slrinsp_master_group_list_section", "slri-cats");
+    groups.forEach(([category, group], index) => {
+      const item = node("li", `slrinsp_master_group_section_${slugify(category || index)}`, "slri-cat");
+      item.append(textNode("span", "", categoryLabel(category)), textNode("span", "slri-cat-count", `${group.length} item`));
+      list.append(item);
+    });
+    body.append(list);
+  } else {
+    body.append(textNode("p", "slrs-sec-note", "Checklist showroom belum dibuat."));
   }
-  section.append(list);
-  return section;
+
+  const foot = node("div", "slrinsp_master_foot", "slri-master-foot");
+  if (isOwner) {
+    foot.append(masterInspectionButton(router, "slrinsp_master_open_button"));
+  } else {
+    foot.append(textNode("p", "slrs-hint", "Checklist diatur oleh pemilik showroom."));
+  }
+  body.append(foot);
+  return card;
+}
+
+function masterInspectionButton(router, id) {
+  const button = Button({ label: "Kelola Master Inspeksi", variant: "netral", onClick: () => router?.navigate("/seller/master-inspection") });
+  button.id = id;
+  button.prepend(createIcon("settings", { className: "h-4 w-4" }));
+  return button;
 }
 
 function openInspectionModal({ car, overview, runtime }) {
   const report = reportForCar(overview, car.id);
   const legacyReport = rawReportForCar(overview, car.id);
   const templates = templatesForCar(overview, car);
-  const content = node("section", "slrinsp_modal_content_section", "grid min-w-0 gap-4");
+  const content = node("section", "slrinsp_modal_content_section", "slri-modal");
   content.dataset.ds = "seller.inspection.modal";
-  content.append(modalCarSummarySection(car, report));
+  content.append(modalCarSummarySection(car, overview));
 
   if (!report) {
     content.append(emptyReportSection({ car, templates, runtime, legacyReport }));
@@ -336,7 +462,7 @@ function openInspectionModal({ car, overview, runtime }) {
   openModal(content, {
     key: INSPECTION_MODAL_KEY,
     title: carTitle(car),
-    description: "Checklist memakai master inspection paten yang sudah tersedia di state halaman.",
+    description: "Pilih kondisi tiap bagian mobil, lalu simpan. Laporan yang diterbitkan tampil untuk pembeli saat iklan mobilnya tayang.",
     size: "xl",
     footer: null,
     panelId: "slrinsp_modal_panel_section",
@@ -351,47 +477,51 @@ function openInspectionModal({ car, overview, runtime }) {
   });
 }
 
-function modalCarSummarySection(car, report) {
-  const section = node("section", "slrinsp_modal_car_summary_section", "grid gap-3 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center");
-  const copy = node("section", "slrinsp_modal_car_summary_copy_section", "grid min-w-0 gap-1");
-  copy.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", "Unit inspeksi"),
-    textNode("h3", "break-words text-base font-black text-gray-950", carTitle(car)),
-    textNode("p", "break-words text-xs text-gray-600", [car.license_plate_number, car.registration_date, car.mileage_km ? `${car.mileage_km.toLocaleString("id-ID")} km` : ""].filter(Boolean).join(" | "))
-  );
-  const badges = node("section", "slrinsp_modal_car_summary_badges_section", "flex flex-wrap gap-2 md:justify-end");
-  badges.append(SellerInspectionStatusBadge({ status: car.inspection_summary_status ?? "not_checked", type: "summary" }));
-  if (report?.report_status) {
-    badges.append(SellerInspectionStatusBadge({ status: report.report_status, type: "report" }));
-  }
-  section.append(copy, badges);
+function modalCarSummarySection(car, overview) {
+  const state = inspectionState(car, overview);
+  const section = node("section", "slrinsp_modal_car_summary_section", "slri-unit");
+  const meta = node("div", "slrinsp_modal_car_summary_copy_section", "slri-unit-meta");
+  [
+    ["tag", car.license_plate_number],
+    ["calendar", formatDate(car.registration_date)],
+    ["gauge", car.mileage_km ? `${Number(car.mileage_km).toLocaleString("id-ID")} km` : ""],
+  ].forEach(([icon, value]) => {
+    if (value) {
+      const item = document.createElement("span");
+      item.append(createIcon(icon), document.createTextNode(value));
+      meta.append(item);
+    }
+  });
+  const badges = node("div", "slrinsp_modal_car_summary_badges_section", "slri-unit-tags");
+  badges.append(...statusPills(state), ShowroomPill(`Iklan: ${listingLabel(car.listing_status)}`, "muted"));
+  section.append(meta, badges);
   return section;
 }
 
 function emptyReportSection({ car, templates, runtime, legacyReport }) {
-  const section = node("section", "slrinsp_empty_report_section", "grid gap-4 rounded-[1.5rem] border border-dashed border-[color-mix(in_srgb,var(--pb-brand-primary)_26%,white)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] p-4");
-  const action = Button({ label: runtime.creating ? "Menyiapkan checklist..." : "Siapkan draft dari master", disabled: runtime.creating || !templates.length, onClick: () => createReportFromTemplates(car, templates) });
+  const section = node("section", "slrinsp_empty_report_section", "slri-start");
+  const action = Button({ label: runtime.creating ? "Menyiapkan checklist..." : "Buat checklist", disabled: runtime.creating || !templates.length, onClick: () => createReportFromTemplates(car, templates) });
   action.id = "slrinsp_create_report_button";
   action.prepend(createIcon("plus", { className: "h-4 w-4" }));
-  const close = Button({ label: "Tutup", variant: "secondary", onClick: () => closeModal() });
+  const close = Button({ label: "Tutup", onClick: () => closeModal() });
   close.id = "slrinsp_empty_close_button";
-  close.prepend(createIcon("arrowLeft", { className: "h-4 w-4" }));
-  const actions = node("section", "slrinsp_empty_report_actions_section", "grid gap-2 sm:flex sm:justify-end");
+  const actions = node("div", "slrinsp_empty_report_actions_section", "slri-actions-row");
   actions.append(close, action);
   const title = templates.length
-    ? (legacyReport ? "Inspeksi lama wajib dibuat ulang" : "Checklist belum dibuat")
-    : "Master Inspeksi showroom belum dibuat";
+    ? (legacyReport ? "Inspeksi lama perlu dibuat ulang" : "Checklist belum dibuat")
+    : "Checklist showroom belum dibuat";
   const description = templates.length
     ? (legacyReport
-      ? "Laporan lama tidak dapat dipakai ulang. Buat draft baru berdasarkan master inspeksi cabang ini."
-      : "Draft dibuat dari master inspeksi cabang yang aktif.")
-    : "Proses pengisian diblokir sampai owner membuat master inspeksi showroom.";
+      ? "Laporan lama dibuat dengan checklist yang berbeda dari checklist showroom ini, jadi tidak bisa dipakai lagi. Buat checklist baru untuk mobil ini."
+      : `Checklist dibuat dari ${templates.length} item checklist showroom. Semua item awalnya bernilai Baik, lalu ubah yang perlu.`)
+    : "Pengisian belum bisa dimulai sampai pemilik showroom membuat checklist di Master Inspeksi.";
+  const icon = textNode("span", "slri-empty-icon", "");
+  icon.append(createIcon(legacyReport ? "history" : "clipboard"));
   section.append(
-    EmptyState({
-      title,
-      description,
-    }),
-    actions
+    icon,
+    textNode("p", "slri-empty-title", title),
+    textNode("p", "slri-empty-text", description),
+    actions,
   );
   return section;
 }
@@ -408,10 +538,10 @@ function reportFormSection({ car, report, templates, runtime, draft = null }) {
     saveReportForm(car, report, templates, false);
   });
 
-  const summarySection = node("section", "slrinsp_report_summary_section", "grid gap-2 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white p-4");
+  const summarySection = node("section", "slrinsp_report_summary_section", "slri-box");
   const summaryLabel = document.createElement("label");
   summaryLabel.setAttribute("for", "slrinsp_summary_notes_input");
-  summaryLabel.className = "text-xs font-black text-gray-800";
+  summaryLabel.className = "slri-label";
   summaryLabel.textContent = "Catatan ringkas";
   const summary = document.createElement("textarea");
   summary.id = "slrinsp_summary_notes_input";
@@ -419,8 +549,8 @@ function reportFormSection({ car, report, templates, runtime, draft = null }) {
   summary.rows = 3;
   summary.value = draftField(draft, "summary_notes", report.summary_notes ?? "");
   summary.placeholder = "Contoh: Unit siap jual, minor baret di bumper belakang.";
-  summary.className = `${inputClass()} min-h-[92px] resize-y`;
-  summarySection.append(summaryLabel, summary);
+  summary.className = "slri-field";
+  summarySection.append(summaryLabel, summary, textNode("p", "slri-box-note", "Wajib diisi minimal 10 karakter sebelum laporan diterbitkan."));
 
   const itemsSection = node("section", "slrinsp_report_items_section", "grid min-w-0 gap-3");
   groupTemplates(templates).forEach(([category, group]) => {
@@ -428,58 +558,70 @@ function reportFormSection({ car, report, templates, runtime, draft = null }) {
   });
   itemsSection.append(nonCanonItemsNoticeSection(report, templates));
 
-  const actions = node("section", "slrinsp_report_actions_section", "grid gap-2 border-t border-[var(--pb-card-border)] pt-4 sm:flex sm:flex-wrap sm:justify-end");
-  const close = Button({ label: "Tutup", variant: "secondary", onClick: () => closeModal() });
+  const actions = node("section", "slrinsp_report_actions_section", "slri-actions");
+  const isPublished = report.report_status === "published";
+  const row = node("div", "slrinsp_report_actions_row", "slri-actions-row");
+  // Di HP tombol ini disembunyikan (CSS .slri-close) supaya bilah tombol
+  // tetap pendek; tombol silang di kepala modal tetap ada.
+  const close = Button({ label: "Tutup", onClick: () => closeModal() });
   close.id = "slrinsp_report_close_button";
+  close.classList.add("slri-close");
   const save = Button({ label: runtime.saving ? "Menyimpan..." : "Simpan checklist", disabled: runtime.saving || runtime.publishing });
   save.id = "slrinsp_save_report_button";
   save.type = "submit";
   save.prepend(createIcon("clipboard", { className: "h-4 w-4" }));
-  const publish = Button({ label: runtime.publishing ? "Publish..." : "Publish", disabled: runtime.saving || runtime.publishing || report.report_status === "published", onClick: () => saveReportForm(car, report, templates, true) });
+  const publish = Button({
+    label: runtime.publishing ? "Menerbitkan..." : isPublished ? "Sudah terbit" : "Terbitkan",
+    variant: "ya",
+    disabled: runtime.saving || runtime.publishing || isPublished,
+    onClick: () => saveReportForm(car, report, templates, true),
+  });
   publish.id = "slrinsp_publish_report_button";
   publish.prepend(createIcon("circleCheck", { className: "h-4 w-4" }));
-  actions.append(close, save, publish);
+  row.append(close, save, publish);
+  actions.append(row);
 
   form.append(summarySection, itemsSection, actions);
   return form;
 }
 
 function templateGroupSection(category, templates, report, draft = null) {
-  const section = node("section", `slrinsp_item_group_section_${slugify(category)}`, "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white p-4");
-  section.append(
-    textNode("h3", "text-xs font-black uppercase tracking-[0.12em] text-gray-600", categoryLabel(category)),
-    textNode("p", "text-xs text-gray-500", `${templates.length} item master`)
+  const section = node("section", `slrinsp_item_group_section_${slugify(category)}`, "slri-box");
+  const head = node("header", `slrinsp_item_group_header_${slugify(category)}`, "slri-box-head");
+  head.append(
+    textNode("h3", "slri-box-title", categoryLabel(category)),
+    textNode("p", "slri-box-note", `${templates.length} item`),
   );
-
+  const list = node("div", `slrinsp_item_group_list_${slugify(category)}`, "slri-items");
   templates.forEach((template) => {
-    section.append(templateItemSection(template, report, draft));
+    list.append(templateItemSection(template, report, draft));
   });
-
+  section.append(head, list);
   return section;
 }
 
 function templateItemSection(template, report, draft = null) {
   const item = (report.items ?? []).find((entry) => Number(entry.template_id) === Number(template.id));
   const key = slugify(template.id);
-  const section = node("section", `slrinsp_item_section_${key}`, "grid min-w-0 gap-3 rounded-[1.25rem] border border-[var(--pb-card-border)] bg-gray-50/80 p-3");
+  const section = node("section", `slrinsp_item_section_${key}`, "slri-item");
   section.dataset.itemId = item?.id ? String(item.id) : "";
   section.dataset.templateId = String(template.id);
-  const header = node("section", `slrinsp_item_header_section_${key}`, "grid gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start");
-  header.append(
-    textNode("h4", "break-words text-xs font-black text-gray-950", template.item_name),
-    SellerInspectionStatusBadge({ status: item?.result_status ?? "good", type: "item" })
-  );
+  const nameId = `slrinsp_item_name_${key}`;
+  const name = textNode("h4", "slri-item-name", template.item_name);
+  name.id = nameId;
   const description = document.createElement("input");
   description.type = "hidden";
   description.id = `slrinsp_item_description_input_${key}`;
   description.name = `description_${template.id}`;
   description.value = draftField(draft, `description_${template.id}`, item?.description ?? template.description ?? "");
 
-  const statusWrap = node("section", `slrinsp_item_status_section_${key}`, "grid gap-2 sm:grid-cols-3");
+  const statusWrap = node("div", `slrinsp_item_status_section_${key}`, "slri-options");
+  statusWrap.setAttribute("role", "radiogroup");
+  statusWrap.setAttribute("aria-labelledby", nameId);
   ITEM_STATUS_OPTIONS.forEach(([value, label]) => {
     const optionId = `slrinsp_item_status_input_${key}_${value}`;
     const labelNode = document.createElement("label");
-    labelNode.className = "flex min-w-0 cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-700 has-[:checked]:border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] has-[:checked]:bg-[var(--pb-surface-muted)] has-[:checked]:text-[var(--pb-brand-secondary)]";
+    labelNode.className = `slri-option is-${value}`;
     // Sengaja TIDAK memakai for=/id pasangan di sini -- ensureControlId()
     // (utils/controlIds.js) menjamin id UNIK global dan bisa mengganti id
     // input ini ke id lain begitu re-render membuat elemen baru sementara id
@@ -497,23 +639,31 @@ function templateItemSection(template, report, draft = null) {
     input.type = "radio";
     input.value = value;
     input.checked = normalizeItemStatus(draftField(draft, `status_${template.id}`, item?.result_status)) === value;
-    input.className = "h-4 w-4 accent-[var(--pb-brand-primary)]";
     labelNode.append(input, document.createTextNode(label));
     statusWrap.append(labelNode);
   });
 
+  const notesWrap = node("div", `slrinsp_item_notes_section_${key}`, "slri-notes");
   const notesLabel = document.createElement("label");
   notesLabel.setAttribute("for", `slrinsp_item_notes_input_${key}`);
-  notesLabel.className = "text-xs font-bold text-gray-700";
-  notesLabel.textContent = "Catatan item";
+  notesLabel.className = "slri-notes-label";
+  notesLabel.textContent = "Catatan (opsional)";
   const notes = document.createElement("textarea");
   notes.id = `slrinsp_item_notes_input_${key}`;
   notes.name = `notes_${template.id}`;
-  notes.rows = 2;
+  notes.rows = 1;
   notes.value = draftField(draft, `notes_${template.id}`, item?.notes ?? "");
-  notes.placeholder = "Catatan khusus bila ada";
-  notes.className = `${inputClass()} min-h-[76px] resize-y`;
-  section.append(header, textNode("p", "text-xs leading-6 text-gray-500", template.description ?? "Keterangan item master belum diisi."), description, statusWrap, notesLabel, notes);
+  notes.placeholder = "Tulis bila ada yang perlu dicatat";
+  notes.className = "slri-field";
+  notesWrap.append(notesLabel, notes);
+
+  section.append(
+    name,
+    textNode("p", "slri-item-desc", template.description ?? "Keterangan item belum diisi."),
+    description,
+    statusWrap,
+    notesWrap,
+  );
   return section;
 }
 
@@ -524,10 +674,10 @@ function nonCanonItemsNoticeSection(report, templates) {
     return document.createDocumentFragment();
   }
 
-  const section = node("section", "slrinsp_non_canon_items_section", "grid gap-3 rounded-[1.5rem] border border-[color-mix(in_srgb,var(--pb-warning)_14%,white)] bg-[color-mix(in_srgb,var(--pb-warning)_8%,white)] p-4");
+  const section = node("section", "slrinsp_non_canon_items_section", "slri-box slri-legacy");
   section.append(
-    textNode("h3", "text-xs font-black uppercase tracking-[0.12em] text-[color-mix(in_srgb,var(--pb-warning)_84%,black)]", "Item non-master lama"),
-    textNode("p", "text-xs text-[color-mix(in_srgb,var(--pb-warning)_84%,black)]", `${items.length} item lama tidak termasuk master inspection paten dan tidak bisa diedit dari flow seller.`)
+    textNode("h3", "slri-box-title", "Item lama di luar checklist"),
+    textNode("p", "slri-box-note", `${items.length} item lama tidak ada di checklist showroom sekarang, jadi hanya bisa dilihat.`),
   );
 
   items.forEach((item) => {
@@ -539,12 +689,16 @@ function nonCanonItemsNoticeSection(report, templates) {
 
 function nonCanonItemSection(item) {
   const key = slugify(item.id);
-  const section = node("section", `slrinsp_non_canon_item_section_${key}`, "grid min-w-0 gap-2 rounded-[1.25rem] border border-[color-mix(in_srgb,var(--pb-warning)_14%,white)] bg-white/80 p-3");
+  const section = node("section", `slrinsp_non_canon_item_section_${key}`, "slri-legacy-item");
   section.dataset.itemId = String(item.id);
+  const status = normalizeItemStatus(item.result_status, "");
+  const label = ITEM_STATUS_OPTIONS.find(([value]) => value === status)?.[1] ?? normalizeStatus(item.result_status);
+  const pillRow = document.createElement("div");
+  pillRow.append(ShowroomPill(label, ITEM_STATUS_TONES[status] ?? "muted"));
   section.append(
-    textNode("h4", "break-words text-xs font-black text-gray-950", item.item_name_snapshot || item.template?.item_name || "Item non-master"),
-    SellerInspectionStatusBadge({ status: item.result_status, type: "item" }),
-    textNode("p", "text-xs leading-6 text-gray-600", item.notes || item.description || "Tidak ada catatan.")
+    textNode("h4", "slri-item-name", item.item_name_snapshot || item.template?.item_name || "Item lama"),
+    pillRow,
+    textNode("p", "slri-item-desc", item.notes || item.description || "Tidak ada catatan."),
   );
   return section;
 }
@@ -569,10 +723,10 @@ async function createReportFromTemplates(car, templates) {
       })),
     });
     applyReportToOverview(car.id, report);
-    setRuntime({ creating: false, notice: "Draft checklist inspeksi berhasil disiapkan." });
-    showToast("Draft checklist inspeksi berhasil disiapkan.", { type: "success" });
+    setRuntime({ creating: false, notice: "Checklist inspeksi siap diisi." });
+    showToast("Checklist inspeksi siap diisi.", { type: "success" });
   } catch (error) {
-    const message = error?.message ?? "Draft checklist gagal dibuat.";
+    const message = error?.message ?? "Checklist inspeksi gagal dibuat.";
     setRuntime({ creating: false, error: message });
     showToast(message, { type: "error" });
   }
@@ -626,12 +780,13 @@ async function saveReportForm(car, report, templates, publish) {
 
     reportFormDrafts.delete(Number(car.id));
     applyReportToOverview(car.id, updated);
+    const message = publish ? "Laporan inspeksi berhasil diterbitkan." : "Checklist inspeksi berhasil disimpan.";
     setRuntime({
       saving: false,
       publishing: false,
-      notice: publish ? "Inspection report berhasil dipublish." : "Checklist inspeksi berhasil disimpan.",
+      notice: message,
     });
-    showToast(publish ? "Inspection report berhasil dipublish." : "Checklist inspeksi berhasil disimpan.", { type: "success" });
+    showToast(message, { type: "success" });
   } catch (error) {
     const message = error?.message ?? "Checklist inspeksi gagal disimpan.";
     setRuntime({ saving: false, publishing: false, error: message });
@@ -695,40 +850,129 @@ function closeInspectionModal() {
 }
 
 function loadingSection() {
-  const section = node("section", "slrinsp_loading_section", "rounded-[2rem] border border-[var(--pb-card-border)] bg-white/72 p-4 shadow-[0_22px_70px_rgba(15,23,42,0.08)] backdrop-blur-xl");
-  section.append(Skeleton({ lines: 8 }));
+  const section = node("section", "slrinsp_loading_section", "grid gap-3");
+  section.append(Skeleton({ lines: 3 }), Skeleton({ lines: 8 }));
   return section;
 }
 
 function messageSection(type, text) {
-  const section = node(
-    "section",
-    `slrinsp_${type}_section`,
-    type === "notice"
-      ? "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-success)_26%,white)] bg-[color-mix(in_srgb,var(--pb-success)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-success)_84%,black)]"
-      : "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]"
-  );
+  const section = node("section", `slrinsp_${type}_section`, `slri-msg is-${type}`);
+  section.setAttribute("role", type === "error" ? "alert" : "status");
   section.textContent = text;
   section.hidden = !text;
   return section;
 }
 
-function statSection(label, value) {
-  const section = node("section", `slrinsp_summary_${slugify(label)}_section`, "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm transition duration-150 hover:-translate-y-0.5 hover:shadow-md");
-  section.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
-    textNode("p", "text-xl font-black text-gray-950", String(value))
-  );
+function emptyBlock({ id, icon, title, text, action = null }) {
+  const section = node("div", id, "slri-empty");
+  const tile = textNode("span", "slri-empty-icon", "");
+  tile.append(createIcon(icon));
+  section.append(tile, textNode("p", "slri-empty-title", title), textNode("p", "slri-empty-text", text));
+  if (action) {
+    section.append(action);
+  }
   return section;
 }
 
-function miniMetric(label, value, scope = "") {
-  const section = node("section", `slrinsp_metric_${slugify(scope)}_${slugify(label)}_${slugify(value)}_section`, "rounded-xl border border-[var(--pb-card-border)] bg-gray-50 px-3 py-2");
-  section.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.12em] text-gray-500", label),
-    textNode("p", "mt-1 truncate text-xs font-black text-gray-900", value)
-  );
-  return section;
+/**
+ * Status inspeksi satu mobil untuk tampilan dan saringan. Laporan yang dibuat
+ * dengan checklist lain (bukan checklist showroom mobil itu) dihitung belum
+ * dicek, sama seperti InspectionService::overviewSummary() di server.
+ */
+function inspectionState(car, overview) {
+  const report = reportForCar(overview, car.id);
+  const legacy = !report && Boolean(rawReportForCar(overview, car.id));
+  const carStatus = String(car.inspection_summary_status ?? "");
+  const status = report && (carStatus === "completed" || carStatus === "partial") ? carStatus : "not_checked";
+  return { report, legacy, status, published: report?.report_status === "published" };
+}
+
+function statusCounts(overview) {
+  const counts = { "": overview.cars.length, not_checked: 0, partial: 0, completed: 0, published: 0 };
+  overview.cars.forEach((car) => {
+    const state = inspectionState(car, overview);
+    counts[state.status] += 1;
+    if (state.published) {
+      counts.published += 1;
+    }
+  });
+  return counts;
+}
+
+function statusPills(state) {
+  if (state.legacy) {
+    return [ShowroomPill("Wajib inspeksi ulang", "warn")];
+  }
+  if (state.status === "completed") {
+    return [state.published ? ShowroomPill("Diterbitkan", "ok") : ShowroomPill("Selesai, belum diterbitkan", "info")];
+  }
+  if (state.status === "partial") {
+    return [ShowroomPill("Sebagian", "warn")];
+  }
+  return [ShowroomPill("Belum dicek", "muted")];
+}
+
+function carSearchText(car) {
+  return [
+    car.brand_name,
+    car.model_name,
+    car.sub_model_name,
+    car.license_plate_number,
+    car.location_name,
+    car.transmission,
+    transmissionLabel(car.transmission),
+    car.primary_color,
+  ].filter(Boolean).join(" ").toLowerCase();
+}
+
+function listingLabel(value) {
+  return LISTING_LABELS[value] ?? normalizeStatus(value);
+}
+
+function transmissionLabel(value) {
+  return TRANSMISSION_LABELS[value] ?? (value ? normalizeStatus(value) : "");
+}
+
+function formatDate(value) {
+  if (!value) {
+    return "";
+  }
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+  return date.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/**
+ * render() membuat ulang seluruh halaman; kembalikan fokus ke kontrol yang
+ * sama (misalnya tombol saringan yang baru diklik) supaya pengguna keyboard
+ * tidak terlempar ke awal halaman.
+ */
+function captureFocus(root) {
+  const active = document.activeElement;
+  if (!active || !active.id || !root.contains(active)) {
+    return null;
+  }
+  return {
+    id: active.id,
+    start: typeof active.selectionStart === "number" ? active.selectionStart : null,
+    end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+  };
+}
+
+function restoreFocus(root, focus) {
+  if (!focus) {
+    return;
+  }
+  const target = root.querySelector(`#${CSS.escape(focus.id)}`);
+  if (!target) {
+    return;
+  }
+  target.focus({ preventScroll: true });
+  if (focus.start !== null && typeof target.setSelectionRange === "function") {
+    target.setSelectionRange(focus.start, focus.end ?? focus.start);
+  }
 }
 
 function normalizeOverview(overview = {}) {
@@ -749,7 +993,7 @@ function normalizeOverview(overview = {}) {
       completed: cars.filter((car) => car.inspection_summary_status === "completed").length,
       partial: cars.filter((car) => car.inspection_summary_status === "partial").length,
       not_checked: cars.filter((car) => car.inspection_summary_status === "not_checked").length,
-       published_reports: Object.values(reportsByCarId).filter((report) => report?.is_current_master === true && report?.report_status === "published").length,
+      published_reports: Object.values(reportsByCarId).filter((report) => report?.is_current_master === true && report?.report_status === "published").length,
       ...(overview.summary ?? {}),
     },
   };
@@ -798,28 +1042,6 @@ function templatesForCar(overview, car) {
       : [];
 }
 
-function filterCars(cars = [], filters = {}) {
-  const keyword = String(filters.keyword ?? "").trim().toLowerCase();
-  const status = String(filters.status ?? "").trim();
-  return cars.filter((car) => {
-    if (status && car.inspection_summary_status !== status) {
-      return false;
-    }
-    if (!keyword) {
-      return true;
-    }
-    return [
-      car.brand_name,
-      car.model_name,
-      car.sub_model_name,
-      car.license_plate_number,
-      car.location_name,
-      car.transmission,
-      car.primary_color,
-    ].filter(Boolean).join(" ").toLowerCase().includes(keyword);
-  });
-}
-
 function groupTemplates(templates = []) {
   const groups = new Map();
   templates.forEach((template) => {
@@ -839,7 +1061,7 @@ function categoryLabel(category) {
     interior: "Interior",
     underbody_engine: "Bawah body dan bawah kap depan",
     documents: "Dokumen dan kelengkapan",
-    general: "General",
+    general: "Umum",
   };
   return labels[category] ?? normalizeStatus(category);
 }
@@ -850,10 +1072,6 @@ function carTitle(car) {
 
 function normalizeStatus(value) {
   return String(value ?? "-").replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase());
-}
-
-function inputClass() {
-  return "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
 }
 
 function textValue(formData, key) {
@@ -891,22 +1109,22 @@ function hasValidItemStatus(value) {
 
 function publishGuardMessage({ formData, report, templates }) {
   if (!templates.length) {
-    return "Master Inspeksi showroom belum dibuat. Report belum bisa dipublish.";
+    return "Checklist showroom belum dibuat. Laporan belum bisa diterbitkan.";
   }
 
   const summaryNotes = textValue(formData, "summary_notes");
   if (summaryNotes.length < 10) {
-    return "Catatan ringkas wajib diisi minimal 10 karakter sebelum publish.";
+    return "Catatan ringkas wajib diisi minimal 10 karakter sebelum laporan diterbitkan.";
   }
 
   for (const template of templates) {
     if (!hasValidItemStatus(formData.get(`status_${template.id}`))) {
-      return `Status item "${template.item_name}" wajib dipilih sebelum publish.`;
+      return `Kondisi item "${template.item_name}" wajib dipilih sebelum laporan diterbitkan.`;
     }
 
     const description = nullableText(formData, `description_${template.id}`) ?? template.description ?? "";
     if (!String(description).trim()) {
-      return `Keterangan item "${template.item_name}" wajib tersedia sebelum publish.`;
+      return `Keterangan item "${template.item_name}" wajib tersedia sebelum laporan diterbitkan.`;
     }
   }
 
