@@ -450,27 +450,14 @@ export const publicRoutes = [
     workingStateKey: null,
   },
   {
+    // /public dulu katalog semua mobil berdesain lama. Sekarang alamat ini
+    // (termasuk tautan cadangan "/public" di halaman pembeli) dialihkan ke
+    // halaman utama carlynk.id.
     name: "public.catalog-alias",
     path: "/public",
     shell: "public",
-    page: PublicCatalogPage,
-    workingStateKey: "publicCatalog",
-    preload: {
-      working: [
-        {
-          key: "catalog",
-          loader: ({ signal }) => publicCatalogService.list({ page: 1, limit: 12 }, { signal }).catch(() => listLoadFailed({ cars: [], meta: {} })),
-        },
-        {
-          key: "masterLocation",
-          loader: ({ signal }) => adminMasterService.getLocationMaster({ signal }).catch(() => adminMasterService.normalizeLocationMaster(null)),
-        },
-        {
-          key: "sliders",
-          loader: ({ signal }) => loadPublicLandingSliders(signal),
-        },
-      ],
-    },
+    page: () => redirectToPath("/"),
+    workingStateKey: null,
   },
   {
     name: "public.example-catalog",
