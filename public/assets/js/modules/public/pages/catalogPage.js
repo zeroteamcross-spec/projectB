@@ -29,7 +29,8 @@ import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { PublicMobileCatalog } from "../components/publicMobileCatalog.js";
 import { CAR_BODY_TYPE_OTHER } from "../../../core/carBodyTypes.js";
 import { BuyerCapsuleNavLinks } from "../../buyer/components/buyerCapsuleFooterNav.js";
-import { publicLoginPath } from "../../../layout/publicShell.js";
+import { EXAMPLE_CATALOG_PATH, isExampleCatalogPath, publicLoginPath } from "../../../layout/publicShell.js";
+import { brandConfig } from "../../../theme/brandConfig.js";
 
 // Di bawah breakpoint md, katalog showroom/marketing memakai tampilan yang
 // sama dengan Home buyer (desain "Home Buyer Carlynk").
@@ -38,6 +39,10 @@ const MOBILE_QUERY = "(max-width: 767px)";
 function isMobileViewport() {
   return typeof window !== "undefined" && Boolean(window.matchMedia?.(MOBILE_QUERY).matches);
 }
+
+// Logo Carlynk putih yang sama dengan footer landing, untuk header katalog
+// contoh. Folder asetnya diambil dari alamat bundel JS supaya ikut versi aset.
+const CARLYNK_WHITE_LOGO_URL = `${/^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? "/assets/"}images/landing/logo-carlynk-putih.webp`;
 
 const PUBLIC_CATALOG_FALLBACK = "bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_22%,transparent),transparent_22%),radial-gradient(circle_at_top_right,rgba(255,255,255,0.08),transparent_12%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_45%,var(--pb-public-canvas-end)_100%)]";
 let publicSliderCache = [];
@@ -204,9 +209,13 @@ function render(root, context, flags) {
   const slidersBeforeRender = resolvePublicSliders();
 
   const isScopedRoute = isAffiliateRoute || isShowroomRoute;
+  // Katalog contoh memakai desain katalog showroom, tetapi isinya tetap mobil
+  // dari semua showroom.
+  const isExampleRoute = isExampleCatalogRoute(context);
+  const usesShowroomDesign = (isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute) || isExampleRoute;
   // Katalog showroom/marketing di HP memakai tombol jenis mobil sebagai
   // pengganti banner slider, jadi slider-nya tidak perlu dibuat sama sekali.
-  const useBodyTypes = isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute && isMobileViewport();
+  const useBodyTypes = usesShowroomDesign && isMobileViewport();
   const sliderNode = invalidAffiliateRoute || invalidShowroomRoute || useBodyTypes
     ? null
     : publicCatalogSliderNode(root, slidersBeforeRender, context, {
@@ -216,9 +225,15 @@ function render(root, context, flags) {
         showroomSlug,
         affiliate,
       });
-  if (isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute) {
+  if (usesShowroomDesign) {
     renderMobileCatalog(root, context, flags, {
-      activeContext,
+      activeContext: isExampleRoute ? null : activeContext,
+      // Katalog contoh bukan milik satu showroom: header memakai logo Carlynk
+      // dengan warna bawaan, menu Katalog tetap di halaman ini, dan tombol
+      // favorit tetap tidak ada seperti sebelumnya.
+      identity: isExampleRoute ? exampleCatalogIdentity() : null,
+      catalogTarget: isExampleRoute ? EXAMPLE_CATALOG_PATH : "",
+      allowFavorites: !isExampleRoute,
       sliderNode,
       filters,
       catalogState,
@@ -361,6 +376,9 @@ function render(root, context, flags) {
 
 function renderMobileCatalog(root, context, flags, {
   activeContext,
+  identity = null,
+  catalogTarget = "",
+  allowFavorites = true,
   sliderNode,
   filters,
   catalogState,
@@ -378,7 +396,7 @@ function renderMobileCatalog(root, context, flags, {
   const showroomData = activeContext?.showroom ?? null;
   const showroomId = Number(activeContext?.id ?? showroomData?.id ?? 0);
   const isAuthenticated = authStore.isAuthenticated();
-  const showFavorite = canUseFavorites();
+  const showFavorite = allowFavorites && canUseFavorites();
   const router = context.router;
 
   const openCar = (car) => {
@@ -389,7 +407,7 @@ function renderMobileCatalog(root, context, flags, {
 
   const page = PublicMobileCatalog({
     user: isAuthenticated ? authStore.user() : null,
-    showroom: {
+    showroom: identity ?? {
       id: showroomId,
       name: String(showroomData?.name ?? activeContext?.name ?? "").trim(),
       logoUrl: String(showroomData?.header_logo_url ?? "").trim(),
@@ -417,7 +435,7 @@ function renderMobileCatalog(root, context, flags, {
     headerNav: BuyerCapsuleNavLinks({
       activePath: context?.path ?? window.location.pathname,
       className: "byrm-header__nav",
-      resolveCatalogTarget: () => publicContextService.catalogPath(),
+      resolveCatalogTarget: () => catalogTarget || publicContextService.catalogPath(),
       onNavigate: (path) => {
         if (!isAuthenticated || authStore.role() !== "buyer") {
           router.navigate(publicLoginPath());
@@ -1335,6 +1353,20 @@ function effectivePrice(car) {
   const discount = Number(car.price_discount ?? 0);
   const cash = Number(car.price_cash ?? 0);
   return discount > 0 && discount < cash ? discount : cash;
+}
+
+function isExampleCatalogRoute(context) {
+  const name = String(context?.name ?? context?.route?.name ?? "");
+  return name === "public.example-catalog" || isExampleCatalogPath(context?.path);
+}
+
+function exampleCatalogIdentity() {
+  return {
+    id: 0,
+    name: brandConfig.appName,
+    logoUrl: CARLYNK_WHITE_LOGO_URL,
+    headerColor: "",
+  };
 }
 
 function isLandingRoute(context) {

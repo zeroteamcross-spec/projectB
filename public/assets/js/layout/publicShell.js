@@ -32,6 +32,18 @@ function bareShowroomSlugFromPath(path) {
   return match && !RESERVED_ROOT_WORD_PATTERN.test(match[1]) ? match[1] : "";
 }
 
+/**
+ * Katalog contoh (tombol "Contoh Katalog" di landing). Isinya mobil dari semua
+ * showroom, tetapi tampilannya memakai desain katalog showroom: header shell
+ * disembunyikan dan menu bawah HP ikut tampil, sama seperti "/{slug}".
+ */
+export const EXAMPLE_CATALOG_PATH = "/contoh-katalog";
+
+export function isExampleCatalogPath(path) {
+  const value = String(path ?? "").split("?", 1)[0].replace(/\/+$/, "");
+  return value === EXAMPLE_CATALOG_PATH;
+}
+
 // Segmen sesudah slug yang milik halaman showroom sendiri, bukan slug
 // marketing -- sama dengan SHOWROOM_SUBPATH_RESERVED di modules/public/routes.js.
 const SHOWROOM_SUBPATH_RESERVED = Object.freeze(["cars", "transactions", "login"]);
@@ -215,14 +227,15 @@ export class PublicShell {
     const isShowroomPage = /^\/(?:s|showrooms)\/[^/]+/.test(currentPath)
       || Boolean(bareShowroomSlugFromPath(currentPath))
       || Boolean(isCustomDomainShowroomPage);
-    const showMobileFooter = !isLoginPath(currentPath) && (isBuyerLoggedIn || isShowroomPage);
+    const isExampleCatalogPage = isExampleCatalogPath(currentPath);
+    const showMobileFooter = !isLoginPath(currentPath) && (isBuyerLoggedIn || isShowroomPage || isExampleCatalogPage);
 
     if (this.headerNode) {
       // Selama status login belum dicek, header (logo + Login) belum
       // ditampilkan: bagi yang sudah login header ini disembunyikan, jadi
       // menampilkannya dulu membuatnya berkedip.
       const authChecked = this.store?.get("auth.checked", true) ?? true;
-      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath));
+      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath) || isExampleCatalogPage);
       this.headerNode.classList.toggle("sm:block", false);
     }
 
@@ -232,6 +245,9 @@ export class PublicShell {
         const activePath = window.location.pathname || "/";
         const footer = BuyerMobileFooterNav({
           activePath,
+          // Di katalog contoh, menu Katalog menandai halaman ini sendiri,
+          // seperti di katalog showroom.
+          ...(isExampleCatalogPage ? { resolveCatalogTarget: () => EXAMPLE_CATALOG_PATH } : {}),
           onNavigate: (path) => {
             if (!isBuyerLoggedIn) {
               navigateTo(loginHashForShowroomRoute() ?? loginHashForCurrentHost());
