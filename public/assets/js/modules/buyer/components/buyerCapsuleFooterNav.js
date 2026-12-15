@@ -61,7 +61,7 @@ function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPre
   link.addEventListener("click", (event) => {
     event.preventDefault();
     if (item.action === "whatsapp") {
-      startWhatsAppChat();
+      openWhatsAppForm();
       return;
     }
     const destination = getTarget();
@@ -110,43 +110,10 @@ const WHATSAPP_CONTACT_STORAGE_KEY = "carlynk.whatsappContact";
  * Tombol Pesan: popup kecil berisi Nama dan Nmr WA pengunjung, lalu
  * WhatsApp showroom dibuka dengan pesan yang membawa data itu. Isiannya
  * dicatat sebagai Data Pelanggan showroom tujuan (dasbor pemilik showroom).
- * Popup hanya muncul sekali per browser: setelah diisi, tombol Pesan langsung
- * membuka WhatsApp dengan nama dan nomor yang sama. Buyer yang login langsung
- * terisi dari profilnya.
+ * Popup selalu muncul, sudah terisi nama dan nomor terakhir yang diisi di
+ * browser ini (tetap bisa diubah). Yang belum pernah mengisi: buyer yang
+ * login terisi dari profilnya.
  */
-let chatStarting = false;
-
-function startWhatsAppChat() {
-  const saved = savedWhatsAppContact();
-  if (!saved) {
-    openWhatsAppForm();
-    return;
-  }
-  // Ketukan beruntun tidak membuka WhatsApp (dan mencatat chat) dua kali.
-  if (chatStarting) {
-    return;
-  }
-  chatStarting = true;
-  window.setTimeout(() => {
-    chatStarting = false;
-  }, 2000);
-
-  // Desktop: tab baru dibuka di dalam klik supaya tidak diblokir.
-  const mobile = isMobileDevice();
-  const popup = mobile ? null : window.open("", "_blank");
-  resolveBuyerWhatsAppTarget()
-    .catch(() => null)
-    .then((target) => {
-      const chat = whatsAppChat(target, saved);
-      if (!chat) {
-        popup?.close();
-        showToast("Nomor WhatsApp showroom belum tersedia.", { type: "info", key: "buyer-whatsapp-missing" });
-        return;
-      }
-      recordCustomerContact(target, saved);
-      openWhatsAppChat(chat, { mobile, popup });
-    });
-}
 
 function savedWhatsAppContact() {
   try {
@@ -244,6 +211,7 @@ function openWhatsAppForm() {
   // jendela WhatsApp bisa langsung dibuka tanpa diblokir browser.
   const targetPromise = resolveBuyerWhatsAppTarget().catch(() => null);
   const user = authStore.isAuthenticated() ? authStore.user() : null;
+  const saved = savedWhatsAppContact();
 
   const form = document.createElement("form");
   form.id = "byr_whatsapp_form";
@@ -253,14 +221,14 @@ function openWhatsAppForm() {
   const name = waField({
     id: "byr_whatsapp_name_input",
     label: "Nama",
-    value: String(user?.name ?? user?.full_name ?? "").trim(),
+    value: saved ? saved.name : String(user?.name ?? user?.full_name ?? "").trim(),
     placeholder: "Nama Anda",
     autocomplete: "name",
   });
   const phone = waField({
     id: "byr_whatsapp_phone_input",
     label: "Nmr WA",
-    value: String(user?.phone_number ?? user?.phone ?? "").trim(),
+    value: saved ? saved.phone : String(user?.phone_number ?? user?.phone ?? "").trim(),
     placeholder: "Contoh: 0812 3456 7890",
     autocomplete: "tel",
     type: "tel",
@@ -330,7 +298,17 @@ function openWhatsAppForm() {
     footer: null,
     panelId: "byr_whatsapp_modal_panel",
   });
-  requestAnimationFrame(() => (name.input.value ? phone.input : name.input).focus());
+  // Sudah terisi lengkap: fokus ke tombol, supaya keyboard HP tidak muncul
+  // menutupi tombol Lanjut. Belum lengkap: fokus ke kolom yang masih kosong.
+  requestAnimationFrame(() => {
+    if (!name.input.value) {
+      name.input.focus();
+    } else if (!phone.input.value) {
+      phone.input.focus();
+    } else {
+      submit.focus();
+    }
+  });
 }
 
 function waField({ id, label, value = "", placeholder = "", autocomplete = "", type = "text", inputMode = "" }) {
