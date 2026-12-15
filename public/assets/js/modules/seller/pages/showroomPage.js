@@ -333,7 +333,7 @@ function customDomainCard(showroom, runtime) {
     const availabilityButton = Button({
       id: "slrsr_custom_domain_availability_button",
       label: runtime.checkingAvailability ? "Memeriksa..." : "Cek Ketersediaan",
-      variant: "secondary",
+      variant: "ghost",
       disabled: runtime.savingDomain || runtime.checkingAvailability,
       onClick: () => checkCustomDomainAvailabilityAction(
         showroom.id,
@@ -341,6 +341,8 @@ function customDomainCard(showroom, runtime) {
       ),
     });
     availabilityButton.type = "button";
+    // Tombol utama kartu ini adalah "Daftarkan Domain".
+    availabilityButton.classList.add("slrs-btn-quiet");
     form.append(availabilityButton, submit);
 
     form.addEventListener("submit", (event) => {

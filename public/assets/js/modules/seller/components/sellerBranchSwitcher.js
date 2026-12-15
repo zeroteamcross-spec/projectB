@@ -77,7 +77,7 @@ export function SellerBranchSwitcher() {
       note: branches.length > 1
         ? "Pilih cabang yang ingin Anda kelola."
         : "Paket Anda mendukung lebih dari satu cabang.",
-      aside: ShowroomPill(`${branches.length} cabang`),
+      aside: textNode("span", "slrs-count", `${branches.length} cabang`),
     });
 
     const grid = document.createElement("div");
