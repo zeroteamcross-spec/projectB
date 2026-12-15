@@ -33,12 +33,15 @@ class GoogleAuthService
 
     private ShowroomRepository $showrooms;
 
+    private ?EmailVerificationService $emailVerification;
+
     public function __construct(
         PDO $pdo,
         GoogleAuthRepository $repository,
         AuthTokenRepository $tokens,
         GoogleOAuthSessionRepository $oauthSessions,
-        ShowroomRepository $showrooms
+        ShowroomRepository $showrooms,
+        ?EmailVerificationService $emailVerification = null
     )
     {
         $this->pdo = $pdo;
@@ -46,6 +49,7 @@ class GoogleAuthService
         $this->tokens = $tokens;
         $this->oauthSessions = $oauthSessions;
         $this->showrooms = $showrooms;
+        $this->emailVerification = $emailVerification;
     }
 
     public function status(?string $completionToken = null): array
@@ -569,6 +573,24 @@ class GoogleAuthService
         }
 
         $existing = $this->repository->findUserByEmail((string) $profile['provider_email']);
+
+        // Pendaftaran showroom yang emailnya belum dikonfirmasi tidak
+        // disambungkan ke Google: passwordnya dibuat oleh siapa pun yang
+        // mendaftar, belum tentu pemilik email ini. Lewat 24 jam (dan belum
+        // membayar) pendaftaran itu dihapus dan email ini bebas dipakai lagi.
+        if ($existing && EmailVerificationService::isPending($existing)) {
+            $released = $this->emailVerification !== null
+                && $this->emailVerification->releaseStaleRegistrationForEmail((string) $existing['email']);
+
+            if (! $released) {
+                throw new ForbiddenException(
+                    'Email ini sedang menunggu konfirmasi pendaftaran showroom. Masuk dengan email dan password '
+                    . 'pendaftaran itu lalu masukkan kode dari email, atau daftar lagi setelah batas 24 jam lewat.'
+                );
+            }
+
+            $existing = null;
+        }
 
         if ($existing) {
             $this->ensureRoleMatches($existing, $role);

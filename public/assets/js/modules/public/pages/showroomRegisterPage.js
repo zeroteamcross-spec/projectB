@@ -10,6 +10,7 @@ import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
+import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
 import { subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/subscriptionPricing.js";
@@ -83,6 +84,10 @@ export function ShowroomRegisterPage() {
     paymentMethodTab: "midtrans",
     midtransShowroom: null,
     midtransPanelWidget: null,
+    // Selama email belum dikonfirmasi: { email, password, state }. Password
+    // hanya disimpan di memori untuk kirim ulang/ganti email, lalu dibuang.
+    verification: null,
+    verificationWidget: null,
   };
 
   const getBackgroundVideoLayer = () => {
@@ -104,16 +109,20 @@ export function ShowroomRegisterPage() {
       rerender(context);
 
       try {
-        await authService.register({ ...payload, role: "seller" });
+        const response = await authService.register({ ...payload, role: "seller" });
         state.registered = {
           showroomName: payload.showroom.name,
           slug: payload.showroom.slug,
           email: payload.email,
         };
-        // register() masuk juga sekalian (lihat AuthService::register() --
-        // seller boleh login walau masih pending approval), jadi endpoint
-        // showroom yang butuh sesi aktif (dipakai confirmPlan() di bawah)
-        // sudah bisa dipanggil sekarang, tanpa langkah login terpisah.
+        delete state.draft.password;
+        // Sesi baru ada setelah kode dari email dimasukkan (lihat
+        // AuthService::confirmEmailVerification()). Sampai saat itu halaman ini
+        // hanya menampilkan langkah "Cek email Anda".
+        const verification = response?.data?.email_verification ?? null;
+        if (verification?.required) {
+          state.verification = { email: payload.email, password: payload.password, state: verification };
+        }
         if (!state.plans.length) {
           state.planConfirmed = true;
           state.paymentSubmitted = true;
@@ -132,6 +141,33 @@ export function ShowroomRegisterPage() {
     },
     updateDraft(patch) {
       Object.assign(state.draft, patch);
+    },
+    handleEmailConfirmed(context, user) {
+      // Cookie sesi sudah dipasang server dan authStore sudah diisi, jadi
+      // pilihan paket (updateMine) bisa langsung dipakai.
+      releaseVerificationPanel(state);
+      state.verification = null;
+      if (state.registered && user?.email) {
+        state.registered.email = user.email;
+      }
+      rerender(context);
+    },
+    handleRegistrationEmailChanged(email) {
+      if (state.verification) {
+        state.verification.email = email;
+      }
+      if (state.registered) {
+        state.registered.email = email;
+      }
+      state.draft.email = email;
+    },
+    restartRegistration(context) {
+      releaseVerificationPanel(state);
+      state.verification = null;
+      state.registered = null;
+      state.error = "";
+      state.fieldErrors = {};
+      rerender(context);
     },
     selectPlan(context, planId) {
       state.selectedPlanId = planId;
@@ -270,6 +306,7 @@ export function ShowroomRegisterPage() {
       backgroundVideoLayer = null;
       state.midtransPanelWidget?.dispose?.();
       state.midtransPanelWidget = null;
+      releaseVerificationPanel(state);
       root = null;
     },
   });
@@ -293,6 +330,9 @@ export function ShowroomRegisterPage() {
     if (!pageState.registered) {
       releaseMidtransPanel(pageState);
       frame.append(registerPanel(pageState, actions, context));
+    } else if (pageState.verification) {
+      releaseMidtransPanel(pageState);
+      frame.append(verificationPanel(pageState, actions, context));
     } else if (!pageState.planConfirmed) {
       releaseMidtransPanel(pageState);
       frame.append(plansPanel(pageState, actions, context));
@@ -918,6 +958,31 @@ function successPanel(state, actions, context) {
 function releaseMidtransPanel(state) {
   state.midtransPanelWidget?.dispose?.();
   state.midtransPanelWidget = null;
+}
+
+/**
+ * Langkah "Cek email Anda". Panelnya dibuat sekali dan dipakai ulang di setiap
+ * render, supaya kode yang sedang diketik dan hitung mundurnya tidak hilang.
+ */
+function verificationPanel(state, actions, context) {
+  if (!state.verificationWidget) {
+    state.verificationWidget = EmailVerificationPanel({
+      idPrefix: "shr_register_verify",
+      credentials: { email: state.verification.email, password: state.verification.password },
+      state: state.verification.state,
+      className: "rounded-[2rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6",
+      onConfirmed: (user) => actions.handleEmailConfirmed(context, user),
+      onEmailChanged: (email) => actions.handleRegistrationEmailChanged(email),
+      onRestart: () => actions.restartRegistration(context),
+    });
+  }
+
+  return state.verificationWidget.element;
+}
+
+function releaseVerificationPanel(state) {
+  state.verificationWidget?.dispose?.();
+  state.verificationWidget = null;
 }
 
 function detailRow(label, value, { copyValue = null, copyLabel = "Salin" } = {}) {

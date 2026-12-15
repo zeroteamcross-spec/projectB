@@ -125,7 +125,9 @@ class ShowroomRegistrationEmailTest extends TestCase
     {
         $pdo = $this->database();
         $mailer = $this->fakeMailer();
-        $result = $this->authService($pdo, $mailer)->register($this->sellerPayload());
+        // Pendaftaran mandiri mengirim email ini setelah emailnya dikonfirmasi
+        // (EmailVerificationTest); akun buatan super admin langsung saat dibuat.
+        $result = $this->authService($pdo, $mailer)->register($this->sellerPayload(), ['email_verified' => true]);
 
         $this->assertSame('pending', $result['user']['account_status'] ?? 'pending');
         $this->assertSame(1, count($mailer->sent), 'Seller registration must send exactly one email.');
@@ -148,10 +150,9 @@ class ShowroomRegistrationEmailTest extends TestCase
     private function sellerRegistrationSucceedsWhenEmailFails(): void
     {
         $pdo = $this->database();
-        $result = $this->authService($pdo, $this->fakeMailer('Connection refused'))->register($this->sellerPayload());
+        $result = $this->authService($pdo, $this->fakeMailer('Connection refused'))->register($this->sellerPayload(), ['email_verified' => true]);
 
         $this->assertNotNull($result['user'] ?? null, 'Registration must succeed even when SMTP fails.');
-        $this->assertNotNull($result['remember_token'] ?? null, 'Seller still gets a session after a failed email.');
         $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM showrooms')->fetchColumn());
 
         $log = $pdo->query('SELECT * FROM email_logs')->fetch();
@@ -255,6 +256,7 @@ class ShowroomRegistrationEmailTest extends TestCase
             name TEXT NOT NULL,
             phone_number TEXT NULL,
             email TEXT NULL,
+            email_verified_at TEXT NULL DEFAULT CURRENT_TIMESTAMP,
             password_hash TEXT NULL,
             address TEXT NULL,
             account_status TEXT NOT NULL,

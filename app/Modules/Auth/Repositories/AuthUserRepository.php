@@ -92,18 +92,26 @@ class AuthUserRepository
         return $user ?: null;
     }
 
+    /**
+     * email_verified_at hanya ikut ditulis bila pemanggil menyebutnya. Tanpa
+     * itu kolom memakai DEFAULT-nya (waktu pembuatan = sudah terkonfirmasi);
+     * pendaftaran showroom mandiri mengirim NULL supaya wajib konfirmasi email.
+     */
     public function createUser(array $data): int
     {
+        $withVerification = array_key_exists('email_verified_at', $data);
         $stmt = $this->pdo->prepare(
             'INSERT INTO users
                 (role, name, phone_number, email, password_hash, address, account_status,
-                 otp_code, otp_expires_at, security_key, is_approved, created_at, updated_at)
+                 otp_code, otp_expires_at, security_key, is_approved, created_at, updated_at'
+                . ($withVerification ? ', email_verified_at' : '') . ')
              VALUES
                 (:role, :name, :phone_number, :email, :password_hash, :address, :account_status,
-                 :otp_code, :otp_expires_at, :security_key, :is_approved, :created_at, :updated_at)'
+                 :otp_code, :otp_expires_at, :security_key, :is_approved, :created_at, :updated_at'
+                . ($withVerification ? ', :email_verified_at' : '') . ')'
         );
 
-        $stmt->execute([
+        $values = [
             'role' => $data['role'],
             'name' => $data['name'],
             'phone_number' => $data['phone_number'] ?? null,
@@ -117,9 +125,134 @@ class AuthUserRepository
             'is_approved' => $data['is_approved'],
             'created_at' => $data['created_at'],
             'updated_at' => $data['updated_at'] ?? null,
-        ]);
+        ];
+
+        if ($withVerification) {
+            $values['email_verified_at'] = $data['email_verified_at'];
+        }
+
+        $stmt->execute($values);
 
         return (int) $this->pdo->lastInsertId();
+    }
+
+    public function markEmailVerified(int $userId, string $now): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE users
+             SET email_verified_at = :verified_at, updated_at = :updated_at
+             WHERE id = :id
+             AND email_verified_at IS NULL'
+        );
+        $stmt->execute([
+            'verified_at' => $now,
+            'updated_at' => $now,
+            'id' => $userId,
+        ]);
+    }
+
+    public function updateEmail(int $userId, string $email, string $now): void
+    {
+        $stmt = $this->pdo->prepare('UPDATE users SET email = :email, updated_at = :updated_at WHERE id = :id');
+        $stmt->execute([
+            'email' => $email,
+            'updated_at' => $now,
+            'id' => $userId,
+        ]);
+    }
+
+    public function findShowroomOwnerIdBySlug(string $slug): ?int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT user_id FROM showrooms WHERE slug = :slug AND deleted_at IS NULL LIMIT 1'
+        );
+        $stmt->execute(['slug' => $slug]);
+        $ownerId = $stmt->fetchColumn();
+
+        return $ownerId !== false ? (int) $ownerId : null;
+    }
+
+    /**
+     * Nama dan slug showroom pertama milik user ini, untuk email pendaftaran.
+     */
+    public function findShowroomSummaryByUserId(int $userId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT name, slug FROM showrooms WHERE user_id = :user_id AND deleted_at IS NULL ORDER BY id ASC LIMIT 1'
+        );
+        $stmt->execute(['user_id' => $userId]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /**
+     * Menghapus pendaftaran showroom yang emailnya tidak pernah dikonfirmasi:
+     * akun seller, showroom-nya, kode konfirmasi, dan token sesinya.
+     *
+     * Syaratnya diperiksa ulang di dalam transaksi. Showroom yang sudah
+     * memilih status bayar selain "unpaid" tidak disentuh, dan data lain yang
+     * masih menunjuk ke akun ini (mobil, riwayat bayar, dan seterusnya)
+     * membuat foreign key menolak penghapusan -- keduanya berakhir false,
+     * bukan exception, sehingga pemanggil cukup memperlakukan email/slug itu
+     * sebagai masih terpakai.
+     */
+    public function deleteUnverifiedRegistration(int $userId): bool
+    {
+        $ownsTransaction = ! $this->pdo->inTransaction();
+
+        try {
+            if ($ownsTransaction) {
+                $this->pdo->beginTransaction();
+            }
+
+            $user = $this->pdo->prepare(
+                "SELECT id FROM users
+                 WHERE id = :id
+                 AND role = 'seller'
+                 AND email_verified_at IS NULL
+                 AND deleted_at IS NULL"
+            );
+            $user->execute(['id' => $userId]);
+
+            $paid = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM showrooms
+                 WHERE user_id = :user_id
+                 AND subscription_payment_status IS NOT NULL
+                 AND subscription_payment_status <> 'unpaid'"
+            );
+            $paid->execute(['user_id' => $userId]);
+
+            if ($user->fetchColumn() === false || (int) $paid->fetchColumn() > 0) {
+                if ($ownsTransaction) {
+                    $this->pdo->rollBack();
+                }
+
+                return false;
+            }
+
+            foreach ([
+                'DELETE FROM email_verification_codes WHERE user_id = :id',
+                'DELETE FROM user_auth_tokens WHERE user_id = :id',
+                'DELETE FROM showrooms WHERE user_id = :id',
+                'DELETE FROM users WHERE id = :id',
+            ] as $sql) {
+                $this->pdo->prepare($sql)->execute(['id' => $userId]);
+            }
+
+            if ($ownsTransaction) {
+                $this->pdo->commit();
+            }
+
+            return true;
+        } catch (PDOException $exception) {
+            if ($ownsTransaction && $this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            error_log(sprintf('[auth] pendaftaran #%d yang kedaluwarsa tidak bisa dihapus: %s', $userId, $exception->getMessage()));
+
+            return false;
+        }
     }
 
     /**

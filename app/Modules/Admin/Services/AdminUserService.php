@@ -50,13 +50,14 @@ class AdminUserService
      * Bedanya satu: akun yang dibuat super admin langsung aktif dan disetujui.
      * Pendaftaran mandiri sengaja menunggu approval, tapi di sini approval-nya
      * sudah terjadi -- yang membuat akunnya justru orang yang berwenang
-     * menyetujui.
+     * menyetujui. Untuk alasan yang sama emailnya tidak perlu dikonfirmasi
+     * lewat kode seperti pendaftaran mandiri.
      */
     public function createAccount(array $actor, array $data): array
     {
         AuthPolicy::requireSuperAdmin($actor);
 
-        $hasil = $this->authService->register($data);
+        $hasil = $this->authService->register($data, ['email_verified' => true]);
         $userId = (int) ($hasil['user']['id'] ?? 0);
 
         if ($userId > 0) {

@@ -17,11 +17,14 @@ use DateInterval;
 use DateTimeImmutable;
 use PDO;
 use PDOException;
+use RuntimeException;
 use Throwable;
 
 class AuthService
 {
     private const SHOWROOM_SLUG_MIN_LENGTH = 3;
+
+    private const REGISTRATION_EXPIRED_MESSAGE = 'Batas konfirmasi email 24 jam sudah lewat, jadi pendaftaran ini tidak berlaku lagi. Silakan daftar ulang dengan email yang sama.';
 
     private const SHOWROOM_SLUG_MAX_LENGTH = 80;
 
@@ -37,13 +40,16 @@ class AuthService
 
     private ?LoginThrottle $loginThrottle;
 
+    private ?EmailVerificationService $emailVerification;
+
     public function __construct(
         PDO $pdo,
         AuthUserRepository $users,
         AuthTokenRepository $tokens,
         ShowroomRepository $showrooms,
         ?ShowroomRegistrationEmailService $registrationEmails = null,
-        ?LoginThrottle $loginThrottle = null
+        ?LoginThrottle $loginThrottle = null,
+        ?EmailVerificationService $emailVerification = null
     ) {
         $this->pdo = $pdo;
         $this->users = $users;
@@ -51,15 +57,25 @@ class AuthService
         $this->showrooms = $showrooms;
         $this->registrationEmails = $registrationEmails;
         $this->loginThrottle = $loginThrottle;
+        $this->emailVerification = $emailVerification;
     }
 
-    public function register(array $data): array
+    /**
+     * Pendaftaran showroom mandiri wajib mengonfirmasi email dengan kode 6
+     * angka sebelum bisa memilih paket, membayar, dan login (lihat
+     * EmailVerificationService). Akun yang dibuat super admin melewati
+     * langkah itu lewat $options['email_verified'].
+     */
+    public function register(array $data, array $options = []): array
     {
-        if ($this->users->emailExists($data['email'])) {
-            throw new ValidationException([
-                'email' => 'Email sudah digunakan',
-            ]);
+        $data['email'] = trim((string) ($data['email'] ?? ''));
+        $requiresVerification = $data['role'] === 'seller' && empty($options['email_verified']);
+
+        if ($this->emailVerification !== null) {
+            $this->emailVerification->releaseStaleRegistrationForEmail($data['email']);
         }
+
+        $this->ensureEmailAvailable($data['email']);
 
         $now = date('Y-m-d H:i:s');
         $accountStatus = $data['role'] === 'buyer' ? 'active' : 'pending';
@@ -71,7 +87,7 @@ class AuthService
         try {
             $this->pdo->beginTransaction();
 
-            $userId = $this->users->createUser([
+            $userData = [
                 'role' => $data['role'],
                 'name' => $data['name'],
                 'phone_number' => $data['phone_number'] ?? null,
@@ -81,7 +97,13 @@ class AuthService
                 'account_status' => $accountStatus,
                 'is_approved' => $isApproved,
                 'created_at' => $now,
-            ]);
+            ];
+
+            if ($requiresVerification) {
+                $userData['email_verified_at'] = null;
+            }
+
+            $userId = $this->users->createUser($userData);
 
             if ($data['role'] === 'seller') {
                 $showroom = $data['showroom'];
@@ -98,7 +120,12 @@ class AuthService
 
             // Two registrations can pass the availability check and still collide
             // on the unique index. Surface that as the same validation error
-            // instead of a 500.
+            // instead of a 500. The email check goes first: the slug check only
+            // looks for "slug" in the message, which an email address can contain.
+            if ($this->isEmailConflict($exception)) {
+                throw new ValidationException(['email' => 'Email sudah digunakan']);
+            }
+
             if ($showroomSlug !== null && $this->isShowroomSlugConflict($exception)) {
                 throw $this->showroomSlugTakenException($showroomSlug);
             }
@@ -107,6 +134,20 @@ class AuthService
         }
 
         $user = $this->users->findById($userId);
+        $result = [
+            'user' => $this->serializeUser($user),
+        ];
+
+        // Belum ada sesi: pendaftar baru bisa masuk setelah memasukkan kode
+        // dari email (confirmEmailVerification()). Email "pendaftaran
+        // diterima" juga baru dikirim saat itu, ke alamat yang sudah terbukti.
+        if ($requiresVerification) {
+            $result['email_verification'] = $this->emailVerification !== null && is_array($user)
+                ? $this->emailVerification->issueAfterRegistration($user)
+                : null;
+
+            return $result;
+        }
 
         if ($data['role'] === 'seller') {
             $this->notifyShowroomRegistered(is_array($user) ? $user : [], [
@@ -115,20 +156,166 @@ class AuthService
             ]);
         }
 
-        $result = [
-            'user' => $this->serializeUser($user),
-        ];
+        return $result;
+    }
 
-        // Seller boleh login walau masih pending approval (lihat
-        // canAuthenticate()), jadi begitu daftar langsung diberi sesi supaya
-        // bisa lanjut memilih paket harga (showroomRegisterPage.js) tanpa
-        // langkah login terpisah. Peran lain tetap harus login manual seperti
-        // biasa.
-        if ($data['role'] === 'seller') {
-            $result['remember_token'] = $this->issueRememberToken($userId);
+    /**
+     * Kode dari email cocok: email ditandai terkonfirmasi, pendaftar langsung
+     * masuk untuk melanjutkan ke pilihan paket, dan menerima email
+     * "pendaftaran showroom diterima".
+     */
+    public function confirmEmailVerification(array $data): array
+    {
+        $user = $this->authenticateCredentials((string) ($data['email'] ?? ''), (string) ($data['password'] ?? ''));
+        $this->ensurePendingRegistration($user);
+        $this->verificationService()->verify($user, (string) ($data['code'] ?? ''));
+
+        $user = $this->users->findById((int) $user['id']) ?? $user;
+        $this->ensureCanAuthenticate($user);
+        $this->notifyShowroomRegistered($user, $this->users->findShowroomSummaryByUserId((int) $user['id']) ?? []);
+
+        return [
+            'user' => $this->serializeUser($user),
+            'remember_token' => $this->issueRememberToken((int) $user['id']),
+        ];
+    }
+
+    public function resendEmailVerification(array $data): array
+    {
+        $user = $this->authenticateCredentials((string) ($data['email'] ?? ''), (string) ($data['password'] ?? ''));
+        $this->ensurePendingRegistration($user);
+
+        return [
+            'email_verification' => $this->verificationService()->issue($user),
+        ];
+    }
+
+    /**
+     * Pendaftar salah mengetik email: alamatnya diganti, kode lama dicabut,
+     * dan kode baru dikirim ke alamat yang baru.
+     */
+    public function changeRegistrationEmail(array $data): array
+    {
+        $user = $this->authenticateCredentials((string) ($data['email'] ?? ''), (string) ($data['password'] ?? ''));
+        $this->ensurePendingRegistration($user);
+
+        $newEmail = trim((string) ($data['new_email'] ?? ''));
+        $changed = strcasecmp($newEmail, (string) ($user['email'] ?? '')) !== 0;
+
+        if ($changed) {
+            $this->verificationService()->releaseStaleRegistrationForEmail($newEmail);
+
+            if ($this->users->emailExists($newEmail)) {
+                throw new ValidationException(['new_email' => 'Email sudah digunakan.']);
+            }
+
+            try {
+                $this->users->updateEmail((int) $user['id'], $newEmail, date('Y-m-d H:i:s'));
+            } catch (PDOException $exception) {
+                if ($this->isEmailConflict($exception)) {
+                    throw new ValidationException(['new_email' => 'Email sudah digunakan.']);
+                }
+
+                throw $exception;
+            }
+
+            $user = $this->users->findById((int) $user['id']) ?? $user;
         }
 
-        return $result;
+        // Alamat baru belum pernah menerima kode, jadi jeda kirim ulang hanya
+        // berlaku bila alamatnya sama. Batas jumlah kode tetap berlaku.
+        return [
+            'email_verification' => $this->verificationService()->issue($user, ! $changed),
+        ];
+    }
+
+    private function ensureEmailAvailable(string $email): void
+    {
+        $existing = $this->users->findByEmail($email);
+
+        if ($existing === null) {
+            return;
+        }
+
+        if (EmailVerificationService::isPending($existing) && ! EmailVerificationService::isExpired($existing)) {
+            $message = 'Email ini sudah dipakai mendaftar dan masih menunggu konfirmasi. Masuk dengan email dan password '
+                . 'pendaftaran itu untuk memasukkan kodenya, atau daftar lagi setelah batas 24 jam lewat.';
+
+            throw new ValidationException(['email' => $message], 'Email sudah digunakan', ['email_verification_pending' => true]);
+        }
+
+        throw new ValidationException([
+            'email' => 'Email sudah digunakan',
+        ]);
+    }
+
+    /**
+     * Endpoint konfirmasi email tidak punya sesi, jadi setiap permintaan
+     * membuktikan diri dengan email dan password pendaftaran, dengan batas
+     * percobaan yang sama seperti login.
+     */
+    private function authenticateCredentials(string $email, string $password): array
+    {
+        $email = trim($email);
+        $user = $email !== '' ? $this->users->findByEmail($email) : null;
+        $throttleKey = $user ? 'user:' . $user['id'] : 'identifier:' . strtolower($email);
+
+        if ($this->loginThrottle !== null) {
+            $this->loginThrottle->hit($throttleKey);
+        }
+
+        if (! $user || ! password_verify($password, (string) ($user['password_hash'] ?? ''))) {
+            throw new UnauthorizedException('Email atau password salah.');
+        }
+
+        if ($this->loginThrottle !== null) {
+            $this->loginThrottle->clear($throttleKey);
+        }
+
+        return $user;
+    }
+
+    private function ensurePendingRegistration(array $user): void
+    {
+        if (! EmailVerificationService::isPending($user)) {
+            $message = 'Email akun ini sudah dikonfirmasi. Silakan masuk.';
+
+            throw new ValidationException(['email' => $message], $message, ['email_already_verified' => true]);
+        }
+
+        if (EmailVerificationService::isExpired($user)) {
+            throw new ForbiddenException(self::REGISTRATION_EXPIRED_MESSAGE, [], [
+                'email_verification_required' => true,
+                'email_verification_expired' => true,
+            ]);
+        }
+    }
+
+    private function emailVerificationRequired(array $user): ForbiddenException
+    {
+        $state = $this->emailVerification !== null
+            ? $this->emailVerification->state($user)
+            : ['email' => $user['email'] ?? null, 'expired' => EmailVerificationService::isExpired($user)];
+        $expired = (bool) ($state['expired'] ?? false);
+
+        return new ForbiddenException(
+            $expired ? self::REGISTRATION_EXPIRED_MESSAGE : 'Email belum dikonfirmasi. Masukkan kode 6 angka yang kami kirim ke email Anda.',
+            [],
+            [
+                'email_verification_required' => true,
+                'email_verification_expired' => $expired,
+                'email_verification' => $state,
+            ]
+        );
+    }
+
+    private function verificationService(): EmailVerificationService
+    {
+        if ($this->emailVerification === null) {
+            throw new RuntimeException('Layanan konfirmasi email belum tersedia.');
+        }
+
+        return $this->emailVerification;
     }
 
     /**
@@ -383,6 +570,10 @@ class AuthService
 
     private function ensureCanAuthenticate(array $user): void
     {
+        if (EmailVerificationService::isPending($user)) {
+            throw $this->emailVerificationRequired($user);
+        }
+
         if (! $this->canAuthenticate($user)) {
             if (($user['account_status'] ?? null) === 'suspended') {
                 throw new ForbiddenException('Akun Anda sedang disuspended.');
@@ -399,6 +590,10 @@ class AuthService
     {
         $status = $user['account_status'] ?? null;
         $role = $user['role'] ?? null;
+
+        if (EmailVerificationService::isPending($user)) {
+            return false;
+        }
 
         if ($role === 'seller') {
             return $status !== 'suspended';
@@ -434,11 +629,21 @@ class AuthService
             ]);
         }
 
-        if ($this->users->showroomSlugExists($slug)) {
+        if ($this->users->showroomSlugExists($slug) && ! $this->releaseStaleSlug($slug)) {
             throw $this->showroomSlugTakenException($slug);
         }
 
         return $slug;
+    }
+
+    /**
+     * Alamat halaman yang dipegang pendaftaran lewat 24 jam tanpa konfirmasi
+     * (dan belum membayar) boleh dipakai lagi; pendaftaran lamanya dihapus.
+     */
+    private function releaseStaleSlug(string $slug): bool
+    {
+        return $this->emailVerification !== null
+            && $this->emailVerification->releaseStaleRegistrationForSlug($slug);
     }
 
     private function showroomSlugTakenException(string $slug): ValidationException
@@ -465,6 +670,17 @@ class AuthService
         }
 
         return null;
+    }
+
+    private function isEmailConflict(Throwable $exception): bool
+    {
+        if (! $exception instanceof PDOException || ($exception->errorInfo[0] ?? null) !== '23000') {
+            return false;
+        }
+
+        $message = $exception->getMessage();
+
+        return stripos($message, 'uq_users_email') !== false || stripos($message, 'users.email') !== false;
     }
 
     private function isShowroomSlugConflict(Throwable $exception): bool

@@ -2,10 +2,12 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { authStore } from "../../../state/authStore.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVideo.js";
+import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { roleSpecificLoginService } from "../services/roleSpecificLoginService.js";
+import { emailVerificationFromError } from "../services/emailVerificationService.js";
 import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
 import { hostForRole, currentHost } from "../../../core/roleHosts.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
@@ -23,6 +25,11 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     // Diisi ulang setelah login gagal supaya tidak perlu diketik lagi.
     // Password sengaja tidak disimpan.
     identifier: "",
+    // Pendaftaran showroom yang emailnya belum dikonfirmasi: { email,
+    // password, state }. Hanya di sini password ditahan di memori, selama
+    // panel kode terbuka, untuk kirim ulang atau ganti email.
+    verification: null,
+    verificationWidget: null,
   };
 
   const getBackgroundVideoLayer = () => {
@@ -40,6 +47,7 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
       state.error = "";
       state.fieldErrors = {};
       state.identifier = "";
+      closeVerification(state);
     },
     mount(context) {
       root = document.createElement("div");
@@ -53,8 +61,59 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     dispose() {
       backgroundVideoLayer?.dispose?.();
       backgroundVideoLayer = null;
+      closeVerification(state);
     },
   });
+}
+
+function closeVerification(state) {
+  state.verificationWidget?.dispose?.();
+  state.verificationWidget = null;
+  state.verification = null;
+}
+
+/**
+ * Panel kode konfirmasi email, dibuat sekali selama pendaftar berada di
+ * langkah ini supaya kode yang sedang diketik tidak hilang saat render ulang.
+ */
+function verificationPanel(context, config, state, root, getBackgroundVideoLayer) {
+  if (!state.verificationWidget) {
+    const rerender = () => render(root, context, config, state, getBackgroundVideoLayer);
+    state.verificationWidget = EmailVerificationPanel({
+      idPrefix: `role_login_${config.slug}_verify`,
+      credentials: { email: state.verification.email, password: state.verification.password },
+      state: state.verification.state,
+      className: "relative overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/80 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6",
+      onConfirmed: (user) => {
+        closeVerification(state);
+        showToast("Email berhasil dikonfirmasi.", {
+          type: "success",
+          key: `role-login-${config.slug}-verified`,
+          dedupeMs: 3000,
+        });
+        // Pendaftaran yang baru dikonfirmasi belum memilih paket dan belum
+        // membayar: /daftar-showroom melanjutkannya di langkah pilih paket.
+        context.router.navigate(user?.is_approved ? config.home : "/daftar-showroom");
+      },
+      onEmailChanged: (email) => {
+        state.identifier = email;
+        if (state.verification) {
+          state.verification.email = email;
+        }
+      },
+      onRestart: () => {
+        closeVerification(state);
+        context.router.navigate("/daftar-showroom");
+      },
+      backLabel: "Masuk dengan akun lain",
+      onBack: () => {
+        closeVerification(state);
+        rerender();
+      },
+    });
+  }
+
+  return state.verificationWidget.element;
 }
 
 function render(root, context, config, state, getBackgroundVideoLayer) {
@@ -88,6 +147,8 @@ function render(root, context, config, state, getBackgroundVideoLayer) {
 
   if (authStore.isAuthenticated()) {
     panelWrap.append(activeSessionPanel({ config, router: context.router }));
+  } else if (state.verification) {
+    panelWrap.append(verificationPanel(context, config, state, root, getBackgroundVideoLayer));
   } else {
     panelWrap.append(loginPanel({
       config,
@@ -291,6 +352,14 @@ async function submitRoleLogin(payload, context, config, state, root, getBackgro
     // that misleading flash; it disappears the moment the route swap lands.
     return;
   } catch (error) {
+    const verification = config.role === "seller" ? emailVerificationFromError(error) : null;
+    if (verification) {
+      state.isSubmitting = false;
+      state.verification = { email: payload.email, password: payload.password, state: verification };
+      render(root, context, config, state, getBackgroundVideoLayer);
+      return;
+    }
+
     if (error?.response?.meta?.google_login_required) {
       state.isSubmitting = false;
       render(root, context, config, state, getBackgroundVideoLayer);

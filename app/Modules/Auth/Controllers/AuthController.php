@@ -11,6 +11,9 @@ use App\Core\JsonResponse;
 use App\Core\Request;
 use App\Modules\Auth\Requests\ApproveUsersRequest;
 use App\Modules\Auth\Requests\ConfirmOtpRequest;
+use App\Modules\Auth\Requests\EmailVerificationChangeEmailRequest;
+use App\Modules\Auth\Requests\EmailVerificationConfirmRequest;
+use App\Modules\Auth\Requests\EmailVerificationResendRequest;
 use App\Modules\Auth\Requests\ListPendingUsersRequest;
 use App\Modules\Auth\Requests\LoginRequest;
 use App\Modules\Auth\Requests\LogoutRequest;
@@ -35,12 +38,51 @@ class AuthController extends Controller
     {
         $payload = (new RegisterRequest($request))->validate();
         $result = $this->service->register($payload);
+        $verification = $result['email_verification'] ?? null;
         $response = JsonResponse::success([
             'user' => $result['user'],
             'remember_expires_at' => $result['remember_token']['expires_at'] ?? null,
-        ], 'Registrasi berhasil.', [], 201);
+            'email_verification' => $verification,
+        ], $verification !== null
+            ? 'Pendaftaran tersimpan. Masukkan kode konfirmasi yang kami kirim ke email Anda.'
+            : 'Registrasi berhasil.', [], 201);
 
         return $this->withRememberCookie($response, $result['remember_token'] ?? null);
+    }
+
+    public function confirmEmailVerification(Request $request): JsonResponse
+    {
+        $payload = (new EmailVerificationConfirmRequest($request))->validate();
+        $result = $this->service->confirmEmailVerification($payload);
+        $response = JsonResponse::success([
+            'user' => $result['user'],
+            'remember_expires_at' => $result['remember_token']['expires_at'] ?? null,
+        ], 'Email berhasil dikonfirmasi.');
+
+        return $this->withRememberCookie($response, $result['remember_token']);
+    }
+
+    public function resendEmailVerification(Request $request): JsonResponse
+    {
+        $payload = (new EmailVerificationResendRequest($request))->validate();
+        $result = $this->service->resendEmailVerification($payload);
+
+        return JsonResponse::success($result, $this->codeSentMessage($result, 'Kode baru sudah dikirim ke email Anda.'));
+    }
+
+    public function changeRegistrationEmail(Request $request): JsonResponse
+    {
+        $payload = (new EmailVerificationChangeEmailRequest($request))->validate();
+        $result = $this->service->changeRegistrationEmail($payload);
+
+        return JsonResponse::success($result, $this->codeSentMessage($result, 'Email diganti. Kode baru sudah dikirim ke email itu.'));
+    }
+
+    private function codeSentMessage(array $result, string $sentMessage): string
+    {
+        return ($result['email_verification']['sent'] ?? false) === true
+            ? $sentMessage
+            : 'Kode baru sudah dibuat, tetapi emailnya belum berhasil dikirim. Coba kirim ulang sebentar lagi.';
     }
 
     public function login(Request $request): JsonResponse

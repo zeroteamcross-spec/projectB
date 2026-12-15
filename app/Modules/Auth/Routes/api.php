@@ -20,6 +20,9 @@ return static function (Router $router): void {
         $router->get('/google/consume', [GoogleAuthController::class, 'consume']);
         $router->post('/google/complete-profile', [GoogleAuthController::class, 'completeProfile']);
         $router->post('/otp/confirm', [AuthController::class, 'confirmOtp']);
+        $router->post('/email-verification/confirm', [AuthController::class, 'confirmEmailVerification']);
+        $router->post('/email-verification/resend', [AuthController::class, 'resendEmailVerification']);
+        $router->post('/email-verification/change-email', [AuthController::class, 'changeRegistrationEmail']);
         $router->get('/pending-users', [AuthController::class, 'pendingUsers'], [AuthenticatedUserMiddleware::class]);
         $router->post('/approve-users', [AuthController::class, 'approveUsers'], [AuthenticatedUserMiddleware::class]);
     });

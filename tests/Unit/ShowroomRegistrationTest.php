@@ -348,6 +348,7 @@ class ShowroomRegistrationTest extends TestCase
             name TEXT NOT NULL,
             phone_number TEXT NULL,
             email TEXT NOT NULL,
+            email_verified_at TEXT NULL DEFAULT CURRENT_TIMESTAMP,
             password_hash TEXT NULL,
             address TEXT NULL,
             account_status TEXT NOT NULL,
