@@ -21,7 +21,7 @@ export function sellerShowroomLogoUrl(store) {
 }
 
 /**
- * Mewarnai sidebar + header atas dasbor showroom sesuai warna header
+ * Mewarnai header atas dasbor showroom sesuai warna header
  * showroom yang sedang dikelola, dan memakai logo yang diunggah showroom itu.
  * Showroom dimuat sekali per cabang aktif; setelah seller menyimpan
  * "Showroom Saya", warna dan logo baru langsung dipakai dari data yang baru

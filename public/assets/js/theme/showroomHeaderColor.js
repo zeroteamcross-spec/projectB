@@ -3,8 +3,9 @@
  *
  * Satu warna dipilih seller di "Showroom Saya"; dari situ dibuat gradasi
  * (warna pilihan -> versi lebih gelap) seperti header bawaan. Dipakai di
- * header halaman pembeli/katalog showroom itu, dan di sidebar + header atas
- * dasbor showroom. Kosong = tampilan bawaan, tidak ada yang diubah.
+ * header halaman pembeli/katalog showroom itu, dan di header atas dasbor
+ * showroom. Sidebar dasbor tidak ikut: latarnya selalu putih
+ * (layout/sidebarStyle.js). Kosong = tampilan bawaan, tidak ada yang diubah.
  */
 
 export const DEFAULT_SHOWROOM_HEADER_COLOR = "#2d6d70";
@@ -59,7 +60,7 @@ export function headerColorGradient(value, direction = "90deg") {
 const SELLER_STYLE_ID = "slr_header_color_style";
 
 /**
- * Dasbor showroom: sidebar dan header atas memakai warna showroom. Variabel
+ * Dasbor showroom: header atas memakai warna showroom. Variabel
  * diletakkan di <html>; aturan CSS-nya hanya aktif selama atribut
  * data-slr-header ada, jadi warna kosong = tampilan bawaan.
  */
@@ -91,11 +92,6 @@ function ensureSellerHeaderStyles() {
   const style = document.createElement("style");
   style.id = SELLER_STYLE_ID;
   style.textContent = `
-    html[data-slr-header] [data-ds="shell.app.sidebar"] {
-      --pb-shell-sidebar-start: var(--slr-header-start);
-      --pb-shell-sidebar-end: var(--slr-header-end);
-      --pb-shell-nav-text: var(--slr-header-fg);
-    }
     html[data-slr-header] [data-ds="shell.app.header"] {
       background: var(--slr-header-bg) !important;
       border-bottom-color: transparent !important;
@@ -104,9 +100,10 @@ function ensureSellerHeaderStyles() {
     html[data-slr-header] [data-ds="shell.app.header"] [data-shell-brand] strong {
       color: var(--slr-header-fg);
     }
-    /* Logo carlynk berwarna gelap; di atas warna gelap dibuat putih. Logo
-       yang diunggah showroom tampil dengan warna aslinya. */
-    html[data-slr-header="dark"] [data-shell-brand] img:not([data-brand-logo="showroom"]) {
+    /* Logo carlynk berwarna gelap; di atas header berwarna gelap dibuat
+       putih. Hanya di header: sidebar berlatar putih, logo di sana tetap
+       berwarna asli. Logo yang diunggah showroom selalu tampil apa adanya. */
+    html[data-slr-header="dark"] [data-ds="shell.app.header"] [data-shell-brand] img:not([data-brand-logo="showroom"]) {
       filter: brightness(0) invert(1);
     }
   `;

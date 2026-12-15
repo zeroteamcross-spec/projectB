@@ -8,6 +8,15 @@ import { uiStore } from "../state/uiStore.js";
 import { designStudioV2MenuItem, isDesignStudioV2Allowed } from "../modules/designStudioV2/accessGuard.js";
 import { navigateToOwnShowroom, hasOwnShowroomLink } from "./ownShowroomLink.js";
 import { sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
+import { ensureSidebarStyle, sidebarGroupTone } from "./sidebarStyle.js";
+
+/**
+ * Grup yang dibuka-tutup sendiri oleh pengguna, per peran + nama grup.
+ * Sidebar digambar ulang setiap kali halaman berganti, jadi pilihan itu
+ * disimpan di sini supaya tidak hilang. Bentuknya { open, path }: path adalah
+ * halaman saat grup itu diklik (lihat resolveGroupOpen).
+ */
+const groupOpenState = new Map();
 
 // "Katalog" (#/buyer/cars) is intentionally absent: it lists cars across every
 // showroom, which is not how buyers browse. They arrive through a showroom or
@@ -108,8 +117,9 @@ const AFFILIATE_LINKS = [
 export function sidebar(store = null, options = {}) {
   const mode = options.mode ?? "desktop";
   const collapsed = isSidebarCollapsed(store, mode);
+  ensureSidebarStyle();
   const aside = document.createElement("aside");
-  aside.className = mode === "drawer" ? drawerSidebarClassName() : tw.layout.sidebar;
+  aside.className = mode === "drawer" ? drawerSidebarClassName() : desktopSidebarClassName(collapsed);
   applyDesignHook(aside, "shell.app.sidebar");
   aside.dataset.sidebarMode = mode;
 
@@ -123,11 +133,11 @@ export function sidebar(store = null, options = {}) {
   brandCopy.dataset.shellBrand = "1";
 
   const brandName = document.createElement("div");
-  brandName.className = mode === "drawer" ? tw.layout.brand : brandNameClassName(collapsed);
+  brandName.className = mode === "drawer" ? brandNameClassName(false) : brandNameClassName(collapsed);
   brandName.textContent = brandConfig.appName;
 
   const tagline = document.createElement("p");
-  tagline.className = mode === "drawer" ? tw.layout.sidebarTagline : taglineClassName(collapsed);
+  tagline.className = mode === "drawer" ? taglineClassName(false) : taglineClassName(collapsed);
   tagline.textContent = brandConfig.appTagline;
 
   const compactMark = document.createElement("span");
@@ -146,7 +156,7 @@ export function sidebar(store = null, options = {}) {
   if (mode === "drawer") {
     const close = document.createElement("button");
     close.type = "button";
-    close.className = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--pb-shell-nav-text)_24%,transparent)] bg-[var(--pb-shell-nav-active)] text-[var(--pb-shell-nav-text)] shadow-[var(--pb-shadow-soft)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--pb-shell-nav-text)_40%,transparent)]";
+    close.className = "pbsb-tool pbsb-tool--round inline-flex shrink-0";
     close.setAttribute("aria-label", "Tutup sidebar");
     close.title = "Tutup sidebar";
     close.append(createIcon("circleXmark", { className: "block h-4 w-4 leading-none" }));
@@ -155,20 +165,21 @@ export function sidebar(store = null, options = {}) {
   }
 
   const nav = document.createElement("nav");
-  nav.className = mode === "drawer" ? tw.layout.nav : navClassName(collapsed);
+  nav.className = "pbsb-nav";
+  nav.setAttribute("aria-label", "Menu utama");
   renderLinks(nav, store, { ...options, store });
 
   const compactToggle = mode === "drawer" ? null : compactSidebarToggle(store);
 
   const syncBrand = () => {
     const collapsed = isSidebarCollapsed(store, mode);
+    aside.className = mode === "drawer" ? drawerSidebarClassName() : desktopSidebarClassName(collapsed);
     brand.className = mode === "drawer"
       ? "mb-[var(--pb-space-lg)] flex min-w-0 items-start justify-between gap-3"
       : brandClassName(collapsed);
     brandCopy.className = mode === "drawer" ? "grid min-w-0 gap-1" : brandCopyClassName(collapsed);
-    brandName.className = mode === "drawer" ? tw.layout.brand : brandNameClassName(collapsed);
-    tagline.className = mode === "drawer" ? tw.layout.sidebarTagline : taglineClassName(collapsed);
-    nav.className = mode === "drawer" ? tw.layout.nav : navClassName(collapsed);
+    brandName.className = mode === "drawer" ? brandNameClassName(false) : brandNameClassName(collapsed);
+    tagline.className = mode === "drawer" ? taglineClassName(false) : taglineClassName(collapsed);
     syncCompactToggle(compactToggle, collapsed);
     brandName.textContent = brandConfig.appName;
     tagline.textContent = brandConfig.appTagline;
@@ -261,28 +272,22 @@ function brandClassName(collapsed = false) {
 }
 
 function brandNameClassName(collapsed = false) {
-  return collapsed ? `${tw.layout.brand} hidden` : tw.layout.brand;
+  return collapsed ? "pbsb-brand-name hidden" : "pbsb-brand-name";
 }
 
 function taglineClassName(collapsed = false) {
-  return collapsed ? `${tw.layout.sidebarTagline} hidden` : tw.layout.sidebarTagline;
+  return collapsed ? "pbsb-brand-tagline hidden" : "pbsb-brand-tagline";
 }
 
 function compactMarkClassName(collapsed = false) {
-  return collapsed
-    ? "inline-flex h-11 w-11 items-center justify-center rounded-[var(--pb-radius-xl)] bg-[var(--pb-shell-nav-active)] text-[var(--pb-shell-nav-text)] shadow-[var(--pb-shadow-soft)]"
-    : "hidden";
-}
-
-function navClassName(collapsed = false) {
-  return collapsed ? `${tw.layout.nav} justify-items-center` : `${tw.layout.nav} justify-items-stretch`;
+  return collapsed ? "pbsb-brand-mark" : "hidden";
 }
 
 function compactSidebarToggle(store) {
   const button = document.createElement("button");
   button.type = "button";
   button.id = "global_sidebar_collapse_button";
-  button.className = "mb-[var(--pb-space-lg)] hidden min-h-10 items-center justify-center gap-2 rounded-[var(--pb-radius-xl)] border border-[color-mix(in_srgb,var(--pb-shell-nav-text)_24%,transparent)] bg-[var(--pb-shell-nav-active)] px-3 py-2 text-xs font-semibold text-[var(--pb-shell-nav-text)] shadow-[var(--pb-shadow-soft)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--pb-shell-nav-text)_40%,transparent)] md:inline-flex";
+  button.className = "pbsb-tool mb-[var(--pb-space-lg)] hidden md:inline-flex";
   button.addEventListener("click", () => uiStore.toggleSidebarCollapsed());
   syncCompactToggle(button, Boolean(store?.get("ui.sidebarCollapsed", false)));
   return button;
@@ -313,8 +318,17 @@ function compactToggleLabel(collapsed = false) {
   return label;
 }
 
+/**
+ * Kelas tampilan (latar, garis, jarak) ada di sidebarStyle.js. Di sini hanya
+ * kelas Tailwind yang mengatur kapan sidebar tampil dan cara ia menempel.
+ */
+function desktopSidebarClassName(collapsed = false) {
+  const base = "pbsb hidden min-w-0 md:sticky md:top-0 md:block md:h-screen md:overflow-y-auto";
+  return collapsed ? `${base} pbsb--rail` : base;
+}
+
 function drawerSidebarClassName() {
-  return "h-full w-[min(82vw,292px)] min-w-0 overflow-y-auto bg-[linear-gradient(180deg,var(--pb-shell-sidebar-start),var(--pb-shell-sidebar-end))] px-5 py-5 text-[var(--pb-shell-nav-text)] shadow-[var(--pb-shadow-elevated)]";
+  return "pbsb pbsb--drawer h-full w-[min(82vw,292px)] min-w-0 overflow-y-auto";
 }
 
 function renderLinks(nav, store, options = {}) {
@@ -339,10 +353,35 @@ function renderLinks(nav, store, options = {}) {
   const visibleLinks = userRealRole === "super_admin"
     ? links
     : withAdminTasksMenu(withDesignStudioV2Menu(links, role, store), role);
-  // Sidebar showroom: parent dari Master Sidebar tampil sebagai judul bagian
-  // (bukan dropdown); role lain tetap dropdown seperti sebelumnya.
-  const nodeOptions = { ...options, sectionParents: userRealRole !== "super_admin" && role === "seller" };
-  nav.replaceChildren(...visibleLinks.map((link) => renderSidebarNode(link, path, nodeOptions)).filter(Boolean));
+  const collapsed = isSidebarCollapsed(store, options.mode);
+
+  // Store memberi tahu setiap perubahan state apa pun, termasuk polling
+  // halaman yang tidak ada hubungannya dengan menu. Menggambar ulang di setiap
+  // pemberitahuan itu membuang fokus keyboard yang sedang ada di sidebar, jadi
+  // menu hanya digambar ulang kalau isinya, halamannya, atau lebarnya berubah.
+  const signature = JSON.stringify([role, userRealRole, path, collapsed, visibleLinks]);
+  if (nav.__sidebarSignature === signature) {
+    return;
+  }
+  nav.__sidebarSignature = signature;
+
+  const items = simplifySidebarLinks(visibleLinks);
+  const context = {
+    ...options,
+    path,
+    collapsed,
+    activeHref: resolveActiveHref(items, path),
+    stateKey: userRealRole === "super_admin" ? "super_admin" : role,
+  };
+  let groupIndex = 0;
+  nav.replaceChildren(...items.map((link) => {
+    if (!link.children.length) {
+      return renderSidebarLink(link, context);
+    }
+    const index = groupIndex;
+    groupIndex += 1;
+    return renderSidebarGroup(link, context, index);
+  }));
 }
 
 function resolveSidebarRole(store) {
@@ -366,9 +405,27 @@ function firstConcreteRole(roles = []) {
   return roles.find((role) => role && role !== "public") ?? null;
 }
 
-function isActive(currentPath, href) {
-  const hashPath = String(href || "").replace(/^#/, "") || "/";
-  return currentPath === hashPath || currentPath.startsWith(`${hashPath}/`);
+function normalizeHref(href) {
+  return String(href ?? "").trim().replace(/^#/, "");
+}
+
+/**
+ * Satu menu saja yang aktif: yang alamatnya paling panjang cocok dengan
+ * halaman ini. Dulu setiap menu yang cocok ikut aktif, jadi "Dashboard
+ * Showroom" (/seller) selalu tersorot bersama menu halaman yang dibuka.
+ */
+function resolveActiveHref(items, path) {
+  const current = String(path ?? "");
+  let best = "";
+  const visit = (link) => {
+    const href = normalizeHref(link?.href);
+    if (href && (current === href || current.startsWith(`${href}/`)) && href.length > best.length) {
+      best = href;
+    }
+    (link?.children ?? []).forEach(visit);
+  };
+  items.forEach(visit);
+  return best;
 }
 
 function getSidebarLinksForRole(role, store, fallbackLinks) {
@@ -494,112 +551,152 @@ function buildSidebarTree(items) {
   }));
 }
 
-function renderSidebarNode(link, path, options = {}) {
-  if (options.sectionParents && link.isParent) {
-    return renderSidebarSection(link, path, options);
-  }
-
-  if (Array.isArray(link.children) && link.children.length) {
-    const group = document.createElement("div");
-    group.className = options.mode === "drawer" ? "grid w-full gap-1" : "grid w-full gap-1";
-    const childActive = link.children.some((child) => isActive(path, child.href));
-    const collapsed = isSidebarCollapsed(options.store, options.mode);
-    const parent = renderSidebarAnchor(link, path, false, true, childActive, options);
-    const arrow = document.createElement("span");
-    arrow.className = options.mode === "drawer"
-      ? childActive
-        ? "ml-auto inline-flex shrink-0 rotate-180 items-center justify-center transition-transform duration-150"
-        : "ml-auto inline-flex shrink-0 items-center justify-center transition-transform duration-150"
-      // Saat diciutkan panahnya ikut hilang: rail selebar icon tidak menyisakan
-      // ruang untuknya, dan submenu dibuka lewat klik pada icon induknya.
-      : collapsed
-        ? "hidden"
-        : childActive
-          ? "ml-auto inline-flex shrink-0 rotate-180 items-center justify-center transition-transform duration-150"
-          : "ml-auto inline-flex shrink-0 items-center justify-center transition-transform duration-150";
-    arrow.append(createIcon("chevron-down", { className: "block h-3.5 w-3.5 leading-none" }));
-    parent.append(arrow);
-    const childWrap = document.createElement("div");
-    syncSidebarGroup(childWrap, arrow, parent, childActive, options);
-    link.children.forEach((child) => childWrap.append(renderSidebarAnchor(child, path, true, false, false, options)));
-    parent.addEventListener("click", (event) => {
-      event.preventDefault();
-      const expanded = parent.getAttribute("aria-expanded") === "true";
-      syncSidebarGroup(childWrap, arrow, parent, !expanded, options);
-    });
-    group.append(parent);
-    group.append(childWrap);
-    return group;
-  }
-
-  return renderSidebarAnchor(link, path, false, false, false, options);
+/**
+ * Bentuk menu yang digambar: grup dengan satu menu tampil sebagai menu itu
+ * sendiri (mis. "Main" yang hanya berisi Dashboard), dan induk tanpa menu
+ * maupun alamat tidak ditampilkan karena tidak membawa ke mana pun.
+ */
+function simplifySidebarLinks(links = []) {
+  return (Array.isArray(links) ? links : []).flatMap((link) => {
+    const children = (Array.isArray(link?.children) ? link.children : [])
+      .filter((child) => normalizeHref(child?.href) !== "");
+    if (children.length === 1) {
+      return [{ ...children[0], children: [] }];
+    }
+    if (children.length > 1) {
+      return [{ ...link, children }];
+    }
+    return normalizeHref(link?.href) !== "" ? [{ ...link, children: [] }] : [];
+  });
 }
 
 /**
- * Parent bergaya judul bagian (sidebar showroom): label kecil kapital yang
- * tidak bisa diklik, menu di bawahnya selalu terlihat dengan gaya menu biasa.
- * Saat sidebar diciutkan judulnya disembunyikan, ikon menunya tetap ada.
- * Bagian tanpa menu terlihat tidak ditampilkan.
+ * Grup terbuka bila berisi halaman yang sedang dibuka, kecuali pengguna
+ * sudah menutupnya di halaman ini. Pindah ke halaman lain di dalam grup itu
+ * membukanya lagi; grup lain tetap seperti terakhir diklik.
  */
-function renderSidebarSection(link, path, options = {}) {
-  const children = Array.isArray(link.children) ? link.children : [];
-  if (!children.length) {
-    return null;
+function resolveGroupOpen(key, hasActive, path) {
+  const saved = groupOpenState.get(key);
+  if (!saved) {
+    return hasActive;
   }
-
-  const collapsed = options.mode !== "drawer" && isSidebarCollapsed(options.store, options.mode);
-  const section = document.createElement("div");
-  section.className = "grid w-full gap-1";
-  section.setAttribute("role", "group");
-  section.setAttribute("aria-label", link.label ?? "");
-
-  const heading = document.createElement("p");
-  heading.className = collapsed
-    ? "sr-only"
-    : "m-0 px-3 pb-1 pt-3 text-[11px] font-semibold uppercase leading-4 tracking-[0.04em] text-[var(--pb-shell-nav-text)] opacity-75";
-  heading.textContent = link.label ?? "";
-  section.append(heading);
-
-  children.forEach((child) => section.append(renderSidebarAnchor(child, path, false, false, false, options)));
-  return section;
+  if (saved.path === path) {
+    return saved.open;
+  }
+  if (hasActive) {
+    groupOpenState.delete(key);
+    return true;
+  }
+  saved.path = path;
+  return saved.open;
 }
 
-function syncSidebarGroup(childWrap, arrow, parent, expanded = false, options = {}) {
-  const baseClass = "gap-1 pl-5";
-  childWrap.className = expanded ? `grid ${baseClass}` : `hidden ${baseClass}`;
-  arrow.classList.toggle("rotate-180", expanded);
-  parent.setAttribute("aria-expanded", expanded ? "true" : "false");
-}
-
-function renderSidebarAnchor(link, path, child = false, parent = false, activeOverride = false, options = {}) {
+function renderSidebarLink(link, context) {
+  const active = isActiveHref(link, context);
   const anchor = document.createElement("a");
   anchor.href = link.href;
-  const collapsed = isSidebarCollapsed(options.store, options.mode);
-  const active = Boolean(activeOverride || isActive(path, link.href));
-  anchor.className = active
-    ? `${tw.layout.navLink} ${tw.layout.navLinkActive}`
-    : tw.layout.navLink;
-  anchor.classList.add(...(options.mode === "drawer"
-    ? ["w-full"]
-    : collapsed
-      ? ["w-12", "justify-center"]
-      : ["w-full", "justify-start"]));
+  anchor.className = active ? "pbsb-pill pbsb-pill--link is-active" : "pbsb-pill pbsb-pill--link";
   anchor.title = link.label ?? "";
-  anchor.setAttribute("aria-current", active ? "page" : "false");
-  if (!parent && options.mode === "drawer") {
-    anchor.addEventListener("click", () => options.onNavigate?.());
+  if (active) {
+    anchor.setAttribute("aria-current", "page");
   }
-  if (child) {
-    anchor.classList.add("text-xs", "opacity-90");
-  }
-  const label = document.createElement("span");
-  label.className = options.mode !== "drawer" && collapsed
-    ? "hidden min-w-0 break-words"
-    : "min-w-0 break-words";
-  label.textContent = link.label;
-  const iconWrap = document.createElement("span");
-  iconWrap.className = "inline-flex h-5 w-5 shrink-0 items-center justify-center";
-  iconWrap.append(createIcon(link.icon, { className: tw.layout.navIcon }));
-  anchor.append(iconWrap, label);
+  // Icon hanya tampil saat sidebar diciutkan; saat lebar, kotaknya berisi
+  // nama menu saja seperti desainnya.
+  anchor.append(sidebarIcon(link.icon, "pbsb-icon pbsb-pill-icon"), sidebarLabel(link.label, "pbsb-pill-label"));
+  bindDrawerNavigate(anchor, context);
   return anchor;
+}
+
+/**
+ * Grup menu: kotak berwarna yang membuka-tutup daftar menunya. Saat sidebar
+ * diciutkan kotaknya disembunyikan dan menunya selalu tampil sebagai icon.
+ */
+function renderSidebarGroup(link, context, index = 0) {
+  const tone = sidebarGroupTone(index);
+  const key = `${context.stateKey}|${link.label ?? ""}`;
+  const hasActive = link.children.some((child) => isActiveHref(child, context));
+  const modeKey = context.mode === "drawer" ? "drawer" : "desktop";
+  const listId = `global_sidebar_${modeKey}_group_${index}_menu`;
+  let open = resolveGroupOpen(key, hasActive, context.path);
+
+  const group = document.createElement("div");
+  group.className = "pbsb-group";
+  group.style.setProperty("--sb-tint", tone.tint);
+  group.style.setProperty("--sb-accent", tone.accent);
+  group.style.setProperty("--sb-ink", tone.ink);
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.id = `global_sidebar_${modeKey}_group_${index}_button`;
+  toggle.title = link.label ?? "";
+  toggle.setAttribute("aria-controls", listId);
+  const chevron = document.createElement("span");
+  chevron.className = "pbsb-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  chevron.append(createIcon("chevron-down", { className: "block leading-none" }));
+  toggle.append(sidebarLabel(link.label, "pbsb-pill-label"), chevron);
+
+  const list = document.createElement("div");
+  list.id = listId;
+  list.className = "pbsb-children";
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", link.label ?? "");
+  link.children.forEach((child) => list.append(renderSidebarChild(child, context)));
+
+  const sync = () => {
+    toggle.className = ["pbsb-pill", "pbsb-pill--group", open ? "is-open" : "", hasActive ? "has-active" : ""]
+      .filter(Boolean)
+      .join(" ");
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    list.hidden = !open;
+  };
+  toggle.addEventListener("click", () => {
+    open = !open;
+    groupOpenState.set(key, { open, path: context.path });
+    sync();
+  });
+  sync();
+
+  group.append(toggle, list);
+  return group;
+}
+
+function renderSidebarChild(link, context) {
+  const active = isActiveHref(link, context);
+  const anchor = document.createElement("a");
+  anchor.href = link.href;
+  anchor.className = active ? "pbsb-item is-active" : "pbsb-item";
+  anchor.title = link.label ?? "";
+  if (active) {
+    anchor.setAttribute("aria-current", "page");
+  }
+  anchor.append(sidebarIcon(link.icon, "pbsb-icon"), sidebarLabel(link.label, "pbsb-item-label"));
+  bindDrawerNavigate(anchor, context);
+  return anchor;
+}
+
+function isActiveHref(link, context) {
+  const href = normalizeHref(link?.href);
+  return href !== "" && href === context.activeHref;
+}
+
+function bindDrawerNavigate(anchor, context) {
+  if (context.mode === "drawer") {
+    anchor.addEventListener("click", () => context.onNavigate?.());
+  }
+}
+
+function sidebarIcon(name, className) {
+  const wrap = document.createElement("span");
+  wrap.className = className;
+  wrap.setAttribute("aria-hidden", "true");
+  wrap.append(createIcon(name || "sort", { className: "block leading-none" }));
+  return wrap;
+}
+
+function sidebarLabel(text, className) {
+  const label = document.createElement("span");
+  label.className = className;
+  label.textContent = text ?? "";
+  return label;
 }

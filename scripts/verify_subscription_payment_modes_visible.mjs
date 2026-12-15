@@ -147,7 +147,7 @@ async function openDynamicPaymentMenu() {
   await waitApp();
   const directLink = page.locator('a[href="/admin/master-payment"]');
   if (!(await directLink.count()) || !(await directLink.first().isVisible().catch(() => false))) {
-    const parent = page.locator('a[title="Master"]').first();
+    const parent = page.locator('nav button[title="Master"]:visible').first();
     await clickVisible(parent, "parent Master dari sidebar dinamis");
   }
   const paymentLink = page.locator('a[href="/admin/master-payment"]');
