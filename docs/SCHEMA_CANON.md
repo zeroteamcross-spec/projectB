@@ -111,6 +111,7 @@ Daftar tabel inti untuk `projectB`:
 27. `schema_migrations`
 28. `tasks`
 29. `email_logs`
+30. `email_verification_codes`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -132,6 +133,7 @@ Field:
 - `name` varchar(200) not null
 - `phone_number` varchar(25) null
 - `email` varchar(100) null unique
+- `email_verified_at` datetime null default CURRENT_TIMESTAMP — kapan email akun dikonfirmasi; `NULL` berarti belum
 - `buyer_username` varchar(50) null unique
 - `password_hash` varchar(255) not null
 - `address` varchar(512) null
@@ -163,6 +165,11 @@ Catatan:
   showroom lain. Buyer tetap bebas login ke showroom mana pun bila punya
   link-nya; kolom ini hanya mencatat yang terakhir dipakai, untuk diarahkan
   ke sana lagi saat logout.
+- `email_verified_at` (sejak 2026-12-15, patch `scripts/sql/20261215_email_verification.sql`):
+  - hanya pendaftaran showroom mandiri (`POST /api/auth/register` role `seller`) yang menyimpan `NULL`, secara eksplisit. Akun itu tidak bisa login, memilih paket, atau membayar sampai kode 6 angka dari email dimasukkan lewat `POST /api/auth/email-verification/confirm`;
+  - jalur pembuatan akun lain (super admin, Google, staf, affiliate, Buyer offline) tidak menyebut kolom ini, jadi memakai DEFAULT dan dianggap sudah terkonfirmasi. Akun yang sudah ada saat migrasi juga terisi DEFAULT itu, jadi showroom lama tetap dianggap terkonfirmasi;
+  - batas konfirmasi 24 jam sejak `created_at`. Lewat dari itu, pendaftaran yang belum dikonfirmasi dan belum membayar dihapus (akun, showroom, kode, token) begitu email atau slug-nya dipakai mendaftar lagi, termasuk lewat Masuk dengan Google;
+  - Masuk dengan Google tidak menyambungkan akun ke pendaftaran yang masih menunggu konfirmasi, karena passwordnya dibuat oleh pendaftar yang belum tentu pemilik email.
 
 ---
 
@@ -1083,10 +1090,43 @@ Index:
 Catatan:
 - baris dibuat `pending` sebelum dikirim, lalu menjadi `sent` (mengisi `sent_at`) atau `failed` (mengisi `error_message`). `attempt_count` dan `last_attempt_at` bertambah pada setiap percobaan.
 - isi email (body) tidak disimpan; cukup `template_key` + `subject` + sumber pemicu.
-- `template_key` yang dipakai: `showroom_registration_received` (pemilik showroom setelah registrasi lewat `POST /api/auth/register` role `seller`; `source_type` = `user_registration`, `source_id` = `users.id`).
+- `template_key` yang dipakai:
+  - `showroom_registration_received` (pemilik showroom; `source_type` = `user_registration`, `source_id` = `users.id`). Untuk pendaftaran mandiri dikirim setelah email dikonfirmasi; untuk akun buatan super admin dikirim saat akun dibuat;
+  - `showroom_email_verification_code` (kode konfirmasi email pendaftaran showroom; `source_type` = `email_verification_code`, `source_id` = `email_verification_codes.id`). Kodenya hanya ada di isi email, tidak di `subject`.
 - jika SMTP belum dikonfigurasi (`MAIL_HOST` / `MAIL_FROM_ADDRESS` kosong), percobaan tetap dicatat sebagai `failed` dengan alasannya.
 - kegagalan kirim maupun kegagalan menulis log tidak boleh menggagalkan alur bisnis pemicu; kegagalan menulis log jatuh ke `error_log`.
 - patch: `scripts/sql/20261207_email_logs.sql`.
+
+---
+
+## 4.28 `email_verification_codes`
+
+Tujuan:
+Menyimpan kode 6 angka yang dikirim untuk mengonfirmasi email pendaftaran showroom mandiri (lihat `users.email_verified_at`).
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `user_id` bigint unsigned, FK -> `users.id`, not null, ON DELETE CASCADE
+- `email` varchar(100) not null — alamat tujuan kode ini dikirim
+- `code_hash` char(64) not null — SHA-256 dari kode yang digabung dengan id akunnya; kode mentah tidak disimpan
+- `attempt_count` smallint unsigned not null default 0
+- `expires_at` datetime not null
+- `consumed_at` datetime null — kode cocok dan sudah dipakai
+- `revoked_at` datetime null — dicabut karena kode baru dikirim
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- index on (`user_id`, `created_at`)
+- index on `expires_at`
+
+Catatan:
+- satu baris per kode yang dikirim. Kode baru mencabut semua kode yang masih terbuka milik akun yang sama.
+- kode berlaku 30 menit (tidak pernah melewati batas pendaftaran 24 jam), boleh dicoba 5 kali, dan percobaan dipesan dengan satu UPDATE sebelum kode dibandingkan supaya permintaan bersamaan tidak melewati batasnya.
+- kirim ulang paling cepat 60 detik sekali, dan paling banyak 10 kode per pendaftaran.
+- endpoint: `POST /api/auth/email-verification/confirm` (email, password, code; berhasil = sesi login), `/resend` (email, password), `/change-email` (email, password, new_email). Ketiganya memakai batas percobaan password yang sama dengan login.
+- tidak memakai `deleted_at`: baris ikut terhapus bersama akunnya.
+- patch: `scripts/sql/20261215_email_verification.sql`.
 
 ---
 
