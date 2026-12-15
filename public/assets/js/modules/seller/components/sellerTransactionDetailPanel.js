@@ -3,6 +3,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
+import { getListingStatusMeta } from "../../../utils/transactionStatus.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { SellerTransactionStatusBadge } from "./sellerTransactionStatusBadge.js";
 import { SellerOfflinePaymentForm } from "./sellerOfflinePaymentForm.js";
@@ -72,7 +73,7 @@ export function SellerTransactionDetailPanel({
     ]),
     identityCard("Mobil", [
       ["Unit", [transaction?.car?.brand_name, transaction?.car?.model_name].filter(Boolean).join(" ") || `Mobil #${transaction?.car_id ?? "-"}`],
-      ["Listing", transaction?.car?.listing_status ?? "-"],
+      ["Listing", transaction?.car?.listing_status ? getListingStatusMeta(transaction.car.listing_status).label : "-"],
       ["Tipe pembayaran", sellerTransactionService.paymentTypeLabel(transaction.payment_type)],
     ]),
     financialCard(financials),
@@ -352,7 +353,7 @@ function financialCard(financials) {
     ["Total transaksi", formatCurrency(financials.total)],
     [financials.dueNowLabel, formatCurrency(financials.dueNow)],
     ["Sudah dibayar", formatCurrency(financials.paid)],
-    ["Sisa", formatCurrency(financials.remaining)],
+    [financials.remainingLabel ?? "Sisa", formatCurrency(financials.remaining)],
   ]);
 }
 

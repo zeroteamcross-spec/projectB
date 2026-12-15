@@ -3,6 +3,7 @@ import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { tw } from "../../../theme/tailwindClasses.js";
+import { ledgerActivityNote, ledgerActivityTitle } from "../../../utils/affiliateLedgerText.js";
 
 export function AffiliateActivityPanel({ affiliate = null } = {}) {
   const card = Card();
@@ -31,7 +32,7 @@ export function AffiliateActivityPanel({ affiliate = null } = {}) {
 
       const label = document.createElement("p");
       label.className = "break-words font-semibold text-gray-950";
-      label.textContent = `${ledger.entry_type} | ${formatCurrency(ledger.amount)}`;
+      label.textContent = `${ledgerActivityTitle(ledger)} | ${formatCurrency(ledger.amount)}`;
 
       const date = document.createElement("p");
       date.className = "text-xs text-gray-500";
@@ -39,7 +40,7 @@ export function AffiliateActivityPanel({ affiliate = null } = {}) {
 
       const notes = document.createElement("p");
       notes.className = "break-words text-xs leading-6 text-gray-600";
-      notes.textContent = ledger.notes || (ledger.transaction_id ? `Terkait transaksi #${ledger.transaction_id}` : "Belum ada catatan tambahan.");
+      notes.textContent = ledgerActivityNote(ledger);
 
       heading.append(label, date);
       item.append(heading, notes);

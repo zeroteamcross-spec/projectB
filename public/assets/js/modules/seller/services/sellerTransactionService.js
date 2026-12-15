@@ -75,7 +75,7 @@ export const sellerTransactionService = {
   },
 
   paymentTypeLabel(paymentType) {
-    return paymentType === "dp" ? "DP" : "Full";
+    return paymentType === "dp" ? "Booking Fee" : "Bayar penuh";
   },
 
   findInSnapshot(snapshot = { transactions: [] }, transactionId) {
@@ -106,16 +106,20 @@ export const sellerTransactionService = {
           paid: dpAmount,
           remaining: remainingAmount,
           dueNow: 0,
-          dueNowLabel: "Sisa ditagih langsung",
+          dueNowLabel: "Sisa tagihan di aplikasi",
+          remainingLabel: "Sisa dibayar langsung ke showroom",
         };
       }
 
+      // Hanya label yang mengikuti status; nominalnya tetap.
+      const waiting = String(status) === "pending_payment";
       return {
         total: carPrice,
         paid: 0,
         remaining: remainingAmount,
         dueNow: dpAmount,
-        dueNowLabel: "DP menunggu",
+        dueNowLabel: waiting ? "Booking Fee menunggu dibayar" : "Booking Fee",
+        remainingLabel: waiting ? "Sisa dibayar langsung ke showroom" : "Sisa",
       };
     }
 

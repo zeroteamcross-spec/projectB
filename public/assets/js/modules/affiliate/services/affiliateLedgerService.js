@@ -1,11 +1,9 @@
 import { affiliateDashboardResource } from "../../../resources/affiliateDashboardResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { LEDGER_STATUS_LABELS } from "../../../utils/affiliateLedgerText.js";
 
 const LEDGER_STATUS_META = {
-  accrued: "Belum Dibayar",
-  pending: "Menunggu Pembayaran",
-  paid_out: "Sudah Dibayar",
-  voided: "Dibatalkan",
+  ...LEDGER_STATUS_LABELS,
 };
 
 export const affiliateLedgerService = {
