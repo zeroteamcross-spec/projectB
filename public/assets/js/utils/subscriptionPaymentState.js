@@ -47,6 +47,17 @@ export function subscriptionVaState(showroom, now = Date.now()) {
   return expiresAt && expiresAt.getTime() <= now ? "expired" : "waiting";
 }
 
+/**
+ * Jumlah yang dibayar lewat Virtual Account siklus ini, untuk bukti bayar di
+ * layar. Dibaca dari data VA (amount, dicatat saat VA dibuat) karena setelah
+ * lunas selected_plan_price bisa sudah berisi harga perpanjangan (promo
+ * "Pembayaran pertama"). VA lama yang belum mencatat amount: harga paket.
+ */
+export function subscriptionVaPaidAmount(showroom) {
+  const amount = Number(showroom?.subscription_midtrans_payment_data?.amount);
+  return Number.isFinite(amount) && amount > 0 ? amount : Number(showroom?.selected_plan_price ?? 0);
+}
+
 /** "2027-01-07 17:10:52" dari server dibaca sebagai waktu lokal (Safari menolak spasi). */
 export function parseServerDateTime(value) {
   const text = String(value ?? "").trim();

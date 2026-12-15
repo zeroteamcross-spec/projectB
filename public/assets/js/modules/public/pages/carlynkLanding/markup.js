@@ -15,7 +15,7 @@
 
 import { KONTEN } from "./content.js";
 import { formatCurrency } from "../../../../utils/formatCurrency.js";
-import { planPriceView } from "../../../../utils/planPrice.js";
+import { firstPaymentNote, planPriceView } from "../../../../utils/planPrice.js";
 import { registrationPackageUrl } from "../../services/subscriptionPricing.js";
 
 export function landingMarkup({ rute, plans = [], pricingLoading = false, pricingError = false }) {
@@ -246,6 +246,7 @@ export function landingPricingCardsMarkup(plans, rute, { loading = false, error 
           ${originalPriceMarkup(plan)}
           <p class="ck-harga__nominal">${teks(formatCurrency(plan.price))}</p>
           <p class="ck-harga__periode">${teks(plan.billing_period || "per bulan")}</p>
+          ${firstPaymentMarkup(plan)}
           ${Array.isArray(plan.features) && plan.features.length
             ? `<ul>${plan.features.map((feature) => `<li>${teks(feature)}</li>`).join("")}</ul>`
             : '<p class="ck-harga__kosong">Fitur paket dapat dilihat saat pendaftaran.</p>'}
@@ -263,6 +264,12 @@ function originalPriceMarkup(plan) {
   }
   const saving = view.discountPercent >= 1 ? `<span class="ck-harga__hemat">Hemat ${view.discountPercent}%</span>` : "";
   return `<p class="ck-harga__asli"><span class="ck-harga__sr">Harga asli</span><s>${teks(formatCurrency(view.originalPrice))}</s>${saving}</p>`;
+}
+
+/** "Harga promo untuk pembayaran pertama. Perpanjangan Rp ..." untuk paket promo pembayaran pertama. */
+function firstPaymentMarkup(plan) {
+  const message = firstPaymentNote(plan);
+  return message ? `<p class="ck-harga__promo">${teks(message)}</p>` : "";
 }
 
 function pricing(plans, rute, { loading = false, error = false } = {}) {

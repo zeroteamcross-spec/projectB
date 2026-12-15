@@ -215,10 +215,17 @@ function facts(showroom, vaState) {
   const wrap = document.createElement("dl");
   wrap.className = "slrbil-facts";
   const limit = Number(showroom.selected_plan_listing_limit ?? 0);
-  const rows = [
+  const rows = [];
+  // Promo "Pembayaran pertama" yang belum lunas: setelah lunas, perpanjangan
+  // memakai harga asli ini (ShowroomService::planPricesFor()).
+  const renewalPrice = Number(showroom.selected_plan_renewal_price ?? 0);
+  if (renewalPrice > 0) {
+    rows.push(["history", "Harga perpanjangan", `${formatCurrency(renewalPrice)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`]);
+  }
+  rows.push(
     ["car", "Batas listing", limit > 0 ? `Maks ${limit} mobil` : "Tanpa batas"],
     ["showroom", "Cabang", showroom.selected_plan_allows_multi_branch ? "Bisa tambah cabang" : "1 showroom"],
-  ];
+  );
   const paidAt = parseServerDateTime(showroom.subscription_confirmed_at);
   if (paidAt) {
     // VA baru untuk siklus ini mengganti subscription_payment_method, jadi

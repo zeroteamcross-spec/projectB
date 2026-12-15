@@ -35,6 +35,7 @@ class PaymentEmailTest extends TestCase
         $this->expiredGoesToBuyerOnlyAndCancelledToBoth();
         $this->subscriptionEmailsReachOwnerAndAdmins();
         $this->repeatedMidtransCallbackSendsOneSubscriptionEmail();
+        $this->paidEmailShowsAmountPaidAndRenewalPrice();
         $this->userInputIsEscapedInHtml();
     }
 
@@ -221,6 +222,37 @@ class PaymentEmailTest extends TestCase
         $this->assertSame(2, count($mailer->sent), 'A later renewal is a new payment and gets its own email.');
     }
 
+    /**
+     * Paket promo "Pembayaran pertama": saat email bukti bayar dibuat, harga
+     * paket sudah pindah ke harga asli. Email tetap menyebut jumlah yang
+     * dibayar, plus harga perpanjangannya.
+     */
+    private function paidEmailShowsAmountPaidAndRenewalPrice(): void
+    {
+        [$showrooms, $service, $queue, $mailer] = $this->subscriptionFixture();
+        $showrooms->rows[5]['selected_plan_price'] = 1000000;
+        $showrooms->rows[5]['subscription_payment_status'] = 'paid';
+        $showrooms->rows[5]['subscription_confirmed_at'] = '2026-12-15 12:00:00';
+        $showrooms->paid[5] = ['plan_price' => 600000];
+
+        $service->queuePaid(5, 'midtrans:SUBSCR-5-9');
+        $queue->flush();
+
+        $this->assertSame(1, count($mailer->sent));
+        $body = $mailer->sent[0]->textBody();
+        $this->assertTrue(strpos($body, 'Rp 600.000') !== false, 'The receipt shows the amount paid.');
+        $this->assertTrue(strpos($body, 'Harga perpanjangan') !== false && strpos($body, 'Rp 1.000.000') !== false, 'The receipt shows the renewal price.');
+
+        // Paket biasa: tidak ada baris harga perpanjangan.
+        [$showrooms, $service, $queue, $mailer] = $this->subscriptionFixture();
+        $showrooms->rows[5]['subscription_payment_status'] = 'paid';
+        $showrooms->rows[5]['subscription_confirmed_at'] = '2026-12-15 12:00:00';
+        $showrooms->paid[5] = ['plan_price' => 1500000];
+        $service->queuePaid(5, 'midtrans:SUBSCR-5-10');
+        $queue->flush();
+        $this->assertTrue(strpos($mailer->sent[0]->textBody(), 'Harga perpanjangan') === false);
+    }
+
     private function userInputIsEscapedInHtml(): void
     {
         [, $html] = (new EmailLayout('Carlynk'))->render([
@@ -313,6 +345,14 @@ class PaymentEmailTest extends TestCase
             public function findById(int $id): ?array
             {
                 return $this->rows[$id] ?? null;
+            }
+
+            /** @var array<int, array> */
+            public array $paid = [];
+
+            public function findLatestPaidSubscriptionPayment(int $showroomId): ?array
+            {
+                return $this->paid[$showroomId] ?? null;
             }
         };
         $showrooms->rows[5] = [

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaState } from "../public/assets/js/utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../public/assets/js/utils/subscriptionPaymentState.js";
 import { subscriptionPollDelay } from "../public/assets/js/ui/composites/subscriptionMidtransPanel.js";
 
 const NOW = new Date("2026-12-15T09:20:00").getTime();
@@ -62,6 +62,15 @@ test("automatic checks slow down the longer a VA stays unpaid", () => {
   assert.equal(subscriptionPollDelay(2 * 60 * 1000), 5000);
   assert.equal(subscriptionPollDelay(5 * 60 * 1000), 10000);
   assert.equal(subscriptionPollDelay(20 * 60 * 1000), 30000);
+});
+
+test("the paid receipt shows the VA amount, not the renewal price", () => {
+  // Promo "Pembayaran pertama": setelah lunas harga paket sudah harga asli.
+  assert.equal(subscriptionVaPaidAmount({ selected_plan_price: 1000000, subscription_midtrans_payment_data: { bank: "bca", amount: 600000 } }), 600000);
+  // VA lama tanpa amount: harga paket.
+  assert.equal(subscriptionVaPaidAmount({ selected_plan_price: 500000, subscription_midtrans_payment_data: { bank: "bca" } }), 500000);
+  assert.equal(subscriptionVaPaidAmount({ selected_plan_price: 500000, subscription_midtrans_payment_data: null }), 500000);
+  assert.equal(subscriptionVaPaidAmount(null), 0);
 });
 
 test("server date-times are read as local time", () => {

@@ -1,9 +1,13 @@
+import { formatCurrency } from "./formatCurrency.js";
+
 /**
  * Harga paket Master Harga. `price` selalu harga yang DIBAYAR showroom --
  * server menyalinnya ke selected_plan_price (ShowroomService::
- * resolveSelectedPlan) dan memakainya untuk tagihan pertama maupun
- * perpanjangan. `original_price` opsional: harga asli sebelum diskon, hanya
- * untuk ditampilkan dicoret di kartu harga, tidak pernah ditagihkan.
+ * resolveSelectedPlan). `original_price` opsional: harga asli sebelum diskon,
+ * ditampilkan dicoret di kartu harga. `discount_first_payment_only` (opsi
+ * "Pembayaran pertama"): harga diskon hanya untuk pembayaran pertama showroom
+ * yang belum pernah membayar paket apa pun; perpanjangannya memakai harga asli
+ * (ShowroomService::planPricesFor()).
  */
 
 /** Harga asli hanya berlaku kalau lebih besar dari harga yang dibayar. */
@@ -19,11 +23,43 @@ export function normalizeOriginalPrice(value, price) {
 export function planPriceView(plan = {}) {
   const price = Math.max(0, Number(plan?.price) || 0);
   const originalPrice = normalizeOriginalPrice(plan?.original_price, price);
+  const hasDiscount = originalPrice !== null;
+  const firstPaymentOnly = hasDiscount && Boolean(plan?.discount_first_payment_only);
   return {
     price,
     originalPrice,
-    hasDiscount: originalPrice !== null,
+    hasDiscount,
+    firstPaymentOnly,
+    renewalPrice: firstPaymentOnly ? originalPrice : price,
     // Dibulatkan ke bawah supaya "hemat" tidak pernah dilebih-lebihkan.
-    discountPercent: originalPrice ? Math.floor(((originalPrice - price) / originalPrice) * 100) : 0,
+    discountPercent: hasDiscount ? Math.floor(((originalPrice - price) / originalPrice) * 100) : 0,
   };
+}
+
+/**
+ * Harga yang akan ditagihkan ke showroom tertentu, mengikuti aturan server:
+ * showroom yang sudah pernah membayar tidak mendapat promo "Pembayaran
+ * pertama" dan langsung membayar harga asli.
+ */
+export function planPriceForShowroom(plan = {}, { hasPaidBefore = false } = {}) {
+  const view = planPriceView(plan);
+  const promoApplies = view.hasDiscount && !(view.firstPaymentOnly && hasPaidBefore);
+  return {
+    ...view,
+    promoApplies,
+    payNow: promoApplies ? view.price : (view.originalPrice ?? view.price),
+  };
+}
+
+/** Kalimat penjelas promo "Pembayaran pertama", atau "" untuk paket lain. */
+export function firstPaymentNote(plan = {}, { hasPaidBefore = false } = {}) {
+  const view = planPriceView(plan);
+  if (!view.firstPaymentOnly) {
+    return "";
+  }
+  if (hasPaidBefore) {
+    return `Harga promo ${formatCurrency(view.price)} hanya untuk pembayaran pertama showroom yang belum pernah berlangganan.`;
+  }
+  const period = plan?.billing_period ? ` ${plan.billing_period}` : "";
+  return `Harga promo untuk pembayaran pertama. Perpanjangan ${formatCurrency(view.originalPrice)}${period}.`;
 }

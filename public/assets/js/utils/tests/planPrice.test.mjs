@@ -1,22 +1,29 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeOriginalPrice, planPriceView } from "../planPrice.js";
+import { firstPaymentNote, normalizeOriginalPrice, planPriceForShowroom, planPriceView } from "../planPrice.js";
+
+// formatCurrency memakai spasi tak putus setelah "Rp".
+const rp = (text) => text.replace(/ /g, " ");
 
 test("paket berdiskon: price tetap harga yang dibayar, harga asli untuk dicoret", () => {
   assert.deepEqual(planPriceView({ price: 600000, original_price: 1000000 }), {
     price: 600000,
     originalPrice: 1000000,
     hasDiscount: true,
+    firstPaymentOnly: false,
+    renewalPrice: 600000,
     discountPercent: 40,
   });
 });
 
 test("paket tanpa diskon atau harga asli yang tidak masuk akal", () => {
   for (const original of [undefined, null, "", 0, 600000, 500000, "abc"]) {
-    const view = planPriceView({ price: 600000, original_price: original });
+    const view = planPriceView({ price: 600000, original_price: original, discount_first_payment_only: true });
     assert.equal(view.hasDiscount, false, `original_price ${original}`);
     assert.equal(view.originalPrice, null);
     assert.equal(view.discountPercent, 0);
+    assert.equal(view.firstPaymentOnly, false, "Tanpa diskon, opsi pembayaran pertama tidak berarti.");
+    assert.equal(view.renewalPrice, 600000);
   }
 });
 
@@ -31,4 +38,35 @@ test("normalisasi harga asli", () => {
   assert.equal(normalizeOriginalPrice(1000000.9, 600000), 1000000);
   assert.equal(normalizeOriginalPrice(600000, 600000), null);
   assert.equal(normalizeOriginalPrice(null, 600000), null);
+});
+
+test("promo pembayaran pertama: perpanjangan memakai harga asli", () => {
+  const plan = { price: 600000, original_price: 1000000, discount_first_payment_only: true, billing_period: "/6 bulan" };
+  const view = planPriceView(plan);
+  assert.equal(view.firstPaymentOnly, true);
+  assert.equal(view.renewalPrice, 1000000);
+
+  const fresh = planPriceForShowroom(plan);
+  assert.equal(fresh.promoApplies, true);
+  assert.equal(fresh.payNow, 600000);
+
+  const paidBefore = planPriceForShowroom(plan, { hasPaidBefore: true });
+  assert.equal(paidBefore.promoApplies, false, "Showroom yang sudah pernah membayar tidak mendapat promo lagi.");
+  assert.equal(paidBefore.payNow, 1000000);
+});
+
+test("diskon untuk semua pembayaran tetap berlaku untuk showroom lama", () => {
+  const plan = { price: 600000, original_price: 1000000, discount_first_payment_only: false };
+  const pricing = planPriceForShowroom(plan, { hasPaidBefore: true });
+  assert.equal(pricing.promoApplies, true);
+  assert.equal(pricing.payNow, 600000);
+  assert.equal(planPriceForShowroom({ price: 500000 }, { hasPaidBefore: true }).payNow, 500000);
+});
+
+test("keterangan promo pembayaran pertama", () => {
+  const plan = { price: 600000, original_price: 1000000, discount_first_payment_only: true, billing_period: "/6 bulan" };
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 1.000.000 /6 bulan.");
+  assert.equal(rp(firstPaymentNote(plan, { hasPaidBefore: true })), "Harga promo Rp 600.000 hanya untuk pembayaran pertama showroom yang belum pernah berlangganan.");
+  assert.equal(firstPaymentNote({ ...plan, discount_first_payment_only: false }), "");
+  assert.equal(firstPaymentNote({ price: 500000 }), "");
 });

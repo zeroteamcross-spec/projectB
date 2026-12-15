@@ -8,11 +8,11 @@ import { tw } from "../../../theme/tailwindClasses.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
+import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
 import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
-import { subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/subscriptionPricing.js";
 
@@ -254,7 +254,7 @@ export function ShowroomRegisterPage() {
         message: "Pembayaran Virtual Account sudah kami terima. Akun showroom Anda sudah aktif dan bisa langsung dipakai.",
         details: [
           ["Paket", showroom?.selected_plan_name || ""],
-          ["Dibayar", showroom?.selected_plan_price ? `${formatCurrency(showroom.selected_plan_price)}${bank ? ` · VA ${bank}` : ""}` : ""],
+          ["Dibayar", subscriptionVaPaidAmount(showroom) > 0 ? `${formatCurrency(subscriptionVaPaidAmount(showroom))}${bank ? ` · VA ${bank}` : ""}` : ""],
         ],
       });
     },
@@ -738,7 +738,7 @@ function planCard(plan, state, actions, context) {
   price.className = "text-lg font-black text-[var(--pb-brand-secondary)]";
   price.textContent = `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`;
 
-  card.append(...[name, PlanOriginalPrice(plan), price].filter(Boolean));
+  card.append(...[name, PlanOriginalPrice(plan), price, PlanFirstPaymentNote(plan)].filter(Boolean));
 
   if (plan.features?.length) {
     const list = document.createElement("ul");

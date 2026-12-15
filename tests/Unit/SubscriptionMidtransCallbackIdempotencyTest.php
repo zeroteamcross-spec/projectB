@@ -29,6 +29,7 @@ class SubscriptionMidtransCallbackIdempotencyTest extends TestCase
         $this->legacyRowWithStalePaidMarkIsProcessedOnce();
         $this->proofOpensOnlyForTheOwnerAndAdmins();
         $this->sixMonthPlanActivatesAndRenewsEverySixMonths();
+        $this->firstPaymentPromoMovesToTheOriginalPriceOnce();
     }
 
     private function proofOpensOnlyForTheOwnerAndAdmins(): void
@@ -158,6 +159,30 @@ class SubscriptionMidtransCallbackIdempotencyTest extends TestCase
         $this->assertSame('/6 bulan', $pdo->query('SELECT plan_billing_period FROM showroom_subscription_payments ORDER BY id DESC LIMIT 1')->fetchColumn());
     }
 
+    /**
+     * Promo "Pembayaran pertama" dibayar lewat VA: riwayat mencatat harga
+     * promo, lalu harga paket pindah ke harga asli. Callback yang datang dua
+     * kali tidak mengubah apa pun lagi.
+     */
+    private function firstPaymentPromoMovesToTheOriginalPriceOnce(): void
+    {
+        [$pdo, $service] = $this->fixture();
+        $orderId = $this->orderId(time() - 60);
+        $this->insertShowroom($pdo, $orderId, null, null);
+        $pdo->exec("UPDATE showrooms SET selected_plan_name = 'Promo Pertama', selected_plan_price = 600000,
+            selected_plan_renewal_price = 1000000, selected_plan_billing_period = '/6 bulan' WHERE id = 1");
+
+        $first = $service->handleSubscriptionMidtransCallback($this->settlement($orderId));
+        $second = $service->handleSubscriptionMidtransCallback($this->settlement($orderId));
+
+        $this->assertSame(true, $first['processed']);
+        $this->assertSame(false, $second['processed']);
+        $this->assertSame(1, $this->historyCount($pdo));
+        $this->assertSame(600000, (int) $pdo->query('SELECT plan_price FROM showroom_subscription_payments')->fetchColumn(), 'History keeps the promo price that was paid.');
+        $this->assertSame(1000000, (int) $this->column($pdo, 'selected_plan_price'), 'Renewals are billed at the original price.');
+        $this->assertSame(null, $this->column($pdo, 'selected_plan_renewal_price'));
+    }
+
     private function plusMonths(string $dateTime, int $months): string
     {
         return (new \DateTimeImmutable($dateTime))->add(new \DateInterval('P' . $months . 'M'))->format('Y-m-d H:i:s');
@@ -195,7 +220,7 @@ class SubscriptionMidtransCallbackIdempotencyTest extends TestCase
             custom_domain_requested_at TEXT NULL, custom_domain_verified_at TEXT NULL, custom_domain_activated_at TEXT NULL,
             name TEXT, address TEXT NULL, city_name TEXT NULL, phone_number TEXT NULL, bank_account_number TEXT NULL,
             bank_type TEXT NULL, bank_account_name TEXT NULL, icon_url TEXT NULL, header_logo_url TEXT NULL, header_color TEXT NULL, tab_title TEXT NULL,
-            selected_plan_name TEXT NULL, selected_plan_price INTEGER NULL, selected_plan_billing_period TEXT NULL,
+            selected_plan_name TEXT NULL, selected_plan_price INTEGER NULL, selected_plan_renewal_price INTEGER NULL, selected_plan_billing_period TEXT NULL,
             selected_plan_listing_limit INTEGER NULL, selected_plan_allows_multi_branch INTEGER NULL,
             selected_plan_staff_limit INTEGER NULL, selected_plan_selected_at TEXT NULL,
             subscription_payment_status TEXT NULL, subscription_proof_path TEXT NULL, subscription_proof_note TEXT NULL,

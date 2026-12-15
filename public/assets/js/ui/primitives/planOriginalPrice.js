@@ -1,5 +1,5 @@
 import { formatCurrency } from "../../utils/formatCurrency.js";
-import { planPriceView } from "../../utils/planPrice.js";
+import { firstPaymentNote, planPriceView } from "../../utils/planPrice.js";
 
 /**
  * Baris harga asli yang dicoret (+ "Hemat 40%") di kartu paket Master Harga.
@@ -32,5 +32,26 @@ export function PlanOriginalPrice(plan, { id = "" } = {}) {
     line.append(saving);
   }
 
+  return line;
+}
+
+/**
+ * Keterangan paket promo "Pembayaran pertama" ("Harga promo untuk pembayaran
+ * pertama. Perpanjangan Rp 1.000.000 /6 bulan."). Null untuk paket lain.
+ * hasPaidBefore: showroom ini sudah pernah membayar paket, jadi promonya tidak
+ * berlaku lagi (ShowroomService::planPricesFor()).
+ */
+export function PlanFirstPaymentNote(plan, { hasPaidBefore = false, id = "" } = {}) {
+  const message = firstPaymentNote(plan, { hasPaidBefore });
+  if (!message) {
+    return null;
+  }
+
+  const line = document.createElement("p");
+  if (id) {
+    line.id = id;
+  }
+  line.className = "text-[11px] font-semibold leading-5 text-gray-600";
+  line.textContent = message;
   return line;
 }

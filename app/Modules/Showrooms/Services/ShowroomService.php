@@ -568,6 +568,7 @@ class ShowroomService
         // bukan dari $data.
         $hasPlanSelection = array_key_exists('selected_plan_name', $data);
         $plan = $hasPlanSelection ? $this->resolveSelectedPlan($data['selected_plan_name']) : null;
+        $planPrices = $hasPlanSelection ? $this->planPricesFor($plan, $existing) : null;
         // Ganti paket (mis. upgrade/downgrade) berarti harga berubah, jadi
         // pembayaran & bukti transfer yang lama tidak lagi berlaku untuk
         // paket yang baru -- harus bayar ulang, bukan otomatis "sudah lunas".
@@ -602,7 +603,10 @@ class ShowroomService
             // Master Harga, riwayat pilihan showroom lama tidak ikut
             // berubah.
             'selected_plan_name' => $hasPlanSelection ? $plan['name'] : $existing['selected_plan_name'],
-            'selected_plan_price' => $hasPlanSelection ? $plan['price'] : $existing['selected_plan_price'],
+            'selected_plan_price' => $hasPlanSelection ? $planPrices['price'] : $existing['selected_plan_price'],
+            'selected_plan_renewal_price' => $hasPlanSelection
+                ? $planPrices['renewal_price']
+                : ($existing['selected_plan_renewal_price'] ?? null),
             'selected_plan_billing_period' => $hasPlanSelection
                 ? $plan['billing_period']
                 : $existing['selected_plan_billing_period'],
@@ -1135,6 +1139,10 @@ class ShowroomService
 
         $response = $this->midtransHttp->post('/v2/charge', $payload);
         $paymentData = $this->extractVaPaymentData($response);
+        // Jumlah tagihan VA ini. Setelah lunas, selected_plan_price bisa sudah
+        // pindah ke harga perpanjangan (promo "Pembayaran pertama"), jadi
+        // bukti bayar di layar membaca jumlah yang dibayar dari sini.
+        $paymentData['amount'] = $amount;
         $now = date('Y-m-d H:i:s');
         $expiresAt = date('Y-m-d H:i:s', strtotime('+24 hours'));
 
@@ -1426,7 +1434,7 @@ class ShowroomService
         $planName = is_string($planName) ? trim($planName) : '';
 
         if ($planName === '') {
-            return ['name' => null, 'price' => null, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0];
+            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0];
         }
 
         $plans = [];
@@ -1444,10 +1452,18 @@ class ShowroomService
 
             if ($isMatch && $isActive) {
                 $listingLimit = $candidate['listing_limit'] ?? null;
+                $price = (float) ($candidate['price'] ?? 0);
+                // Harga asli sebelum diskon. Di Master Harga ini hanya tampilan
+                // (dicoret), kecuali paketnya memakai opsi "Pembayaran pertama":
+                // harga asli itulah harga perpanjangannya (planPricesFor()).
+                $originalPrice = $candidate['original_price'] ?? null;
+                $originalPrice = is_numeric($originalPrice) && (float) $originalPrice > $price ? (float) $originalPrice : null;
 
                 return [
                     'name' => $candidate['name'],
-                    'price' => (float) ($candidate['price'] ?? 0),
+                    'price' => $price,
+                    'original_price' => $originalPrice,
+                    'discount_first_payment_only' => $originalPrice !== null && (bool) ($candidate['discount_first_payment_only'] ?? false),
                     'billing_period' => $candidate['billing_period'] ?? null,
                     'listing_limit' => $listingLimit !== null && $listingLimit !== '' ? (int) $listingLimit : null,
                     'allows_multi_branch' => (bool) ($candidate['allows_multi_branch'] ?? false),
@@ -1459,6 +1475,37 @@ class ShowroomService
         throw new ValidationException([
             'selected_plan_name' => "Paket '{$planName}' tidak ditemukan atau sudah tidak aktif.",
         ]);
+    }
+
+    /**
+     * Harga yang disnapshot ke showroom saat memilih paket. Biasanya cukup
+     * harga paket. Untuk paket dengan opsi "Pembayaran pertama", harga diskon
+     * hanya untuk showroom (cabang) yang belum pernah membayar paket apa pun:
+     * tagihan pertamanya harga diskon, dan harga asli disimpan sebagai
+     * renewal_price -- begitu pembayaran itu dikonfirmasi, harga asli menjadi
+     * harga paket untuk semua perpanjangan
+     * (ShowroomRepository::updateSubscriptionConfirmation()). Showroom yang
+     * sudah pernah membayar langsung memakai harga asli, supaya promo tidak
+     * bisa didapat lagi dengan memilih ulang paket. "Sudah pernah membayar":
+     * ada riwayat lunas, atau siklus berjalan sudah dikonfirmasi (data lama
+     * dari sebelum riwayat pembayaran dicatat).
+     *
+     * @return array{price: float|null, renewal_price: float|null}
+     */
+    private function planPricesFor(array $plan, array $showroom): array
+    {
+        $originalPrice = $plan['original_price'] ?? null;
+
+        if ($originalPrice === null || ! ($plan['discount_first_payment_only'] ?? false)) {
+            return ['price' => $plan['price'], 'renewal_price' => null];
+        }
+
+        if (! empty($showroom['subscription_confirmed_at'])
+            || $this->showrooms->hasPaidSubscriptionPayment((int) $showroom['id'])) {
+            return ['price' => $originalPrice, 'renewal_price' => null];
+        }
+
+        return ['price' => $plan['price'], 'renewal_price' => $originalPrice];
     }
 
     /**
@@ -1534,6 +1581,9 @@ class ShowroomService
             'tab_title' => $showroom['tab_title'] ?? null,
             'selected_plan_name' => $showroom['selected_plan_name'] ?? null,
             'selected_plan_price' => isset($showroom['selected_plan_price']) ? (float) $showroom['selected_plan_price'] : null,
+            // Terisi hanya selama tagihan pertama paket promo "Pembayaran
+            // pertama" belum lunas: harga perpanjangan setelahnya.
+            'selected_plan_renewal_price' => isset($showroom['selected_plan_renewal_price']) ? (float) $showroom['selected_plan_renewal_price'] : null,
             'selected_plan_billing_period' => $showroom['selected_plan_billing_period'] ?? null,
             'selected_plan_listing_limit' => isset($showroom['selected_plan_listing_limit']) ? (int) $showroom['selected_plan_listing_limit'] : null,
             'selected_plan_allows_multi_branch' => (bool) ($showroom['selected_plan_allows_multi_branch'] ?? false),

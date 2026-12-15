@@ -6,7 +6,8 @@ import { Badge } from "../../../ui/primitives/badge.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
+import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
+import { planPriceForShowroom } from "../../../utils/planPrice.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -14,7 +15,7 @@ import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMi
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
-import { parseServerDateTime, subscriptionNeedsPayment } from "../../../utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount } from "../../../utils/subscriptionPaymentState.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
@@ -86,7 +87,7 @@ export function SellerBillingPage() {
           : "Pembayaran Virtual Account sudah kami terima. Paket Anda sudah aktif.",
         details: [
           ["Paket", planName],
-          ["Dibayar", showroom?.selected_plan_price ? `${formatCurrency(showroom.selected_plan_price)}${bank ? ` · VA ${bank}` : ""}` : ""],
+          ["Dibayar", subscriptionVaPaidAmount(showroom) > 0 ? `${formatCurrency(subscriptionVaPaidAmount(showroom))}${bank ? ` · VA ${bank}` : ""}` : ""],
           ["Aktif sampai", activeUntil],
         ],
       });
@@ -466,11 +467,19 @@ function planChangeCard(plan, showroom, state, actions) {
   }
   card.append(nameRow);
 
-  const originalPrice = PlanOriginalPrice(plan);
+  // Promo "Pembayaran pertama" tidak berlaku untuk showroom yang sudah
+  // pernah membayar: kartunya menampilkan harga yang akan ditagihkan.
+  const hasPaidBefore = hasPaidSubscriptionBefore(showroom);
+  const pricing = planPriceForShowroom(plan, { hasPaidBefore });
+  const originalPrice = pricing.promoApplies ? PlanOriginalPrice(plan) : null;
   if (originalPrice) {
     card.append(originalPrice);
   }
-  card.append(textNode("p", "text-sm font-black text-gray-900", `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`));
+  card.append(textNode("p", "text-sm font-black text-gray-900", `${formatCurrency(pricing.payNow)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`));
+  const firstPayment = PlanFirstPaymentNote(plan, { hasPaidBefore });
+  if (firstPayment) {
+    card.append(firstPayment);
+  }
   card.append(textNode("p", "text-gray-600", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas"));
 
   if (plan.features?.length) {
@@ -493,6 +502,18 @@ function planChangeCard(plan, showroom, state, actions) {
   }
 
   return card;
+}
+
+/**
+ * Showroom ini sudah pernah membayar paket, jadi promo "Pembayaran pertama"
+ * tidak berlaku lagi -- server memeriksa riwayat yang sama
+ * (ShowroomService::planPricesFor()). Setiap konfirmasi menulis riwayat lunas,
+ * jadi subscription_confirmed_at yang terisi juga berarti sudah pernah bayar.
+ */
+function hasPaidSubscriptionBefore(showroom) {
+  const history = appStore.get("working.sellerBilling.history.data", null);
+  return Boolean(showroom?.subscription_confirmed_at)
+    || (Array.isArray(history) && history.some((row) => row?.status === "paid"));
 }
 
 const HISTORY_STATUS_LABEL = {

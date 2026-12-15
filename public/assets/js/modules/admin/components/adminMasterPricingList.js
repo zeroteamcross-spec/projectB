@@ -4,7 +4,7 @@ import { DataTable, DataTablePagination } from "../../../ui/composites/dataTable
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { planPriceView } from "../../../utils/planPrice.js";
-import { PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
+import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 
 export function AdminMasterPricingList({
   loading = false,
@@ -148,9 +148,15 @@ function priceLabel(plan) {
   return `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`;
 }
 
-/** Teks satu baris untuk kartu mobile: harga dibayar, plus harga asli bila diskon. */
+/**
+ * Teks satu baris untuk kartu mobile: harga dibayar, plus harga asli bila
+ * diskon (atau harga perpanjangan bila diskonnya hanya pembayaran pertama).
+ */
 function priceText(plan) {
   const view = planPriceView(plan);
+  if (view.firstPaymentOnly) {
+    return `${priceLabel(plan)} (pembayaran pertama, perpanjangan ${formatCurrency(view.originalPrice)})`;
+  }
   return view.hasDiscount ? `${priceLabel(plan)} (harga asli ${formatCurrency(view.originalPrice)})` : priceLabel(plan);
 }
 
@@ -161,6 +167,10 @@ function priceCell(plan) {
   const original = PlanOriginalPrice(plan);
   if (original) {
     cell.append(original);
+  }
+  const firstPayment = PlanFirstPaymentNote(plan);
+  if (firstPayment) {
+    cell.append(firstPayment);
   }
   return cell;
 }

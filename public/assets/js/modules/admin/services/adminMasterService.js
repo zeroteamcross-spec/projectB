@@ -601,13 +601,17 @@ function normalizePlans(plans = []) {
     const name = String(plan.name ?? "").trim();
     const slug = slugify(plan.slug || name || `plan-${index + 1}`);
     const price = Math.max(0, Number(plan.price) || 0);
+    const originalPrice = normalizeOriginalPrice(plan.original_price, price);
     const normalized = {
       id: String(plan.id || `plan_${Date.now()}_${index}`),
       slug,
       name,
       price,
-      // Harga asli sebelum diskon, hanya untuk tampilan (utils/planPrice.js).
-      original_price: normalizeOriginalPrice(plan.original_price, price),
+      // Harga asli sebelum diskon, tampil dicoret (utils/planPrice.js).
+      original_price: originalPrice,
+      // Opsi "Pembayaran pertama": harga diskon hanya untuk pembayaran
+      // pertama, perpanjangan memakai harga asli. Tanpa diskon tidak berarti.
+      discount_first_payment_only: originalPrice !== null && Boolean(plan.discount_first_payment_only),
       billing_period: String(plan.billing_period ?? "").trim(),
       features: normalizePlanFeatures(plan.features),
       is_recommended: Boolean(plan.is_recommended),
@@ -735,6 +739,7 @@ function createEmptyPlan() {
     name: "",
     price: 0,
     original_price: null,
+    discount_first_payment_only: false,
     billing_period: "/bulan",
     features: [],
     is_recommended: false,
@@ -831,6 +836,7 @@ function pricingSeed(id, name, price, billingPeriod, features = [], isRecommende
     name,
     price,
     original_price: null,
+    discount_first_payment_only: false,
     billing_period: billingPeriod,
     features,
     is_recommended: isRecommended,

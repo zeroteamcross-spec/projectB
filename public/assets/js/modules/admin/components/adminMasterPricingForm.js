@@ -164,9 +164,12 @@ export function AdminMasterPricingForm({
 
 /**
  * Harga asli + harga diskon (opsional). Yang disimpan sebagai `price` -- dan
- * ditagihkan ke showroom, termasuk saat perpanjangan -- adalah harga diskon
- * kalau diisi, selain itu harga asli. Harga asli disimpan di `original_price`
- * hanya kalau ada diskon, untuk ditampilkan dicoret (utils/planPrice.js).
+ * ditagihkan ke showroom -- adalah harga diskon kalau diisi, selain itu harga
+ * asli. Harga asli disimpan di `original_price` hanya kalau ada diskon, untuk
+ * ditampilkan dicoret (utils/planPrice.js). Kalau ada diskon, Admin memilih
+ * diskon itu berlaku untuk semua pembayaran atau hanya pembayaran pertama
+ * (`discount_first_payment_only`): perpanjangannya lalu memakai harga asli
+ * (ShowroomService::planPricesFor()).
  */
 function priceFields(draft) {
   const view = planPriceView(draft);
@@ -187,46 +190,76 @@ function priceFields(draft) {
     "number",
   );
 
+  const scope = selectField(
+    "admstpr_plan_discount_scope_input",
+    "discount_scope",
+    "Harga diskon berlaku untuk",
+    view.firstPaymentOnly ? "first" : "all",
+    [
+      ["all", "Semua pembayaran"],
+      ["first", "Pembayaran pertama"],
+    ],
+  );
+
   const hint = document.createElement("span");
   hint.id = "admstpr_plan_discount_price_hint";
   hint.className = "block text-[11px] font-medium leading-5 text-gray-500";
   discount.input.setAttribute("aria-describedby", hint.id);
-  discount.wrap.append(hint);
+  scope.select.setAttribute("aria-describedby", hint.id);
+
+  const discountGroup = document.createElement("div");
+  discountGroup.id = "admstpr_plan_discount_field";
+  discountGroup.className = "grid content-start gap-2";
+  discountGroup.append(discount.wrap, scope.wrap, hint);
 
   const read = () => {
     const asli = Math.max(0, Number(original.input.value) || 0);
     const raw = String(discount.input.value ?? "").trim();
     return { asli, diskon: raw === "" ? null : Math.max(0, Math.trunc(Number(raw)) || 0) };
   };
+  const isFirstPaymentOnly = () => scope.select.value === "first";
+  // Pilihan berlaku hanya muncul kalau ada diskon yang sah; yang tersembunyi
+  // tidak ikut dikirim.
+  const showScope = (visible) => {
+    scope.wrap.classList.toggle("hidden", !visible);
+    scope.select.disabled = !visible;
+  };
   const sync = () => {
     const { asli, diskon } = read();
     if (diskon === null) {
       discount.input.setCustomValidity("");
+      showScope(false);
       hint.textContent = "Tanpa diskon, showroom membayar harga asli.";
       return;
     }
     if (diskon >= asli) {
       const message = "Harga diskon harus lebih kecil dari harga asli.";
       discount.input.setCustomValidity(message);
+      showScope(false);
       hint.textContent = message;
       return;
     }
     discount.input.setCustomValidity("");
+    showScope(true);
     const { discountPercent } = planPriceView({ price: diskon, original_price: asli });
-    hint.textContent = `Showroom membayar ${formatCurrency(diskon)}${discountPercent >= 1 ? ` (hemat ${discountPercent}%)` : ""}, juga saat perpanjangan. Harga asli ${formatCurrency(asli)} tampil dicoret di kartu harga.`;
+    const saving = discountPercent >= 1 ? ` (hemat ${discountPercent}%)` : "";
+    hint.textContent = isFirstPaymentOnly()
+      ? `Pembayaran pertama ${formatCurrency(diskon)}${saving}, lalu setiap perpanjangan otomatis ${formatCurrency(asli)}. Promo ini hanya untuk showroom yang belum pernah membayar paket; yang sudah pernah langsung membayar harga asli.`
+      : `Showroom membayar ${formatCurrency(diskon)}${saving}, juga saat perpanjangan. Harga asli ${formatCurrency(asli)} tampil dicoret di kartu harga.`;
   };
   original.input.addEventListener("input", sync);
   discount.input.addEventListener("input", sync);
+  scope.select.addEventListener("change", sync);
   sync();
 
   return {
     originalWrap: original.wrap,
-    discountWrap: discount.wrap,
+    discountWrap: discountGroup,
     value: () => {
       const { asli, diskon } = read();
       return diskon !== null && diskon < asli
-        ? { price: diskon, original_price: asli }
-        : { price: asli, original_price: null };
+        ? { price: diskon, original_price: asli, discount_first_payment_only: isFirstPaymentOnly() }
+        : { price: asli, original_price: null, discount_first_payment_only: false };
     },
   };
 }

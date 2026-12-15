@@ -143,7 +143,12 @@ class SubscriptionPaymentEmailService
                 return;
             }
 
-            $rows = $this->planRows($showroom);
+            // Harga dari riwayat pembayaran, bukan selected_plan_price: setelah
+            // pembayaran pertama paket promo "Pembayaran pertama" dikonfirmasi,
+            // selected_plan_price sudah berisi harga perpanjangan.
+            $paid = $this->showrooms->findLatestPaidSubscriptionPayment($showroomId);
+            $paidPrice = $paid !== null && $paid['plan_price'] !== null ? (float) $paid['plan_price'] : null;
+            $rows = $this->planRows($showroom, $paidPrice);
             $rows['Dikonfirmasi'] = EmailLayout::dateTime($showroom['subscription_confirmed_at'] ?? null);
             if (! empty($showroom['subscription_next_due_at'])) {
                 $rows['Berlaku sampai'] = EmailLayout::dateTime($showroom['subscription_next_due_at']);
@@ -277,16 +282,32 @@ class SubscriptionPaymentEmailService
         ]);
     }
 
-    private function planRows(array $showroom): array
+    /**
+     * $paidPrice: jumlah yang dibayar untuk email bukti bayar. Tanpa itu,
+     * "Harga" adalah tagihan siklus berjalan (selected_plan_price).
+     */
+    private function planRows(array $showroom, ?float $paidPrice = null): array
     {
+        $currentPrice = (float) ($showroom['selected_plan_price'] ?? 0);
         $rows = [
             'Paket' => trim((string) ($showroom['selected_plan_name'] ?? '')) ?: '-',
-            'Harga' => EmailLayout::rupiah($showroom['selected_plan_price'] ?? 0),
+            'Harga' => EmailLayout::rupiah($paidPrice ?? $currentPrice),
         ];
 
         $period = trim((string) ($showroom['selected_plan_billing_period'] ?? ''));
         if ($period !== '') {
             $rows['Periode'] = $period;
+        }
+
+        // Paket promo "Pembayaran pertama": sebutkan harga perpanjangannya.
+        // Sebelum lunas harganya ada di selected_plan_renewal_price; sesudah
+        // lunas sudah pindah ke selected_plan_price (beda dari yang dibayar).
+        $renewalPrice = $showroom['selected_plan_renewal_price'] ?? null;
+        if ($renewalPrice === null && $paidPrice !== null && abs($currentPrice - $paidPrice) >= 0.01) {
+            $renewalPrice = $currentPrice;
+        }
+        if ($renewalPrice !== null) {
+            $rows['Harga perpanjangan'] = EmailLayout::rupiah($renewalPrice);
         }
 
         return $rows;
