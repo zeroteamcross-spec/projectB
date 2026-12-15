@@ -2,6 +2,7 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { detectLogoTone, knownLogoTone } from "../../../theme/logoTone.js";
 import { sellerDashboardService } from "../services/sellerDashboardService.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerTaskLauncher } from "../components/sellerTaskLauncher.js";
@@ -158,20 +159,7 @@ function sellerHero({ router, summary = {}, showroom = null, notFound = false })
   const identity = document.createElement("div");
   identity.className = "flex min-w-0 items-center gap-3 sm:gap-4";
 
-  const logo = document.createElement("span");
-  logo.className = "grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl text-white sm:h-14 sm:w-14";
-  logo.style.background = "linear-gradient(135deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e))";
-  const logoUrl = String(showroom?.header_logo_url ?? "").trim();
-  if (logoUrl) {
-    const img = document.createElement("img");
-    img.src = logoUrl;
-    img.alt = "";
-    img.className = "h-full w-full border border-gray-200 bg-white object-contain p-1";
-    img.addEventListener("error", () => img.replaceWith(createIcon("showroom", { className: "h-6 w-6" })));
-    logo.append(img);
-  } else {
-    logo.append(createIcon("showroom", { className: "h-6 w-6" }));
-  }
+  const logo = showroomLogoBox(String(showroom?.header_logo_url ?? "").trim());
 
   const now = new Date();
   const copy = document.createElement("div");
@@ -219,6 +207,103 @@ function sellerHero({ router, summary = {}, showroom = null, notFound = false })
   }
 
   return section;
+}
+
+/**
+ * Kotak logo di kartu kepala. Tanpa logo: kotak berwarna showroom berisi
+ * icon. Dengan logo: kotak mengikuti bentuk logonya (logo header biasanya
+ * memanjang, jadi kotak persegi membuatnya sangat kecil), di atas latar yang
+ * sama dengan header showroom itu -- warna showroom bila ada, putih bila
+ * tidak. Logo putih tanpa warna showroom mendapat warna utama aplikasi
+ * supaya tidak hilang di atas putih.
+ */
+function showroomLogoBox(logoUrl) {
+  ensureHeroLogoStyle();
+  const box = document.createElement("span");
+  box.id = "slr_hero_logo";
+  const iconOnly = () => {
+    box.className = "slr-dash-hero-mark";
+    box.replaceChildren(createIcon("showroom", { className: "h-6 w-6" }));
+  };
+  if (!logoUrl) {
+    iconOnly();
+    return box;
+  }
+
+  box.className = "slr-dash-hero-logo";
+  const img = document.createElement("img");
+  img.src = logoUrl;
+  // Nama showroom sudah tertulis tepat di sebelahnya.
+  img.alt = "";
+  img.className = "slr-dash-hero-logo-img";
+  img.addEventListener("error", iconOnly, { once: true });
+  box.append(img);
+
+  const applyTone = (tone) => box.classList.toggle("is-light-logo", tone === "light");
+  const known = knownLogoTone(logoUrl);
+  if (known) {
+    applyTone(known);
+  } else {
+    detectLogoTone(logoUrl).then(applyTone);
+  }
+  return box;
+}
+
+const HERO_LOGO_STYLE_ID = "slr_dash_hero_logo_style";
+
+function ensureHeroLogoStyle() {
+  if (document.getElementById(HERO_LOGO_STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = HERO_LOGO_STYLE_ID;
+  style.textContent = `
+    .slr-dash-hero-mark,
+    .slr-dash-hero-logo {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      height: 3rem;
+      min-width: 3rem;
+      overflow: hidden;
+      border-radius: 0.75rem;
+    }
+    .slr-dash-hero-mark {
+      width: 3rem;
+      color: #ffffff;
+      background: linear-gradient(135deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e));
+    }
+    .slr-dash-hero-logo {
+      max-width: 7.5rem;
+      padding: 0.375rem 0.5rem;
+      border: 1px solid #e5e7eb;
+      background: #ffffff;
+    }
+    /* Latar yang sama dengan header showroom ini. */
+    html[data-slr-header] .slr-dash-hero-logo {
+      border-color: transparent;
+      background: var(--slr-header-start);
+    }
+    html:not([data-slr-header="dark"]) .slr-dash-hero-logo.is-light-logo {
+      border-color: transparent;
+      background: var(--pb-brand-primary, #1e81b0);
+    }
+    .slr-dash-hero-logo-img {
+      display: block;
+      width: auto;
+      height: 100%;
+      max-width: 100%;
+      object-fit: contain;
+    }
+    @media (min-width: 640px) {
+      .slr-dash-hero-mark { width: 3.5rem; }
+      .slr-dash-hero-mark,
+      .slr-dash-hero-logo { height: 3.5rem; min-width: 3.5rem; }
+      .slr-dash-hero-logo { max-width: 11rem; }
+    }
+  `;
+  document.head.append(style);
 }
 
 function textNode(tagName, className, text) {

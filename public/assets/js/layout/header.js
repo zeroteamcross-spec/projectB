@@ -100,6 +100,7 @@ function renderBrand(mark, title, store) {
     iconClass: "h-5 w-5",
     // Dasbor showroom memakai logo yang diunggah showroom itu.
     logoUrlOverride: sellerShowroomLogoUrl(store),
+    tandaiNadaLogo: true,
   });
 }
 

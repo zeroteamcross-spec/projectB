@@ -1,6 +1,7 @@
 import { brandConfig } from "./brandConfig.js";
 import { getAsset } from "./assetRegistry.js";
 import { createIcon } from "./iconRegistry.js";
+import { markShowroomLogoTone } from "./logoTone.js";
 
 /**
  * Brand di pojok kiri atas, satu aturan untuk semua shell.
@@ -58,6 +59,9 @@ export function renderBrandLockup(mark, teks = [], {
   // itu -- kalau diisi, ini menang atas logo global Konfigurasi WEB, tapi
   // tetap lewat getAsset() yang sama di bawah.
   logoUrlOverride = "",
+  // Dasbor showroom: tandai logo showroom yang terang supaya mendapat alas
+  // berwarna di atas latar putih (theme/logoTone.js).
+  tandaiNadaLogo = false,
 } = {}) {
   if (!mark) {
     return false;
@@ -83,6 +87,9 @@ export function renderBrandLockup(mark, teks = [], {
     // yang diputihkan di atas header berwarna gelap (showroomHeaderColor.js).
     if (logoUrlOverride) {
       image.dataset.brandLogo = "showroom";
+      if (tandaiNadaLogo) {
+        markShowroomLogoTone(image, logo);
+      }
     }
 
     // Kalau berkas logonya hilang atau rusak, brand akan kosong sama sekali --

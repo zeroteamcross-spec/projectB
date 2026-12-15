@@ -225,6 +225,7 @@ function renderBrandMark(mark, teks = [], markClass = "", collapsed = false, log
     imageClass: KELAS_GAMBAR_LOGO,
     // Dasbor showroom memakai logo yang diunggah showroom itu.
     logoUrlOverride,
+    tandaiNadaLogo: true,
     // Rail yang diciutkan hanya menyisakan 56px. Logo memanjang di sana akan
     // jadi pita 9px yang tidak terbaca, jadi rail memakai icon dan nama
     // aplikasi tetap disembunyikan seperti label menu lainnya.
