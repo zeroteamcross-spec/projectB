@@ -9,7 +9,7 @@ import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { SellerDashboardPage } from "./pages/dashboardPage.js";
 import { SellerAffiliateCommissionsPage } from "./pages/affiliateCommissionsPage.js";
 import { SellerAffiliatesModalPage } from "./pages/affiliatesModalPage.js";
-import { SellerCarsPage } from "./pages/carsPage.js";
+import { SellerCarsPage, loadAllSellerCars } from "./pages/carsPage.js";
 import { PublicCarDetailPage } from "../public/pages/carDetailPage.js";
 import { SellerCarImagesPage } from "./pages/carImagesPage.js";
 import { SellerCarInspectionPage } from "./pages/carInspectionPage.js";
@@ -123,7 +123,7 @@ export const sellerRoutes = [
         },
         {
           key: "cars",
-          loader: ({ signal }) => carsResource.sellerList({ limit: 24 }, { signal }).catch(() => ({ cars: [] })),
+          loader: ({ signal }) => loadAllSellerCars({ signal }).catch(() => ({ cars: [] })),
         },
         {
           key: "masterBrand",

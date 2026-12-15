@@ -3,6 +3,7 @@ import { carsResource } from "../../../resources/carsResource.js";
 import { appStore } from "../../../state/store.js";
 import { syncBusinessListing, syncBusinessTransaction } from "../../../state/sync/businessStatusSync.js";
 import { Button } from "../../../ui/primitives/button.js";
+import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
@@ -10,7 +11,10 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerCarForm } from "../components/sellerCarForm.js";
-import { SellerCarsList } from "../components/sellerCarsList.js";
+import { SellerCatalogCarRow } from "../components/sellerCatalogList.js";
+import { ensureSellerCatalogStyle } from "../components/sellerCatalogStyle.js";
+import { ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
+import { getListingStatusMeta } from "../../../utils/transactionStatus.js";
 import { SellerOfflineBookingForm } from "../components/sellerOfflineBookingForm.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 
@@ -18,6 +22,9 @@ const RUNTIME_KEY = "sellerCars";
 const CAR_FORM_MODAL_KEY = "seller-cars-form-modal";
 const OFFLINE_BOOKING_MODAL_KEY = "seller-offline-booking-modal";
 export const OFFLINE_BOOKING_REFRESH_WARNING = "Booking berhasil dicatat, tetapi daftar mobil gagal diperbarui. Mobil telah ditandai terjual agar tidak bisa dibooking ulang. Muat ulang halaman untuk memeriksa status terbaru.";
+const PAGE_SIZES = [10, 25, 50, 100];
+const LISTING_FILTERS = ["", "published", "reserved", "draft", "sold", "view_sold", "archived"];
+const SELLER_CARS_PAGE_LIMIT = 100;
 const DEFAULT_RUNTIME = {
   mode: "list",
   selectedCar: null,
@@ -73,9 +80,13 @@ function render(root, router) {
     return;
   }
 
+  ensureShowroomPageStyle();
+  ensureSellerCatalogStyle();
+
   const snapshotCars = sellerState.snapshot("cars", { cars: [] });
   const workingCars = sellerState.working("sellerCars", "cars", snapshotCars);
   const cars = workingCars?.cars ?? snapshotCars?.cars ?? [];
+  const isLoaded = Boolean(appStore.get("working.sellerCars.cars", null)?.hydratedAt) || cars.length > 0;
   const showroom = sellerState.working("sellerCars", "showroom", sellerState.snapshot("showroom", null));
   const defaultLocation = String(showroom?.city_name ?? "").trim() || null;
   const snapshotBrandMaster = sellerState.snapshot("masterBrand", adminMasterService.normalizeMaster(null));
@@ -91,25 +102,27 @@ function render(root, router) {
   const filteredCars = filterCars(cars, runtime.filters);
   const pagination = paginate(filteredCars, runtime.pagination);
 
-  const notice = document.createElement("p");
-  notice.id = "slrc_notice_section";
+  const focus = captureFocus(root);
+  const view = catalogLayout(root, router);
+  const openCreate = () => setRuntime({ mode: "create", selectedCar: null, form: emptyCarForm(defaultLocation), error: "", notice: "", formStep: 1 });
+  view.openCreate = openCreate;
+
   const isOfflineBookingRefreshWarning = runtime.notice === OFFLINE_BOOKING_REFRESH_WARNING;
-  notice.className = isOfflineBookingRefreshWarning
-    ? "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-warning)_34%,white)] bg-[color-mix(in_srgb,var(--pb-warning)_12%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-warning)_84%,black)]"
-    : "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-success)_26%,white)] bg-[color-mix(in_srgb,var(--pb-success)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
-  notice.setAttribute("role", isOfflineBookingRefreshWarning ? "alert" : "status");
-  notice.textContent = runtime.notice;
-  notice.hidden = !runtime.notice;
+  view.notice.className = isOfflineBookingRefreshWarning ? "slrcat-msg is-warning" : "slrcat-msg is-notice";
+  view.notice.setAttribute("role", isOfflineBookingRefreshWarning ? "alert" : "status");
+  view.notice.textContent = runtime.notice;
+  view.notice.hidden = !runtime.notice;
+  view.error.textContent = runtime.error;
+  view.error.hidden = !runtime.error || isForm;
 
-  const error = document.createElement("p");
-  error.id = "slrc_error_section";
-  error.className = "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-  error.textContent = runtime.error;
-  error.hidden = !runtime.error || isForm;
+  view.count.textContent = `${filteredCars.length} mobil`;
+  if (document.activeElement !== view.search && view.search.value !== String(runtime.filters.keyword ?? "")) {
+    view.search.value = String(runtime.filters.keyword ?? "");
+  }
+  view.tools.hidden = !cars.length;
+  view.chips.replaceChildren(...statusChips(cars, runtime.filters));
 
-  const body = SellerCarsList({
-    cars: pagination.items,
-    onCreate: () => setRuntime({ mode: "create", selectedCar: null, form: emptyCarForm(defaultLocation), error: "", notice: "", formStep: 1 }),
+  const handlers = {
     onEdit: (car) => setRuntime({ mode: "edit", selectedCar: car, form: carToForm(car), error: "", notice: "", formStep: 1 }),
     onArchive: (car) => archiveCar(car),
     onImages: (car) => router?.navigate(`/seller/cars/${car.id}/images`),
@@ -119,27 +132,223 @@ function render(root, router) {
     ),
     canCreateOfflineBooking: (car) => sellerTransactionService.canCreateOfflineBooking(car),
     onOfflineBooking: (car) => openOfflineBookingModal(car),
-    pagination: createCarsPagination(pagination),
-  });
+  };
 
-  const layout = document.createElement("section");
-  layout.id = "slrc_page_section";
-  layout.className = "grid min-w-0 gap-5";
-  layout.dataset.ds = "seller.cars.page";
-  layout.append(
-    carsHero({ cars, filteredCars, isForm }),
-    carsToolbar({ filters: runtime.filters, isForm, defaultLocation }),
-    notice,
-    error,
-    body
-  );
+  if (!isLoaded) {
+    view.list.replaceChildren(Skeleton({ lines: 6 }));
+  } else if (!cars.length) {
+    view.list.replaceChildren(emptyBlock({
+      id: "slrc_empty_section",
+      icon: "car",
+      title: "Belum ada mobil",
+      text: "Tambahkan mobil pertama agar pembeli bisa melihatnya di katalog showroom.",
+      action: buttonWithIcon({ id: "slrc_empty_create_car_button", label: "Tambah mobil pertama", icon: "plus", onClick: openCreate }),
+    }));
+  } else if (!filteredCars.length) {
+    view.list.replaceChildren(emptyBlock({
+      id: "slrc_empty_section",
+      icon: "search",
+      title: "Tidak ada mobil yang cocok",
+      text: "Coba kata kunci lain atau pilih status yang berbeda.",
+      action: buttonWithIcon({
+        id: "slrc_reset_filter_button",
+        label: "Tampilkan semua mobil",
+        variant: "netral",
+        onClick: () => setRuntime({ filters: { keyword: "", status: "" }, pagination: { ...runtimeState().pagination, page: 1 } }),
+      }),
+    }));
+  } else {
+    view.list.replaceChildren(...pagination.items.map((car) => SellerCatalogCarRow(car, {
+      ...handlers,
+      archiving: runtime.archivingId !== null && String(runtime.archivingId) === String(car.id),
+    })));
+  }
 
-  root.replaceChildren(layout);
+  view.pager.replaceChildren(...(filteredCars.length > PAGE_SIZES[0] ? [createCarsPagination(pagination)] : []));
+
+  restoreFocus(root, focus);
 
   if (isForm) {
     openCarFormModal({ runtime, brandOptions, cityOptions, router });
   } else {
     closeCarFormModal();
+  }
+}
+
+/**
+ * Kerangka halaman dibuat sekali per mount; render() hanya mengganti isi
+ * bagiannya. Kolom cari ikut bertahan, jadi menyaring sambil mengetik tidak
+ * membuat ulang kolomnya (keyboard HP tidak terganggu).
+ */
+function catalogLayout(root, router) {
+  if (root.__slrcatView && root.contains(root.__slrcatView.layout)) {
+    return root.__slrcatView;
+  }
+
+  const layout = document.createElement("section");
+  layout.id = "slrc_page_section";
+  layout.className = "slrs slrcat";
+  layout.dataset.ds = "seller.cars.page";
+
+  const view = { layout, openCreate: null };
+
+  const head = document.createElement("div");
+  head.id = "slrc_hero_section";
+  head.className = "slrcat-head";
+  head.dataset.ds = "seller.cars.hero";
+  const header = document.createElement("header");
+  header.className = "slrs-head";
+  const crumb = textNode("p", "slrs-crumb", "");
+  const home = document.createElement("button");
+  home.type = "button";
+  home.id = "slrc_dashboard_button";
+  home.className = "slrs-crumb-link";
+  home.textContent = "Home";
+  home.addEventListener("click", () => router?.navigate("/seller"));
+  crumb.append(home, document.createTextNode(" / Katalog"));
+  header.append(
+    crumb,
+    textNode("h1", "slrs-title", "Katalog"),
+    textNode("p", "slrs-sub", "Kelola mobil yang Anda jual: data, foto, inspeksi, dan status iklannya."),
+  );
+  head.append(header, buttonWithIcon({ id: "slrc_add_car_button", label: "Tambah mobil", icon: "plus", onClick: () => view.openCreate?.() }));
+
+  view.notice = textNode("p", "slrcat-msg is-notice", "");
+  view.notice.id = "slrc_notice_section";
+  view.notice.hidden = true;
+  view.error = textNode("p", "slrcat-msg is-error", "");
+  view.error.id = "slrc_error_section";
+  view.error.setAttribute("role", "alert");
+  view.error.hidden = true;
+
+  view.count = textNode("span", "slrs-count", "");
+  view.count.id = "slrc_list_count";
+  const { card, body } = ShowroomSectionCard({
+    id: "slrc_list_section",
+    icon: "car",
+    title: "Daftar mobil",
+    note: "Mobil terbaru tampil paling atas.",
+    aside: view.count,
+  });
+  card.dataset.ds = "seller.cars.list";
+
+  view.tools = document.createElement("div");
+  view.tools.id = "slrc_toolbar_section";
+  view.tools.className = "slrcat-tools";
+  view.tools.dataset.ds = "seller.cars.toolbar";
+  const searchWrap = document.createElement("label");
+  searchWrap.className = "slrcat-search";
+  view.search = document.createElement("input");
+  view.search.id = "slrc_search_input";
+  view.search.type = "search";
+  view.search.autocomplete = "off";
+  view.search.placeholder = "Cari merek, model, warna, plat, atau lokasi";
+  view.search.setAttribute("aria-label", "Cari mobil");
+  view.search.addEventListener("input", () => {
+    const current = runtimeState();
+    setRuntime({
+      filters: { ...current.filters, keyword: view.search.value },
+      pagination: { ...current.pagination, page: 1 },
+    });
+  });
+  searchWrap.append(createIcon("search"), view.search);
+  view.chips = document.createElement("div");
+  view.chips.id = "slrc_status_filter_section";
+  view.chips.className = "slrcat-chips";
+  view.chips.setAttribute("role", "group");
+  view.chips.setAttribute("aria-label", "Saring status iklan");
+  view.tools.append(searchWrap, view.chips);
+
+  view.list = document.createElement("div");
+  view.list.id = "slrc_cars_list_section";
+  view.list.className = "slrcat-cars";
+  view.pager = document.createElement("div");
+  view.pager.id = "slrc_pagination_slot";
+  body.append(view.tools, view.list, view.pager);
+
+  layout.append(head, view.notice, view.error, card);
+  root.replaceChildren(layout);
+  root.__slrcatView = view;
+  return view;
+}
+
+function statusChips(cars, filters) {
+  const active = String(filters.status ?? "");
+  const counts = new Map();
+  cars.forEach((car) => {
+    const status = String(car.listing_status ?? "");
+    counts.set(status, (counts.get(status) ?? 0) + 1);
+  });
+  return LISTING_FILTERS
+    .filter((value) => value === "" || value === active || counts.get(value))
+    .map((value) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.id = `slrc_status_filter_${value || "all"}`;
+      const isActive = value === active;
+      chip.className = isActive ? "slrcat-chip is-active" : "slrcat-chip";
+      chip.setAttribute("aria-pressed", isActive ? "true" : "false");
+      chip.append(
+        document.createTextNode(value ? getListingStatusMeta(value).label : "Semua"),
+        textNode("span", "slrcat-chip-count", String(value ? counts.get(value) ?? 0 : cars.length)),
+      );
+      chip.addEventListener("click", () => {
+        if (!isActive) {
+          setRuntime({ filters: { ...runtimeState().filters, status: value }, pagination: { ...runtimeState().pagination, page: 1 } });
+        }
+      });
+      return chip;
+    });
+}
+
+function emptyBlock({ id, icon, title, text, action = null }) {
+  const section = document.createElement("div");
+  section.id = id;
+  section.className = "slrcat-empty";
+  const tile = textNode("span", "slrcat-empty-icon", "");
+  tile.append(createIcon(icon));
+  section.append(tile, textNode("p", "slrcat-empty-title", title), textNode("p", "slrcat-empty-text", text));
+  if (action) {
+    section.append(action);
+  }
+  return section;
+}
+
+function buttonWithIcon({ id, label, icon = "", variant = "primary", onClick }) {
+  const button = Button({ label, variant, onClick });
+  button.id = id;
+  if (icon) {
+    button.prepend(createIcon(icon, { className: "h-4 w-4" }));
+  }
+  return button;
+}
+
+function captureFocus(root) {
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  if (!active || !active.id || !root.contains(active)) {
+    return null;
+  }
+  return { id: active.id };
+}
+
+function restoreFocus(root, focus) {
+  if (!focus || document.activeElement?.id === focus.id) {
+    return;
+  }
+  // Nomor halaman yang baru diklik berganti id menjadi "..._current_N";
+  // tombol "Tampilkan semua mobil" hilang setelah dipakai, jadi fokus pindah
+  // ke kolom cari.
+  const fallbacks = [
+    focus.id,
+    focus.id.replace("slrc_pagination_page_button_", "slrc_pagination_page_current_"),
+    focus.id === "slrc_reset_filter_button" ? "slrc_search_input" : "",
+  ].filter(Boolean);
+  for (const id of fallbacks) {
+    const target = root.querySelector(`#${CSS.escape(id)}`);
+    if (target) {
+      target.focus({ preventScroll: true });
+      return;
+    }
   }
 }
 
@@ -264,6 +473,28 @@ function closeCarFormModal() {
   }
 }
 
+/**
+ * Semua mobil seller untuk halaman Katalog. Server membatasi satu permintaan
+ * paling banyak 100 mobil (ListCarsRequest), jadi halaman berikutnya diambil
+ * sampai jumlahnya sama dengan meta.total. Dulu Katalog hanya meminta 24
+ * mobil, sehingga mobil ke-25 dan seterusnya tidak pernah tampil.
+ */
+export async function loadAllSellerCars(options = {}) {
+  const first = await carsResource.sellerList({ limit: SELLER_CARS_PAGE_LIMIT, page: 1 }, options);
+  let cars = Array.isArray(first?.cars) ? first.cars : [];
+  const total = Number(first?.meta?.total ?? cars.length);
+  let page = 1;
+  while (cars.length < total && page < 50) {
+    page += 1;
+    const next = await carsResource.sellerList({ limit: SELLER_CARS_PAGE_LIMIT, page }, options);
+    if (!Array.isArray(next?.cars) || !next.cars.length) {
+      break;
+    }
+    cars = cars.concat(next.cars);
+  }
+  return { ...first, cars, meta: { ...(first?.meta ?? {}), page: 1, limit: cars.length, total } };
+}
+
 export function markOfflineBookedCarSoldLocally(car) {
   if (!car?.id) {
     return null;
@@ -319,7 +550,7 @@ function openOfflineBookingModal(car) {
       markOfflineBookedCarSoldLocally(car);
       closeOfflineBookingModal();
       showToast("Booking dan pembayaran offline berhasil dicatat.", { type: "success" });
-      void carsResource.sellerList({ limit: 24 }).then((fresh) => {
+      void loadAllSellerCars().then((fresh) => {
         if (appStore.get("app.currentRoute.name", "") === "seller.cars") {
           appStore.patchState("working.sellerCars.cars", {
             data: preserveOfflineBookedCarStatus(fresh, car),
@@ -357,114 +588,6 @@ function carFormModalSignature(runtime) {
     runtime.error ?? "",
     runtime.formStep ?? 1,
   ].join("|");
-}
-
-function carsHero({ cars, filteredCars, isForm }) {
-  const section = document.createElement("section");
-  section.id = "slrc_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.84),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl transition-shadow duration-150 sm:p-6 lg:p-7";
-  section.dataset.ds = "seller.cars.hero";
-
-  const layout = document.createElement("section");
-  layout.id = "slrc_hero_layout_section";
-  layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-
-  const copy = document.createElement("section");
-  copy.id = "slrc_hero_copy_section";
-  copy.className = "grid min-w-0 gap-3";
-  const icon = document.createElement("span");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_16px_40px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("car", { className: "h-5 w-5" }));
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", "Seller inventory"),
-    textNode("h1", "max-w-3xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", isForm ? "Form listing mobil" : "Katalog"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", "")
-  );
-
-  const stats = document.createElement("section");
-  stats.id = "slrc_summary_section";
-  stats.className = "grid gap-2 sm:grid-cols-3 lg:min-w-[440px]";
-  [
-    ["Total", cars.length],
-    ["Tampil", filteredCars.length],
-    ["Published", cars.filter((car) => car.listing_status === "published").length],
-  ].forEach(([label, value]) => {
-    const stat = document.createElement("section");
-    stat.id = `slrc_summary_${slugify(label)}_section`;
-    stat.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm transition duration-150 hover:-translate-y-0.5 hover:shadow-md";
-    stat.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
-      textNode("p", "text-xl font-black text-gray-950", String(value))
-    );
-    stats.append(stat);
-  });
-
-  layout.append(copy, stats);
-  section.append(layout);
-  return section;
-}
-
-function carsToolbar({ filters, isForm, defaultLocation }) {
-  const section = document.createElement("section");
-  section.id = "slrc_toolbar_section";
-  section.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/80 p-4 shadow-[0_18px_55px_rgba(15,23,42,0.07)] backdrop-blur-xl md:grid-cols-[minmax(0,1fr)_180px_auto] md:items-end";
-  section.dataset.ds = "seller.cars.toolbar";
-
-  const searchWrap = document.createElement("label");
-  searchWrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700";
-  searchWrap.textContent = "Cari mobil";
-  const search = document.createElement("input");
-  search.id = "slrc_search_input";
-  search.value = filters.keyword ?? "";
-  search.placeholder = "Brand, model, warna, lokasi";
-  search.className = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  search.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      setRuntime({ filters: { ...runtimeState().filters, keyword: search.value.trim() }, pagination: { ...runtimeState().pagination, page: 1 } });
-    }
-  });
-  searchWrap.append(search);
-
-  const statusWrap = document.createElement("label");
-  statusWrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700";
-  statusWrap.textContent = "Status";
-  const status = document.createElement("select");
-  status.id = "slrc_status_filter_input";
-  status.className = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  [
-    ["", "Semua"],
-    ["draft", "Draft"],
-    ["published", "Tersedia"],
-    ["reserved", "Terkunci DP"],
-    ["sold", "Terjual"],
-    ["view_sold", "Terjual (Tampil)"],
-    ["archived", "Dikeluarkan dari Listing"],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = value === (filters.status ?? "");
-    status.append(option);
-  });
-  status.addEventListener("change", () => setRuntime({ filters: { ...runtimeState().filters, status: status.value }, pagination: { ...runtimeState().pagination, page: 1 } }));
-  statusWrap.append(status);
-
-  const actions = document.createElement("section");
-  actions.id = "slrc_toolbar_actions_section";
-  actions.className = "grid gap-2 sm:flex sm:flex-wrap sm:justify-end";
-  const apply = Button({ label: "Terapkan", variant: "secondary", onClick: () => setRuntime({ filters: { ...runtimeState().filters, keyword: search.value.trim(), status: status.value }, pagination: { ...runtimeState().pagination, page: 1 } }) });
-  apply.id = "slrc_apply_filter_button";
-  apply.prepend(createIcon("filter", { className: "h-4 w-4" }));
-  const main = isForm
-    ? Button({ label: "Lihat list", variant: "secondary", onClick: () => setRuntime({ mode: "list", selectedCar: null, form: null, error: "", formStep: 1 }) })
-    : Button({ label: "Tambah mobil", onClick: () => setRuntime({ mode: "create", selectedCar: null, form: emptyCarForm(defaultLocation), error: "", notice: "", formStep: 1 }) });
-  main.id = isForm ? "slrc_back_to_list_button" : "slrc_add_car_button";
-  main.prepend(createIcon(isForm ? "list" : "plus", { className: "h-4 w-4" }));
-  actions.append(apply, main);
-
-  section.append(searchWrap, statusWrap, actions);
-  return section;
 }
 
 async function saveCar(payload, router) {
@@ -611,27 +734,20 @@ function paginate(items = [], pagination = {}) {
 }
 
 function createCarsPagination({ page, pageSize, totalItems, totalPages }) {
-  const section = document.createElement("section");
+  const section = document.createElement("nav");
   section.id = "slrc_pagination_section";
-  section.className = "grid gap-3 rounded-[1.35rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.90),rgba(234,244,249,0.82))] p-3 shadow-sm sm:p-4";
+  section.className = "slrcat-pages";
+  section.setAttribute("aria-label", "Halaman daftar mobil");
 
-  const top = document.createElement("section");
-  top.className = "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between";
-
-  const meta = document.createElement("section");
-  meta.className = "grid gap-1";
-  meta.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-gray-500", "Pagination"),
-    textNode("p", "text-xs font-semibold text-gray-700", paginationLabel({ page, pageSize, totalItems, totalPages }))
-  );
-
+  const meta = document.createElement("div");
+  meta.className = "slrcat-pages-meta";
+  const label = textNode("p", "", paginationLabel({ page, pageSize, totalItems, totalPages }));
+  label.id = "slrc_pagination_label";
   const sizeWrap = document.createElement("label");
-  sizeWrap.className = "inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-500";
-  sizeWrap.textContent = "Rows";
+  sizeWrap.className = "slrcat-pages-size";
   const sizeSelect = document.createElement("select");
   sizeSelect.id = "slrc_rows_per_page_input";
-  sizeSelect.className = "min-h-10 rounded-full border border-[var(--pb-border)] bg-white px-3 text-xs font-semibold text-gray-700 shadow-sm";
-  [10, 25, 50, 100].forEach((option) => {
+  PAGE_SIZES.forEach((option) => {
     const node = document.createElement("option");
     node.value = String(option);
     node.textContent = String(option);
@@ -641,59 +757,46 @@ function createCarsPagination({ page, pageSize, totalItems, totalPages }) {
   sizeSelect.addEventListener("change", () => {
     setRuntime({ pagination: { page: 1, pageSize: Number(sizeSelect.value) } });
   });
-  sizeWrap.append(sizeSelect);
-  top.append(meta, sizeWrap);
+  sizeWrap.append(document.createTextNode("Tampilkan"), sizeSelect, document.createTextNode("per halaman"));
+  meta.append(label, sizeWrap);
+  section.append(meta);
 
-  const controls = document.createElement("section");
-  controls.id = "slrc_pagination_controls_section";
-  controls.className = "flex flex-wrap items-center gap-2";
-
-  controls.append(
-    paginationButton({
-      id: "slrc_pagination_first_button",
-      label: "First",
-      disabled: page <= 1,
-      onClick: () => changePage(1),
-    }),
-    paginationButton({
+  if (totalPages > 1) {
+    const controls = document.createElement("div");
+    controls.id = "slrc_pagination_controls_section";
+    controls.className = "slrcat-pager";
+    controls.append(pageButton({
       id: "slrc_pagination_previous_button",
-      label: "Previous",
+      icon: "arrowLeft",
+      ariaLabel: "Halaman sebelumnya",
       disabled: page <= 1,
       onClick: () => changePage(page - 1),
-    })
-  );
-
-  pageWindow(page, totalPages).forEach((item) => {
-    if (item === "...") {
-      controls.append(textNode("span", "px-1 text-xs font-bold text-[var(--pb-text-muted)]", "..."));
-      return;
-    }
-
-    controls.append(paginationButton({
-      id: item === page ? `slrc_pagination_page_current_${item}` : `slrc_pagination_page_button_${item}`,
-      label: String(item),
-      active: item === page,
-      disabled: item === page,
-      onClick: () => changePage(item),
     }));
-  });
-
-  controls.append(
-    paginationButton({
+    pageWindow(page, totalPages).forEach((item) => {
+      if (item === "...") {
+        controls.append(textNode("span", "slrcat-page-gap", "..."));
+        return;
+      }
+      controls.append(pageButton({
+        id: item === page ? `slrc_pagination_page_current_${item}` : `slrc_pagination_page_button_${item}`,
+        label: String(item),
+        ariaLabel: `Halaman ${item}`,
+        current: item === page,
+        // Halaman yang sedang tampil tidak dinonaktifkan supaya fokus
+        // keyboard bisa tetap di situ setelah pindah halaman.
+        onClick: item === page ? null : () => changePage(item),
+      }));
+    });
+    controls.append(pageButton({
       id: "slrc_pagination_next_button",
-      label: "Next",
+      icon: "arrowRight",
+      ariaLabel: "Halaman berikutnya",
       disabled: page >= totalPages,
       onClick: () => changePage(page + 1),
-    }),
-    paginationButton({
-      id: "slrc_pagination_last_button",
-      label: "Last",
-      disabled: page >= totalPages,
-      onClick: () => changePage(totalPages),
-    })
-  );
+    }));
+    section.append(controls);
+  }
 
-  section.append(top, controls);
   return section;
 }
 
@@ -705,17 +808,27 @@ function changePage(page) {
       page,
     },
   });
+  document.querySelector("#slrc_list_section")?.scrollIntoView({ block: "start", behavior: "auto" });
 }
 
-function paginationButton({ id, label, disabled = false, active = false, onClick = null }) {
+function pageButton({ id, label = "", icon = "", ariaLabel = "", disabled = false, current = false, onClick = null }) {
   const button = document.createElement("button");
   button.type = "button";
   button.id = id;
   button.disabled = disabled;
-  button.textContent = label;
-  button.className = active
-    ? "inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-transparent bg-[var(--pb-brand-primary)] px-3 text-xs font-semibold text-white shadow-sm"
-    : "inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--pb-border-strong)] bg-white/82 px-3 text-xs font-semibold text-gray-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-45";
+  button.className = current ? "slrcat-page is-current" : "slrcat-page";
+  if (current) {
+    button.setAttribute("aria-current", "page");
+  }
+  if (ariaLabel) {
+    button.setAttribute("aria-label", ariaLabel);
+  }
+  if (icon) {
+    button.append(createIcon(icon));
+  }
+  if (label) {
+    button.append(document.createTextNode(label));
+  }
   if (onClick) {
     button.addEventListener("click", onClick);
   }
@@ -764,7 +877,7 @@ function paginationLabel({ page, pageSize, totalItems, totalPages }) {
 
 function allowedPageSize(value) {
   const normalized = Number(value);
-  return [10, 25, 50, 100].includes(normalized) ? normalized : 10;
+  return PAGE_SIZES.includes(normalized) ? normalized : PAGE_SIZES[0];
 }
 
 function clampPage(page, totalPages) {
@@ -847,8 +960,4 @@ function textNode(tagName, className, text) {
   node.className = className;
   node.textContent = text ?? "";
   return node;
-}
-
-function slugify(value) {
-  return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
