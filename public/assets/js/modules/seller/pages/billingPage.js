@@ -11,6 +11,7 @@ import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
+import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
@@ -22,20 +23,6 @@ function currentShowroomId() {
   const snapshot = appStore.get("snapshot.seller.showroom.data", null);
   return (working ?? snapshot)?.id ?? null;
 }
-
-const STATUS_LABEL = {
-  unpaid: "Belum bayar",
-  pending_verification: "Menunggu verifikasi",
-  paid: "Lunas",
-  rejected: "Bukti ditolak",
-};
-
-const STATUS_VARIANT = {
-  unpaid: "default",
-  pending_verification: "warning",
-  paid: "success",
-  rejected: "danger",
-};
 
 export function SellerBillingPage() {
   let root = null;
@@ -216,41 +203,7 @@ function render(root, context, state, actions) {
   const status = showroom.subscription_payment_status || "unpaid";
   const needsAction = status === "unpaid" || status === "rejected" || (status === "paid" && showroom.subscription_is_due);
 
-  const card = document.createElement("div");
-  card.id = "slrbil_status_card";
-  card.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-sm";
-
-  const statusRow = document.createElement("div");
-  statusRow.className = "flex flex-wrap items-center gap-2";
-  statusRow.append(
-    textNode("p", "text-sm font-black text-gray-950", showroom.selected_plan_name || "Belum memilih paket"),
-    Badge({ label: STATUS_LABEL[status] || status, variant: STATUS_VARIANT[status] || "default" }),
-  );
-  if (status === "paid" && showroom.subscription_is_due) {
-    statusRow.append(Badge({ label: "Jatuh tempo", variant: "danger" }));
-  }
-  card.append(statusRow);
-
-  if (showroom.selected_plan_price) {
-    card.append(textNode("p", "text-xs text-gray-600", `${formatCurrency(showroom.selected_plan_price)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`));
-  }
-  if (showroom.subscription_next_due_at) {
-    card.append(textNode("p", "text-xs text-gray-600", `Jatuh tempo berikutnya: ${formatDate(showroom.subscription_next_due_at)}`));
-  }
-  if (status === "rejected" && showroom.subscription_rejected_reason) {
-    card.append(textNode("p", "text-xs text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]", `Bukti sebelumnya ditolak: ${showroom.subscription_rejected_reason}`));
-  }
-  if (status === "pending_verification") {
-    card.append(textNode(
-      "p",
-      "text-xs text-gray-600",
-      showroom.subscription_payment_method === "midtrans"
-        ? "Pembayaran Virtual Account sedang dikonfirmasi otomatis."
-        : "Bukti transfer Anda sedang ditinjau Admin.",
-    ));
-  }
-
-  layout.append(card);
+  layout.append(BillingActivePlanCard({ showroom, pricingMaster }));
 
   if (needsAction) {
     layout.append(paymentForm(state, actions, destinationMaster));
@@ -416,6 +369,13 @@ function plansSection(showroom, pricingMaster, state, actions) {
   const plans = (pricingMaster?.data?.plans ?? [])
     .filter((plan) => (plan?.status ?? "active") === "active")
     .sort((a, b) => Number(a.price ?? 0) - Number(b.price ?? 0));
+
+  // Paket yang sudah tidak dijual tidak masuk daftar di bawah, jadi
+  // sebutkan paket yang sedang dipakai supaya tidak membingungkan.
+  const currentName = showroom.selected_plan_name || "";
+  if (currentName && !plans.some((plan) => plan.name === currentName)) {
+    section.append(textNode("p", "text-xs font-bold text-gray-800", `Paket Anda saat ini: ${currentName}. Paket ini tidak ada di daftar karena sudah tidak ditawarkan untuk pilihan baru.`));
+  }
 
   if (!plans.length) {
     section.append(textNode("p", "text-xs text-gray-500", "Belum ada paket aktif yang bisa dipilih."));
