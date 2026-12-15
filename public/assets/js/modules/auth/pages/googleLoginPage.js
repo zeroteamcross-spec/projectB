@@ -16,8 +16,9 @@ import { AuthSplitLayout, authDivider, authHeading, authMessage, authSecondaryBu
  * @param {string} [subtitle] Overrides the generic login subtitle.
  * @param {{ label: string, path: string, variant?: string }} [footerLink]
  *   Optional way back, for scoped logins that should offer a way back to
- *   where the buyer came from. variant "button" puts it at the top of the
- *   form as the back link; otherwise it is a link under the actions.
+ *   where the buyer came from. variant "button" is the "Kembali ke katalog"
+ *   back link, which is hidden on the login page for now (no back links on
+ *   any login page); otherwise it is a link under the actions.
  */
 export function GoogleLoginPage({ roleSlug, next = "", showroomSlug = "", subtitle = "", footerLink = null } = {}) {
   let root = null;
@@ -86,7 +87,6 @@ function render(root, context, config, state, options = {}) {
   const frame = AuthSplitLayout({
     id: `google_login_${config.slug}_panel`,
     brand: loginBrand(config),
-    back: backLink(context, options.footerLink),
     content: [
       authHeading({
         id: `google_login_${config.slug}_title`,
@@ -184,8 +184,8 @@ function appendMarketingLoginButton(actions, context, config) {
 
 /**
  * Jalan keluar kedua, mis. "Masuk dengan Email & Password". footerLink dengan
- * variant "button" sudah tampil sebagai tautan kembali di atas formulir
- * (backLink), jadi dilewati di sini supaya tidak muncul dua kali.
+ * variant "button" adalah tautan "Kembali ke katalog" yang sengaja
+ * disembunyikan (halaman login tanpa tautan kembali), jadi dilewati di sini.
  */
 function appendFooterLink(actions, context, options) {
   if (!options.footerLink?.path || options.footerLink.variant === "button") {
@@ -198,24 +198,6 @@ function appendFooterLink(actions, context, options) {
     ? authSubmitButton({ id: "google_login_footer_link", type: "button", label, onClick })
     : authSecondaryButton({ id: "google_login_footer_link", label, onClick });
   actions.append(link);
-}
-
-/**
- * footerLink ber-variant "button" (login showroom /{slug}/login dan
- * /google-login/buyer, lihat public.showroom.buyer-login di
- * modules/public/routes.js dan auth/routes.js): tautan kembali ke katalog di
- * atas formulir. Halaman login peran lain sengaja tanpa tautan kembali.
- */
-function backLink(context, footerLink) {
-  if (!footerLink?.path || footerLink.variant !== "button") {
-    return null;
-  }
-
-  return {
-    id: "google_login_footer_button",
-    label: footerLink.label || "Kembali",
-    onClick: () => context.router.navigate(footerLink.path),
-  };
 }
 
 function googleGlyph() {

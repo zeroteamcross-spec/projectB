@@ -43,8 +43,8 @@ const googleLoginRoutes = googleLoginService.routes().map((config) => ({
       footerLink: {
         label: "Kembali ke Katalog",
         path: publicContextPathFromRedirect(context?.query?.from) || getLastViewedPublicContextPath() || "/public",
-        // "button", bukan teks bergaris bawah: tampil sebagai tautan kembali
-        // di atas formulir (googleLoginPage.js backLink).
+        // "button": tautan kembali di atas formulir, saat ini disembunyikan
+        // (halaman login tanpa tautan kembali, lihat googleLoginPage.js).
         variant: "button",
       },
     } : {}),
