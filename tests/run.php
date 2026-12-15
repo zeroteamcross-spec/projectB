@@ -63,6 +63,7 @@ $tests = [
     Tests\Unit\EmailVerificationTest::class,
     Tests\Unit\CustomerContactTest::class,
     Tests\Unit\MarketingAccountSessionTest::class,
+    Tests\Unit\AffiliateMainShowroomTest::class,
 ];
 
 $passed = 0;

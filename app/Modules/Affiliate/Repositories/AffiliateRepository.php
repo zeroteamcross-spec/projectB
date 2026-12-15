@@ -8,6 +8,26 @@ use PDO;
 
 class AffiliateRepository
 {
+    /**
+     * Showroom yang mewakili seorang marketing: showroom utama pemiliknya,
+     * yaitu cabang yang paling dulu dibuat -- aturan yang sama dengan
+     * ShowroomRepository::findByUserId().
+     *
+     * Marketing terikat ke akun pemilik (affiliates.seller_user_id), bukan ke
+     * cabang tertentu. Dulu showroom digabung lewat user_id saja, jadi pemilik
+     * dengan dua cabang melihat setiap marketing dua kali, dan link marketing
+     * memakai nama, logo, warna, serta nomor cabang mana pun yang kebetulan
+     * dikembalikan database lebih dulu.
+     */
+    private const MAIN_SHOWROOM_JOIN = 'LEFT JOIN showrooms AS sh ON sh.id = (
+                 SELECT main_sh.id
+                 FROM showrooms AS main_sh
+                 WHERE main_sh.user_id = a.seller_user_id
+                 AND main_sh.deleted_at IS NULL
+                 ORDER BY main_sh.created_at ASC, main_sh.id ASC
+                 LIMIT 1
+             )';
+
     private PDO $pdo;
 
     public function __construct(PDO $pdo)
@@ -60,7 +80,7 @@ class AffiliateRepository
              FROM affiliates AS a
              INNER JOIN users AS u ON u.id = a.user_id
              INNER JOIN users AS s ON s.id = a.seller_user_id
-             LEFT JOIN showrooms AS sh ON sh.user_id = a.seller_user_id AND sh.deleted_at IS NULL
+             ' . self::MAIN_SHOWROOM_JOIN . '
              WHERE a.id = :id
              AND a.deleted_at IS NULL
              LIMIT 1'
@@ -101,7 +121,7 @@ class AffiliateRepository
              FROM affiliates AS a
              INNER JOIN users AS u ON u.id = a.user_id
              INNER JOIN users AS s ON s.id = a.seller_user_id
-             LEFT JOIN showrooms AS sh ON sh.user_id = a.seller_user_id AND sh.deleted_at IS NULL
+             ' . self::MAIN_SHOWROOM_JOIN . '
              WHERE a.user_id = :user_id
              AND a.deleted_at IS NULL
              ORDER BY a.created_at DESC, a.id DESC
@@ -123,7 +143,7 @@ class AffiliateRepository
              FROM affiliates AS a
              INNER JOIN users AS u ON u.id = a.user_id
              INNER JOIN users AS s ON s.id = a.seller_user_id
-             LEFT JOIN showrooms AS sh ON sh.user_id = a.seller_user_id AND sh.deleted_at IS NULL
+             ' . self::MAIN_SHOWROOM_JOIN . '
              WHERE a.referral_code = :referral_code
              AND a.deleted_at IS NULL
              LIMIT 1'
@@ -218,7 +238,7 @@ class AffiliateRepository
              FROM affiliates AS a
              INNER JOIN users AS u ON u.id = a.user_id
              INNER JOIN users AS s ON s.id = a.seller_user_id
-             LEFT JOIN showrooms AS sh ON sh.user_id = a.seller_user_id AND sh.deleted_at IS NULL
+             ' . self::MAIN_SHOWROOM_JOIN . '
              WHERE a.seller_user_id = :seller_user_id
              AND a.deleted_at IS NULL
              ORDER BY a.created_at DESC, a.id DESC
