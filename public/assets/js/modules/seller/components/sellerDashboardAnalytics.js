@@ -56,7 +56,9 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   const statuses = transactionStats.statuses ?? {};
   const total = Number(transactionStats.total ?? 0);
 
+  // Kartu angka di atas, grafik di bawahnya.
   section.append(
+    kpiRow(monthly, carStats),
     chartSlider([
       {
         key: "trend",
@@ -99,8 +101,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
         period: "Saat ini",
         build: () => [stockBreakdown(carStats, { wide: true })],
       },
-    ]),
-    kpiRow(monthly, carStats)
+    ])
   );
   section.querySelectorAll(".slr-dash-card").forEach((node, index) => node.style.setProperty("--slr-delay", `${index * 80}ms`));
   return section;
@@ -870,7 +871,7 @@ function skeleton() {
   for (let i = 0; i < 4; i += 1) {
     kpi.append(block("h-[6.5rem]"));
   }
-  wrap.append(block("h-72"), kpi);
+  wrap.append(kpi, block("h-72"));
   return wrap;
 }
 
