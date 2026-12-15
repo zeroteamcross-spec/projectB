@@ -374,11 +374,15 @@ class EmailVerificationTest extends TestCase
         $this->assertTrue($blocked instanceof ForbiddenException, 'Google must not attach to an unconfirmed registration.');
         $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM user_oauth_identities')->fetchColumn());
 
+        // Lewat 24 jam pendaftaran lama dihapus. Login Google showroom tidak
+        // membuat akun baru: pemilik email diminta mendaftar lewat Daftar Showroom.
         $this->age($pdo, 'users', 25 * 3600);
-        $resolved = $resolve->invoke($google, 'seller', $profile);
-        $this->assertSame(true, $resolved['is_new'], 'After 24 hours the email goes to a fresh Google account.');
-        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
-        $this->assertNotNull($pdo->query('SELECT email_verified_at FROM users')->fetchColumn(), 'Google accounts count as confirmed.');
+        $afterRelease = $this->catchException(function () use ($resolve, $google, $profile): void {
+            $resolve->invoke($google, 'seller', $profile);
+        });
+        $this->assertTrue($afterRelease instanceof ForbiddenException, 'A released email is asked to register again.');
+        $this->assertSame(['google_reason' => 'showroom_not_registered'], $afterRelease->meta());
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn(), 'The stale registration is gone and no account is made.');
     }
 
     private function sellerPayload(string $email = 'pemilik@contoh.id', string $slug = 'Toko Jaya Motor'): array

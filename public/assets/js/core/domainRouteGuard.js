@@ -173,7 +173,11 @@ function isOwnPath(role, path) {
 }
 
 function isOwnLoginPath(role, path) {
-  return path === `/login/${role}` || path === `/google-login/${role}`;
+  return path === `/login/${role}`
+    || path === `/google-login/${role}`
+    // Hasil login Google showroom (gagal, belum terdaftar, dst.) tampil di
+    // host showroom sendiri, tempat callback Google-nya berjalan.
+    || (role === "seller" && path === "/google-login/complete");
 }
 
 /**
@@ -185,13 +189,12 @@ function isOwnLoginPath(role, path) {
  */
 function enforceOwnLoginRoute({ locationRef, path, host, role }) {
   if (path.startsWith("/google-login/")) {
-    const target = `/google-login/${role}`;
-    if (path !== target) {
-      pindah(locationRef, host, target);
-      return true;
+    if (isOwnLoginPath(role, path)) {
+      return false;
     }
 
-    return false;
+    pindah(locationRef, host, `/google-login/${role}`);
+    return true;
   }
 
   if (path.startsWith("/login/") && path !== `/login/${role}`) {

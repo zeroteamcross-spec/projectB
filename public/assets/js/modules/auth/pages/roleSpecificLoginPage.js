@@ -4,16 +4,19 @@ import { EmailVerificationPanel } from "../../../ui/composites/emailVerification
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { roleSpecificLoginService } from "../services/roleSpecificLoginService.js";
+import { googleLoginService } from "../services/googleLoginService.js";
 import { emailVerificationFromError } from "../services/emailVerificationService.js";
 import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
-import { AuthSplitLayout, authField, authHeading, authMessage, authSubmitButton } from "../components/authSplitLayout.js";
+import { AuthSplitLayout, authDivider, authField, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
 
 export function RoleSpecificLoginPage({ roleSlug } = {}) {
   let root = null;
   const config = roleSpecificLoginService.configForSlug(roleSlug);
   const state = {
     isSubmitting: false,
+    // Sedang membuka halaman Google (tombol "Masuk dengan Google").
+    googleBusy: false,
     error: "",
     fieldErrors: {},
     // Diisi ulang setelah login gagal supaya tidak perlu diketik lagi.
@@ -28,9 +31,20 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     entered: false,
   };
 
+  // Kembali dari halaman Google lewat tombol Back bisa memulihkan halaman ini
+  // dari cache browser, lengkap dengan tombol yang masih "Membuka Google...".
+  let lastContext = null;
+  const onPageShow = (event) => {
+    if (event.persisted && state.googleBusy) {
+      state.googleBusy = false;
+      render(root, lastContext, config, state);
+    }
+  };
+
   return createPageLifecycle({
     bootstrap() {
       state.isSubmitting = false;
+      state.googleBusy = false;
       state.error = "";
       state.fieldErrors = {};
       state.identifier = "";
@@ -38,15 +52,19 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
       closeVerification(state);
     },
     mount(context) {
+      lastContext = context;
       root = document.createElement("div");
       root.className = "min-w-0";
       render(root, context, config, state);
+      window.addEventListener("pageshow", onPageShow);
       return root;
     },
     hydrate(context) {
+      lastContext = context;
       render(root, context, config, state);
     },
     dispose() {
+      window.removeEventListener("pageshow", onPageShow);
       closeVerification(state);
     },
   });
@@ -137,6 +155,10 @@ function render(root, context, config, state) {
       fieldErrors: state.fieldErrors,
       identifier: state.identifier,
       onSubmit: (payload) => submitRoleLogin(payload, context, config, state, root),
+      // Hanya showroom yang punya tombol Google di halaman ini.
+      google: config.slug === "seller" && googleLoginService.configForSlug(config.slug)?.googleEnabled
+        ? { busy: state.googleBusy, onClick: () => beginGoogleLogin(context, config, state, root) }
+        : null,
     });
   }
 
@@ -149,18 +171,18 @@ function render(root, context, config, state) {
   root.replaceChildren(frame);
 }
 
-function loginPanel({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }) {
+function loginPanel({ config, isSubmitting, error, fieldErrors, identifier, onSubmit, google = null }) {
   const section = document.createElement("section");
   section.id = `role_login_${config.slug}_panel`;
   section.className = "grid min-w-0 gap-6";
   section.append(
     authHeading({ title: config.title, subtitle: "Selamat datang kembali. Masuk untuk melanjutkan." }),
-    loginForm({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }),
+    loginForm({ config, isSubmitting, error, fieldErrors, identifier, onSubmit, google }),
   );
   return section;
 }
 
-function loginForm({ config, isSubmitting, error, fieldErrors = {}, identifier = "", onSubmit }) {
+function loginForm({ config, isSubmitting, error, fieldErrors = {}, identifier = "", onSubmit, google = null }) {
   const form = document.createElement("form");
   form.className = "pbauth-form";
   const isBuyer = config.role === "buyer";
@@ -197,6 +219,23 @@ function loginForm({ config, isSubmitting, error, fieldErrors = {}, identifier =
     label: isSubmitting ? "Memproses..." : "Masuk",
     busy: isSubmitting,
   }));
+
+  // Tepat di bawah tombol Masuk: akun showroom yang sudah terdaftar bisa
+  // masuk dengan Google (email baru diminta daftar dulu oleh server).
+  if (google) {
+    const googleButton = authSecondaryButton({
+      id: `role_login_${config.slug}_google_button`,
+      label: google.busy ? "Membuka Google..." : "Masuk dengan Google",
+      leading: googleGlyph(),
+      onClick: google.onClick,
+    });
+    googleButton.classList.add("is-google");
+    googleButton.disabled = google.busy || isSubmitting;
+    if (google.busy) {
+      googleButton.setAttribute("aria-busy", "true");
+    }
+    form.append(authDivider("atau"), googleButton);
+  }
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -240,6 +279,37 @@ function activeSessionPanel({ config, router }) {
 
   section.append(authHeading({ title: config.title }), card, dashboard);
   return section;
+}
+
+/** Huruf "G" Google, sama dengan tombol di /google-login/buyer. */
+function googleGlyph() {
+  const glyph = document.createElement("span");
+  glyph.className = "pbauth-google";
+  glyph.setAttribute("aria-hidden", "true");
+  glyph.textContent = "G";
+  return glyph;
+}
+
+/**
+ * Membuka halaman Google. Hasilnya kembali lewat /api/auth/google/callback di
+ * host ini: berhasil ke dashboard, gagal ke /google-login/complete.
+ */
+async function beginGoogleLogin(context, config, state, root) {
+  // Email yang sudah diketik tetap ada saat halaman digambar ulang.
+  state.identifier = root?.querySelector(`#role_login_${config.slug}_email_input`)?.value ?? state.identifier;
+  state.googleBusy = true;
+  state.error = "";
+  state.fieldErrors = {};
+  render(root, context, config, state);
+
+  try {
+    const authUrl = await googleLoginService.begin(googleLoginService.configForSlug(config.slug));
+    window.location.assign(authUrl);
+  } catch (error) {
+    state.googleBusy = false;
+    state.error = error?.message || "Login Google gagal dimulai.";
+    render(root, context, config, state);
+  }
 }
 
 async function submitRoleLogin(payload, context, config, state, root) {

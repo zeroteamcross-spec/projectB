@@ -5,6 +5,7 @@ import { googleLoginService } from "../services/googleLoginService.js";
 import { apiClient } from "../../../core/apiClient.js";
 import { authStore } from "../../../state/authStore.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { roleForCurrentHost } from "../../../core/roleHosts.js";
 import { AuthSplitLayout, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
 
 export function GoogleLoginCompletePage() {
@@ -100,18 +101,23 @@ function render(root, context, state, startPolling) {
   card.id = "google_login_complete_card";
   card.className = "grid min-w-0 gap-5";
 
-  // Login Google yang gagal atau dibatalkan. Hanya pembeli yang memakai Google,
-  // kecuali server menandai alurnya sebagai showroom.
-  const isBuyerLoginError = context.query?.status === "error" && context.query?.role !== "seller";
+  // Login Google yang gagal atau dibatalkan. Alur showroom dikenali dari host
+  // showroom (callback Google-nya berjalan di sana) atau role=seller.
+  const isLoginError = context.query?.status === "error";
+  const isSellerFlow = context.query?.role === "seller" || roleForCurrentHost() === "seller";
+  const isBuyerLoginError = isLoginError && !isSellerFlow;
+  const isSellerLoginError = isLoginError && isSellerFlow;
 
   if (!isPendingApproval) {
-    card.append(isBuyerLoginError ? buyerErrorHeader() : header());
+    card.append(isLoginError ? loginErrorHeader() : header());
   }
 
   if (state.loading) {
     card.append(text("Memeriksa status Google Login..."));
   } else if (isBuyerLoginError) {
     card.append(messageBox(state.error || "Login Google gagal.", "error"), navButton("Kembali ke halaman login", () => context.router.navigate(defaultLoginPath("buyer"))));
+  } else if (isSellerLoginError) {
+    card.append(messageBox(state.error || "Login Google gagal.", "error"), ...sellerLoginErrorActions(context));
   } else if (state.error) {
     card.append(messageBox(state.error, "error"), navButton("Kembali ke Google Login Showroom", () => context.router.navigate("/google-login/seller")));
   } else if (isPendingApproval) {
@@ -127,7 +133,7 @@ function render(root, context, state, startPolling) {
   root.replaceChildren(AuthSplitLayout({ id: "google_login_complete_panel", content: [card] }));
 }
 
-function buyerErrorHeader() {
+function loginErrorHeader() {
   return pageHeader({
     title: "Login belum berhasil",
     body: "Anda belum masuk. Silakan coba lagi dari halaman login.",
@@ -258,6 +264,29 @@ function messageBox(message, type) {
 
 function navButton(label, onClick) {
   return authSubmitButton({ type: "button", label, onClick });
+}
+
+/**
+ * Jalan keluar dari login Google showroom yang gagal: kembali ke form login
+ * showroom (email & password, atau coba Google lagi). Email yang belum punya
+ * akun showroom juga ditawari Daftar Showroom.
+ */
+function sellerLoginErrorActions(context) {
+  const actions = [];
+  if (context.query?.reason === "showroom_not_registered") {
+    actions.push(authSubmitButton({
+      id: "google_login_complete_register_button",
+      type: "button",
+      label: "Daftar Showroom",
+      onClick: () => context.router.navigate("/daftar-showroom"),
+    }));
+  }
+  actions.push(authSecondaryButton({
+    id: "google_login_complete_back_button",
+    label: "Kembali ke halaman login",
+    onClick: () => context.router.navigate("/login/seller"),
+  }));
+  return actions;
 }
 
 function pendingApprovalPanel(context, state, root, startPolling) {

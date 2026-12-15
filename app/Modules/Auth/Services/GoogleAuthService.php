@@ -65,11 +65,9 @@ class GoogleAuthService
                     'auto_register' => false,
                     'message' => 'Admin tetap menggunakan login user/password untuk saat ini.',
                 ],
-                'seller' => [
-                    'enabled' => false,
-                    'auto_register' => true,
-                    'message' => 'Showroom tetap menggunakan login user/password untuk saat ini.',
-                ],
+                // Hanya untuk akun showroom yang sudah terdaftar; showroom baru
+                // tetap mendaftar lewat Daftar Showroom (lihat resolveUser()).
+                'seller' => ['enabled' => true, 'auto_register' => false],
                 'affiliate' => [
                     'enabled' => false,
                     'auto_register' => false,
@@ -382,6 +380,13 @@ class GoogleAuthService
         }
 
         if (! $this->canAuthenticate($user)) {
+            // Seller hanya tertahan di sini bila akunnya disuspend: tolak
+            // dengan pesan yang sama seperti login password, bukan halaman
+            // "menunggu approval".
+            if (($user['role'] ?? null) === 'seller') {
+                throw new ForbiddenException('Akun Anda sedang disuspended.');
+            }
+
             return [
                 'redirect_path' => '/google-login/complete?status=pending_approval&role=' . $this->slugForRole($role),
                 'completion_cookie' => null,
@@ -619,6 +624,17 @@ class GoogleAuthService
             throw new ForbiddenException('Affiliate tetap menggunakan login user/password.');
         }
 
+        // Google hanya untuk masuk ke akun showroom yang sudah ada. Showroom
+        // baru mendaftar lewat Daftar Showroom (pilih paket lalu bayar), jadi
+        // tidak ada akun showroom yang dibuat dari sini.
+        if ($role === 'seller') {
+            throw new ForbiddenException(
+                'Email Google ini belum terdaftar sebagai showroom. Daftarkan showroom Anda dulu, lalu masuk lagi dengan Google.',
+                [],
+                ['google_reason' => 'showroom_not_registered']
+            );
+        }
+
         return ['user' => $this->autoRegister($role, $profile), 'is_new' => true];
     }
 
@@ -743,15 +759,11 @@ class GoogleAuthService
             return false;
         }
 
-        $phoneNumber = trim((string) ($user['phone_number'] ?? ''));
-
-        if (! preg_match('/^62[0-9]{8,18}$/', $phoneNumber)) {
-            return true;
-        }
-
-        $showroom = $this->repository->findShowroomByUserId((int) $user['id']);
-
-        return ! $showroom || trim((string) ($showroom['name'] ?? '')) === '';
+        // Hanya akun seller lama yang dibuat dari Google tanpa showroom sama
+        // sekali. Showroom yang sudah ada langsung masuk: formulir ini menulis
+        // ulang nama dan alamat (slug) showroom, jadi tidak boleh muncul hanya
+        // karena nomor WhatsApp-nya tidak berawalan 62.
+        return ! $this->repository->findShowroomByUserId((int) $user['id']);
     }
 
     private function validateState(string $state, ?string $cookieState): array
@@ -835,6 +847,12 @@ class GoogleAuthService
     {
         if (($user['role'] ?? null) === $expectedRole) {
             return;
+        }
+
+        // Marketing dan staf berbagi halaman login showroom, tapi akunnya
+        // dibuat showroom dan hanya memakai email dan password.
+        if ($expectedRole === 'seller' && in_array($user['role'] ?? null, ['affiliate_admin', 'seller_staff'], true)) {
+            throw new ForbiddenException('Akun marketing dan staf showroom masuk dengan email dan password, bukan Google.');
         }
 
         throw new ForbiddenException(sprintf(

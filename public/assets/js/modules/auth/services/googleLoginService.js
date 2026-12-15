@@ -27,10 +27,12 @@ const ROLE_CONFIG = Object.freeze({
     slug: "seller",
     label: "Showroom",
     title: "Google Login Showroom",
-    subtitle: "Masuk atau daftar sebagai Showroom dengan Google.",
-    warning: "Showroom tetap menggunakan login user/password untuk saat ini.",
+    // Hanya akun showroom yang sudah terdaftar; email baru diminta daftar
+    // dulu (GoogleAuthService::resolveUser()).
+    subtitle: "Masuk sebagai Showroom dengan Google.",
+    warning: "Halaman ini hanya untuk akun Showroom yang sudah terdaftar.",
     home: "/seller",
-    googleEnabled: false,
+    googleEnabled: true,
   },
   affiliate: {
     role: "affiliate_admin",

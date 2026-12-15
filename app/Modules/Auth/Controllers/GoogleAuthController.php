@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Auth\Controllers;
 
 use App\Core\Controller;
+use App\Core\Exceptions\HttpException;
 use App\Core\JsonResponse;
 use App\Core\Request;
 use App\Core\Response;
@@ -121,10 +122,19 @@ class GoogleAuthController extends Controller
 
             return $response;
         } catch (Throwable $exception) {
-            return $this->redirectToFrontend('/google-login/complete?' . http_build_query([
+            $query = [
                 'status' => 'error',
                 'message' => $exception->getMessage(),
-            ]));
+            ];
+            // Alasan yang bisa ditindaklanjuti halaman hasil, mis. tombol
+            // Daftar Showroom untuk email yang belum punya akun showroom.
+            $reason = $exception instanceof HttpException ? ($exception->meta()['google_reason'] ?? null) : null;
+
+            if (is_string($reason) && $reason !== '') {
+                $query['reason'] = $reason;
+            }
+
+            return $this->redirectToFrontend('/google-login/complete?' . http_build_query($query));
         }
     }
 
