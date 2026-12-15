@@ -12,16 +12,22 @@ import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
+import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
+import { parseServerDateTime, subscriptionNeedsPayment } from "../../../utils/subscriptionPaymentState.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
  * supaya actions (submitProof, changePlan, dst) tidak perlu menunggu
  * re-render untuk tahu cabang mana yang sedang ditampilkan.
  */
-function currentShowroomId() {
+function currentShowroom() {
   const working = appStore.get("working.sellerBilling.showroom.data", null);
   const snapshot = appStore.get("snapshot.seller.showroom.data", null);
-  return (working ?? snapshot)?.id ?? null;
+  return working ?? snapshot;
+}
+
+function currentShowroomId() {
+  return currentShowroom()?.id ?? null;
 }
 
 export function SellerBillingPage() {
@@ -36,8 +42,10 @@ export function SellerBillingPage() {
     // "midtrans" (Virtual Account, instan -- ditampilkan lebih dulu) atau
     // "manual" (transfer + upload bukti, alur lama, tetap tersedia).
     paymentMethodTab: "midtrans",
-    midtransShowroom: null,
+    // Satu panel VA dipakai selama form bayar tampil (lihat paymentForm), supaya
+    // jadwal pemeriksaan otomatisnya tidak mulai dari awal tiap render ulang.
     midtransPanelWidget: null,
+    midtransPanelShowroomId: null,
     changingPlanName: null,
   };
 
@@ -49,7 +57,6 @@ export function SellerBillingPage() {
       rerender();
     },
     handleMidtransPaid(showroom) {
-      state.midtransShowroom = showroom;
       if (showroom) {
         appStore.patchState("working.sellerBilling.showroom", {
           data: showroom,
@@ -61,6 +68,27 @@ export function SellerBillingPage() {
         }, "seller-billing:snapshot-synced");
       }
       rerender();
+    },
+    handlePaymentSuccess(showroom) {
+      // Riwayat dimuat ulang supaya pembayaran barusan langsung tercatat di sana.
+      appStore.patchState("working.sellerBilling.history", {
+        data: appStore.get("working.sellerBilling.history.data", null),
+        hydratedAt: 0,
+      }, "seller-billing:payment-success");
+
+      const planName = showroom?.selected_plan_name || "";
+      const bank = String(showroom?.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+      const activeUntil = activeUntilLabel(showroom?.subscription_next_due_at);
+      void showPaymentSuccessDialog({
+        message: planName
+          ? `Pembayaran Virtual Account sudah kami terima. Paket ${planName} sudah aktif.`
+          : "Pembayaran Virtual Account sudah kami terima. Paket Anda sudah aktif.",
+        details: [
+          ["Paket", planName],
+          ["Dibayar", showroom?.selected_plan_price ? `${formatCurrency(showroom.selected_plan_price)}${bank ? ` · VA ${bank}` : ""}` : ""],
+          ["Aktif sampai", activeUntil],
+        ],
+      });
     },
     updateProofFile(file) {
       state.proofFile = file;
@@ -200,13 +228,14 @@ function render(root, context, state, actions) {
     return;
   }
 
-  const status = showroom.subscription_payment_status || "unpaid";
-  const needsAction = status === "unpaid" || status === "rejected" || (status === "paid" && showroom.subscription_is_due);
+  const needsAction = subscriptionNeedsPayment(showroom);
 
   layout.append(BillingActivePlanCard({ showroom, pricingMaster }));
 
   if (needsAction) {
-    layout.append(paymentForm(state, actions, destinationMaster));
+    layout.append(paymentForm(showroom, state, actions, destinationMaster));
+  } else {
+    releaseMidtransPanel(state);
   }
 
   layout.append(plansSection(showroom, pricingMaster, state, actions));
@@ -266,10 +295,23 @@ function hero() {
   return section;
 }
 
-function paymentForm(state, actions, destinationMaster) {
+function paymentForm(showroom, state, actions, destinationMaster) {
   const section = document.createElement("section");
   section.id = "slrbil_payment_section";
   section.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-sm";
+
+  // Server menolak pembayaran sebelum paket dipilih
+  // (ShowroomService::applySubscriptionMidtransPayment), jadi jangan tawarkan
+  // tombol bayar yang pasti gagal.
+  if (!showroom.selected_plan_name) {
+    releaseMidtransPanel(state);
+    section.append(
+      textNode("h2", "text-sm font-black text-gray-950", "Bayar paket showroom"),
+      textNode("p", "text-xs leading-6 text-gray-600", "Pilih paket dulu di bagian \"Ganti Paket\" di bawah. Setelah paket dipilih, cara pembayaran muncul di sini."),
+    );
+    section.id = "slrbil_payment_choose_plan_first";
+    return section;
+  }
 
   const paymentMode = adminMasterService.normalizeSubscriptionPaymentMode(destinationMaster?.data?.payment_mode);
   const activePaymentTab = paymentMode === "manual" ? "manual" : paymentMode === "midtrans" ? "midtrans" : state.paymentMethodTab;
@@ -283,15 +325,26 @@ function paymentForm(state, actions, destinationMaster) {
   );
 
   if (activePaymentTab === "midtrans") {
-    state.midtransPanelWidget?.dispose?.();
-    state.midtransPanelWidget = SubscriptionMidtransPanel({
-      getShowroom: () => state.midtransShowroom,
-      getShowroomId: () => currentShowroomId(),
-      onPaid: (showroom) => actions.handleMidtransPaid(showroom),
-    });
+    const showroomId = showroom.id ?? null;
+    if (state.midtransPanelWidget && state.midtransPanelShowroomId !== showroomId) {
+      releaseMidtransPanel(state);
+    }
+    if (state.midtransPanelWidget) {
+      state.midtransPanelWidget.refresh();
+    } else {
+      state.midtransPanelWidget = SubscriptionMidtransPanel({
+        getShowroom: () => currentShowroom(),
+        getShowroomId: () => currentShowroomId(),
+        onPaid: (updated) => actions.handleMidtransPaid(updated),
+        onPaymentSuccess: (updated) => actions.handlePaymentSuccess(updated),
+      });
+      state.midtransPanelShowroomId = showroomId;
+    }
     section.append(state.midtransPanelWidget.element);
     return section;
   }
+
+  releaseMidtransPanel(state);
 
   const destination = destinationMaster?.data;
   if (destination?.account_number) {
@@ -548,6 +601,22 @@ function billingPaymentMethodTabs(state, actions, paymentMode = "both") {
   });
 
   return wrap;
+}
+
+function releaseMidtransPanel(state) {
+  state.midtransPanelWidget?.dispose?.();
+  state.midtransPanelWidget = null;
+  state.midtransPanelShowroomId = null;
+}
+
+function activeUntilLabel(value) {
+  const date = parseServerDateTime(value);
+  if (!date) {
+    return "";
+  }
+  const day = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(date);
+  const time = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit" }).format(date);
+  return `${day} pukul ${time}`;
 }
 
 function textNode(tagName, className, text) {

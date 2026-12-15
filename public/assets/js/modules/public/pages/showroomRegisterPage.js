@@ -9,6 +9,8 @@ import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
+import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
+import { subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/subscriptionPricing.js";
 
@@ -202,10 +204,22 @@ export function ShowroomRegisterPage() {
     },
     handleMidtransPaid(context, showroom) {
       state.midtransShowroom = showroom;
-      if (showroom && showroom.subscription_payment_status !== "unpaid") {
+      // "confirming": Midtrans sudah melapor lunas tetapi server belum selesai
+      // mengaktifkan paket; pemeriksaan otomatis masih berjalan, jadi tunggu.
+      if (showroom && showroom.subscription_payment_status !== "unpaid" && subscriptionVaState(showroom) !== "confirming") {
         state.paymentSubmitted = true;
       }
       rerender(context);
+    },
+    handlePaymentSuccess(showroom) {
+      const bank = String(showroom?.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+      void showPaymentSuccessDialog({
+        message: "Pembayaran Virtual Account sudah kami terima. Akun showroom Anda sudah aktif dan bisa langsung dipakai.",
+        details: [
+          ["Paket", showroom?.selected_plan_name || ""],
+          ["Dibayar", showroom?.selected_plan_price ? `${formatCurrency(showroom.selected_plan_price)}${bank ? ` · VA ${bank}` : ""}` : ""],
+        ],
+      });
     },
   };
 
@@ -277,12 +291,15 @@ export function ShowroomRegisterPage() {
     frame.className = "relative z-10 mx-auto grid w-full max-w-[720px] gap-5 px-4 py-8 sm:px-6";
     frame.append(pageHeader(actions, context));
     if (!pageState.registered) {
+      releaseMidtransPanel(pageState);
       frame.append(registerPanel(pageState, actions, context));
     } else if (!pageState.planConfirmed) {
+      releaseMidtransPanel(pageState);
       frame.append(plansPanel(pageState, actions, context));
     } else if (!pageState.paymentSubmitted) {
       frame.append(paymentPanel(pageState, actions, context));
     } else {
+      releaseMidtransPanel(pageState);
       frame.append(successPanel(pageState, actions, context));
     }
 
@@ -738,14 +755,23 @@ function paymentPanel(state, actions, context) {
   }
 
   if (activePaymentTab === "midtrans") {
-    state.midtransPanelWidget?.dispose?.();
-    state.midtransPanelWidget = SubscriptionMidtransPanel({
-      getShowroom: () => state.midtransShowroom,
-      onPaid: (showroom) => actions.handleMidtransPaid(context, showroom),
-    });
+    // Satu panel selama langkah ini tampil, supaya jadwal pemeriksaan
+    // otomatisnya tidak mulai dari awal setiap render ulang.
+    state.midtransPanelContext = context;
+    if (state.midtransPanelWidget) {
+      state.midtransPanelWidget.refresh();
+    } else {
+      state.midtransPanelWidget = SubscriptionMidtransPanel({
+        getShowroom: () => state.midtransShowroom,
+        onPaid: (showroom) => actions.handleMidtransPaid(state.midtransPanelContext, showroom),
+        onPaymentSuccess: (showroom) => actions.handlePaymentSuccess(showroom),
+      });
+    }
     section.append(state.midtransPanelWidget.element);
     return section;
   }
+
+  releaseMidtransPanel(state);
 
   if (state.subscriptionDestination?.account_number) {
     recap.append(
@@ -887,6 +913,11 @@ function successPanel(state, actions, context) {
 
   section.append(badge, title, body, detail, login);
   return section;
+}
+
+function releaseMidtransPanel(state) {
+  state.midtransPanelWidget?.dispose?.();
+  state.midtransPanelWidget = null;
 }
 
 function detailRow(label, value, { copyValue = null, copyLabel = "Salin" } = {}) {

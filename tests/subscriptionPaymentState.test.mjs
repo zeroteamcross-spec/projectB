@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaState } from "../public/assets/js/utils/subscriptionPaymentState.js";
+import { subscriptionPollDelay } from "../public/assets/js/ui/composites/subscriptionMidtransPanel.js";
+
+const NOW = new Date("2026-12-15T09:20:00").getTime();
+
+const va = (overrides = {}) => ({
+  subscription_payment_status: "unpaid",
+  subscription_is_due: false,
+  subscription_payment_method: "midtrans",
+  subscription_midtrans_order_id: "SUBSCR-2-1797300000-ABCD",
+  subscription_midtrans_paid_at: null,
+  subscription_midtrans_expires_at: "2026-12-16 09:13:44",
+  ...overrides,
+});
+
+test("a first-time VA that is not paid yet is waiting", () => {
+  assert.equal(subscriptionVaState(va(), NOW), "waiting");
+});
+
+test("a renewal VA (previous cycle paid, now due) is waiting too", () => {
+  assert.equal(subscriptionVaState(va({ subscription_payment_status: "paid", subscription_is_due: true }), NOW), "waiting");
+});
+
+test("a VA past its expiry is expired, not waiting", () => {
+  assert.equal(subscriptionVaState(va({ subscription_midtrans_expires_at: "2026-12-15 09:00:00" }), NOW), "expired");
+});
+
+test("a paid VA with an active plan is paid", () => {
+  const showroom = va({ subscription_payment_status: "paid", subscription_midtrans_paid_at: "2026-12-15 09:14:04" });
+  assert.equal(subscriptionVaState(showroom, NOW), "paid");
+});
+
+test("the short moment between Midtrans settlement and plan activation is confirming", () => {
+  const showroom = va({ subscription_payment_status: "pending_verification", subscription_midtrans_paid_at: "2026-12-15 09:14:04" });
+  assert.equal(subscriptionVaState(showroom, NOW), "confirming");
+});
+
+test("a VA paid in an earlier cycle does not count once the plan is due again", () => {
+  const showroom = va({ subscription_payment_status: "paid", subscription_is_due: true, subscription_midtrans_paid_at: "2026-11-15 09:14:04" });
+  assert.equal(subscriptionVaState(showroom, NOW), "none");
+});
+
+test("manual transfers and showrooms without a VA have no VA state", () => {
+  assert.equal(subscriptionVaState(va({ subscription_payment_method: "manual" }), NOW), "none");
+  assert.equal(subscriptionVaState(va({ subscription_midtrans_order_id: null }), NOW), "none");
+  assert.equal(subscriptionVaState(null, NOW), "none");
+});
+
+test("an active paid plan needs no payment; unpaid, rejected and due plans do", () => {
+  assert.equal(subscriptionNeedsPayment({ subscription_payment_status: "paid", subscription_is_due: false }), false);
+  assert.equal(subscriptionNeedsPayment({ subscription_payment_status: "pending_verification" }), false);
+  assert.equal(subscriptionNeedsPayment({ subscription_payment_status: "unpaid" }), true);
+  assert.equal(subscriptionNeedsPayment({ subscription_payment_status: "rejected" }), true);
+  assert.equal(subscriptionNeedsPayment({ subscription_payment_status: "paid", subscription_is_due: true }), true);
+  assert.equal(subscriptionNeedsPayment({}), true);
+});
+
+test("automatic checks slow down the longer a VA stays unpaid", () => {
+  assert.equal(subscriptionPollDelay(0), 5000);
+  assert.equal(subscriptionPollDelay(2 * 60 * 1000), 5000);
+  assert.equal(subscriptionPollDelay(5 * 60 * 1000), 10000);
+  assert.equal(subscriptionPollDelay(20 * 60 * 1000), 30000);
+});
+
+test("server date-times are read as local time", () => {
+  const date = parseServerDateTime("2027-01-15 09:14:04");
+  assert.equal(date.getFullYear(), 2027);
+  assert.equal(date.getMonth(), 0);
+  assert.equal(date.getDate(), 15);
+  assert.equal(date.getHours(), 9);
+  assert.equal(parseServerDateTime(""), null);
+  assert.equal(parseServerDateTime("bukan tanggal"), null);
+});

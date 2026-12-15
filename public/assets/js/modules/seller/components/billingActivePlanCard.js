@@ -1,5 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { parseServerDateTime, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 
 const STYLE_ID = "slrbil_plan_style";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -23,11 +24,12 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
 
   const now = new Date();
   const status = showroom.subscription_payment_status || "unpaid";
-  const dueAt = parseDate(showroom.subscription_next_due_at);
+  const dueAt = parseServerDateTime(showroom.subscription_next_due_at);
   const isDue = Boolean(showroom.subscription_is_due) || Boolean(dueAt && dueAt <= now);
   const activeNow = Boolean(dueAt && !isDue && ["paid", "pending_verification", "rejected"].includes(status));
   const yearly = String(showroom.selected_plan_billing_period ?? "").toLowerCase().includes("tahun");
-  const state = planState(status, isDue);
+  const vaState = subscriptionVaState(showroom, now.getTime());
+  const state = planState(status, isDue, vaState);
 
   const card = document.createElement("section");
   card.id = "slrbil_status_card";
@@ -54,10 +56,14 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
 
   const body = document.createElement("div");
   body.className = "slrbil-plan-body";
+  const unpaid = unpaidNotice(showroom, { status, isDue, vaState });
+  if (unpaid) {
+    body.append(unpaid);
+  }
   body.append(periodBlock({ dueAt, isDue, activeNow, yearly, now, status, inactive: showroom.is_active === false }));
 
   notes(showroom, status).forEach((note) => body.append(note));
-  body.append(facts(showroom));
+  body.append(facts(showroom, vaState));
 
   const features = currentPlanFeatures(showroom, pricingMaster);
   if (features.length) {
@@ -79,7 +85,10 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
   return card;
 }
 
-function planState(status, isDue) {
+function planState(status, isDue, vaState) {
+  if (vaState === "waiting") {
+    return { label: "Menunggu pembayaran", tone: "warn" };
+  }
   if (status === "paid") {
     return isDue ? { label: "Jatuh tempo", tone: "bad" } : { label: "Aktif", tone: "ok" };
   }
@@ -89,7 +98,38 @@ function planState(status, isDue) {
   if (status === "rejected") {
     return { label: "Bukti ditolak", tone: "bad" };
   }
-  return { label: "Belum bayar", tone: "muted" };
+  return { label: "Belum dibayar", tone: "warn" };
+}
+
+/**
+ * Keterangan paling atas saat siklus ini belum dibayar, supaya tidak ada
+ * yang mengira paketnya sudah aktif. Null kalau tidak ada yang perlu dibayar.
+ */
+function unpaidNotice(showroom, { status, isDue, vaState }) {
+  const renewal = status === "paid" && isDue;
+  if (!renewal && status !== "unpaid" && status !== "rejected") {
+    return null;
+  }
+
+  const amount = Number(showroom.selected_plan_price ?? 0);
+  const amountText = amount > 0 ? formatCurrency(amount) : "";
+  const result = renewal ? "Masa aktif diperpanjang" : "Paket aktif";
+  let detail;
+  if (!showroom.selected_plan_name) {
+    detail = "Pilih paket dulu, lalu lakukan pembayaran agar showroom aktif.";
+  } else if (vaState === "waiting") {
+    const bank = String(showroom.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+    const expiresAt = parseServerDateTime(showroom.subscription_midtrans_expires_at);
+    detail = `Virtual Account${bank ? ` ${bank}` : ""} sudah dibuat dan menunggu pembayaran${amountText ? ` ${amountText}` : ""}${expiresAt ? ` sampai ${dayLabel(expiresAt)} ${timeLabel(expiresAt)}` : ""}. ${result} setelah pembayaran diterima.`;
+  } else if (vaState === "expired") {
+    detail = "Virtual Account sebelumnya kedaluwarsa sebelum dibayar. Buat Virtual Account baru di bagian pembayaran di bawah.";
+  } else {
+    detail = `${amountText ? `Bayar ${amountText}` : "Lakukan pembayaran"} di bagian pembayaran di bawah. ${result} setelah pembayaran dikonfirmasi.`;
+  }
+
+  const notice = note(renewal ? "bad" : "warn", renewal ? "triangleWarning" : "clock", renewal ? "Tagihan perpanjangan belum dibayar" : "Paket ini belum dibayar", detail);
+  notice.id = "slrbil_unpaid_notice";
+  return notice;
 }
 
 function periodBlock({ dueAt, isDue, activeNow, yearly, now, status, inactive }) {
@@ -170,7 +210,7 @@ function notes(showroom, status) {
   return list;
 }
 
-function facts(showroom) {
+function facts(showroom, vaState) {
   const wrap = document.createElement("dl");
   wrap.className = "slrbil-facts";
   const limit = Number(showroom.selected_plan_listing_limit ?? 0);
@@ -178,10 +218,13 @@ function facts(showroom) {
     ["car", "Batas listing", limit > 0 ? `Maks ${limit} mobil` : "Tanpa batas"],
     ["showroom", "Cabang", showroom.selected_plan_allows_multi_branch ? "Bisa tambah cabang" : "1 showroom"],
   ];
-  const paidAt = parseDate(showroom.subscription_confirmed_at);
+  const paidAt = parseServerDateTime(showroom.subscription_confirmed_at);
   if (paidAt) {
+    // VA baru untuk siklus ini mengganti subscription_payment_method, jadi
+    // saat itu cara bayar terakhir tidak bisa dibaca dari sini.
+    const newVa = vaState === "waiting" || vaState === "expired";
     const method = showroom.subscription_payment_method === "midtrans" ? "Virtual Account" : "Transfer manual";
-    rows.push(["circleCheck", "Pembayaran terakhir", `${dayLabel(paidAt)} · ${method}`]);
+    rows.push(["circleCheck", "Pembayaran terakhir", newVa ? dayLabel(paidAt) : `${dayLabel(paidAt)} · ${method}`]);
   }
   rows.forEach(([icon, label, value]) => {
     const item = document.createElement("div");
@@ -235,16 +278,6 @@ function iconTile(icon) {
   tile.className = "slrbil-icon";
   tile.append(createIcon(icon));
   return tile;
-}
-
-/** "2027-01-07 17:10:52" dibaca sebagai waktu lokal di semua browser (Safari menolak spasi). */
-function parseDate(value) {
-  const textValue = String(value ?? "").trim();
-  if (!textValue) {
-    return null;
-  }
-  const date = new Date(textValue.includes("T") ? textValue : textValue.replace(" ", "T"));
-  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function minusPeriod(date, yearly) {

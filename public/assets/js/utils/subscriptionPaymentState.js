@@ -1,0 +1,58 @@
+/**
+ * Membaca keadaan pembayaran paket showroom dari data showroom
+ * (kolom subscription_* hasil ShowroomService::serializeShowroom()).
+ * Hanya membaca, tidak mengubah apa pun.
+ */
+
+/** true kalau siklus ini masih harus dibayar: belum bayar, bukti ditolak, atau perpanjangan jatuh tempo. */
+export function subscriptionNeedsPayment(showroom) {
+  const status = showroom?.subscription_payment_status || "unpaid";
+  return status === "unpaid"
+    || status === "rejected"
+    || (status === "paid" && Boolean(showroom?.subscription_is_due));
+}
+
+/**
+ * Keadaan Virtual Account (Midtrans) untuk siklus tagihan saat ini:
+ * - "waiting": VA sudah dibuat, belum dibayar, dan belum kedaluwarsa
+ * - "confirming": Midtrans sudah melaporkan lunas, server belum selesai mengaktifkan paket
+ * - "paid": VA siklus ini lunas dan paketnya aktif
+ * - "expired": VA kedaluwarsa sebelum dibayar
+ * - "none": tidak ada VA untuk siklus ini
+ *
+ * Membuat VA mengosongkan subscription_midtrans_paid_at
+ * (ShowroomRepository::updateSubscriptionMidtransCharge), jadi paid_at yang
+ * terisi selalu milik VA yang sedang tercatat.
+ */
+export function subscriptionVaState(showroom, now = Date.now()) {
+  if (!showroom
+    || showroom.subscription_payment_method !== "midtrans"
+    || !showroom.subscription_midtrans_order_id) {
+    return "none";
+  }
+
+  const status = showroom.subscription_payment_status || "unpaid";
+  if (showroom.subscription_midtrans_paid_at) {
+    if (status === "paid" && !showroom.subscription_is_due) {
+      return "paid";
+    }
+    return status === "pending_verification" ? "confirming" : "none";
+  }
+
+  if (!subscriptionNeedsPayment(showroom)) {
+    return "none";
+  }
+
+  const expiresAt = parseServerDateTime(showroom.subscription_midtrans_expires_at);
+  return expiresAt && expiresAt.getTime() <= now ? "expired" : "waiting";
+}
+
+/** "2027-01-07 17:10:52" dari server dibaca sebagai waktu lokal (Safari menolak spasi). */
+export function parseServerDateTime(value) {
+  const text = String(value ?? "").trim();
+  if (!text) {
+    return null;
+  }
+  const date = new Date(text.includes("T") ? text : text.replace(" ", "T"));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
