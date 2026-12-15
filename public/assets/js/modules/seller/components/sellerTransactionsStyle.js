@@ -29,8 +29,17 @@ export function ensureSellerTransactionsStyle() {
       display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.125rem 0.75rem;
       min-width: 0; padding: 0.75rem 0; border-top: 1px solid var(--slrs-line);
     }
-    .slrtx-stat-label { grid-column: 1; font-size: 0.8125rem; line-height: 1.35; font-weight: 500; }
-    .slrtx-stat-help { grid-column: 1; margin: 0; font-size: 0.75rem; line-height: 1.4; font-weight: 400; color: var(--slrs-muted); }
+    .slrtx-stat-label { grid-column: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.8125rem; line-height: 1.35; font-weight: 500; }
+    .slrtx-stat-help { grid-column: 1; margin: 0; padding-left: 2.25rem; font-size: 0.75rem; line-height: 1.4; font-weight: 400; color: var(--slrs-muted); }
+    /* Ikon tiap angka. Warna teks ikon diuji >= 4.5:1 di atas latarnya. */
+    .slrtx-stat-icon {
+      flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+      background: var(--slrtx-tint); color: var(--slrtx-accent); font-size: 0.8125rem;
+    }
+    .slrtx-stat[data-tone="total"] { --slrtx-tint: #eceefb; --slrtx-accent: #4547b8; }
+    .slrtx-stat[data-tone="pending"] { --slrtx-tint: #fcf0da; --slrtx-accent: #a14a07; }
+    .slrtx-stat[data-tone="paid"] { --slrtx-tint: #e3f3e8; --slrtx-accent: #15703a; }
+    .slrtx-stat[data-tone="value"] { --slrtx-tint: #e1eff7; --slrtx-accent: #1b6890; }
     .slrtx-stat-value {
       grid-column: 2; grid-row: 1 / span 2; margin: 0; font-size: 1rem; line-height: 1.3; font-weight: 500;
       font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
@@ -58,7 +67,19 @@ export function ensureSellerTransactionsStyle() {
       border-color: var(--pb-form-focus, #1e81b0);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--pb-form-focus, #1e81b0) 18%, transparent);
     }
-    .slrtx-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; min-width: 0; }
+    /* HP: pil status satu baris yang bisa digeser, bukan empat baris
+       bertumpuk. Melebar sampai tepi kartu (padding kartu 1.25rem). */
+    .slrtx-chips {
+      position: relative; display: flex; flex-wrap: nowrap; gap: 0.375rem; min-width: 0;
+      margin: -0.25rem -1.25rem; padding: 0.25rem 1.25rem; overflow-x: auto; overscroll-behavior-x: contain;
+      scrollbar-width: none; scroll-padding-inline: 1.25rem;
+    }
+    .slrtx-chips::-webkit-scrollbar { display: none; }
+    .slrtx-chip-dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: #a8a29e; }
+    .slrtx-chip-dot[data-tone="ok"] { background: var(--pb-success, #15803d); }
+    .slrtx-chip-dot[data-tone="warn"] { background: var(--pb-warning, #b45309); }
+    .slrtx-chip-dot[data-tone="bad"] { background: var(--pb-danger, #b91c1c); }
+    .slrtx-chip-dot[data-tone="info"] { background: var(--pb-brand-primary, #1e81b0); }
     .slrtx-chip {
       flex: none; display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.5rem; padding: 0.375rem 0.75rem;
       border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--pb-surface-card, #ffffff);
@@ -140,6 +161,7 @@ export function ensureSellerTransactionsStyle() {
 
     /* Tata letak mengikuti lebar area konten (container slrs), bukan layar. */
     @container slrs (min-width: 560px) {
+      .slrtx-chips { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
       .slrtx-pager { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
       .slrtx-pager-tools { justify-content: flex-end; }
       .slrtx-pager-nav { display: flex; flex: none; }
@@ -149,9 +171,11 @@ export function ensureSellerTransactionsStyle() {
       .slrtx .slrtx-only-narrow { display: none; }
 
       .slrtx-cols, .slrtx-row-btn {
-        grid-template-columns: 2.75rem minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr) 2.25rem;
+        grid-template-columns: 3.5rem minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr) 2.25rem;
         column-gap: 0.75rem;
       }
+      .slrtx-thumb { width: 3.5rem; height: 3.5rem; border-radius: 0.875rem; font-size: 1.125rem; }
+      .slrtx-total { font-weight: 600; }
       .slrtx-cols {
         display: grid; padding: 0.625rem 0 0.375rem; border-top: 1px solid var(--slrs-line);
         font-size: 0.75rem; font-weight: 500; color: var(--slrs-muted);
@@ -181,6 +205,7 @@ export function ensureSellerTransactionsStyle() {
       }
       .slrtx-stat:first-child { padding-left: 0; border-left: 0; }
       .slrtx-stat-label { grid-row: 1; }
+      .slrtx-stat-help { padding-left: 0; }
       .slrtx-stat-value { grid-column: 1; grid-row: 2; font-size: 1.25rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }
       .slrtx-stat-help { grid-row: 3; }
 
@@ -190,7 +215,7 @@ export function ensureSellerTransactionsStyle() {
     }
     @container slrs (min-width: 960px) {
       .slrtx-cols, .slrtx-row-btn {
-        grid-template-columns: 2.75rem minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 5.5rem;
+        grid-template-columns: 3.5rem minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 5.5rem;
         column-gap: 1rem;
       }
       .slrtx-go { padding: 0.5rem 0.875rem; }

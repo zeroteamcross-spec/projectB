@@ -9,7 +9,7 @@ import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { sellerState } from "../state/sellerState.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { SellerTransactionSummaryCards } from "../components/sellerTransactionSummaryCards.js";
-import { SellerTransactionsList } from "../components/sellerTransactionsList.js";
+import { SellerTransactionsList, transactionStatusLabel, transactionStatusTone } from "../components/sellerTransactionsList.js";
 import { SellerTransactionDetailPanel } from "../components/sellerTransactionDetailPanel.js";
 import { localPaidAtValue } from "../components/sellerOfflinePaymentFields.js";
 import { ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
@@ -797,13 +797,20 @@ function transactionsFilterBar({ query, transactions, keywordDraft = null, onDra
   chips.className = "slrtx-chips";
   chips.setAttribute("role", "group");
   chips.setAttribute("aria-label", "Saring status transaksi");
-  [["", "Semua"], ...statuses.map((value) => [value, sellerTransactionService.statusMeta(value).label])].forEach(([value, label]) => {
+  [["", "Semua"], ...statuses.map((value) => [value, transactionStatusLabel(value)])].forEach(([value, label]) => {
     const active = value === String(query.status ?? "");
     const chip = document.createElement("button");
     chip.type = "button";
     chip.id = `slrtx_status_filter_${value || "all"}`;
     chip.className = active ? "slrtx-chip is-active" : "slrtx-chip";
     chip.setAttribute("aria-pressed", active ? "true" : "false");
+    // Titik berwarna = warna pil status yang sama di baris transaksi.
+    if (value) {
+      const dot = textNode("span", "slrtx-chip-dot", "");
+      dot.dataset.tone = transactionStatusTone(value);
+      dot.setAttribute("aria-hidden", "true");
+      chip.append(dot);
+    }
     chip.append(document.createTextNode(label), textNode("span", "slrtx-chip-count", String(counts[value] ?? 0)));
     // Kolom cari menerapkan ketikan saat kehilangan fokus, dan itu menggambar
     // ulang halaman sebelum ketukan pada pil sampai. Jadi selama ada ketikan
@@ -823,6 +830,14 @@ function transactionsFilterBar({ query, transactions, keywordDraft = null, onDra
   });
 
   section.append(topRow, chips);
+  // Di HP pil bergeser ke samping dalam satu baris; pil yang aktif digeser
+  // supaya terlihat setelah halaman digambar ulang.
+  requestAnimationFrame(() => {
+    const activeChip = chips.querySelector(".slrtx-chip.is-active");
+    if (activeChip && chips.scrollWidth > chips.clientWidth) {
+      chips.scrollLeft = Math.max(0, activeChip.offsetLeft - 20);
+    }
+  });
   return section;
 }
 

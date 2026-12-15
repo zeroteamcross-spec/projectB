@@ -1,12 +1,14 @@
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { ShowroomSectionCard } from "./sellerShowroomView.js";
 
+// tone = warna ikon (lihat .slrtx-stat-icon di sellerTransactionsStyle.js).
 const ITEMS = [
-  { key: "total", label: "Total transaksi", id: "slrtx_summary_total" },
-  { key: "pending", label: "Menunggu pembayaran", id: "slrtx_summary_pending" },
-  { key: "paid", label: "Pembayaran lunas", id: "slrtx_summary_paid" },
-  { key: "totalValue", label: "Total nilai transaksi", id: "slrtx_summary_value" },
+  { key: "total", label: "Total transaksi", id: "slrtx_summary_total", icon: "transaction", tone: "total" },
+  { key: "pending", label: "Menunggu pembayaran", id: "slrtx_summary_pending", icon: "clock", tone: "pending" },
+  { key: "paid", label: "Pembayaran lunas", id: "slrtx_summary_paid", icon: "circleCheck", tone: "paid" },
+  { key: "totalValue", label: "Total nilai transaksi", id: "slrtx_summary_value", icon: "wallet", tone: "value" },
 ];
 
 /**
@@ -41,12 +43,20 @@ export function SellerTransactionSummaryCards({ transactions = [], total = 0 } =
     const stat = document.createElement("div");
     stat.id = item.id;
     stat.className = "slrtx-stat";
+    stat.dataset.tone = item.tone;
 
     const value = item.key === "totalValue"
       ? formatCurrency(summary.totalValue ?? 0)
       : String(summary[item.key] ?? 0);
 
-    stat.append(textNode("dt", "slrtx-stat-label", item.label), textNode("dd", "slrtx-stat-value", value));
+    // Ikon di dalam <dt>: <dl> hanya boleh berisi dt/dd per baris.
+    const label = textNode("dt", "slrtx-stat-label", "");
+    const icon = document.createElement("span");
+    icon.className = "slrtx-stat-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.append(createIcon(item.icon));
+    label.append(icon, textNode("span", "", item.label));
+    stat.append(label, textNode("dd", "slrtx-stat-value", value));
     const help = summaryHelper(item.key, summary);
     if (help) {
       stat.append(textNode("dd", "slrtx-stat-help", help));

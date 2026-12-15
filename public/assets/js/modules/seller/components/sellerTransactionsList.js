@@ -6,9 +6,31 @@ import { sellerTransactionService } from "../services/sellerTransactionService.j
 import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
-// Warna pil mengikuti variant dari utils/transactionStatus.js; labelnya
-// tetap label status dari sana.
+// Warna pil mengikuti variant dari utils/transactionStatus.js, kecuali
+// transaksi yang berakhir tanpa pembayaran: abu-abu, bukan merah, karena tidak
+// ada yang perlu dikerjakan lagi. Diretur tetap merah.
 const VARIANT_TONES = { success: "ok", warning: "warn", danger: "bad", info: "info" };
+const ENDED_UNPAID = new Set(["expired", "cancelled", "failed"]);
+const CLOSED = new Set(["expired", "cancelled", "failed", "returned", "refunded"]);
+const PAID = new Set(["dp_paid", "paid", "completed"]);
+// "dp_paid" dan "paid" sama-sama berlabel "Lunas" di utils/transactionStatus.js.
+// Di halaman ini keduanya muncul berdampingan (pil saringan dan baris), jadi
+// dibedakan: dp_paid = Booking Fee sudah diterima, paid = harga mobil lunas
+// (bayar penuh, atau Booking Fee lalu sisanya; lihat PaymentLogService).
+const LIST_LABELS = { dp_paid: "Booking Fee lunas", paid: "Lunas penuh" };
+
+export function transactionStatusLabel(status) {
+  const key = String(status ?? "").toLowerCase();
+  return LIST_LABELS[key] ?? sellerTransactionService.statusMeta(key).label;
+}
+
+export function transactionStatusTone(status) {
+  const key = String(status ?? "").toLowerCase();
+  if (ENDED_UNPAID.has(key)) {
+    return "muted";
+  }
+  return VARIANT_TONES[sellerTransactionService.statusMeta(key).variant] ?? "muted";
+}
 
 /**
  * Kartu "Daftar transaksi": alat cari/saring dari halaman (toolbar), lalu
@@ -101,7 +123,6 @@ function transactionRow({ transaction, selectedTransactionId, onOpen }) {
   const id = transaction.id ?? "";
   const selected = Number(selectedTransactionId) === Number(id);
   const financials = sellerTransactionService.financials(transaction);
-  const statusMeta = sellerTransactionService.statusMeta(transaction.transaction_status);
   const created = formatDate(transaction.created_at);
 
   const row = document.createElement("article");
@@ -137,17 +158,17 @@ function transactionRow({ transaction, selectedTransactionId, onOpen }) {
 
   const money = document.createElement("span");
   money.className = "slrtx-money";
-  money.append(
-    textNode("span", "slrtx-total", formatCurrency(financials.total)),
-    textNode("span", "slrtx-due", due),
-    textNode("span", "slrtx-due slrtx-only-wide", `Sisa ${formatCurrency(financials.remaining)}`),
-  );
+  money.append(textNode("span", "slrtx-total", formatCurrency(financials.total)), textNode("span", "slrtx-due", due));
+  const remaining = remainingText(transaction, financials);
+  if (remaining) {
+    money.append(textNode("span", "slrtx-due slrtx-only-wide", remaining));
+  }
 
   const status = document.createElement("span");
   status.className = "slrtx-status";
   const pills = document.createElement("span");
   pills.className = "slrtx-status-pills";
-  pills.append(ShowroomPill(statusMeta.label, VARIANT_TONES[statusMeta.variant] ?? "muted"), ...extraPills(transaction));
+  pills.append(ShowroomPill(transactionStatusLabel(transaction.transaction_status), transactionStatusTone(transaction.transaction_status)), ...extraPills(transaction));
   status.append(
     pills,
     textNode("span", "slrtx-due slrtx-only-narrow", due),
@@ -164,17 +185,46 @@ function transactionRow({ transaction, selectedTransactionId, onOpen }) {
 }
 
 /**
- * Baris kedua kolom Nilai: label dari sellerTransactionService.financials().
- * Nominal Rp 0 tidak ditulis; tipe pembayaran ditambahkan bila labelnya belum
- * menyebut DP.
+ * Baris kedua kolom Nilai: cara bayar dan nominal yang relevan dengan status.
+ * - Menunggu: label dari sellerTransactionService.financials(), mis.
+ *   "Booking Fee menunggu dibayar Rp 5.000.000".
+ * - Sudah dibayar: yang sudah diterima.
+ * - Berakhir (dibatalkan, kadaluarsa, diretur): cara bayarnya saja, tanpa
+ *   "menunggu dibayar", karena tidak ada lagi yang ditunggu.
+ * Tipe pembayaran tidak ditulis dua kali ("Booking Fee · Booking Fee ...").
  */
 function dueText(transaction, financials) {
+  const status = String(transaction?.transaction_status ?? "").toLowerCase();
+  const isDp = transaction?.payment_type === "dp";
+  const type = sellerTransactionService.paymentTypeLabel(transaction?.payment_type);
+  const dpAmount = Number(transaction?.dp_amount ?? 0);
+
+  if (CLOSED.has(status)) {
+    return isDp && dpAmount > 0 ? `${type} ${formatCurrency(dpAmount)}` : type;
+  }
+  if (PAID.has(status)) {
+    return isDp && dpAmount > 0 ? `${type} ${formatCurrency(dpAmount)} diterima` : `${type} · sudah dibayar`;
+  }
+
   const label = financials.dueNow > 0
     ? `${financials.dueNowLabel} ${formatCurrency(financials.dueNow)}`
     : financials.dueNowLabel;
-  return /^DP\b/.test(label)
-    ? label
-    : `${sellerTransactionService.paymentTypeLabel(transaction.payment_type)} · ${label}`;
+  return label.startsWith(type) || /^DP\b/.test(label) ? label : `${type} · ${label}`;
+}
+
+/**
+ * Baris ketiga kolom Nilai (layar lebar): sisa harga mobil yang dibayar
+ * langsung ke showroom, hanya selama masih berjalan (menunggu Booking Fee atau
+ * Booking Fee sudah lunas). Transaksi yang berakhir atau sudah selesai tidak
+ * punya sisa yang ditagih.
+ */
+function remainingText(transaction, financials) {
+  const status = String(transaction?.transaction_status ?? "").toLowerCase();
+  if (transaction?.payment_type !== "dp" || !(financials.remaining > 0)) {
+    return "";
+  }
+  const running = status === "dp_paid" || sellerTransactionService.statusMeta(status).bucket === "waiting";
+  return running ? `Sisa ${formatCurrency(financials.remaining)} di showroom` : "";
 }
 
 function extraPills(transaction) {
