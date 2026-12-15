@@ -259,7 +259,7 @@ async function main() {
       await page.locator("#admstpr_create_plan_button").click();
       await fill(page, "admstpr_plan_name_input", plan);
       await fill(page, "admstpr_plan_price_input", "12345");
-      await fill(page, "admstpr_plan_billing_period_input", "/bulan");
+      await page.locator("#admstpr_plan_billing_period_input").selectOption("/bulan");
       await fill(page, "admstpr_plan_listing_limit_input", "3");
       await fill(page, "admstpr_plan_staff_limit_input", "1");
       await fill(page, "admstpr_plan_features_input", "CRUD browser\nUpload browser");

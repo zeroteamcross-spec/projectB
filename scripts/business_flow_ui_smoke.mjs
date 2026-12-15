@@ -131,7 +131,7 @@ async function main() {
       staffPlanName = `QA Staff Plan ${RUN_ID}`;
       await adminPage.locator("#admstpr_plan_name_input").fill(staffPlanName);
       await adminPage.locator("#admstpr_plan_price_input").fill("1");
-      await adminPage.locator("#admstpr_plan_billing_period_input").fill("/bulan");
+      await adminPage.locator("#admstpr_plan_billing_period_input").selectOption("/bulan");
       await adminPage.locator("#admstpr_plan_listing_limit_input").fill("10");
       await adminPage.locator("#admstpr_plan_staff_limit_input").fill("2");
       await adminPage.locator("#admstpr_plan_features_input").fill("Fitur staf QA\nListing mobil\nMarketing/Affiliate");
