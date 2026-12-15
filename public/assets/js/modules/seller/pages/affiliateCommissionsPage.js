@@ -2,22 +2,17 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { carsResource } from "../../../resources/carsResource.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { Card } from "../../../ui/composites/card.js";
-import { DataTablePagination } from "../../../ui/composites/dataTable.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
-import { Badge } from "../../../ui/primitives/badge.js";
+import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
-import { tw } from "../../../theme/tailwindClasses.js";
 import { sellerState } from "../state/sellerState.js";
 import { sellerAffiliateCommissionService } from "../services/sellerAffiliateCommissionService.js";
-import { SellerCommissionGlobalForm } from "../components/sellerCommissionGlobalForm.js";
-import { SellerCommissionOverridesList } from "../components/sellerCommissionOverridesList.js";
-import { SellerCommissionOverrideForm } from "../components/sellerCommissionOverrideForm.js";
-import { SellerCommissionRuleStatusBadge } from "../components/sellerCommissionRuleStatusBadge.js";
+import { SellerCommissionValueField, formatCommissionInput } from "../components/sellerCommissionValueField.js";
+import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
+import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
@@ -38,6 +33,24 @@ const DEFAULT_RUNTIME = {
     page: 1,
     pageSize: 10,
   },
+};
+// Ketikan di kolom cari disimpan dengan aksi ini dan disaring langsung di
+// daftar yang sudah tampil, tanpa render ulang (lihat bindEvents).
+const FILTER_DRAFT_ACTION = "seller-affiliate-commissions:filter-draft";
+const STATUS_FILTERS = [
+  ["", "Semua"],
+  ["active", "Aktif"],
+  ["inactive", "Nonaktif"],
+];
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+// Sama dengan label status iklan di Inspeksi dan dasbor seller.
+const LISTING_LABELS = {
+  draft: "Draft",
+  published: "Tayang",
+  reserved: "Terkunci DP",
+  sold: "Terjual",
+  view_sold: "Terjual",
+  archived: "Diarsipkan",
 };
 
 export function SellerAffiliateCommissionsPage() {
@@ -158,7 +171,14 @@ export function SellerAffiliateCommissionsPage() {
     },
     bindEvents(context) {
       currentContext = context;
-      unsubscribe = appStore.subscribe(() => rerender());
+      // Ketikan di kolom cari disaring langsung di daftar yang sudah tampil
+      // (applyOverrideListView), bukan lewat render ulang, supaya kolomnya
+      // tidak dibuat ulang di tengah ketikan dan keyboard HP tidak terganggu.
+      unsubscribe = appStore.subscribe((state, action) => {
+        if (action !== FILTER_DRAFT_ACTION) {
+          rerender();
+        }
+      });
       return () => unsubscribe?.();
     },
     dispose() {
@@ -174,6 +194,10 @@ function render(root, context, actions) {
     return;
   }
 
+  ensureShowroomPageStyle();
+  ensureSellerMarketingStyle();
+
+  const focus = captureFocus(root);
   const snapshotPayload = sellerState.snapshot("affiliateCommissionRules", { global_rule: null, overrides: [], meta: {} });
   const workingPayload = sellerState.working("sellerAffiliateCommissions", "rules", snapshotPayload);
   const carsSnapshot = sellerState.snapshot("cars", { cars: [] });
@@ -186,11 +210,10 @@ function render(root, context, actions) {
   const carsHydratedAt = appStore.get("working.sellerAffiliateCommissions.cars.hydratedAt", 0) ?? 0;
   const runtime = runtimeState();
   const query = runtime.query ?? DEFAULT_RUNTIME.query;
-  const filteredOverrides = filterOverrides(overrides, query);
-  const pageSize = Math.max(1, Number(query.pageSize || 10));
-  const totalPages = Math.max(1, Math.ceil(filteredOverrides.length / pageSize));
-  const safePage = Math.min(Math.max(1, Number(query.page || 1)), totalPages);
-  const pagedOverrides = filteredOverrides.slice((safePage - 1) * pageSize, safePage * pageSize);
+  // Status, jenis, dan periode disaring saat daftar dibuat. Kata kunci dan
+  // halaman disaring di daftar yang sudah tampil (applyOverrideListView)
+  // supaya kolom cari tidak dibuat ulang setiap ketikan.
+  const filteredOverrides = filterOverrides(overrides, { ...query, keyword: "" });
   const summary = sellerAffiliateCommissionService.summary({ globalRule, overrides });
   // Dibaca langsung dari hash, bukan context.query: menutup modal
   // (closeModal() -> onClose() -> router.navigate() -> uiStore.closeModal())
@@ -208,65 +231,27 @@ function render(root, context, actions) {
     ruleId: routeQuery.rule_id ?? "",
   });
   const availableCars = sellerAffiliateCommissionService.eligibleCars(cars, overrides, routeQuery.rule_id ?? "");
+  const rulesLoading = !rulesHydratedAt && !(snapshotPayload?.global_rule || snapshotPayload?.overrides?.length);
 
-  const frame = document.createElement("section");
-  frame.id = "slrafc_page";
-  frame.className = "mx-auto grid min-w-0 w-full max-w-[1180px] gap-4 pb-28 text-[var(--pb-text)] md:gap-6 md:pb-8";
+  const frame = node("section", "slrafc_page", "slrs slraf slrafc");
   frame.dataset.ds = "seller.commissions.page";
   frame.append(
-    commissionsHero({ actions }),
-    applyDesignHook(summaryCards(summary, globalRule), "seller.commissions.summary"),
-    filterBar({ query, overrides, onChange: actions.applyFilters }),
+    pageHead(context.router, actions),
+    applyDesignHook(summarySection({ summary, globalRule, actions }), "seller.commissions.summary"),
   );
 
-  const layout = document.createElement("div");
-  layout.id = "slrafc_content_section";
-  layout.className = "grid min-w-0 gap-4 md:gap-5";
-
-  const left = document.createElement("div");
-  left.className = "grid gap-4";
-  left.append(applyDesignHook(priorityPanel(), "seller.commissions.priority"));
-
-  if (!rulesHydratedAt && !(snapshotPayload?.global_rule || snapshotPayload?.overrides?.length)) {
-    left.append(EmptyState({
-      title: "Memuat aturan komisi marketing",
-      description: "Komisi marketing sedang dimuat.",
-    }));
-  } else {
-    left.append(applyDesignHook(SellerCommissionOverridesList({
-      overrides: pagedOverrides,
-      totalItems: filteredOverrides.length,
-      loading: false,
-      onDetail: (rule) => actions.detailOverride(rule),
-      onEdit: (rule) => actions.editOverride(rule),
-      pagination: filteredOverrides.length > pageSize
-        ? DataTablePagination({
-          page: safePage,
-          totalPages,
-          totalItems: filteredOverrides.length,
-          perPage: pageSize,
-          itemLabel: "aturan",
-          onChange: (nextPage) => actions.changePage(nextPage),
-          onPerPageChange: (nextPageSize) => actions.changePerPage(nextPageSize),
-          onJump: (nextPage) => actions.changePage(nextPage),
-          buttonIds: {
-            previous: "slrafc_pagination_previous_button",
-            next: "slrafc_pagination_next_button",
-            jump: "slrafc_pagination_jump_button",
-            page: (page) => `slrafc_pagination_page_${page}_button`,
-          },
-          inputIds: {
-            perPage: "slrafc_pagination_page_size_input",
-            jump: "slrafc_pagination_jump_input",
-          },
-        })
-        : null,
-    }), "seller.commissions.overrides"));
-  }
-
+  const layout = node("div", "slrafc_content_section", "slraf-stack");
+  layout.append(applyDesignHook(overridesSection({
+    overrides: filteredOverrides,
+    allOverrides: overrides,
+    query,
+    loading: rulesLoading,
+    actions,
+  }), "seller.commissions.overrides"));
   frame.append(layout);
-  layout.append(left);
+
   root.replaceChildren(frame);
+  restoreFocus(root, focus);
 
   if (mode === "detail" && selectedOverride) {
     openDetailModal({ rule: selectedOverride, actions });
@@ -287,214 +272,419 @@ function render(root, context, actions) {
   }
 }
 
-function summaryCards(summary, globalRule) {
-  const section = document.createElement("section");
-  section.id = "slrafc_summary_section";
-  section.className = "grid grid-cols-2 gap-3 xl:grid-cols-4";
+function pageHead(router, actions) {
+  const wrap = node("div", "slrafc_header", "slraf-head");
+  wrap.dataset.ds = "seller.commissions.hero";
 
-  [
-    {
-      label: "Aturan umum",
-      value: summary.hasGlobalRule ? sellerAffiliateCommissionService.formatValue(globalRule) : "Belum diatur",
-      note: "Fallback komisi bila tidak ada aturan khusus aktif.",
-      icon: "commission",
-      surface: "border-l-[var(--pb-brand-secondary)] border-[color-mix(in_srgb,var(--pb-brand-secondary)_32%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-secondary)_19%,white),color-mix(in_srgb,var(--pb-brand-secondary)_5%,white))]",
-      marker: "bg-[var(--pb-brand-secondary)]",
-      valueColor: "text-[var(--pb-brand-secondary)]",
-    },
-    {
-      label: "Status umum",
-      value: summary.hasGlobalRule ? (summary.activeGlobalRule ? "Aktif" : "Nonaktif") : "Belum ada",
-      note: "Status aturan dasar showroom.",
-      icon: "circleCheck",
-      surface: "border-l-[var(--pb-success)] border-[color-mix(in_srgb,var(--pb-success)_32%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-success)_19%,white),color-mix(in_srgb,var(--pb-success)_5%,white))]",
-      marker: "bg-[var(--pb-success)]",
-      valueColor: "text-[var(--pb-success)]",
-    },
-    {
-      label: "Khusus aktif",
-      value: String(summary.activeOverrides),
-      note: "Aturan per mobil yang sedang aktif.",
-      icon: "car",
-      surface: "border-l-[var(--pb-info)] border-[color-mix(in_srgb,var(--pb-info)_32%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-info)_19%,white),color-mix(in_srgb,var(--pb-info)_5%,white))]",
-      marker: "bg-[var(--pb-info)]",
-      valueColor: "text-[var(--pb-info)]",
-    },
-    {
-      label: "Total khusus",
-      value: String(summary.totalOverrides),
-      note: "Jumlah aturan khusus dari data lokal.",
-      icon: "tags",
-      surface: "border-l-[var(--pb-brand-accent)] border-[color-mix(in_srgb,var(--pb-brand-accent)_38%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-accent)_24%,white),color-mix(in_srgb,var(--pb-brand-accent)_7%,white))]",
-      marker: "bg-[var(--pb-brand-accent)]",
-      valueColor: "text-[color-mix(in_srgb,var(--pb-brand-accent)_72%,black)]",
-    },
-  ].forEach(({ label, value, note, icon, surface, marker, valueColor }) => {
-    const card = document.createElement("section");
-    card.id = `slrafc_summary_${slugify(label)}_section`;
-    card.className = `grid min-w-0 gap-2 rounded-[1.5rem] border-l-4 p-3.5 shadow-[var(--pb-shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--pb-shadow-elevated)] sm:gap-2 sm:p-4 ${surface}`;
-    const labelRow = document.createElement("div");
-    labelRow.className = "flex min-w-0 items-center gap-2.5";
-    const markerWrap = document.createElement("span");
-    markerWrap.className = `grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${marker}`;
-    markerWrap.append(createIcon(icon, { className: "h-4 w-4" }));
-    labelRow.append(
-      markerWrap,
-      textBlock("text-[9px] font-black uppercase tracking-[0.09em] text-[var(--pb-text-strong)] sm:text-[10px] sm:tracking-[0.12em]", label),
-    );
-    card.append(
-      labelRow,
-      textBlock(`break-words pl-[2.875rem] text-base font-black sm:text-lg ${valueColor}`, value),
-      textBlock("pl-[2.875rem] text-[11px] leading-5 text-[var(--pb-text-muted)] sm:text-xs sm:leading-6", note),
-    );
-    section.append(card);
-  });
-
-  return section;
-}
-
-function commissionsHero({ actions }) {
-  const section = document.createElement("section");
-  section.id = "slrafc_header";
-  section.className = "relative isolate grid min-w-0 gap-4 overflow-hidden rounded-[1.75rem] border border-[color-mix(in_srgb,var(--pb-brand-secondary)_24%,var(--pb-border))] bg-[linear-gradient(118deg,color-mix(in_srgb,var(--pb-brand-secondary)_19%,white),color-mix(in_srgb,var(--pb-brand-primary)_12%,white)_56%,color-mix(in_srgb,var(--pb-brand-accent)_27%,white))] p-5 shadow-[var(--pb-shadow-card)] md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:rounded-[2rem] md:p-6";
-  section.dataset.ds = "seller.commissions.hero";
-
-  const glow = document.createElement("span");
-  glow.className = "pointer-events-none absolute -right-8 -top-16 h-56 w-56 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-accent)_55%,white)] opacity-80 blur-3xl";
-  glow.setAttribute("aria-hidden", "true");
-
-  const layout = document.createElement("section");
-  layout.className = "relative z-10 grid min-w-0 gap-3";
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-1.5";
-  const icon = document.createElement("span");
-  icon.className = "mb-1 grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-secondary),var(--pb-brand-primary),var(--pb-brand-accent))] text-white shadow-[var(--pb-shadow-card)]";
-  icon.append(createIcon("commission", { className: "h-5 w-5" }));
-  copy.append(
-    icon,
-    textBlock("p", "w-fit rounded-full border border-[color-mix(in_srgb,var(--pb-brand-secondary)_20%,white)] bg-white/75 px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--pb-brand-secondary)] shadow-sm", "Showroom marketing"),
-    textBlock("h1", "max-w-3xl break-words text-2xl font-black leading-tight tracking-normal text-[var(--pb-text)] md:text-3xl", "Komisi Marketing"),
-    textBlock("p", "max-w-2xl text-xs font-semibold leading-6 text-[var(--pb-text-muted)]", "Atur komisi dasar dan aturan khusus untuk transaksi dari referral marketing."),
+  const header = node("header", "slrafc_page_header", "slrs-head");
+  const crumb = textNode("p", "slrs-crumb", "");
+  const home = document.createElement("button");
+  home.type = "button";
+  home.id = "slrafc_dashboard_button";
+  home.className = "slrs-crumb-link";
+  home.textContent = "Home";
+  home.addEventListener("click", () => router?.navigate("/seller"));
+  crumb.append(home, document.createTextNode(" / Komisi Marketing"));
+  header.append(
+    crumb,
+    textNode("h1", "slrs-title", "Komisi Marketing"),
+    textNode("p", "slrs-sub", "Atur komisi marketing untuk transaksi yang datang dari link mereka."),
   );
 
-  const actionWrap = document.createElement("section");
-  actionWrap.className = "relative z-10 w-full md:w-auto md:min-w-[320px]";
-  actionWrap.append(heroActions(actions));
-  layout.append(copy);
-  section.append(glow, layout, actionWrap);
-  return section;
-}
-
-function heroActions(actions) {
-  const wrap = document.createElement("section");
-  wrap.id = "slrafc_header_actions_section";
-  wrap.className = "grid gap-2 sm:grid-cols-2";
-
-  const global = Button({ label: "Atur komisi umum", onClick: () => actions.openGlobalRule(), designHook: "shared.button.primary" });
-  global.id = "slrafc_global_rule_button";
-  global.classList.add("min-h-11", "w-full", "px-5");
-  global.prepend(createIcon("settings", { className: "h-4 w-4" }));
-
-  const special = Button({ label: "Tambah aturan khusus", onClick: () => actions.createOverride(), designHook: "shared.button.primary" });
-  special.id = "slrafc_create_button";
-  special.classList.add("min-h-11", "w-full", "px-5");
-  special.prepend(createIcon("plus", { className: "h-4 w-4" }));
-
-  wrap.append(global, special);
+  wrap.append(header, createOverrideButton(() => actions.createOverride()));
   return wrap;
 }
 
-function filterBar({ query, overrides, onChange }) {
-  const section = document.createElement("section");
-  section.id = "slrafc_filter_section";
-  section.className = "grid min-w-0 gap-3 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[var(--pb-shadow-card)] sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_160px] xl:items-end md:p-5";
+function createOverrideButton(onClick, id = "slrafc_create_button") {
+  const button = Button({ id, label: "Tambah aturan khusus", onClick, designHook: "shared.button.primary" });
+  button.classList.add("slraf-main-btn");
+  button.prepend(createIcon("plus", { className: "h-4 w-4" }));
+  return button;
+}
+
+function summarySection({ summary, globalRule, actions }) {
+  const { card, body } = ShowroomSectionCard({
+    id: "slrafc_summary_section",
+    icon: "commission",
+    title: "Ringkasan komisi",
+    note: "Aturan umum dipakai untuk mobil yang tidak punya aturan khusus aktif.",
+  });
+
+  const globalType = summary.hasGlobalRule ? sellerAffiliateCommissionService.typeMeta(globalRule?.commission_type).label : "";
+  const stats = node("dl", "slrafc_summary_stats", "slraf-stats");
+  stats.append(
+    statItem("slrafc_summary_aturan_umum_section", "Komisi umum", summary.hasGlobalRule ? formatRuleValue(globalRule) : "Belum diatur", globalType),
+    statItem("slrafc_summary_status_umum_section", "Status komisi umum", summary.hasGlobalRule ? (summary.activeGlobalRule ? "Aktif" : "Nonaktif") : "Belum ada"),
+    statItem("slrafc_summary_khusus_aktif_section", "Aturan khusus aktif", summary.activeOverrides.toLocaleString("id-ID"), "per mobil"),
+    statItem("slrafc_summary_total_khusus_section", "Total aturan khusus", summary.totalOverrides.toLocaleString("id-ID")),
+  );
+  if (!summary.hasGlobalRule) {
+    stats.querySelector("#slrafc_summary_aturan_umum_section .slraf-stat-value")?.classList.add("is-empty");
+    stats.querySelector("#slrafc_summary_status_umum_section .slraf-stat-value")?.classList.add("is-empty");
+  }
+
+  const foot = node("div", "slrafc_priority_section", "slraf-card-foot");
+  applyDesignHook(foot, "seller.commissions.priority");
+  const global = Button({ id: "slrafc_global_rule_button", label: "Atur komisi umum", onClick: () => actions.openGlobalRule(), designHook: "shared.button.primary" });
+  global.classList.add("slraf-main-btn");
+  global.prepend(createIcon("settings", { className: "h-4 w-4" }));
+  foot.append(textNode("p", "slraf-hint", sellerAffiliateCommissionService.priorityCopy()), global);
+
+  body.append(stats, foot);
+  return card;
+}
+
+function statItem(id, label, value, sub = "") {
+  const item = node("div", id, "slraf-stat");
+  item.append(textNode("dt", "slraf-stat-label", label), textNode("dd", "slraf-stat-value", value));
+  if (sub) {
+    item.append(textNode("dd", "slraf-stat-sub", sub));
+  }
+  return item;
+}
+
+function overridesSection({ overrides, allOverrides, query, loading, actions }) {
+  const countPill = allOverrides.length ? ShowroomPill(`${overrides.length} aturan`) : null;
+  if (countPill) {
+    countPill.id = "slrafc_list_count";
+  }
+  const { card, body } = ShowroomSectionCard({
+    id: "slrafc_list_section",
+    icon: "car",
+    title: "Aturan khusus per mobil",
+    note: "Komisi berbeda untuk mobil tertentu. Dipakai lebih dulu daripada aturan umum.",
+    aside: countPill,
+  });
+
+  if (loading) {
+    body.append(loadingBlock("slrafc_list_loading_section"));
+    return card;
+  }
+
+  if (!allOverrides.length) {
+    body.append(emptyBlock({
+      id: "slrafc_list_empty_section",
+      icon: "car",
+      title: "Belum ada aturan khusus",
+      text: "Tambahkan aturan khusus bila mobil tertentu perlu komisi yang berbeda dari aturan umum.",
+      action: createOverrideButton(() => actions.createOverride(), "slrafc_empty_create_button"),
+    }));
+    return card;
+  }
+
+  const applyView = (nextQuery) => applyOverrideListView(card, nextQuery, actions);
+
+  body.append(listTools({
+    query,
+    overrides: allOverrides,
+    onKeyword: (keyword) => {
+      const current = runtimeState();
+      const nextQuery = {
+        ...(current.query ?? DEFAULT_RUNTIME.query),
+        keyword,
+        page: 1,
+      };
+      appStore.patchState(`runtime.${RUNTIME_KEY}`, { ...current, query: nextQuery }, FILTER_DRAFT_ACTION);
+      applyView(nextQuery);
+    },
+    onChange: (nextFilters) => actions.applyFilters(nextFilters),
+  }));
+
+  const list = node("div", "slrafc_commissions_table", "slraf-rows");
+  overrides.forEach((rule) => list.append(overrideRow(rule, actions)));
+
+  const reset = Button({
+    id: "slrafc_reset_filter_button",
+    label: "Tampilkan semua aturan",
+    variant: "netral",
+    onClick: () => actions.applyFilters({ keyword: "", status: "", type: "", period: "" }),
+  });
+  reset.classList.add("slraf-main-btn");
+  list.append(emptyBlock({
+    id: "slrafc_list_empty_section",
+    icon: "search",
+    title: "Tidak ada aturan yang cocok",
+    text: "Ubah kata kunci, status, jenis, atau periode untuk melihat aturan lain.",
+    action: reset,
+  }));
+
+  const pages = node("div", "slrafc_pagination_section", "slraf-pages");
+  body.append(list, pages);
+  applyView(query);
+  return card;
+}
+
+function listTools({ query, overrides, onKeyword, onChange }) {
+  const section = node("div", "slrafc_filter_section", "slraf-tools");
   section.dataset.ds = "seller.commissions.filters";
 
-  const searchWrap = fieldWrap("Cari komisi");
+  const searchWrap = document.createElement("label");
+  searchWrap.className = "slraf-search";
   const search = document.createElement("input");
   search.id = "slrafc_search_input";
+  search.type = "search";
   search.value = query.keyword ?? "";
-  search.placeholder = "Mobil, status, tipe komisi";
-  search.className = controlClassName();
-  search.addEventListener("input", () => onChange?.({ keyword: search.value }));
-  searchWrap.append(search);
+  search.placeholder = "Cari merek atau model mobil";
+  search.autocomplete = "off";
+  search.setAttribute("aria-label", "Cari aturan komisi");
+  search.addEventListener("input", () => onKeyword(search.value));
+  searchWrap.append(createIcon("search"), search);
 
-  const statusWrap = fieldWrap("Status");
-  const status = document.createElement("select");
-  status.id = "slrafc_status_filter";
-  status.className = controlClassName();
-  [
-    ["", `Semua (${overrides.length})`],
-    ["active", `Aktif (${overrides.filter((rule) => rule.status === "active").length})`],
-    ["inactive", `Nonaktif (${overrides.filter((rule) => rule.status === "inactive").length})`],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = String(query.status ?? "") === value;
-    status.append(option);
+  const filters = node("div", "slrafc_filter_row", "slraf-filters");
+  const chips = node("div", "slrafc_status_filter_section", "slraf-chips");
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Saring status aturan");
+  const chipCounts = {
+    "": overrides.length,
+    active: overrides.filter((rule) => rule.status === "active").length,
+    inactive: overrides.filter((rule) => rule.status === "inactive").length,
+  };
+  STATUS_FILTERS.forEach(([value, label]) => {
+    chips.append(filterChip({
+      id: `slrafc_status_filter_${value || "all"}`,
+      label,
+      count: chipCounts[value] ?? 0,
+      active: value === String(query.status ?? ""),
+      onClick: () => onChange({ status: value }),
+    }));
   });
-  status.addEventListener("change", () => onChange?.({ status: status.value }));
-  statusWrap.append(status);
 
-  const typeWrap = fieldWrap("Tipe");
-  const type = document.createElement("select");
-  type.id = "slrafc_type_filter";
-  type.className = controlClassName();
-  [
-    ["", "Semua tipe"],
-    ["percent", "Persentase"],
-    ["flat", "Nominal"],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = String(query.type ?? "") === value;
-    type.append(option);
-  });
-  type.addEventListener("change", () => onChange?.({ type: type.value }));
-  typeWrap.append(type);
+  const selects = node("div", "slrafc_select_filters", "slraf-selects");
+  selects.append(
+    filterSelect({
+      id: "slrafc_type_filter",
+      label: "Jenis",
+      value: query.type,
+      options: [["", "Semua jenis"], ["percent", "Persentase"], ["flat", "Nominal"]],
+      onChange: (type) => onChange({ type }),
+    }),
+    filterSelect({
+      id: "slrafc_period_filter",
+      label: "Diubah dalam",
+      value: query.period,
+      options: [["", "Semua waktu"], ["30", "30 hari"], ["90", "90 hari"], ["365", "12 bulan"]],
+      onChange: (period) => onChange({ period }),
+    }),
+  );
 
-  const periodWrap = fieldWrap("Periode");
-  const period = document.createElement("select");
-  period.id = "slrafc_period_filter";
-  period.className = controlClassName();
-  [
-    ["", "Semua waktu"],
-    ["30", "30 hari"],
-    ["90", "90 hari"],
-    ["365", "12 bulan"],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = String(query.period ?? "") === value;
-    period.append(option);
-  });
-  period.addEventListener("change", () => onChange?.({ period: period.value }));
-  periodWrap.append(period);
-
-  section.append(searchWrap, statusWrap, typeWrap, periodWrap);
+  filters.append(chips, selects);
+  section.append(searchWrap, filters);
   return section;
 }
 
-function priorityPanel() {
-  const card = Card([], { variant: "raised" });
-  card.classList.add("grid", "gap-3", "rounded-[1.5rem]", "border-l-4", "border-l-[var(--pb-brand-accent)]", "bg-[linear-gradient(110deg,color-mix(in_srgb,var(--pb-brand-secondary)_12%,white),color-mix(in_srgb,var(--pb-brand-accent)_17%,white))]", "shadow-[var(--pb-shadow-card)]");
+function filterChip({ id, label, count, active, onClick }) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.id = id;
+  chip.className = active ? "slraf-chip is-active" : "slraf-chip";
+  chip.setAttribute("aria-pressed", active ? "true" : "false");
+  chip.append(document.createTextNode(label), textNode("span", "slraf-chip-count", String(count)));
+  chip.addEventListener("click", () => {
+    if (!active) {
+      onClick();
+    }
+  });
+  return chip;
+}
 
-  const top = document.createElement("div");
-  top.className = "flex flex-wrap items-center gap-2";
-  top.append(
-    Badge({ label: "Prioritas aturan", variant: "info" }),
-    textBlock("text-xs font-semibold text-gray-900", "Aturan khusus per mobil selalu diprioritaskan"),
-  );
+function filterSelect({ id, label, value, options, onChange }) {
+  const wrap = document.createElement("label");
+  wrap.className = "slraf-select";
+  wrap.append(document.createTextNode(label));
+  const select = document.createElement("select");
+  select.id = id;
+  options.forEach(([optionValue, optionLabel]) => {
+    const option = document.createElement("option");
+    option.value = optionValue;
+    option.textContent = optionLabel;
+    option.selected = String(value ?? "") === optionValue;
+    select.append(option);
+  });
+  select.addEventListener("change", () => onChange(select.value));
+  wrap.append(select);
+  return wrap;
+}
 
-  card.append(
-    top,
-    textBlock(`text-xs ${tw.text.muted}`, sellerAffiliateCommissionService.priorityCopy()),
-  );
+/**
+ * Saring daftar yang sudah tampil menurut kata kunci lalu tampilkan halaman
+ * yang dipilih, tanpa render ulang. Status, jenis, dan periode sudah
+ * disaring saat daftar dibuat. Pencocokan sama dengan filterOverrides().
+ */
+function applyOverrideListView(card, query, actions) {
+  if (!card) {
+    return;
+  }
 
-  return card;
+  const needle = String(query?.keyword ?? "").trim().toLowerCase();
+  const rows = Array.from(card.querySelectorAll(".slraf-row"));
+  const matched = rows.filter((row) => !needle || (row.dataset.search ?? "").includes(needle));
+  const pageSize = Math.max(1, Number(query?.pageSize || 10));
+  const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
+  const page = Math.min(Math.max(1, Number(query?.page || 1)), totalPages);
+  const shown = new Set(matched.slice((page - 1) * pageSize, page * pageSize));
+  rows.forEach((row) => {
+    row.hidden = !shown.has(row);
+  });
+
+  const empty = card.querySelector("#slrafc_list_empty_section");
+  if (empty) {
+    empty.hidden = matched.length > 0;
+  }
+  const count = card.querySelector("#slrafc_list_count");
+  if (count) {
+    count.textContent = `${matched.length} aturan`;
+  }
+  const pages = card.querySelector("#slrafc_pagination_section");
+  if (pages) {
+    // Pilihan jumlah per halaman tetap tampil selama daftar lebih panjang
+    // dari pilihan terkecil, supaya pengguna bisa kembali ke 10.
+    const paged = matched.length > PAGE_SIZE_OPTIONS[0];
+    pages.hidden = !paged;
+    pages.replaceChildren(...(paged ? listPager({
+      prefix: "slrafc",
+      page,
+      totalPages,
+      pageSize,
+      onChange: (nextPage) => actions.changePage(nextPage),
+      onPerPageChange: (nextPageSize) => actions.changePerPage(nextPageSize),
+    }) : []));
+  }
+}
+
+function listPager({ prefix, page, totalPages, pageSize, onChange, onPerPageChange }) {
+  const size = document.createElement("label");
+  size.className = "slraf-pages-size";
+  const select = document.createElement("select");
+  select.id = `${prefix}_pagination_page_size_input`;
+  PAGE_SIZE_OPTIONS.forEach((option) => {
+    const item = document.createElement("option");
+    item.value = String(option);
+    item.textContent = String(option);
+    item.selected = Number(option) === Number(pageSize);
+    select.append(item);
+  });
+  select.addEventListener("change", () => onPerPageChange(Number(select.value)));
+  size.append(document.createTextNode("Tampilkan"), select, document.createTextNode("per halaman"));
+
+  const pager = node("div", `${prefix}_pagination_controls`, "slraf-pager");
+  const previous = pagerButton({
+    id: `${prefix}_pagination_previous_button`,
+    icon: "arrowLeft",
+    label: "Halaman sebelumnya",
+    disabled: page <= 1,
+    onClick: () => onChange(page - 1),
+  });
+  const label = textNode("span", "slraf-pager-label", `Halaman ${page} dari ${totalPages}`);
+  label.id = `${prefix}_pagination_label`;
+  const next = pagerButton({
+    id: `${prefix}_pagination_next_button`,
+    icon: "arrowRight",
+    label: "Halaman berikutnya",
+    disabled: page >= totalPages,
+    onClick: () => onChange(page + 1),
+  });
+  pager.append(previous, label, next);
+  if (totalPages <= 1) {
+    return [size];
+  }
+  return [size, pager];
+}
+
+function pagerButton({ id, icon, label, disabled, onClick }) {
+  const button = Button({ id, label: "", variant: "ghost", disabled, onClick });
+  button.classList.add("slrs-btn-quiet");
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.append(createIcon(icon, { className: "h-4 w-4" }));
+  return button;
+}
+
+function overrideRow(rule, actions) {
+  const ruleId = rule?.id ?? "unknown";
+  const row = node("article", `slrafc_commission_row_${ruleId}_section`, "slraf-row slrafc-row");
+  row.dataset.search = overrideSearchText(rule);
+
+  // Seluruh baris membuka detail aturan; Edit di sampingnya.
+  const main = document.createElement("button");
+  main.type = "button";
+  main.id = `slrafc_detail_button_${ruleId}`;
+  main.className = "slraf-row-main";
+  main.title = "Lihat detail aturan";
+  main.addEventListener("click", () => actions.detailOverride(rule));
+
+  const head = node("span", `slrafc_rule_car_${ruleId}_section`, "slraf-row-head");
+  head.append(textNode("span", "slraf-row-name", sellerAffiliateCommissionService.carLabel(rule?.car)));
+  const value = textNode("span", "slrafc-value", formatRuleValue(rule));
+  value.id = `slrafc_rule_value_${ruleId}_section`;
+  const meta = [
+    rule?.car?.price_cash ? `Harga cash ${formatCurrency(rule.car.price_cash)}` : "",
+    rule?.car?.listing_status ? `Iklan: ${listingLabel(rule.car.listing_status)}` : "",
+    `Diubah ${formatDate(rule?.updated_at || rule?.created_at)}`,
+  ].filter(Boolean).join(" · ");
+  const pill = ruleStatusPill(rule?.status);
+  pill.classList.add("slrafc-pill");
+  head.append(pill);
+  main.append(head, value, textNode("span", "slraf-row-sub", meta));
+
+  const tools = node("div", `slrafc_rule_actions_${ruleId}_section`, "slraf-tools-row");
+  const edit = Button({ id: `slrafc_edit_button_${ruleId}`, label: "Edit", variant: "ghost", onClick: () => actions.editOverride(rule) });
+  edit.classList.add("slrs-btn-quiet");
+  edit.prepend(createIcon("edit", { className: "h-4 w-4" }));
+  tools.append(edit);
+
+  row.append(main, tools);
+  return row;
+}
+
+function ruleStatusPill(status) {
+  const meta = sellerAffiliateCommissionService.statusMeta(status);
+  return ShowroomPill(meta.label, status === "active" ? "ok" : "muted");
+}
+
+function ruleTypePill(type) {
+  return ShowroomPill(sellerAffiliateCommissionService.typeMeta(type).label, "info");
+}
+
+/** "1,5%" atau "Rp 3.000.000" -- angka ditulis gaya Indonesia. */
+function formatRuleValue(rule) {
+  if (!rule) {
+    return "-";
+  }
+  return rule.commission_type === "percent"
+    ? `${formatCommissionInput(rule.commission_value ?? 0)}%`
+    : formatCurrency(rule.commission_value ?? 0);
+}
+
+function listingLabel(value) {
+  return LISTING_LABELS[value] ?? String(value ?? "-").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function emptyBlock({ id, icon, title, text, action = null }) {
+  const section = node("div", id, "slraf-empty");
+  const tile = textNode("span", "slraf-empty-icon", "");
+  tile.append(createIcon(icon));
+  section.append(tile, textNode("p", "slraf-empty-title", title), textNode("p", "slraf-empty-text", text));
+  if (action) {
+    section.append(action);
+  }
+  return section;
+}
+
+function loadingBlock(id, label = "") {
+  const section = node("div", id, "slraf-loading");
+  section.setAttribute("aria-busy", "true");
+  if (label) {
+    section.append(textNode("p", "slraf-hint", label));
+  }
+  section.append(Skeleton({ lines: 3 }), Skeleton({ lines: 3 }));
+  return section;
+}
+
+function messageNode(id, tone, text) {
+  const message = node("p", id, `slraf-msg is-${tone}`);
+  message.setAttribute("role", tone === "error" ? "alert" : "status");
+  message.textContent = text;
+  return message;
 }
 
 async function refreshWorkingState(context, selectedRuleId = null) {
@@ -618,7 +808,7 @@ function ensureSelectedCar(cars, selectedCar) {
 function openDetailModal({ rule, actions }) {
   const content = document.createElement("section");
   content.id = "slrafc_detail_modal_content_section";
-  content.className = "grid min-w-0 gap-4";
+  content.className = "slraf-modal";
   content.append(commissionDetailPanel({
     rule,
     onEdit: () => actions.editOverride(rule),
@@ -641,8 +831,8 @@ function openDetailModal({ rule, actions }) {
 function openGlobalRuleModal({ globalRule, runtime, actions }) {
   const content = document.createElement("section");
   content.id = "slrafc_global_modal_content_section";
-  content.className = "grid min-w-0 gap-4";
-  content.append(applyDesignHook(SellerCommissionGlobalForm({
+  content.className = "slraf-modal";
+  content.append(applyDesignHook(globalRuleFormView({
     rule: globalRule,
     saving: runtime.globalSaving,
     error: runtime.globalError,
@@ -674,21 +864,17 @@ function openGlobalRuleModal({ globalRule, runtime, actions }) {
 function openOverrideFormModal({ mode, selectedOverride, availableCars, carsSnapshot, carsHydratedAt, runtime, actions }) {
   const content = document.createElement("section");
   content.id = mode === "edit" ? "slrafc_edit_modal_content_section" : "slrafc_create_modal_content_section";
-  content.className = "grid min-w-0 gap-4";
+  content.className = "slraf-modal";
 
   if (!carsHydratedAt && !(carsSnapshot?.cars?.length)) {
-    content.append(EmptyState({
-      title: "Memuat daftar mobil showroom",
-      description: "Daftar mobil showroom sedang dihydrate untuk form aturan khusus.",
-    }));
+    content.append(loadingBlock("slrafc_cars_loading_section", "Memuat daftar mobil showroom..."));
   } else {
-    content.append(applyDesignHook(SellerCommissionOverrideForm({
+    content.append(applyDesignHook(overrideFormView({
       rule: mode === "edit" ? selectedOverride : null,
       cars: mode === "edit" && selectedOverride?.car
         ? ensureSelectedCar(availableCars, selectedOverride.car)
         : availableCars,
       mode,
-      presentation: "modal",
       saving: runtime.overrideSaving,
       error: runtime.overrideError,
       pending: runtime.overridePending,
@@ -700,7 +886,7 @@ function openOverrideFormModal({ mode, selectedOverride, availableCars, carsSnap
   openModal(content, {
     key: `${COMMISSION_MODAL_KEY}-${mode}`,
     title: mode === "edit" ? "Edit aturan khusus" : "Tambah aturan khusus",
-    description: "Atur komisi khusus untuk mobil tertentu dari data yang sudah tersedia di halaman.",
+    description: "Atur komisi yang berbeda untuk satu mobil tertentu.",
     size: "lg",
     footer: null,
     panelId: mode === "edit" ? "slrafc_edit_modal" : "slrafc_create_modal",
@@ -727,50 +913,344 @@ function closeCommissionModal() {
 }
 
 function commissionDetailPanel({ rule, onEdit }) {
-  const section = document.createElement("section");
-  section.id = "slrafc_detail_panel_section";
-  section.className = "grid min-w-0 gap-4";
+  const section = node("section", "slrafc_detail_panel_section", "slraf-stack");
 
-  const header = document.createElement("section");
-  header.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[var(--pb-shadow-soft)] sm:p-5";
-  header.append(
-    textBlock("p", "text-xl font-black text-gray-950", sellerAffiliateCommissionService.carLabel(rule.car)),
-    textBlock("p", "text-xs font-semibold text-gray-600", "Aturan komisi ini berlaku untuk transaksi referral pada mobil terkait."),
-    SellerCommissionRuleStatusBadge(rule.status),
+  const identity = node("div", "slrafc_detail_identity_section", "slraf-id");
+  const tags = node("div", "slrafc_detail_tags_section", "slraf-id-tags");
+  tags.append(ruleStatusPill(rule.status), ruleTypePill(rule.commission_type));
+  identity.append(
+    textNode("p", "slraf-id-name", sellerAffiliateCommissionService.carLabel(rule.car)),
+    textNode("p", "slraf-id-sub", "Berlaku untuk transaksi lewat link marketing pada mobil ini."),
+    tags,
   );
 
-  const facts = document.createElement("section");
-  facts.className = "grid gap-3 sm:grid-cols-2";
-  [
-    ["Marketing", "Semua marketing showroom"],
-    ["Kode referral", "Mengikuti slug marketing pada transaksi"],
-    ["Transaksi / mobil", sellerAffiliateCommissionService.carLabel(rule.car)],
-    ["Nilai transaksi", rule.car?.price_cash ? formatCurrency(rule.car.price_cash) : "-"],
-    ["Tipe komisi", labelize(rule.commission_type)],
-    ["Nominal/rate komisi", sellerAffiliateCommissionService.formatValue(rule)],
-    ["Status komisi", rule.status || "-"],
-    ["Tanggal dibuat", formatDate(rule.created_at)],
-    ["Tanggal diupdate", formatDate(rule.updated_at)],
-    ["Catatan settlement", "Settlement mengikuti ledger canon setelah transaksi paid."],
-  ].forEach(([label, value]) => {
-    const item = document.createElement("section");
-    item.className = "grid gap-1 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3";
-    item.append(
-      textBlock("p", "text-[10px] font-black uppercase tracking-[0.12em] text-[var(--pb-text-muted)]", label),
-      textBlock("p", "break-words text-xs font-semibold text-[var(--pb-text)]", value),
-    );
-    facts.append(item);
-  });
-
-  const actions = document.createElement("section");
-  actions.className = "flex flex-wrap gap-2";
-  const edit = Button({ label: "Edit aturan", variant: "primary", onClick: onEdit, designHook: "shared.button.primary" });
-  edit.id = "slrafc_detail_edit_button";
+  const actions = node("div", "slrafc_detail_actions_section", "slraf-detail-actions");
+  const edit = Button({ id: "slrafc_detail_edit_button", label: "Edit aturan", variant: "primary", onClick: onEdit, designHook: "shared.button.primary" });
+  edit.classList.add("slraf-main-btn");
   edit.prepend(createIcon("edit", { className: "h-4 w-4" }));
   actions.append(edit);
 
-  section.append(header, facts, actions);
+  const facts = factRows("slrafc_detail", [
+    ["value", "Nilai komisi", formatRuleValue(rule)],
+    ["type", "Jenis komisi", sellerAffiliateCommissionService.typeMeta(rule.commission_type).label],
+    ["status", "Status", sellerAffiliateCommissionService.statusMeta(rule.status).label],
+    ["car", "Mobil", sellerAffiliateCommissionService.carLabel(rule.car)],
+    ["price", "Harga cash", rule.car?.price_cash ? formatCurrency(rule.car.price_cash) : ""],
+    ["marketing", "Marketing", "Semua marketing showroom"],
+    ["referral", "Link marketing", "Mengikuti link marketing yang dipakai pembeli"],
+    ["created_at", "Dibuat", rule.created_at ? formatDate(rule.created_at) : ""],
+    ["updated_at", "Diubah", rule.updated_at ? formatDate(rule.updated_at) : ""],
+    ["settlement", "Pencairan komisi", "Mengikuti catatan komisi setelah transaksi dibayar."],
+  ]);
+
+  section.append(identity, actions, facts);
   return section;
+}
+
+/** items: [kunci id, label, nilai]. Nilai kosong ditulis "-". */
+function factRows(prefix, items) {
+  const list = node("dl", `${prefix}_facts_section`, "slrs-rows");
+  items.forEach(([key, label, value]) => {
+    const item = node("div", `${prefix}_fact_${key}_section`, "slrs-row");
+    item.append(
+      textNode("dt", "slrs-label", label),
+      textNode("dd", value ? "slrs-value" : "slrs-value is-empty", value || "-"),
+    );
+    list.append(item);
+  });
+  return list;
+}
+
+const VALUE_HINTS = {
+  global: {
+    percent: "Gunakan angka 0 sampai 100 untuk persen komisi.",
+    flat: "Gunakan nominal rupiah tetap yang berlaku untuk seluruh mobil showroom.",
+  },
+  override: {
+    percent: "Gunakan angka 0 sampai 100 untuk persen komisi.",
+    flat: "Gunakan nominal rupiah tetap untuk mobil ini.",
+  },
+};
+
+/**
+ * Form aturan komisi umum. Nama kolom, isi yang dikirim, dan isian yang
+ * tetap tampil setelah gagal (pending) sama dengan SellerCommissionGlobalForm.
+ */
+function globalRuleFormView({ rule = null, saving = false, error = "", pending = null, onSubmit = null } = {}) {
+  const saved = rule ?? sellerAffiliateCommissionService.emptyGlobalRule();
+  // Isian terakhir yang dikirim tetap tampil selama menyimpan dan setelah
+  // gagal, jadi pengguna tidak perlu mengetik ulang.
+  const draft = pending ? { ...saved, ...pending } : saved;
+  const wrap = node("section", "slrafc_global_form_section", "slraf-stack");
+
+  const identity = node("div", "slrafc_global_current_section", "slraf-id");
+  const tags = node("div", "slrafc_global_current_tags", "slraf-id-tags");
+  if (rule) {
+    tags.append(ruleStatusPill(saved.status ?? "inactive"), ruleTypePill(saved.commission_type));
+    if (saved.created_at) {
+      tags.append(textNode("span", "slraf-hint", `Dibuat ${formatDate(saved.created_at)}`));
+    }
+  }
+  identity.append(
+    textNode("p", "slraf-id-sub", "Komisi umum saat ini"),
+    textNode("p", "slraf-id-name", rule ? formatRuleValue(rule) : "Belum diatur"),
+  );
+  if (rule) {
+    identity.append(tags);
+  } else {
+    identity.append(textNode("p", "slraf-id-sub", "Isi jenis dan nilai komisi di bawah, lalu simpan."));
+  }
+  wrap.append(identity);
+
+  if (error) {
+    wrap.append(messageNode("slrafc_global_form_error", "error", error));
+  }
+
+  const form = document.createElement("form");
+  form.id = "slrafc_global_form";
+  form.className = "slraf-form";
+
+  const grid = node("div", "slrafc_global_value_grid", "slraf-grid2");
+  const typeField = selectField({
+    id: "slrafc_global_commission_type_input",
+    name: "commission_type",
+    label: "Jenis komisi",
+    value: draft.commission_type ?? "percent",
+    options: [["percent", "Persentase"], ["flat", "Nominal tetap"]],
+  });
+  const valueControl = SellerCommissionValueField({
+    id: "slrafc_global_commission_value_input",
+    errorId: "slrafc_global_commission_value_error",
+    value: draft.commission_value ?? 0,
+    placeholder: "Contoh: 5 atau 500.000",
+  });
+  grid.append(typeField, styleValueField(valueControl.field));
+
+  const valueHint = textNode("p", "slraf-field-note", draft.commission_type === "percent" ? VALUE_HINTS.global.percent : VALUE_HINTS.global.flat);
+  valueHint.id = "slrafc_global_value_hint";
+  const typeSelect = typeField.querySelector("select");
+  typeSelect?.addEventListener("change", () => {
+    valueHint.textContent = typeSelect.value === "percent" ? VALUE_HINTS.global.percent : VALUE_HINTS.global.flat;
+  });
+
+  const statusField = selectField({
+    id: "slrafc_global_status_input",
+    name: "status",
+    label: "Status aturan umum",
+    value: draft.status ?? "active",
+    options: [["active", "Aktif"], ["inactive", "Nonaktif"]],
+  });
+
+  const actions = node("div", "slrafc_global_actions_section", "slraf-modal-actions");
+  const submitButton = Button({
+    id: "slrafc_global_submit_button",
+    label: saving ? "Menyimpan..." : "Simpan aturan umum",
+    disabled: saving,
+    designHook: "shared.button.primary",
+    onClick: () => form.requestSubmit(),
+  });
+  submitButton.classList.add("slraf-main-btn");
+  actions.append(submitButton);
+
+  form.append(
+    grid,
+    valueHint,
+    statusField,
+    textNode("p", "slraf-field-note", sellerAffiliateCommissionService.priorityCopy()),
+    actions,
+  );
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const commissionValue = valueControl.read();
+    if (commissionValue === null) {
+      return;
+    }
+    const formData = new FormData(form);
+    onSubmit?.({
+      commission_type: String(formData.get("commission_type") ?? "percent"),
+      commission_value: commissionValue,
+      status: String(formData.get("status") ?? "active"),
+    });
+  });
+
+  wrap.append(form);
+  return wrap;
+}
+
+/**
+ * Form aturan khusus per mobil. Nama kolom, isi yang dikirim, dan isian yang
+ * tetap tampil setelah gagal (pending) sama dengan SellerCommissionOverrideForm.
+ */
+function overrideFormView({
+  rule = null,
+  cars = [],
+  mode = "create",
+  saving = false,
+  error = "",
+  pending = null,
+  onSubmit = null,
+  onCreateNew = null,
+} = {}) {
+  const wrap = node("section", "slrafc_override_form_section", "slraf-stack");
+
+  if (mode === "edit" && !rule) {
+    wrap.append(messageNode("slrafc_override_missing_section", "warn", "Aturan khusus tidak ditemukan. Pilih salah satu aturan dari daftar untuk melihat dan mengubah komisinya."));
+    return wrap;
+  }
+
+  const saved = rule ?? sellerAffiliateCommissionService.emptyOverride();
+  // Isian terakhir yang dikirim tetap tampil selama menyimpan dan setelah
+  // gagal, jadi pengguna tidak perlu mengetik ulang.
+  const draft = pending ? { ...saved, ...pending } : saved;
+
+  if (mode === "edit" && rule) {
+    const identity = node("div", "slrafc_override_current_section", "slraf-id");
+    const tags = node("div", "slrafc_override_current_tags", "slraf-id-tags");
+    tags.append(
+      ruleStatusPill(rule.status),
+      ruleTypePill(rule.commission_type),
+      textNode("span", "slraf-hint", `Diubah ${formatDate(rule.updated_at || rule.created_at)}`),
+    );
+    identity.append(
+      textNode("p", "slraf-id-name", sellerAffiliateCommissionService.carLabel(rule.car)),
+      textNode("p", "slraf-id-sub", `Komisi saat ini ${formatRuleValue(rule)}`),
+      tags,
+    );
+    wrap.append(identity);
+  }
+
+  if (error) {
+    wrap.append(messageNode("slrafc_override_form_error", "error", error));
+  }
+
+  const form = document.createElement("form");
+  form.id = "slrafc_override_form";
+  form.className = "slraf-form";
+
+  const carOptions = cars.length
+    ? cars.map((car) => [String(car.id), sellerAffiliateCommissionService.carLabel(car)])
+    : [["", "Tidak ada mobil yang bisa dipilih"]];
+  const selectedCarId = cars.length
+    ? String(cars.find((car) => Number(draft.car_id ?? draft.car?.id) === Number(car.id))?.id ?? "")
+    : "";
+  const carField = selectField({
+    id: "slrafc_override_car_input",
+    name: "car_id",
+    label: "Mobil",
+    value: selectedCarId,
+    options: carOptions,
+  });
+  carField.append(textNode("span", "slraf-field-note", "Mobil yang sudah punya aturan khusus tidak muncul di sini."));
+
+  const grid = node("div", "slrafc_override_value_grid", "slraf-grid2");
+  const typeField = selectField({
+    id: "slrafc_override_commission_type_input",
+    name: "commission_type",
+    label: "Jenis komisi",
+    value: draft.commission_type ?? "percent",
+    options: [["percent", "Persentase"], ["flat", "Nominal tetap"]],
+  });
+  const valueControl = SellerCommissionValueField({
+    id: "slrafc_override_commission_value_input",
+    errorId: "slrafc_override_commission_value_error",
+    value: draft.commission_value ?? 0,
+    placeholder: "Contoh: 7,5 atau 750.000",
+  });
+  grid.append(typeField, styleValueField(valueControl.field));
+
+  const valueHint = textNode("p", "slraf-field-note", (draft.commission_type ?? "percent") === "percent" ? VALUE_HINTS.override.percent : VALUE_HINTS.override.flat);
+  valueHint.id = "slrafc_override_value_hint";
+  const typeSelect = typeField.querySelector("select");
+  typeSelect?.addEventListener("change", () => {
+    valueHint.textContent = typeSelect.value === "percent" ? VALUE_HINTS.override.percent : VALUE_HINTS.override.flat;
+  });
+
+  const statusField = selectField({
+    id: "slrafc_override_status_input",
+    name: "status",
+    label: "Status aturan khusus",
+    value: draft.status ?? "active",
+    options: [["active", "Aktif"], ["inactive", "Nonaktif"]],
+  });
+
+  const isEdit = mode === "edit";
+  const actions = node("div", "slrafc_override_actions_section", isEdit ? "slraf-modal-actions has-two" : "slraf-modal-actions");
+  if (isEdit) {
+    const newButton = Button({
+      id: "slrafc_override_new_button",
+      label: "Aturan baru",
+      variant: "ghost",
+      disabled: saving,
+      onClick: () => onCreateNew?.(),
+    });
+    newButton.classList.add("slrs-btn-quiet", "slraf-main-btn");
+    newButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
+    actions.append(newButton);
+  }
+  const submitButton = Button({
+    id: "slrafc_override_submit_button",
+    label: saving ? "Menyimpan..." : isEdit ? "Simpan aturan" : "Buat aturan",
+    disabled: saving || !cars.length,
+    designHook: "shared.button.primary",
+    onClick: () => form.requestSubmit(),
+  });
+  submitButton.classList.add("slraf-main-btn");
+  actions.append(submitButton);
+
+  form.append(
+    carField,
+    grid,
+    valueHint,
+    statusField,
+    textNode("p", "slraf-field-note", "Bila aturan khusus nonaktif, komisi mobil ini kembali memakai aturan umum showroom (bila aktif)."),
+    actions,
+  );
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const commissionValue = valueControl.read();
+    if (commissionValue === null) {
+      return;
+    }
+    const formData = new FormData(form);
+    onSubmit?.({
+      car_id: Number(formData.get("car_id") ?? 0),
+      commission_type: String(formData.get("commission_type") ?? "percent"),
+      commission_value: commissionValue,
+      status: String(formData.get("status") ?? "active"),
+    });
+  });
+
+  wrap.append(form);
+  return wrap;
+}
+
+/** Kolom "Nilai komisi" (SellerCommissionValueField) memakai gaya form modal ini. */
+function styleValueField(field) {
+  field.classList.add("slraf-field");
+  field.querySelector("input")?.classList.add("slraf-input");
+  field.querySelector("p")?.classList.add("slraf-field-error");
+  return field;
+}
+
+function selectField({ id, name, label, value, options }) {
+  const wrap = document.createElement("label");
+  wrap.className = "slraf-field";
+  wrap.append(document.createTextNode(label));
+  const select = document.createElement("select");
+  select.id = id;
+  select.name = name;
+  select.className = "slraf-input";
+  options.forEach(([optionValue, optionLabel]) => {
+    const option = document.createElement("option");
+    option.value = optionValue;
+    option.textContent = optionLabel;
+    option.selected = String(value ?? "") === optionValue;
+    select.append(option);
+  });
+  wrap.append(select);
+  return wrap;
 }
 
 function filterOverrides(overrides, query) {
@@ -783,45 +1263,72 @@ function filterOverrides(overrides, query) {
   return overrides.filter((rule) => {
     const statusMatch = !status || rule.status === status;
     const typeMatch = !type || rule.commission_type === type;
-    const haystack = [
-      sellerAffiliateCommissionService.carLabel(rule.car),
-      rule.car?.listing_status,
-      rule.status,
-      rule.commission_type,
-      sellerAffiliateCommissionService.formatValue(rule),
-    ].filter(Boolean).join(" ").toLowerCase();
-    const keywordMatch = !keyword || haystack.includes(keyword);
+    const keywordMatch = !keyword || overrideSearchText(rule).includes(keyword);
     const dateValue = Date.parse(rule.updated_at || rule.created_at || "");
     const periodMatch = !minTime || (Number.isFinite(dateValue) && dateValue >= minTime);
     return statusMatch && typeMatch && keywordMatch && periodMatch;
   });
 }
 
-function fieldWrap(label) {
-  const wrap = document.createElement("label");
-  wrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-[var(--pb-text-strong)]";
-  wrap.textContent = label;
-  return wrap;
+function overrideSearchText(rule) {
+  return [
+    sellerAffiliateCommissionService.carLabel(rule?.car),
+    rule?.car?.listing_status,
+    rule?.status,
+    rule?.commission_type,
+    sellerAffiliateCommissionService.formatValue(rule),
+  ].filter(Boolean).join(" ").toLowerCase();
 }
 
-function controlClassName() {
-  return "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+function node(tagName, id, className) {
+  const element = document.createElement(tagName);
+  if (id) {
+    element.id = id;
+  }
+  element.className = className;
+  return element;
 }
 
-function labelize(value) {
-  return String(value ?? "-").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+function textNode(tagName, className, text) {
+  const element = document.createElement(tagName);
+  if (className) {
+    element.className = className;
+  }
+  element.textContent = text ?? "";
+  return element;
 }
 
-function slugify(value) {
-  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "item";
+/**
+ * render() membuat ulang seluruh halaman; kembalikan fokus ke kontrol yang
+ * sama (misalnya tombol saringan yang baru diklik) supaya pengguna keyboard
+ * tidak terlempar ke awal halaman.
+ */
+function captureFocus(root) {
+  const active = document.activeElement;
+  if (!active || !active.id || !root.contains(active)) {
+    return null;
+  }
+  return {
+    id: active.id,
+    start: typeof active.selectionStart === "number" ? active.selectionStart : null,
+    end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+  };
 }
 
-function textBlock(tagNameOrClassName, classNameOrText, maybeText) {
-  const hasTagName = maybeText !== undefined;
-  const node = document.createElement(hasTagName ? tagNameOrClassName : "p");
-  const className = hasTagName ? classNameOrText : tagNameOrClassName;
-  const text = hasTagName ? maybeText : classNameOrText;
-  node.className = className;
-  node.textContent = text;
-  return node;
+function restoreFocus(root, focus) {
+  if (!focus) {
+    return;
+  }
+  const target = root.querySelector(`#${CSS.escape(focus.id)}`);
+  if (!target || target === document.activeElement) {
+    return;
+  }
+  target.focus({ preventScroll: true });
+  if (focus.start !== null && typeof target.setSelectionRange === "function") {
+    try {
+      target.setSelectionRange(focus.start, focus.end ?? focus.start);
+    } catch {
+      // input type="search" tertentu tidak mendukung seleksi.
+    }
+  }
 }

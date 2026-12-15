@@ -1,21 +1,30 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { DataTablePagination } from "../../../ui/composites/dataTable.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
+import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
+import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { sellerState } from "../state/sellerState.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
-import { SellerAffiliatesList } from "../components/sellerAffiliatesList.js";
-import { SellerAffiliateForm } from "../components/sellerAffiliateForm.js";
-import { SellerAffiliateStatusBadge } from "../components/sellerAffiliateStatusBadge.js";
+import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
+import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
 
 const RUNTIME_KEY = "sellerAffiliates";
 const MODAL_KEY = "slraf-affiliate-modal";
+// Ketikan di kolom cari disimpan dengan aksi ini dan disaring langsung di
+// daftar yang sudah tampil, tanpa render ulang (lihat bindEvents).
+const FILTER_DRAFT_ACTION = "seller-affiliates:filter-draft";
+const STATUS_FILTERS = [
+  ["", "Semua"],
+  ["active", "Aktif"],
+  ["inactive", "Nonaktif"],
+];
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const affiliateFormDraft = {
   key: "",
   draft: null,
@@ -128,9 +137,9 @@ export function SellerAffiliatesModalPage() {
             saving: false,
             slugState: {
               is_available: false,
-              message: `Slug ${availability?.referral_code || sellerAffiliateService.normalizeSlug(payload.referral_code)} sudah dipakai marketing lain.`,
+              message: `URL marketing ${availability?.referral_code || sellerAffiliateService.normalizeSlug(payload.referral_code)} sudah dipakai marketing lain.`,
             },
-            error: "Slug marketing sudah dipakai.",
+            error: "URL marketing sudah dipakai.",
           });
           return;
         }
@@ -153,7 +162,7 @@ export function SellerAffiliatesModalPage() {
           error: "",
           slugState: {
             is_available: true,
-            message: `Slug ${affiliate?.referral_code || normalizedPayload.referral_code} siap dipakai di route publik.`,
+            message: `Link ${affiliate?.referral_code || normalizedPayload.referral_code} siap dibagikan.`,
           },
         });
         showToast(mode === "edit" ? "Marketing berhasil diperbarui." : "Marketing berhasil dibuat.", { type: "success" });
@@ -213,8 +222,8 @@ export function SellerAffiliatesModalPage() {
           slugState: {
             is_available: Boolean(availability?.is_available),
             message: availability?.is_available
-              ? `Slug ${availability.referral_code} tersedia.`
-              : `Slug ${availability?.referral_code || normalized} sudah dipakai marketing lain.`,
+              ? `URL marketing ${availability.referral_code} tersedia.`
+              : `URL marketing ${availability?.referral_code || normalized} sudah dipakai marketing lain.`,
           },
         });
       } catch (error) {
@@ -222,7 +231,7 @@ export function SellerAffiliatesModalPage() {
           checkingSlug: false,
           slugState: {
             is_available: false,
-            message: error?.message ?? "Slug marketing gagal diperiksa.",
+            message: error?.message ?? "URL marketing gagal diperiksa.",
           },
         });
       }
@@ -236,7 +245,7 @@ export function SellerAffiliatesModalPage() {
     async copyLanding(affiliate) {
       const url = sellerAffiliateService.landingUrl(affiliate?.referral_code ?? "", sellerState.snapshot("showroom", null)?.slug ?? "");
       if (!url) {
-        showToast("Link landing marketing belum tersedia.", { type: "info" });
+        showToast("Link marketing belum tersedia.", { type: "info" });
         return;
       }
 
@@ -244,9 +253,9 @@ export function SellerAffiliatesModalPage() {
 
       try {
         await navigator.clipboard.writeText(url);
-        showToast("Link landing marketing berhasil disalin.", { type: "success" });
+        showToast("Link marketing berhasil disalin.", { type: "success" });
       } catch (error) {
-        showToast("Clipboard tidak tersedia di browser ini.", { type: "error" });
+        showToast("Browser ini tidak bisa menyalin link secara otomatis.", { type: "error" });
       } finally {
         setRuntime({ copyId: null });
       }
@@ -272,7 +281,14 @@ export function SellerAffiliatesModalPage() {
     },
     bindEvents(context) {
       currentContext = context;
-      unsubscribe = appStore.subscribe(() => render(root, currentContext, actions));
+      // Ketikan di kolom cari disaring langsung di daftar yang sudah tampil
+      // (applyAffiliateListView), bukan lewat render ulang, supaya kolomnya
+      // tidak dibuat ulang di tengah ketikan dan keyboard HP tidak terganggu.
+      unsubscribe = appStore.subscribe((state, action) => {
+        if (action !== FILTER_DRAFT_ACTION) {
+          render(root, currentContext, actions);
+        }
+      });
       return () => unsubscribe?.();
     },
     dispose() {
@@ -289,6 +305,10 @@ function render(root, context, actions) {
     return;
   }
 
+  ensureShowroomPageStyle();
+  ensureSellerMarketingStyle();
+
+  const focus = captureFocus(root);
   const snapshotPayload = sellerState.snapshot("affiliates", { affiliates: [], meta: {} });
   const workingPayload = sellerState.working("sellerAffiliates", "affiliates", snapshotPayload);
   const listPayload = workingPayload ?? snapshotPayload ?? { affiliates: [], meta: {} };
@@ -297,11 +317,10 @@ function render(root, context, actions) {
   const runtime = runtimeState();
   const query = runtime.query ?? DEFAULT_RUNTIME.query;
   const counts = sellerAffiliateService.counts(affiliates);
-  const filteredAffiliates = filterAffiliates(affiliates, query);
-  const pageSize = Math.max(1, Number(query.pageSize || 10));
-  const totalPages = Math.max(1, Math.ceil(filteredAffiliates.length / pageSize));
-  const safePage = Math.min(Math.max(1, Number(query.page || 1)), totalPages);
-  const pagedAffiliates = filteredAffiliates.slice((safePage - 1) * pageSize, safePage * pageSize);
+  // Status disaring saat daftar dibuat. Kata kunci dan halaman disaring di
+  // daftar yang sudah tampil (applyAffiliateListView) supaya kolom cari
+  // tidak dibuat ulang setiap ketikan.
+  const statusAffiliates = filterAffiliates(affiliates, { ...query, keyword: "" });
   const selectedAffiliate = sellerAffiliateService.resolveSelectedAffiliate({
     affiliates,
     affiliateId: context.query.affiliate_id ?? "",
@@ -309,65 +328,32 @@ function render(root, context, actions) {
   const mode = currentMode(context);
   const modalOpen = mode === "create" || (Boolean(context.query.affiliate_id) && ["detail", "edit"].includes(mode));
   const loading = !listHydratedAt && !(snapshotPayload?.affiliates?.length);
+  const showroomSlug = sellerState.snapshot("showroom", null)?.slug ?? "";
 
-  const layout = document.createElement("section");
-  layout.id = "slraf_page";
-  layout.className = "mx-auto grid min-w-0 w-full max-w-[1180px] gap-4 pb-28 text-[var(--pb-text)] md:gap-6 md:pb-8";
+  const layout = node("section", "slraf_page", "slrs slraf");
   layout.dataset.ds = "seller.affiliates.page";
-
-  layout.append(
-    affiliatesHero({ action: createButton(actions.createNew) }),
-    applyDesignHook(summaryCards({ affiliates, counts }), "seller.affiliates.summary"),
-    prospectExplanation(),
-    filterBar({ query, counts, onChange: actions.applyFilters }),
-  );
+  layout.append(pageHead(context.router, actions));
 
   if (runtime.error && !modalOpen) {
-    const error = document.createElement("p");
-    error.id = "slraf_error_section";
-    error.className = "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-    error.textContent = runtime.error;
-    layout.append(error);
+    layout.append(messageNode("slraf_error_section", "error", runtime.error));
   }
 
-  layout.append(applyDesignHook(SellerAffiliatesList({
-    affiliates: pagedAffiliates,
-    totalItems: filteredAffiliates.length,
-    sourceTotal: affiliates.length,
-    loading,
-    copyingAffiliateId: runtime.copyId,
-    togglingAffiliateId: runtime.togglingId,
-    onCreate: () => actions.createNew(),
-    onDetail: (affiliate) => actions.showDetail(affiliate),
-    onEdit: (affiliate) => actions.editAffiliate(affiliate),
-    onToggleStatus: (affiliate) => actions.toggleStatus(affiliate),
-    onOpenLanding: (affiliate) => actions.openLanding(affiliate),
-    onCopyLanding: (affiliate) => actions.copyLanding(affiliate),
-    pagination: filteredAffiliates.length > pageSize
-      ? DataTablePagination({
-        page: safePage,
-        totalPages,
-        totalItems: filteredAffiliates.length,
-        perPage: pageSize,
-        itemLabel: "marketing",
-        onChange: (nextPage) => actions.changePage(nextPage),
-        onPerPageChange: (nextPageSize) => actions.changePerPage(nextPageSize),
-        onJump: (nextPage) => actions.changePage(nextPage),
-        buttonIds: {
-          previous: "slraf_pagination_previous_button",
-          next: "slraf_pagination_next_button",
-          jump: "slraf_pagination_jump_button",
-          page: (page) => `slraf_pagination_page_${page}_button`,
-        },
-        inputIds: {
-          perPage: "slraf_pagination_page_size_input",
-          jump: "slraf_pagination_jump_input",
-        },
-      })
-      : null,
-  }), "seller.affiliates.list"));
+  layout.append(
+    applyDesignHook(summarySection({ affiliates, counts }), "seller.affiliates.summary"),
+    applyDesignHook(listSection({
+      affiliates: statusAffiliates,
+      counts,
+      query,
+      sourceTotal: affiliates.length,
+      loading,
+      runtime,
+      actions,
+      showroomSlug,
+    }), "seller.affiliates.list"),
+  );
 
   root.replaceChildren(layout);
+  restoreFocus(root, focus);
 
   if (modalOpen) {
     openAffiliateModal({ mode, selectedAffiliate, runtime, actions });
@@ -379,13 +365,15 @@ function render(root, context, actions) {
 function openAffiliateModal({ mode, selectedAffiliate, runtime, actions }) {
   const isCreate = mode === "create";
   const isEdit = mode === "edit";
+  const showroomSlug = sellerState.snapshot("showroom", null)?.slug ?? "";
   const content = document.createElement("section");
   content.id = isCreate ? "slraf_create_modal_content_section" : isEdit ? "slraf_edit_modal_content_section" : "slraf_detail_modal_content_section";
-  content.className = "grid min-w-0 gap-4";
+  content.className = "slraf-modal";
 
   if (mode === "detail") {
     content.append(affiliateDetailPanel({
       affiliate: selectedAffiliate,
+      showroomSlug,
       actions: {
         onEdit: () => selectedAffiliate ? actions.editAffiliate(selectedAffiliate) : null,
         onCopyLanding: () => selectedAffiliate ? actions.copyLanding(selectedAffiliate) : null,
@@ -397,11 +385,11 @@ function openAffiliateModal({ mode, selectedAffiliate, runtime, actions }) {
       mode,
       affiliate: isEdit ? selectedAffiliate : null,
     });
-    content.append(applyDesignHook(SellerAffiliateForm({
+    content.append(applyDesignHook(affiliateFormView({
       affiliate: isEdit ? selectedAffiliate : null,
       draftOverride: formDraft,
       mode,
-      presentation: "modal",
+      showroomSlug,
       saving: runtime.saving,
       checkingSlug: runtime.checkingSlug,
       error: runtime.error,
@@ -414,20 +402,19 @@ function openAffiliateModal({ mode, selectedAffiliate, runtime, actions }) {
       onCreateNew: () => actions.createNew(),
       onOpenLanding: (affiliate) => actions.openLanding(affiliate),
       onCopyLanding: (affiliate) => actions.copyLanding(affiliate),
-      // Modal menggunakan tombol X bawaan pada header untuk semua mode.
-      onClose: null,
     }), "seller.affiliates.form"));
   }
 
+  // Modal menggunakan tombol X bawaan pada header untuk semua mode.
   openModal(content, {
     key: MODAL_KEY,
     title: isCreate ? "Tambah Marketing" : isEdit ? "Edit Marketing" : "Detail Marketing",
     description: isCreate
-      ? "Tambahkan partner marketing dan slug referral dari modal ini."
+      ? "Isi data marketing dan buat link khusus untuknya."
       : isEdit
-        ? "Perbarui data marketing tanpa mengambil detail baru dari server."
-        : "Ringkasan marketing.",
-    size: isEdit || isCreate ? "lg" : "xl",
+        ? "Ubah data, link, status, atau password marketing ini."
+        : "Data dan link marketing ini.",
+    size: "lg",
     footer: null,
     panelId: isCreate ? "slraf_create_modal" : isEdit ? "slraf_edit_modal" : "slraf_detail_modal",
     headerId: "slraf_modal_header_section",
@@ -530,193 +517,452 @@ function seedAffiliateDraft(mode, affiliate) {
   };
 }
 
-function affiliatesHero({ action }) {
-  const section = document.createElement("section");
-  section.id = "slraf_header";
-  section.className = "relative isolate grid min-w-0 gap-4 overflow-hidden rounded-[1.75rem] border border-[color-mix(in_srgb,var(--pb-brand-secondary)_24%,var(--pb-border))] bg-[linear-gradient(118deg,color-mix(in_srgb,var(--pb-brand-secondary)_19%,white),color-mix(in_srgb,var(--pb-brand-primary)_12%,white)_56%,color-mix(in_srgb,var(--pb-brand-accent)_27%,white))] p-5 shadow-[var(--pb-shadow-card)] md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:rounded-[2rem] md:p-6";
-  section.dataset.ds = "seller.affiliates.hero";
+function pageHead(router, actions) {
+  const wrap = node("div", "slraf_header", "slraf-head");
+  wrap.dataset.ds = "seller.affiliates.hero";
 
-  const glow = document.createElement("span");
-  glow.className = "pointer-events-none absolute -right-8 -top-16 h-56 w-56 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-accent)_55%,white)] opacity-80 blur-3xl";
-  glow.setAttribute("aria-hidden", "true");
-
-  const layout = document.createElement("section");
-  layout.className = "relative z-10 grid min-w-0 gap-3";
-
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-1.5";
-  const icon = document.createElement("span");
-  icon.className = "mb-1 grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-secondary),var(--pb-brand-primary),var(--pb-brand-accent))] text-white shadow-[var(--pb-shadow-card)]";
-  icon.append(createIcon("affiliate", { className: "h-5 w-5" }));
-  const eyebrow = textNode("p", "w-fit rounded-full border border-[color-mix(in_srgb,var(--pb-brand-secondary)_20%,white)] bg-white/75 px-3 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[var(--pb-brand-secondary)] shadow-sm", "Showroom marketing");
-  copy.append(
-    icon,
-    eyebrow,
-    textNode("h1", "max-w-3xl break-words text-2xl font-black leading-tight tracking-normal text-[var(--pb-text)] md:text-3xl", "Marketing"),
-    textNode("p", "max-w-2xl text-xs font-semibold leading-6 text-[var(--pb-text-muted)]", "Kelola partner, link referral, dan performa marketing showroom Anda."),
+  const header = node("header", "slraf_page_header", "slrs-head");
+  const crumb = textNode("p", "slrs-crumb", "");
+  const home = document.createElement("button");
+  home.type = "button";
+  home.id = "slraf_dashboard_button";
+  home.className = "slrs-crumb-link";
+  home.textContent = "Home";
+  home.addEventListener("click", () => router?.navigate("/seller"));
+  crumb.append(home, document.createTextNode(" / Marketing"));
+  header.append(
+    crumb,
+    textNode("h1", "slrs-title", "Marketing"),
+    textNode("p", "slrs-sub", "Kelola marketing showroom, link yang mereka bagikan, dan hasilnya."),
   );
 
-  const actions = document.createElement("section");
-  actions.className = "relative z-10 w-full md:w-auto md:min-w-[190px]";
-  action.classList.add("min-h-11", "w-full", "md:w-auto");
-  actions.append(action);
-
-  layout.append(copy);
-  section.append(glow, layout, actions);
-  return section;
+  wrap.append(header, createButton(actions.createNew));
+  return wrap;
 }
 
-function createButton(onClick) {
-  const button = Button({ label: "Tambah Marketing", onClick, designHook: "shared.button.primary" });
-  button.id = "slraf_create_button";
+function createButton(onClick, id = "slraf_create_button") {
+  const button = Button({ id, label: "Tambah Marketing", onClick, designHook: "shared.button.primary" });
+  button.classList.add("slraf-main-btn");
   button.prepend(createIcon("plus", { className: "h-4 w-4" }));
   return button;
 }
 
-function summaryCards({ affiliates, counts }) {
-  const section = document.createElement("section");
-  section.id = "slraf_summary_section";
-  section.className = "grid grid-cols-2 gap-3 xl:grid-cols-4";
-
+function summarySection({ affiliates, counts }) {
   const totals = summarizeMetrics(affiliates);
-  [
-    {
-      label: "Total marketing",
-      value: counts.total,
-      icon: "affiliate",
-      surface: "border-l-[var(--pb-brand-secondary)] border-[color-mix(in_srgb,var(--pb-brand-secondary)_32%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-secondary)_19%,white),color-mix(in_srgb,var(--pb-brand-secondary)_5%,white))]",
-      marker: "bg-[var(--pb-brand-secondary)]",
-      valueColor: "text-[var(--pb-brand-secondary)]",
-    },
-    {
-      label: "Marketing aktif",
-      value: counts.active,
-      icon: "circleCheck",
-      surface: "border-l-[var(--pb-success)] border-[color-mix(in_srgb,var(--pb-success)_32%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-success)_19%,white),color-mix(in_srgb,var(--pb-success)_5%,white))]",
-      marker: "bg-[var(--pb-success)]",
-      valueColor: "text-[var(--pb-success)]",
-    },
-    {
-      label: "Total klik / prospek",
-      value: `${totals.clicks.toLocaleString("id-ID")} / ${totals.leads.toLocaleString("id-ID")}`,
-      icon: "chart",
-      surface: "border-l-[var(--pb-info)] border-[color-mix(in_srgb,var(--pb-info)_32%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-info)_19%,white),color-mix(in_srgb,var(--pb-info)_5%,white))]",
-      marker: "bg-[var(--pb-info)]",
-      valueColor: "text-[var(--pb-info)]",
-    },
-    {
-      label: "Komisi / settlement",
-      value: totals.commission,
-      icon: "commission",
-      surface: "border-l-[var(--pb-brand-accent)] border-[color-mix(in_srgb,var(--pb-brand-accent)_38%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-accent)_24%,white),color-mix(in_srgb,var(--pb-brand-accent)_7%,white))]",
-      marker: "bg-[var(--pb-brand-accent)]",
-      valueColor: "text-[color-mix(in_srgb,var(--pb-brand-accent)_72%,black)]",
-    },
-  ].forEach(({ label, value, icon, surface, marker, valueColor }) => {
-    const card = document.createElement("section");
-    card.className = `grid min-w-0 gap-2 rounded-[1.5rem] border-l-4 p-3.5 shadow-[var(--pb-shadow-card)] transition hover:-translate-y-0.5 hover:shadow-[var(--pb-shadow-elevated)] sm:p-4 ${surface}`;
-    const labelRow = document.createElement("div");
-    labelRow.className = "flex min-w-0 items-center gap-2.5";
-    const markerWrap = document.createElement("span");
-    markerWrap.className = `grid h-9 w-9 shrink-0 place-items-center rounded-xl text-white shadow-sm ${marker}`;
-    markerWrap.append(createIcon(icon, { className: "h-4 w-4" }));
-    labelRow.append(
-      markerWrap,
-      textNode("p", "text-[9px] font-black uppercase tracking-[0.09em] text-[var(--pb-text-strong)] sm:text-[10px] sm:tracking-[0.12em]", label),
-    );
-    card.append(
-      labelRow,
-      textNode("p", `break-words pl-[2.875rem] text-base font-black sm:text-lg ${valueColor}`, String(value)),
-    );
-    section.append(card);
+  const { card, body } = ShowroomSectionCard({
+    id: "slraf_summary_section",
+    icon: "chart",
+    title: "Ringkasan",
+    note: "Hasil dari link semua marketing showroom Anda.",
   });
 
-  return section;
+  const stats = node("dl", "slraf_summary_stats", "slraf-stats");
+  stats.append(
+    statItem("slraf_summary_total", "Total marketing", counts.total.toLocaleString("id-ID")),
+    statItem("slraf_summary_active", "Marketing aktif", counts.active.toLocaleString("id-ID"), `${counts.inactive.toLocaleString("id-ID")} nonaktif`),
+    statItem("slraf_summary_clicks", "Klik link", totals.clicks.toLocaleString("id-ID"), `${totals.leads.toLocaleString("id-ID")} prospek`),
+    statItem("slraf_summary_commission", "Total komisi", totals.commission),
+  );
+
+  body.append(stats, prospectExplanation());
+  return card;
+}
+
+function statItem(id, label, value, sub = "") {
+  const item = node("div", id, "slraf-stat");
+  item.append(textNode("dt", "slraf-stat-label", label), textNode("dd", "slraf-stat-value", value));
+  if (sub) {
+    item.append(textNode("dd", "slraf-stat-sub", sub));
+  }
+  return item;
 }
 
 function prospectExplanation() {
-  const section = document.createElement("section");
-  section.id = "slraf_prospect_explanation_section";
-  section.className = "grid min-w-0 gap-4 rounded-[1.5rem] border border-[color-mix(in_srgb,var(--pb-brand-primary)_22%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-primary)_7%,white),color-mix(in_srgb,var(--pb-brand-accent)_14%,white))] p-4 shadow-[var(--pb-shadow-card)] sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(240px,0.72fr)] lg:items-start";
-  section.setAttribute("aria-labelledby", "slraf_prospect_explanation_title");
-
-  const explanation = document.createElement("div");
-  explanation.className = "grid min-w-0 gap-2";
-  explanation.append(
-    textNode("p", "w-fit rounded-full border border-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)] bg-white/75 px-3 py-1 text-[9px] font-black uppercase tracking-[0.14em] text-[var(--pb-brand-secondary)]", "Informasi prospek"),
-    textNode("h2", "break-words text-sm font-black text-[var(--pb-text-strong)] sm:text-base", "Bagaimana Prospek dihitung?"),
-    textNode("p", "break-words text-xs leading-6 text-[var(--pb-text-muted)]", "Saat ini Carlynk belum menghitung atau mencatat Prospek sebagai metrik tersendiri. Angka Prospek hanya membaca data prospek opsional dari server; jika datanya tidak tersedia, halaman menampilkan 0. Data yang saat ini dihitung adalah klik referral, transaksi, dan komisi. Klik tidak otomatis dianggap sebagai Prospek."),
-  );
-  explanation.querySelector("h2")?.setAttribute("id", "slraf_prospect_explanation_title");
-
-  const howTo = document.createElement("div");
-  howTo.className = "grid min-w-0 content-start gap-1 rounded-[1.15rem] border border-white/80 bg-white/75 p-3.5 sm:p-4";
-  howTo.append(
-    textNode("h3", "break-words text-xs font-black text-[var(--pb-text-strong)]", "Cara menjangkau calon pembeli"),
-    textNode("p", "break-words text-xs leading-6 text-[var(--pb-text-muted)]", "Bagikan tautan referral melalui tombol Copy Link atau Buka. Kunjungan pada tautan tercatat sebagai klik, bukan Prospek. Agar Prospek dapat dihitung, definisi dan alur pencatatannya perlu ditetapkan terlebih dahulu."),
+  const details = node("details", "slraf_prospect_explanation_section", "slraf-explain");
+  const summary = document.createElement("summary");
+  summary.id = "slraf_prospect_explanation_title";
+  summary.append(
+    createIcon("info"),
+    textNode("span", "", "Bagaimana klik dan prospek dihitung?"),
+    createIcon("chevronRight", { className: "slraf-explain-chev" }),
   );
 
-  section.append(explanation, howTo);
-  return section;
+  const body = node("div", "slraf_prospect_explanation_body", "slraf-explain-body");
+  body.append(
+    richText([["strong", "Klik"], " tercatat setiap kali link marketing dibuka. Carlynk juga mencatat transaksi dan komisi dari link tersebut."]),
+    richText([["strong", "Prospek"], " belum dicatat tersendiri, jadi angkanya 0 selama datanya belum tersedia. Klik tidak otomatis dihitung sebagai prospek."]),
+    richText(["Untuk menjangkau calon pembeli, bagikan link marketing lewat tombol Salin link atau Buka."]),
+  );
+
+  details.append(summary, body);
+  return details;
 }
 
-function filterBar({ query, counts, onChange }) {
-  const section = document.createElement("section");
-  section.id = "slraf_filter_section";
-  section.className = "grid min-w-0 gap-3 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[var(--pb-shadow-card)] sm:grid-cols-[minmax(0,1fr)_190px] sm:items-end md:p-5";
+function listSection({ affiliates, counts, query, sourceTotal, loading, runtime, actions, showroomSlug }) {
+  const countPill = sourceTotal ? ShowroomPill(`${affiliates.length} marketing`) : null;
+  if (countPill) {
+    countPill.id = "slraf_list_count";
+  }
+  const { card, body } = ShowroomSectionCard({
+    id: "slraf_list_section",
+    icon: "affiliate",
+    title: "Daftar marketing",
+    note: "Bagikan link tiap marketing ke calon pembeli.",
+    aside: countPill,
+  });
+
+  if (loading) {
+    body.append(loadingBlock("slraf_list_loading_section"));
+    return card;
+  }
+
+  if (!sourceTotal) {
+    body.append(emptyBlock({
+      id: "slraf_list_empty_section",
+      icon: "affiliate",
+      title: "Belum ada marketing",
+      text: "Tambahkan marketing supaya mereka bisa membagikan link showroom Anda ke calon pembeli.",
+      action: createButton(() => actions.createNew(), "slraf_empty_create_button"),
+    }));
+    return card;
+  }
+
+  const applyView = (nextQuery) => applyAffiliateListView(card, nextQuery, actions);
+
+  body.append(listTools({
+    query,
+    counts,
+    onKeyword: (keyword) => {
+      const current = runtimeState();
+      const nextQuery = {
+        ...(current.query ?? DEFAULT_RUNTIME.query),
+        keyword,
+        page: 1,
+      };
+      appStore.patchState(`runtime.${RUNTIME_KEY}`, { ...current, query: nextQuery }, FILTER_DRAFT_ACTION);
+      applyView(nextQuery);
+    },
+    onStatus: (status) => actions.applyFilters({ status }),
+  }));
+
+  const list = node("div", "slraf_affiliates_table", "slraf-rows");
+  affiliates.forEach((affiliate) => list.append(affiliateRow(affiliate, { runtime, actions, showroomSlug })));
+
+  const reset = Button({
+    id: "slraf_reset_filter_button",
+    label: "Tampilkan semua marketing",
+    variant: "netral",
+    onClick: () => actions.applyFilters({ keyword: "", status: "" }),
+  });
+  reset.classList.add("slraf-main-btn");
+  list.append(emptyBlock({
+    id: "slraf_list_empty_section",
+    icon: "search",
+    title: "Marketing tidak ditemukan",
+    text: "Ubah kata kunci atau pilih status lain untuk melihat marketing lain.",
+    action: reset,
+  }));
+
+  const pages = node("div", "slraf_pagination_section", "slraf-pages");
+  body.append(list, pages);
+  applyView(query);
+  return card;
+}
+
+function listTools({ query, counts, onKeyword, onStatus }) {
+  const section = node("div", "slraf_filter_section", "slraf-tools");
   section.dataset.ds = "seller.affiliates.filters";
 
   const searchWrap = document.createElement("label");
-  searchWrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-[var(--pb-text-strong)]";
-  searchWrap.textContent = "Cari marketing";
+  searchWrap.className = "slraf-search";
   const search = document.createElement("input");
   search.id = "slraf_search_input";
+  search.type = "search";
   search.value = query.keyword ?? "";
-  search.placeholder = "Nama, email, phone, slug";
-  search.className = controlClassName();
-  search.addEventListener("input", () => onChange?.({ keyword: search.value }));
-  searchWrap.append(search);
+  search.placeholder = "Cari nama, email, nomor WA, atau URL";
+  search.autocomplete = "off";
+  search.setAttribute("aria-label", "Cari marketing");
+  search.addEventListener("input", () => onKeyword(search.value));
+  searchWrap.append(createIcon("search"), search);
 
-  const statusWrap = document.createElement("label");
-  statusWrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-[var(--pb-text-strong)]";
-  statusWrap.textContent = "Status";
-  const status = document.createElement("select");
-  status.id = "slraf_status_filter";
-  status.className = controlClassName();
-  [
-    ["", `Semua (${counts.total})`],
-    ["active", `Aktif (${counts.active})`],
-    ["inactive", `Nonaktif (${counts.inactive})`],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = String(query.status ?? "") === value;
-    status.append(option);
+  const chips = node("div", "slraf_status_filter_section", "slraf-chips");
+  chips.setAttribute("role", "group");
+  chips.setAttribute("aria-label", "Saring status marketing");
+  const chipCounts = { "": counts.total, active: counts.active, inactive: counts.inactive };
+  STATUS_FILTERS.forEach(([value, label]) => {
+    chips.append(filterChip({
+      id: `slraf_status_filter_${value || "all"}`,
+      label,
+      count: chipCounts[value] ?? 0,
+      active: value === String(query.status ?? ""),
+      onClick: () => onStatus(value),
+    }));
   });
-  status.addEventListener("change", () => onChange?.({ status: status.value }));
-  statusWrap.append(status);
 
-  section.append(searchWrap, statusWrap);
+  section.append(searchWrap, chips);
   return section;
 }
 
-function affiliateDetailPanel({ affiliate, actions = {} }) {
-  const section = document.createElement("section");
-  section.id = "slraf_detail_panel_section";
-  section.className = "grid min-w-0 gap-4";
+function filterChip({ id, label, count, active, onClick }) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.id = id;
+  chip.className = active ? "slraf-chip is-active" : "slraf-chip";
+  chip.setAttribute("aria-pressed", active ? "true" : "false");
+  chip.append(document.createTextNode(label), textNode("span", "slraf-chip-count", String(count)));
+  chip.addEventListener("click", () => {
+    if (!active) {
+      onClick();
+    }
+  });
+  return chip;
+}
+
+/**
+ * Saring daftar yang sudah tampil menurut kata kunci lalu tampilkan halaman
+ * yang dipilih, tanpa render ulang. Status sudah disaring saat daftar dibuat.
+ * Pencocokan sama dengan filterAffiliates().
+ */
+function applyAffiliateListView(card, query, actions) {
+  if (!card) {
+    return;
+  }
+
+  const needle = String(query?.keyword ?? "").trim().toLowerCase();
+  const rows = Array.from(card.querySelectorAll(".slraf-row"));
+  const matched = rows.filter((row) => !needle || (row.dataset.search ?? "").includes(needle));
+  const pageSize = Math.max(1, Number(query?.pageSize || 10));
+  const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
+  const page = Math.min(Math.max(1, Number(query?.page || 1)), totalPages);
+  const shown = new Set(matched.slice((page - 1) * pageSize, page * pageSize));
+  rows.forEach((row) => {
+    row.hidden = !shown.has(row);
+  });
+
+  const empty = card.querySelector("#slraf_list_empty_section");
+  if (empty) {
+    empty.hidden = matched.length > 0;
+  }
+  const count = card.querySelector("#slraf_list_count");
+  if (count) {
+    count.textContent = `${matched.length} marketing`;
+  }
+  const pages = card.querySelector("#slraf_pagination_section");
+  if (pages) {
+    // Pilihan jumlah per halaman tetap tampil selama daftar lebih panjang
+    // dari pilihan terkecil, supaya pengguna bisa kembali ke 10.
+    const paged = matched.length > PAGE_SIZE_OPTIONS[0];
+    pages.hidden = !paged;
+    pages.replaceChildren(...(paged ? listPager({
+      prefix: "slraf",
+      page,
+      totalPages,
+      pageSize,
+      onChange: (nextPage) => actions.changePage(nextPage),
+      onPerPageChange: (nextPageSize) => actions.changePerPage(nextPageSize),
+    }) : []));
+  }
+}
+
+function listPager({ prefix, page, totalPages, pageSize, onChange, onPerPageChange }) {
+  const size = document.createElement("label");
+  size.className = "slraf-pages-size";
+  const select = document.createElement("select");
+  select.id = `${prefix}_pagination_page_size_input`;
+  PAGE_SIZE_OPTIONS.forEach((option) => {
+    const item = document.createElement("option");
+    item.value = String(option);
+    item.textContent = String(option);
+    item.selected = Number(option) === Number(pageSize);
+    select.append(item);
+  });
+  select.addEventListener("change", () => onPerPageChange(Number(select.value)));
+  size.append(document.createTextNode("Tampilkan"), select, document.createTextNode("per halaman"));
+
+  const pager = node("div", `${prefix}_pagination_controls`, "slraf-pager");
+  const previous = pagerButton({
+    id: `${prefix}_pagination_previous_button`,
+    icon: "arrowLeft",
+    label: "Halaman sebelumnya",
+    disabled: page <= 1,
+    onClick: () => onChange(page - 1),
+  });
+  const label = textNode("span", "slraf-pager-label", `Halaman ${page} dari ${totalPages}`);
+  label.id = `${prefix}_pagination_label`;
+  const next = pagerButton({
+    id: `${prefix}_pagination_next_button`,
+    icon: "arrowRight",
+    label: "Halaman berikutnya",
+    disabled: page >= totalPages,
+    onClick: () => onChange(page + 1),
+  });
+  pager.append(previous, label, next);
+  if (totalPages <= 1) {
+    return [size];
+  }
+  return [size, pager];
+}
+
+function pagerButton({ id, icon, label, disabled, onClick }) {
+  const button = Button({ id, label: "", variant: "ghost", disabled, onClick });
+  button.classList.add("slrs-btn-quiet");
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.append(createIcon(icon, { className: "h-4 w-4" }));
+  return button;
+}
+
+function affiliateRow(affiliate, { runtime, actions, showroomSlug }) {
+  const affiliateId = affiliate?.id ?? "unknown";
+  const row = node("article", `slraf_affiliate_row_${affiliateId}_section`, "slraf-row");
+  row.dataset.search = affiliateSearchText(affiliate);
+
+  // Nama marketing membuka detailnya (pola sama dengan baris Inspeksi), jadi
+  // tidak perlu tombol Detail terpisah di tiap baris.
+  const main = document.createElement("button");
+  main.type = "button";
+  main.id = `slraf_detail_button_${affiliateId}`;
+  main.className = "slraf-row-main";
+  main.title = "Lihat detail marketing";
+  main.addEventListener("click", () => actions.showDetail(affiliate));
+  const head = node("span", `slraf_affiliate_identity_${affiliateId}_section`, "slraf-row-head");
+  head.append(textNode("span", "slraf-row-name", affiliateName(affiliate)), affiliateStatusPill(affiliate?.status));
+  main.append(
+    head,
+    textNode("span", "slraf-row-sub", affiliateContact(affiliate)),
+    createIcon("chevronRight", { className: "slraf-row-go" }),
+  );
+
+  const url = sellerAffiliateService.landingUrl(affiliate?.referral_code ?? "", showroomSlug);
+  const link = node("p", `slraf_affiliate_landing_${affiliateId}_section`, url ? "slraf-row-link" : "slraf-row-link is-empty");
+  link.append(createIcon("link"), textNode("span", "", url ? url.replace(/^https?:\/\//, "") : "Link belum tersedia"));
+
+  const stats = textNode("p", "slraf-row-stats", "");
+  stats.id = `slraf_affiliate_stats_${affiliateId}_section`;
+  stats.append(...performanceParts(affiliate));
+
+  const isActive = affiliate?.status === "active";
+  const copying = runtime.copyId === affiliate?.id;
+  const toggling = runtime.togglingId === affiliate?.id;
+  const tools = node("div", `slraf_affiliate_actions_${affiliateId}_section`, "slraf-tools-row");
+  tools.append(
+    rowTool({
+      id: `slraf_copy_link_button_${affiliateId}`,
+      label: copying ? "Menyalin..." : "Salin link",
+      icon: "link",
+      disabled: copying,
+      onClick: () => actions.copyLanding(affiliate),
+    }),
+    rowTool({
+      id: `slraf_open_landing_button_${affiliateId}`,
+      label: "Buka",
+      icon: "globe",
+      onClick: () => actions.openLanding(affiliate),
+    }),
+    rowTool({
+      id: `slraf_edit_button_${affiliateId}`,
+      label: "Edit",
+      icon: "edit",
+      onClick: () => actions.editAffiliate(affiliate),
+    }),
+    rowTool({
+      id: `slraf_toggle_status_button_${affiliateId}`,
+      label: toggling ? "Memproses..." : isActive ? "Nonaktifkan" : "Aktifkan",
+      icon: isActive ? "lock" : "unlock",
+      disabled: toggling,
+      danger: isActive,
+      onClick: () => actions.toggleStatus(affiliate),
+    }),
+  );
+
+  row.append(main, link, stats, tools);
+  return row;
+}
+
+function rowTool({ id, label, icon, onClick, disabled = false, danger = false }) {
+  const button = Button({ id, label, variant: "ghost", disabled, onClick });
+  button.classList.add("slrs-btn-quiet");
+  if (danger) {
+    button.classList.add("slraf-btn-danger");
+  }
+  button.prepend(createIcon(icon, { className: "h-4 w-4" }));
+  return button;
+}
+
+function quietButton({ id, label, icon, onClick, disabled = false }) {
+  const button = Button({ id, label, variant: "ghost", disabled, onClick });
+  button.classList.add("slrs-btn-quiet", "slraf-quiet-btn");
+  button.prepend(createIcon(icon, { className: "h-4 w-4" }));
+  return button;
+}
+
+function affiliateStatusPill(status) {
+  const meta = sellerAffiliateService.statusMeta(status);
+  return ShowroomPill(meta.label, status === "active" ? "ok" : "muted");
+}
+
+function performanceParts(affiliate) {
+  const clicks = numberValue(affiliate?.click_count ?? affiliate?.total_clicks ?? affiliate?.clicks_count);
+  const leads = numberValue(affiliate?.lead_count ?? affiliate?.total_leads ?? affiliate?.prospect_count ?? affiliate?.prospects_count);
+  const transactions = numberValue(affiliate?.transaction_count ?? affiliate?.total_transactions ?? affiliate?.conversions_count);
+  const commission = affiliate?.total_commission
+    ?? affiliate?.commission_total
+    ?? affiliate?.settlement_total
+    ?? affiliate?.total_settlement
+    ?? 0;
+
+  const parts = [`${clicks.toLocaleString("id-ID")} klik`];
+  if (leads > 0) {
+    parts.push(`${leads.toLocaleString("id-ID")} prospek`);
+  }
+  parts.push(`${transactions.toLocaleString("id-ID")} transaksi`);
+
+  return [
+    document.createTextNode(`${parts.join(" · ")} · Komisi `),
+    textNode("strong", "", formatCurrency(commission)),
+  ];
+}
+
+function emptyBlock({ id, icon, title, text, action = null }) {
+  const section = node("div", id, "slraf-empty");
+  const tile = textNode("span", "slraf-empty-icon", "");
+  tile.append(createIcon(icon));
+  section.append(tile, textNode("p", "slraf-empty-title", title), textNode("p", "slraf-empty-text", text));
+  if (action) {
+    section.append(action);
+  }
+  return section;
+}
+
+function loadingBlock(id) {
+  const section = node("div", id, "slraf-loading");
+  section.setAttribute("aria-busy", "true");
+  section.append(Skeleton({ lines: 3 }), Skeleton({ lines: 3 }));
+  return section;
+}
+
+function messageNode(id, tone, text) {
+  const message = node("p", id, `slraf-msg is-${tone}`);
+  message.setAttribute("role", tone === "error" ? "alert" : "status");
+  message.textContent = text;
+  return message;
+}
+
+function affiliateDetailPanel({ affiliate, showroomSlug = "", actions = {} }) {
+  const section = node("section", "slraf_detail_panel_section", "slraf-stack");
 
   if (!affiliate) {
-    section.append(textNode("p", "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-warning)_26%,white)] bg-[color-mix(in_srgb,var(--pb-warning)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-warning)_84%,black)]", "Marketing tidak ditemukan."));
+    section.append(messageNode("slraf_detail_missing_section", "warn", "Marketing tidak ditemukan."));
     return section;
   }
 
-  const header = document.createElement("section");
-  header.className = "grid min-w-0 gap-3 rounded-[1.5rem] border border-[color-mix(in_srgb,var(--pb-brand-secondary)_20%,white)] bg-[linear-gradient(115deg,color-mix(in_srgb,var(--pb-brand-secondary)_12%,white),color-mix(in_srgb,var(--pb-brand-accent)_16%,white))] p-4 shadow-[var(--pb-shadow-soft)] sm:p-5";
-  header.append(
-    textNode("p", "break-words text-xl font-black text-[var(--pb-text)]", affiliate.user?.name || affiliate.name || `Marketing #${affiliate.id}`),
-    textNode("p", "break-words text-xs font-semibold leading-5 text-[var(--pb-text-muted)]", [affiliate.user?.email || affiliate.email, affiliate.phone_number || affiliate.user?.phone_number].filter(Boolean).join(" | ") || "Kontak belum lengkap"),
-    SellerAffiliateStatusBadge(affiliate.status),
+  const identity = node("div", "slraf_detail_identity_section", "slraf-id");
+  const tags = node("div", "slraf_detail_tags_section", "slraf-id-tags");
+  tags.append(affiliateStatusPill(affiliate.status));
+  identity.append(
+    textNode("p", "slraf-id-name", affiliateName(affiliate)),
+    textNode("p", "slraf-id-sub", affiliateContact(affiliate)),
+    tags,
   );
 
   const actionBar = affiliateDetailActions({
@@ -726,46 +972,354 @@ function affiliateDetailPanel({ affiliate, actions = {} }) {
     onOpenLanding: actions.onOpenLanding,
   });
 
-  const facts = document.createElement("section");
-  facts.className = "grid gap-3 sm:grid-cols-2";
-  [
-    ["Slug", affiliate.referral_code || "-"],
-    ["Link", sellerAffiliateService.landingUrl(affiliate.referral_code, sellerState.snapshot("showroom", null)?.slug ?? "") || "-"],
-    ["Showroom", affiliate.showroom?.name || "-"],
-    ["Seller", affiliate.seller?.name || "-"],
-    ["Dibuat", affiliate.created_at ? formatDate(affiliate.created_at) : "-"],
-    ["Diupdate", affiliate.updated_at ? formatDate(affiliate.updated_at) : "-"],
-  ].forEach(([label, value]) => {
-    const card = document.createElement("section");
-    card.className = "grid min-w-0 gap-1 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3";
-    card.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.12em] text-[var(--pb-text-muted)]", label),
-      textNode("p", "break-words text-xs font-semibold text-[var(--pb-text)]", value),
-    );
-    facts.append(card);
-  });
+  const url = sellerAffiliateService.landingUrl(affiliate.referral_code, showroomSlug);
+  const facts = factRows("slraf_detail", [
+    ["referral_code", "URL marketing", affiliate.referral_code, true],
+    ["link", "Link lengkap", url, true],
+    ["showroom", "Showroom", affiliate.showroom?.name],
+    ["seller", "Pemilik", affiliate.seller?.name],
+    ["created_at", "Dibuat", affiliate.created_at ? formatDate(affiliate.created_at) : ""],
+    ["updated_at", "Diubah", affiliate.updated_at ? formatDate(affiliate.updated_at) : ""],
+  ]);
 
-  section.append(header, actionBar, facts);
+  section.append(identity, actionBar, facts);
   return section;
 }
 
 function affiliateDetailActions({ disabled, onEdit, onCopyLanding, onOpenLanding }) {
-  const wrap = document.createElement("div");
-  wrap.id = "slraf_detail_actions_section";
-  wrap.className = "flex min-w-0 flex-wrap items-center gap-2";
+  const wrap = node("div", "slraf_detail_actions_section", "slraf-detail-actions");
 
-  const edit = Button({ label: "Edit", variant: "primary", disabled, onClick: onEdit });
-  edit.id = "slraf_detail_edit_button";
+  const edit = Button({ id: "slraf_detail_edit_button", label: "Edit", variant: "primary", disabled, onClick: onEdit });
+  edit.classList.add("slraf-main-btn");
   edit.prepend(createIcon("edit", { className: "h-4 w-4" }));
-  const copy = Button({ label: "Copy Link", variant: "secondary", disabled, onClick: onCopyLanding });
-  copy.id = "slraf_detail_copy_link_button";
-  copy.prepend(createIcon("link", { className: "h-4 w-4" }));
-  const open = Button({ label: "Buka Landing", variant: "secondary", disabled, onClick: onOpenLanding });
-  open.id = "slraf_detail_open_landing_button";
-  open.prepend(createIcon("globe", { className: "h-4 w-4" }));
+  const copy = quietButton({ id: "slraf_detail_copy_link_button", label: "Salin link", icon: "link", disabled, onClick: onCopyLanding });
+  const open = quietButton({ id: "slraf_detail_open_landing_button", label: "Buka halaman", icon: "globe", disabled, onClick: onOpenLanding });
 
   wrap.append(edit, copy, open);
   return wrap;
+}
+
+/** items: [kunci id, label, nilai, mono]. Nilai kosong ditulis "-". */
+function factRows(prefix, items) {
+  const list = node("dl", `${prefix}_facts_section`, "slrs-rows");
+  items.forEach(([key, label, value, mono = false]) => {
+    const item = node("div", `${prefix}_fact_${key}_section`, "slrs-row");
+    const detail = textNode("dd", value ? `slrs-value${mono ? " is-mono" : ""}` : "slrs-value is-empty", value || "-");
+    item.append(textNode("dt", "slrs-label", label), detail);
+    list.append(item);
+  });
+  return list;
+}
+
+/**
+ * Form tambah/edit marketing di dalam modal. Nama kolom, isi yang dikirim,
+ * dan draft (onDraftChange) sama dengan form lama (SellerAffiliateForm).
+ */
+function affiliateFormView({
+  affiliate = null,
+  draftOverride = null,
+  mode = "create",
+  showroomSlug = "",
+  saving = false,
+  checkingSlug = false,
+  error = "",
+  slugState = null,
+  onSubmit = null,
+  onDraftChange = null,
+  onCreateNew = null,
+  onOpenLanding = null,
+  onCopyLanding = null,
+} = {}) {
+  const draft = draftOverride ?? affiliate ?? sellerAffiliateService.emptyDraft();
+  const isEdit = mode === "edit";
+  const wrap = node("section", "slraf_affiliate_form_section", "slraf-stack");
+
+  if (isEdit && draft.status) {
+    const identity = node("div", "slraf_affiliate_form_identity_section", "slraf-id");
+    const tags = node("div", "slraf_affiliate_form_tags_section", "slraf-id-tags");
+    tags.append(affiliateStatusPill(affiliate?.status ?? draft.status));
+    if (affiliate?.created_at) {
+      tags.append(textNode("span", "slraf-hint", `Dibuat ${formatDate(affiliate.created_at)}`));
+    }
+    identity.append(textNode("p", "slraf-id-name", draft.user?.name || draft.name || "Marketing"), tags);
+    wrap.append(identity);
+  }
+
+  if (error) {
+    wrap.append(messageNode("slraf_affiliate_form_error", "error", error));
+  }
+
+  const form = document.createElement("form");
+  form.id = "slraf_affiliate_form";
+  form.className = "slraf-form";
+
+  const identityGroup = formGroup("slraf_affiliate_identity_group", "Data marketing");
+  const identityGrid = node("div", "slraf_affiliate_identity_grid", "slraf-grid2");
+  identityGrid.append(
+    textField({
+      id: "slraf_affiliate_name_input",
+      name: "name",
+      label: "Nama marketing",
+      value: draft.user?.name ?? draft.name ?? "",
+      placeholder: "Contoh: Joko Santoso",
+      autocomplete: "name",
+    }),
+    textField({
+      id: "slraf_affiliate_email_input",
+      name: "email",
+      type: "email",
+      label: "Email login marketing",
+      value: draft.user?.email ?? draft.email ?? "",
+      placeholder: "marketing@contoh.com",
+      note: "Dipakai marketing untuk masuk ke akunnya.",
+      autocomplete: "off",
+    }),
+    textField({
+      id: "slraf_affiliate_phone_number_input",
+      name: "phone_number",
+      type: "tel",
+      label: "Nomor WhatsApp",
+      value: draft.phone_number ?? draft.user?.phone_number ?? "",
+      placeholder: "Contoh: 081234567890",
+      inputmode: "tel",
+    }),
+    selectField({
+      id: "slraf_affiliate_status_input",
+      name: "status",
+      label: "Status marketing",
+      value: draft.status ?? "active",
+      options: [["active", "Aktif"], ["inactive", "Nonaktif"]],
+    }),
+  );
+  identityGroup.append(identityGrid);
+
+  const linkGroup = formGroup("slraf_affiliate_link_group", "Link marketing");
+  const referralField = textField({
+    id: "slraf_affiliate_referral_code_input",
+    name: "referral_code",
+    label: "URL marketing",
+    value: draft.referral_code ?? "",
+    placeholder: "Contoh: JOKO_SANTOSO",
+    mono: true,
+    autocomplete: "off",
+  });
+  const preview = textNode("p", "slraf-field-note", "");
+  preview.id = "slraf_affiliate_url_preview";
+  const renderPreview = (value) => {
+    const url = sellerAffiliateService.landingUrl(value, showroomSlug);
+    if (!url) {
+      preview.replaceChildren(document.createTextNode("Link marketing tampil di sini setelah URL diisi."));
+      return;
+    }
+    preview.replaceChildren(
+      document.createTextNode(isEdit ? "Link setelah disimpan: " : "Link marketing: "),
+      textNode("span", "is-mono", url.replace(/^https?:\/\//, "")),
+    );
+  };
+  renderPreview(draft.referral_code ?? "");
+  const referralInput = referralField.querySelector("input");
+  referralInput?.addEventListener("input", () => renderPreview(referralInput.value));
+  referralField.append(preview);
+
+  if (!checkingSlug && slugState && slugState.is_available === false) {
+    const slugError = textNode("p", "slraf-field-error", slugState.message || "URL marketing ini sudah dipakai.");
+    slugError.id = "slraf_affiliate_slug_taken_error";
+    slugError.setAttribute("role", "alert");
+    referralField.append(slugError);
+  }
+  referralField.append(textNode("p", "slraf-field-note", isEdit
+    ? "Huruf, angka, garis bawah, dan tanda minus. Tidak boleh sama dengan marketing lain."
+    : "Huruf, angka, garis bawah, dan tanda minus. Tidak boleh sama dengan marketing lain. Link bisa langsung dibagikan setelah disimpan."));
+  linkGroup.append(referralField);
+
+  // Link yang sedang dipakai (tersimpan), bukan isian yang belum disimpan.
+  if (isEdit && affiliate?.referral_code) {
+    const savedUrl = sellerAffiliateService.landingUrl(affiliate.referral_code, showroomSlug);
+    const box = node("div", "slraf_affiliate_landing_box", "slraf-link-box");
+    const boxActions = node("div", "slraf_affiliate_landing_actions", "slraf-link-box-actions");
+    boxActions.append(
+      quietButton({ id: "slraf_affiliate_open_landing_button", label: "Buka halaman", icon: "globe", onClick: () => onOpenLanding?.(affiliate) }),
+      quietButton({ id: "slraf_affiliate_copy_link_button", label: "Salin link", icon: "link", onClick: () => onCopyLanding?.(affiliate) }),
+    );
+    box.append(
+      textNode("p", "slraf-field-note", "Link yang sedang dipakai"),
+      textNode("p", "slraf-link-box-url", savedUrl.replace(/^https?:\/\//, "")),
+      boxActions,
+    );
+    linkGroup.append(box);
+  }
+
+  const passwordGroup = formGroup("slraf_affiliate_password_group", isEdit ? "Ganti password" : "Password login");
+  const passwordGrid = node("div", "slraf_affiliate_password_grid", "slraf-grid2");
+  passwordGrid.append(
+    passwordField({
+      id: "slraf_affiliate_password_input",
+      name: "password",
+      label: isEdit ? "Password baru (opsional)" : "Password",
+      value: draft.password ?? "",
+      placeholder: isEdit ? "Kosongkan bila tidak diganti" : "Minimal 6 karakter",
+    }),
+    passwordField({
+      id: "slraf_affiliate_password_confirmation_input",
+      name: "password_confirmation",
+      label: "Konfirmasi password",
+      value: draft.password_confirmation ?? "",
+      placeholder: "Ulangi password",
+    }),
+  );
+  passwordGroup.append(passwordGrid);
+  if (isEdit) {
+    passwordGroup.append(textNode("p", "slraf-field-note", "Isi hanya bila ingin mengganti password login marketing ini."));
+  }
+
+  form.append(identityGroup, linkGroup, passwordGroup);
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const formData = new FormData(form);
+    onSubmit?.({
+      name: String(formData.get("name") ?? "").trim(),
+      email: String(formData.get("email") ?? "").trim(),
+      referral_code: String(formData.get("referral_code") ?? "").trim(),
+      phone_number: String(formData.get("phone_number") ?? "").trim(),
+      status: String(formData.get("status") ?? "active"),
+      password: String(formData.get("password") ?? ""),
+      password_confirmation: String(formData.get("password_confirmation") ?? ""),
+    });
+  });
+  form.addEventListener("input", () => onDraftChange?.(collectFormDraft(form)));
+  form.addEventListener("change", () => onDraftChange?.(collectFormDraft(form)));
+
+  const actions = node("div", "slraf_affiliate_actions_section", isEdit ? "slraf-modal-actions has-two" : "slraf-modal-actions");
+  if (isEdit) {
+    const newButton = Button({
+      id: "slraf_affiliate_new_button",
+      label: "Marketing baru",
+      variant: "ghost",
+      disabled: saving,
+      onClick: () => onCreateNew?.(),
+    });
+    newButton.classList.add("slrs-btn-quiet", "slraf-main-btn");
+    newButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
+    actions.append(newButton);
+  }
+  const submitButton = Button({
+    id: "slraf_affiliate_submit_button",
+    label: saving ? "Menyimpan..." : isEdit ? "Simpan perubahan" : "Buat marketing",
+    disabled: saving,
+    onClick: () => form.requestSubmit(),
+  });
+  submitButton.classList.add("slraf-main-btn");
+  actions.append(submitButton);
+  form.append(actions);
+
+  wrap.append(form);
+  return wrap;
+}
+
+function formGroup(id, title) {
+  const group = node("div", id, "slraf-group");
+  const heading = textNode("h3", "slraf-group-title", title);
+  heading.id = `${id}_title`;
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-labelledby", heading.id);
+  group.append(heading);
+  return group;
+}
+
+function textField({ id, name, label, value = "", type = "text", placeholder = "", note = "", mono = false, autocomplete = "", inputmode = "" }) {
+  const wrap = document.createElement("label");
+  wrap.className = "slraf-field";
+  wrap.append(document.createTextNode(label));
+  const input = document.createElement("input");
+  input.id = id;
+  input.name = name;
+  input.type = type;
+  input.value = value ?? "";
+  input.placeholder = placeholder;
+  input.className = mono ? "slraf-input is-mono" : "slraf-input";
+  if (autocomplete) {
+    input.autocomplete = autocomplete;
+  }
+  if (inputmode) {
+    input.setAttribute("inputmode", inputmode);
+  }
+  wrap.append(input);
+  if (note) {
+    wrap.append(textNode("span", "slraf-field-note", note));
+  }
+  return wrap;
+}
+
+function selectField({ id, name, label, value, options }) {
+  const wrap = document.createElement("label");
+  wrap.className = "slraf-field";
+  wrap.append(document.createTextNode(label));
+  const select = document.createElement("select");
+  select.id = id;
+  select.name = name;
+  select.className = "slraf-input";
+  options.forEach(([optionValue, optionLabel]) => {
+    const option = document.createElement("option");
+    option.value = optionValue;
+    option.textContent = optionLabel;
+    option.selected = String(value) === optionValue;
+    select.append(option);
+  });
+  wrap.append(select);
+  return wrap;
+}
+
+function passwordField({ id = "", name = "", label = "", value = "", placeholder = "" } = {}) {
+  const wrap = document.createElement("label");
+  wrap.className = "slraf-field";
+  wrap.append(document.createTextNode(label));
+
+  const control = document.createElement("span");
+  control.className = "slraf-pass";
+
+  const input = document.createElement("input");
+  input.id = id;
+  input.name = name;
+  input.type = "password";
+  input.autocomplete = "new-password";
+  input.className = "slraf-input";
+  input.value = value ?? "";
+  input.placeholder = placeholder;
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.id = `${id}_toggle_button`;
+  toggle.className = "slraf-pass-toggle";
+  const setToggle = (visible) => {
+    const text = `${visible ? "Sembunyikan" : "Lihat"} ${label.toLowerCase()}`;
+    toggle.replaceChildren(createIcon(visible ? "eyeSlash" : "eye", { className: "h-4 w-4" }));
+    toggle.setAttribute("aria-label", text);
+    toggle.title = text;
+  };
+  setToggle(false);
+  toggle.addEventListener("click", () => {
+    const visible = input.type === "text";
+    input.type = visible ? "password" : "text";
+    setToggle(!visible);
+  });
+
+  control.append(input, toggle);
+  wrap.append(control);
+  return wrap;
+}
+
+function collectFormDraft(form) {
+  const formData = new FormData(form);
+  return {
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? ""),
+    referral_code: String(formData.get("referral_code") ?? ""),
+    phone_number: String(formData.get("phone_number") ?? ""),
+    status: String(formData.get("status") ?? "active"),
+    password: String(formData.get("password") ?? ""),
+    password_confirmation: String(formData.get("password_confirmation") ?? ""),
+  };
 }
 
 function filterAffiliates(affiliates, query) {
@@ -773,18 +1327,32 @@ function filterAffiliates(affiliates, query) {
   const status = String(query.status ?? "");
   return affiliates.filter((affiliate) => {
     const statusMatch = !status || affiliate.status === status;
-    const haystack = [
-      affiliate.user?.name,
-      affiliate.name,
-      affiliate.user?.email,
-      affiliate.email,
-      affiliate.phone_number,
-      affiliate.user?.phone_number,
-      affiliate.referral_code,
-    ].filter(Boolean).join(" ").toLowerCase();
-    const keywordMatch = !keyword || haystack.includes(keyword);
+    const keywordMatch = !keyword || affiliateSearchText(affiliate).includes(keyword);
     return statusMatch && keywordMatch;
   });
+}
+
+function affiliateSearchText(affiliate) {
+  return [
+    affiliate?.user?.name,
+    affiliate?.name,
+    affiliate?.user?.email,
+    affiliate?.email,
+    affiliate?.phone_number,
+    affiliate?.user?.phone_number,
+    affiliate?.referral_code,
+  ].filter(Boolean).join(" ").toLowerCase();
+}
+
+function affiliateName(affiliate) {
+  return affiliate?.user?.name || affiliate?.name || `Marketing #${affiliate?.id ?? "-"}`;
+}
+
+function affiliateContact(affiliate) {
+  return [
+    affiliate?.user?.email || affiliate?.email,
+    affiliate?.phone_number || affiliate?.user?.phone_number,
+  ].filter(Boolean).join(" · ") || "Kontak belum lengkap";
 }
 
 function upsertAffiliate(affiliate) {
@@ -899,13 +1467,13 @@ function validateAffiliatePayload(payload, mode) {
     return "Nama marketing wajib diisi.";
   }
   if (!String(payload.email ?? "").trim()) {
-    return "Username/email login marketing wajib diisi.";
+    return "Email login marketing wajib diisi.";
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(payload.email ?? "").trim())) {
-    return "Username login marketing harus berupa email yang valid.";
+    return "Email login marketing harus berupa alamat email yang benar.";
   }
   if (!String(payload.referral_code ?? "").trim()) {
-    return "Slug marketing wajib diisi.";
+    return "URL marketing wajib diisi.";
   }
   if (!String(payload.phone_number ?? "").trim()) {
     return "Nomor WhatsApp marketing wajib diisi.";
@@ -931,13 +1499,64 @@ function numberValue(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
-function controlClassName() {
-  return "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+function node(tagName, id, className) {
+  const element = document.createElement(tagName);
+  if (id) {
+    element.id = id;
+  }
+  element.className = className;
+  return element;
 }
 
 function textNode(tagName, className, text) {
-  const node = document.createElement(tagName);
-  node.className = className;
-  node.textContent = text ?? "";
-  return node;
+  const element = document.createElement(tagName);
+  if (className) {
+    element.className = className;
+  }
+  element.textContent = text ?? "";
+  return element;
+}
+
+/** parts: teks biasa atau [tag, teks], mis. [["strong", "Klik"], " tercatat ..."]. */
+function richText(parts, tagName = "p") {
+  const element = document.createElement(tagName);
+  parts.forEach((part) => {
+    element.append(Array.isArray(part) ? textNode(part[0], "", part[1]) : document.createTextNode(part));
+  });
+  return element;
+}
+
+/**
+ * render() membuat ulang seluruh halaman; kembalikan fokus ke kontrol yang
+ * sama (misalnya tombol saringan yang baru diklik) supaya pengguna keyboard
+ * tidak terlempar ke awal halaman.
+ */
+function captureFocus(root) {
+  const active = document.activeElement;
+  if (!active || !active.id || !root.contains(active)) {
+    return null;
+  }
+  return {
+    id: active.id,
+    start: typeof active.selectionStart === "number" ? active.selectionStart : null,
+    end: typeof active.selectionEnd === "number" ? active.selectionEnd : null,
+  };
+}
+
+function restoreFocus(root, focus) {
+  if (!focus) {
+    return;
+  }
+  const target = root.querySelector(`#${CSS.escape(focus.id)}`);
+  if (!target || target === document.activeElement) {
+    return;
+  }
+  target.focus({ preventScroll: true });
+  if (focus.start !== null && typeof target.setSelectionRange === "function") {
+    try {
+      target.setSelectionRange(focus.start, focus.end ?? focus.start);
+    } catch {
+      // input type="search"/"email" tertentu tidak mendukung seleksi.
+    }
+  }
 }

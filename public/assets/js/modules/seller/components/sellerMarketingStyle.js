@@ -1,0 +1,263 @@
+const STYLE_ID = "slraf_marketing_style";
+
+/**
+ * Gaya halaman Marketing (pages/affiliatesModalPage.js) dan Komisi Marketing
+ * (pages/affiliateCommissionsPage.js), termasuk modal-modalnya.
+ *
+ * Kerangkanya memakai .slrs-* dari sellerShowroomView.js (judul, kartu
+ * bagian, pil, tombol tenang) dan ikut warna header showroom
+ * (--slr-header-*). Di sini hanya bagian khusus kedua halaman ini. Modal
+ * dirender di luar .slrs, jadi variabel warnanya ditulis ulang di
+ * .slraf-modal.
+ */
+export function ensureSellerMarketingStyle() {
+  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    .slraf .slrs-pill.is-muted, .slraf-modal .slrs-pill.is-muted { background: var(--slrs-soft); color: var(--slrs-muted); }
+
+    /* Judul halaman dan tombol utamanya */
+    .slraf-head { display: grid; gap: 0.75rem; }
+    .slraf-head > button { width: 100%; }
+    .slraf .slraf-main-btn, .slraf-modal .slraf-main-btn { min-height: 2.75rem; padding-inline: 1.25rem; }
+    .slraf .slraf-quiet-btn, .slraf-modal .slraf-quiet-btn { min-height: 2.5rem; padding-inline: 1rem; }
+
+    .slraf-msg { padding: 0.75rem 1rem; border-radius: 0.75rem; font-size: 0.75rem; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+    .slraf-msg.is-error {
+      border: 1px solid color-mix(in srgb, var(--pb-danger, #b91c1c) 26%, #ffffff);
+      background: color-mix(in srgb, var(--pb-danger, #b91c1c) 8%, #ffffff); color: color-mix(in srgb, var(--pb-danger, #b91c1c) 84%, #000000);
+    }
+    .slraf-msg.is-warn {
+      border: 1px solid color-mix(in srgb, var(--pb-warning, #b45309) 30%, #ffffff);
+      background: color-mix(in srgb, var(--pb-warning, #b45309) 8%, #ffffff); color: color-mix(in srgb, var(--pb-warning, #b45309) 80%, #000000);
+    }
+    .slraf-stack { display: grid; gap: 1rem; min-width: 0; }
+
+    /* Ringkasan angka */
+    .slraf-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+    .slraf-stat { display: grid; align-content: start; gap: 0.125rem; min-width: 0; margin: 0; padding: 0.75rem 0.75rem 0.75rem 0; border-top: 1px solid var(--slrs-line); }
+    .slraf-stat:nth-child(even) { padding: 0.75rem 0 0.75rem 0.75rem; border-left: 1px solid var(--slrs-line); }
+    .slraf-stat-label { font-size: 0.75rem; line-height: 1.125rem; font-weight: 500; color: var(--slrs-muted); }
+    .slraf-stat-value { margin: 0; font-size: 1.125rem; line-height: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .slraf-stat-value.is-empty { font-size: 0.875rem; font-weight: 500; color: var(--slrs-muted); }
+    .slraf-stat-sub { font-size: 0.75rem; line-height: 1.125rem; font-weight: 400; color: var(--slrs-muted); }
+    .slraf-stats + .slraf-card-foot, .slraf-stats + .slraf-explain { margin-top: -0.75rem; }
+    .slraf-card-foot { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
+    .slraf-card-foot > button { width: 100%; }
+    .slraf-hint { font-size: 0.75rem; font-weight: 400; line-height: 1.5; color: var(--slrs-muted); }
+
+    /* Penjelasan yang bisa dibuka-tutup */
+    .slraf-explain { border-top: 1px solid var(--slrs-line); margin-bottom: -0.75rem; }
+    .slraf-explain > summary {
+      display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.5rem 0; list-style: none; cursor: pointer;
+      font-size: 0.8125rem; font-weight: 500; color: var(--slrs-ink);
+    }
+    .slraf-explain > summary::-webkit-details-marker { display: none; }
+    .slraf-explain > summary:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; border-radius: 0.5rem; }
+    .slraf-explain > summary > i { flex: none; color: var(--slrs-muted); font-size: 0.875rem; }
+    .slraf-explain > summary > .slraf-explain-chev { margin-left: auto; font-size: 0.75rem; transition: transform 0.15s ease; }
+    .slraf-explain[open] > summary > .slraf-explain-chev { transform: rotate(90deg); }
+    .slraf-explain-body { display: grid; gap: 0.5rem; padding: 0 0 1rem 1.375rem; font-size: 0.75rem; font-weight: 400; line-height: 1.55; color: var(--slrs-muted); }
+    .slraf-explain-body strong { font-weight: 600; color: var(--pb-text, #1c1917); }
+
+    /* Cari dan saring */
+    .slraf-tools { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
+    .slraf-search { position: relative; display: block; min-width: 0; }
+    .slraf-search > i { position: absolute; left: 0.875rem; top: 50%; transform: translateY(-50%); color: var(--slrs-muted); font-size: 0.8125rem; pointer-events: none; }
+    .slraf-search input {
+      width: 100%; min-height: 2.75rem; padding: 0.5rem 1rem 0.5rem 2.375rem; border-radius: 999px;
+      border: 1px solid var(--pb-form-border, #e7dccd); background: var(--pb-form-input-bg, #ffffff);
+      color: var(--pb-text, #1c1917); font-size: 0.8125rem; font-weight: 500; outline: none;
+    }
+    .slraf-search input::placeholder { color: var(--slrs-muted); font-weight: 400; }
+    .slraf-search input:focus { border-color: var(--pb-form-focus, #1e81b0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pb-form-focus, #1e81b0) 18%, transparent); }
+    .slraf-filters { display: grid; gap: 0.5rem; }
+    .slraf-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+    .slraf-chip {
+      flex: none; display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.5rem; padding: 0.25rem 0.875rem;
+      border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--pb-surface-card, #ffffff);
+      color: var(--pb-text, #1c1917); font-size: 0.75rem; font-weight: 500; cursor: pointer; white-space: nowrap;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .slraf-chip:hover { border-color: color-mix(in srgb, var(--slrs-c) 40%, var(--slrs-line)); }
+    .slraf-chip:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slraf-chip.is-active { border-color: var(--slrs-c); background: var(--slrs-tint); color: var(--slrs-ink); font-weight: 600; }
+    .slraf-chip-count { min-width: 1.25rem; padding: 0 0.375rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; line-height: 1.125rem; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
+    .slraf-chip.is-active .slraf-chip-count { background: #ffffff; }
+    .slraf-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+    .slraf-select { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.75rem; font-weight: 500; color: var(--slrs-muted); }
+    .slraf-select select {
+      width: 100%; min-width: 0; min-height: 2.5rem; padding: 0 0.75rem; border: 1px solid var(--slrs-line); border-radius: 999px;
+      background: var(--pb-surface-card, #ffffff); color: var(--pb-text, #1c1917); font-size: 0.8125rem; font-weight: 500;
+    }
+    .slraf-select select:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+
+    /* Daftar (marketing dan aturan khusus) */
+    .slraf-rows { display: grid; min-width: 0; container: slraf-rows / inline-size; }
+    .slraf-row { display: grid; gap: 0.5rem; min-width: 0; padding: 0.5rem 0 1rem; border-top: 1px solid var(--slrs-line); }
+    .slraf-row[hidden] { display: none; }
+    .slraf-row-main {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.125rem 0.75rem;
+      width: calc(100% + 1rem); min-width: 0; margin: 0 -0.5rem; padding: 0.5rem; border: 0; border-radius: 0.875rem;
+      background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.15s ease;
+    }
+    .slraf-row-main:hover { background: var(--slrs-soft); }
+    .slraf-row-main:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 0; }
+    .slraf-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
+    .slraf-row-name { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; overflow-wrap: anywhere; }
+    .slraf-row-sub { grid-column: 1; font-size: 0.75rem; line-height: 1.125rem; font-weight: 400; color: var(--slrs-muted); overflow-wrap: anywhere; }
+    .slraf-row-go { grid-column: 2; grid-row: 1 / span 2; color: var(--slrs-muted); font-size: 0.75rem; }
+    .slraf-row-link { display: flex; align-items: baseline; gap: 0.375rem; min-width: 0; margin: 0; font-family: var(--slrs-mono); font-size: 0.75rem; line-height: 1.125rem; font-weight: 500; color: var(--slrs-ink); }
+    .slraf-row-link > i { flex: none; font-size: 0.6875rem; color: var(--slrs-muted); }
+    .slraf-row-link > span { min-width: 0; overflow-wrap: anywhere; }
+    .slraf-row-link.is-empty { font-family: inherit; font-weight: 400; color: var(--slrs-muted); }
+    .slraf-row-stats { margin: 0; font-size: 0.75rem; line-height: 1.125rem; font-weight: 400; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
+    .slraf-row-stats strong { font-weight: 600; color: var(--pb-text, #1c1917); }
+    /* Tombol baris: di HP ikon di atas label dalam satu deret, bukan
+       tumpukan tombol lebar. */
+    .slraf-tools-row { display: grid; grid-template-columns: repeat(var(--slraf-n, 4), minmax(0, 1fr)); gap: 0.375rem; }
+    .slraf .slraf-tools-row > button {
+      flex-direction: column; gap: 0.25rem; min-width: 0; min-height: 3.25rem; padding: 0.375rem 0.125rem; border-radius: 0.75rem;
+      font-size: 0.6875rem; font-weight: 500; line-height: 1rem; white-space: nowrap;
+    }
+    .slraf .slraf-tools-row > button i { font-size: 0.875rem; }
+    .slraf .slraf-btn-danger { color: var(--pb-danger, #b91c1c); }
+
+    .slraf-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 1.75rem 0.5rem 2rem; text-align: center; border-top: 1px solid var(--slrs-line); }
+    .slraf-empty[hidden] { display: none; }
+    .slraf-empty-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 999px; background: var(--slrs-soft); color: var(--slrs-muted); font-size: 1.125rem; }
+    .slraf-empty-title { font-size: 0.875rem; font-weight: 600; }
+    .slraf-empty-text { max-width: 24rem; font-size: 0.75rem; font-weight: 400; line-height: 1.5; color: var(--slrs-muted); }
+    .slraf-empty > button { margin-top: 0.25rem; }
+    .slraf-loading { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
+
+    /* Pindah halaman daftar */
+    .slraf-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); font-size: 0.75rem; color: var(--slrs-muted); }
+    .slraf-pages[hidden] { display: none; }
+    .slraf-pager { display: flex; align-items: center; gap: 0.5rem; }
+    .slraf-pager-label { font-weight: 500; color: var(--pb-text, #1c1917); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .slraf-pages-size { display: inline-flex; align-items: center; gap: 0.5rem; }
+    .slraf-pages-size select {
+      min-height: 2.5rem; padding: 0 0.625rem; border: 1px solid var(--slrs-line); border-radius: 999px;
+      background: var(--pb-surface-card, #ffffff); color: var(--pb-text, #1c1917); font-size: 0.75rem;
+    }
+    .slraf .slraf-pager > button { min-width: 2.5rem; min-height: 2.5rem; padding: 0 0.75rem; }
+
+    /* Komisi Marketing: baris aturan khusus */
+    .slrafc-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.5rem; padding: 0.5rem 0; }
+    .slrafc-row .slraf-row-main { grid-template-columns: minmax(0, 1fr) auto; }
+    .slrafc-value { grid-column: 2; grid-row: 1; justify-self: end; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .slrafc-row .slraf-row-head { grid-column: 1; }
+    .slrafc-row .slraf-row-sub { grid-column: 1 / -1; }
+    .slraf .slrafc-row > .slraf-tools-row { display: block; }
+    .slraf .slrafc-row > .slraf-tools-row > button { width: 3.5rem; }
+
+    /* Modal */
+    .slraf-modal {
+      --slrs-c: var(--slr-header-start, #1e81b0);
+      --slrs-ink: color-mix(in srgb, var(--slrs-c) 74%, #000000);
+      --slrs-tint: color-mix(in srgb, var(--slrs-c) 10%, #ffffff);
+      --slrs-line: var(--pb-border, #e7dccd);
+      --slrs-muted: var(--pb-text-muted, #6f665e);
+      --slrs-soft: var(--pb-surface-muted, #faf4ed);
+      --slrs-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      display: grid; gap: 1rem; min-width: 0; color: var(--pb-text, #1c1917);
+      container: slraf-modal / inline-size;
+    }
+    .slraf-modal .slrs-btn-quiet { border-color: var(--slrs-line); background-color: var(--pb-surface-card, #ffffff); box-shadow: none; }
+    .slraf-modal .slrs-btn-quiet:hover { background-color: var(--slrs-soft); }
+    .slraf-modal .slrs-rows { margin-bottom: -0.75rem; }
+    .slraf-modal .slrs-value.is-mono { font-family: var(--slrs-mono); font-size: 0.8125rem; }
+    .slraf-id { display: grid; gap: 0.25rem; min-width: 0; padding: 0.875rem 1rem; border-radius: 1rem; background: var(--slrs-soft); }
+    .slraf-id-name { font-size: 1rem; line-height: 1.375rem; font-weight: 600; overflow-wrap: anywhere; }
+    .slraf-id-sub { font-size: 0.75rem; line-height: 1.125rem; font-weight: 400; color: var(--slrs-muted); overflow-wrap: anywhere; }
+    .slraf-id-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.5rem; margin-top: 0.25rem; }
+    .slraf-id-tags .slraf-hint { font-size: 0.6875rem; }
+    .slraf-detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+    .slraf-detail-actions > button { width: 100%; }
+    .slraf-detail-actions > button:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+
+    .slraf-form { display: grid; gap: 1.25rem; min-width: 0; }
+    .slraf-group { display: grid; gap: 0.75rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+    .slraf-group + .slraf-group { padding-top: 1rem; border-top: 1px solid var(--slrs-line); }
+    .slraf-group-title { padding: 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; }
+    .slraf-grid2 { display: grid; gap: 0.75rem; min-width: 0; }
+    .slraf-modal .slraf-field { display: grid; gap: 0.375rem; min-width: 0; font-size: 0.75rem; line-height: 1.125rem; font-weight: 500; color: var(--pb-text, #1c1917); }
+    .slraf-modal .slraf-input {
+      width: 100%; min-width: 0; min-height: 2.75rem; max-height: none; padding: 0.5rem 0.875rem; border-radius: 0.75rem;
+      border: 1px solid var(--pb-form-border, #e7dccd); background: var(--pb-form-input-bg, #ffffff);
+      color: var(--pb-text, #1c1917); font-size: 0.875rem; font-weight: 400; line-height: 1.25rem; outline: none; box-shadow: none;
+    }
+    .slraf-modal .slraf-input::placeholder { color: var(--slrs-muted); }
+    .slraf-modal .slraf-input:focus { border-color: var(--pb-form-focus, #1e81b0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pb-form-focus, #1e81b0) 18%, transparent); }
+    .slraf-modal .slraf-input.is-mono { font-family: var(--slrs-mono); font-size: 0.8125rem; }
+    .slraf-field-note { font-size: 0.75rem; font-weight: 400; line-height: 1.45; color: var(--slrs-muted); overflow-wrap: anywhere; }
+    .slraf-field-note .is-mono { font-family: var(--slrs-mono); color: var(--slrs-ink); }
+    .slraf-field-error { font-size: 0.75rem; font-weight: 500; line-height: 1.45; color: color-mix(in srgb, var(--pb-danger, #b91c1c) 84%, #000000); }
+    .slraf-pass { position: relative; display: block; min-width: 0; }
+    .slraf-modal .slraf-pass .slraf-input { padding-right: 3rem; }
+    .slraf-pass-toggle {
+      position: absolute; top: 50%; right: 0.25rem; transform: translateY(-50%); display: grid; place-items: center;
+      width: 2.5rem; height: 2.5rem; border: 0; border-radius: 0.625rem; background: none; color: var(--slrs-muted); cursor: pointer;
+    }
+    .slraf-pass-toggle:hover { background: var(--slrs-soft); color: var(--pb-text, #1c1917); }
+    .slraf-pass-toggle:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 0; }
+    .slraf-link-box { display: grid; gap: 0.5rem; padding: 0.75rem 1rem; border-radius: 0.875rem; background: var(--slrs-soft); }
+    .slraf-link-box-url { font-family: var(--slrs-mono); font-size: 0.75rem; font-weight: 500; color: var(--slrs-ink); overflow-wrap: anywhere; }
+    .slraf-link-box-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .slraf-modal-actions {
+      position: sticky; bottom: -1.25rem; z-index: 2; display: grid; gap: 0.5rem; margin: 0 -1.25rem -1.25rem; padding: 0.75rem 1.25rem 1rem;
+      border-top: 1px solid var(--slrs-line); background: color-mix(in srgb, var(--pb-surface-card, #ffffff) 94%, transparent);
+      backdrop-filter: blur(8px);
+    }
+    .slraf-modal-actions > button { width: 100%; }
+    .slraf-modal-actions.has-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    @container slrs (min-width: 560px) {
+      .slraf-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+      .slraf-head > button { width: auto; }
+    }
+    @container slrs-sec (min-width: 560px) {
+      .slraf-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .slraf-stat, .slraf-stat:nth-child(even) { padding: 0.75rem 1rem; border-left: 1px solid var(--slrs-line); }
+      .slraf-stat:first-child { padding-left: 0; border-left: 0; }
+      .slraf-card-foot { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+      .slraf-card-foot > button { width: auto; }
+      .slraf-filters { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+      .slraf-selects { grid-template-columns: repeat(2, minmax(9rem, 11rem)); }
+    }
+    @container slraf-rows (min-width: 560px) {
+      .slraf-row:not(.slrafc-row) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 1.25rem; align-items: center; }
+      .slraf-row:not(.slrafc-row) > .slraf-row-main { grid-row: 1 / span 2; }
+      .slraf-row:not(.slrafc-row) > .slraf-row-link { grid-column: 2; grid-row: 1; align-self: end; }
+      .slraf-row:not(.slrafc-row) > .slraf-row-stats { grid-column: 2; grid-row: 2; align-self: start; }
+      .slraf-row:not(.slrafc-row) > .slraf-tools-row { grid-column: 1 / -1; }
+      .slraf-tools-row { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+      .slraf .slraf-tools-row > button { flex-direction: row; gap: 0.375rem; min-height: 2.5rem; padding: 0 0.875rem; border-radius: 999px; font-size: 0.75rem; }
+      .slraf .slraf-tools-row > button i { font-size: 0.75rem; }
+      .slraf .slrafc-row > .slraf-tools-row > button { width: auto; }
+      .slrafc-row { padding: 0.375rem 0; column-gap: 1rem; }
+    }
+    /* Lebar: isi di kiri (nama, link, angka), tombol di kanan. */
+    @container slraf-rows (min-width: 900px) {
+      .slraf-row:not(.slrafc-row) { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0.25rem; }
+      .slraf-row:not(.slrafc-row) > .slraf-row-main { grid-column: 1; grid-row: 1; justify-self: start; width: auto; max-width: calc(100% + 1rem); padding-right: 0.75rem; }
+      .slraf-row:not(.slrafc-row) > .slraf-row-link { grid-column: 1; grid-row: 2; align-self: auto; }
+      .slraf-row:not(.slrafc-row) > .slraf-row-stats { grid-column: 1; grid-row: 3; align-self: auto; }
+      .slraf-row:not(.slrafc-row) > .slraf-tools-row { grid-column: 2; grid-row: 1 / span 3; align-self: center; flex-wrap: nowrap; }
+    }
+    @container slraf-modal (min-width: 520px) {
+      .slraf-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+      .slraf-detail-actions, .slraf-modal-actions, .slraf-modal-actions.has-two { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+      .slraf-detail-actions { justify-content: flex-start; }
+      .slraf-detail-actions > button, .slraf-modal-actions > button { width: auto; }
+    }
+    @media (min-width: 640px) {
+      .slraf-modal-actions { margin: 0 -1.5rem -1.25rem; padding: 0.75rem 1.5rem 1rem; }
+    }
+  `;
+  document.head.append(style);
+}
