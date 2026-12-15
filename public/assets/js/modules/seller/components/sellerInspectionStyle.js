@@ -38,8 +38,8 @@ export function ensureSellerInspectionStyle() {
     }
     .slri-alert-icon { flex: none; margin-top: 0.1rem; font-size: 0.9375rem; }
     .slri-alert-copy { display: grid; gap: 0.25rem; min-width: 0; flex: 1 1 14rem; }
-    .slri-alert-title { font-size: 0.8125rem; font-weight: 900; }
-    .slri-msg { padding: 0.75rem 1rem; border-radius: 1rem; font-size: 0.75rem; font-weight: 700; line-height: 1.5; }
+    .slri-alert-title { font-size: 0.8125rem; font-weight: 600; }
+    .slri-msg { padding: 0.75rem 1rem; border-radius: 1rem; font-size: 0.75rem; font-weight: 500; line-height: 1.5; }
     .slri-msg.is-notice {
       border: 1px solid color-mix(in srgb, var(--pb-success, #15803d) 26%, #ffffff);
       background: color-mix(in srgb, var(--pb-success, #15803d) 8%, #ffffff); color: color-mix(in srgb, var(--pb-success, #15803d) 84%, #000000);
@@ -56,7 +56,7 @@ export function ensureSellerInspectionStyle() {
       background: linear-gradient(90deg, var(--slrs-c), color-mix(in srgb, var(--pb-success, #15803d) 80%, var(--slrs-c)));
     }
     .slri-progress-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); }
-    .slri-progress-foot strong { color: var(--pb-text, #1c1917); font-weight: 800; }
+    .slri-progress-foot strong { color: var(--pb-text, #1c1917); font-weight: 600; }
 
     .slri-layout { display: grid; gap: 1rem; min-width: 0; align-items: start; }
 
@@ -75,13 +75,13 @@ export function ensureSellerInspectionStyle() {
     .slri-chip {
       flex: none; display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; padding: 0.375rem 0.75rem;
       border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--pb-surface-card, #ffffff);
-      color: var(--pb-text, #1c1917); font-size: 0.75rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+      color: var(--pb-text, #1c1917); font-size: 0.75rem; font-weight: 500; cursor: pointer; white-space: nowrap;
       transition: border-color 0.15s ease, background 0.15s ease;
     }
     .slri-chip:hover { border-color: color-mix(in srgb, var(--slrs-c) 40%, var(--slrs-line)); }
     .slri-chip:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
-    .slri-chip.is-active { border-color: var(--slrs-c); background: var(--slrs-tint); color: var(--slrs-ink); }
-    .slri-chip-count { min-width: 1.25rem; padding: 0.0625rem 0.375rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 800; text-align: center; }
+    .slri-chip.is-active { border-color: var(--slrs-c); background: var(--slrs-tint); color: var(--slrs-ink); font-weight: 600; }
+    .slri-chip-count { min-width: 1.25rem; padding: 0.0625rem 0.375rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; text-align: center; }
     .slri-chip.is-active .slri-chip-count { background: #ffffff; }
 
     /* Daftar mobil */
@@ -102,26 +102,26 @@ export function ensureSellerInspectionStyle() {
     .slri-car-icon.is-warn { background: color-mix(in srgb, var(--pb-warning, #b45309) 14%, #ffffff); color: color-mix(in srgb, var(--pb-warning, #b45309) 80%, #000000); }
     .slri-car-icon.is-ok { background: color-mix(in srgb, var(--pb-success, #15803d) 12%, #ffffff); color: color-mix(in srgb, var(--pb-success, #15803d) 85%, #000000); }
     .slri-car-copy { display: grid; gap: 0.1875rem; min-width: 0; }
-    .slri-car-title { font-size: 0.875rem; line-height: 1.35; font-weight: 900; overflow-wrap: anywhere; }
+    .slri-car-title { font-size: 0.875rem; line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
     .slri-car-meta { font-size: 0.75rem; font-weight: 600; line-height: 1.45; color: var(--slrs-muted); overflow-wrap: anywhere; }
     .slri-car-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-top: 0.25rem; }
-    .slri-tag { font-size: 0.6875rem; font-weight: 700; color: var(--slrs-muted); }
-    .slri-car-go { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--slrs-ink); font-size: 0.75rem; font-weight: 800; white-space: nowrap; }
+    .slri-tag { font-size: 0.6875rem; font-weight: 400; color: var(--slrs-muted); }
+    .slri-car-go { display: inline-flex; align-items: center; gap: 0.375rem; color: var(--slrs-ink); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
     .slri-car-go-label { display: none; }
     .slri-empty { display: grid; justify-items: center; gap: 0.5rem; padding: 1.5rem 0.5rem 2rem; text-align: center; border-top: 1px solid var(--slrs-line); }
     .slri-empty[hidden] { display: none; }
     .slri-empty-icon { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 999px; background: var(--slrs-soft); color: var(--slrs-muted); font-size: 1.125rem; }
-    .slri-empty-title { font-size: 0.875rem; font-weight: 900; }
+    .slri-empty-title { font-size: 0.875rem; font-weight: 600; }
     .slri-empty-text { max-width: 22rem; font-size: 0.75rem; font-weight: 500; line-height: 1.5; color: var(--slrs-muted); }
 
     /* Checklist showroom */
     .slri-cats { display: grid; margin: 0; padding: 0; list-style: none; }
     .slri-cat {
       display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
-      padding: 0.625rem 0; border-top: 1px solid var(--slrs-line); font-size: 0.8125rem; font-weight: 700;
+      padding: 0.625rem 0; border-top: 1px solid var(--slrs-line); font-size: 0.8125rem; font-weight: 500;
     }
     .slri-cat span:first-child { min-width: 0; overflow-wrap: anywhere; }
-    .slri-cat-count { flex: none; font-size: 0.6875rem; font-weight: 700; color: var(--slrs-muted); }
+    .slri-cat-count { flex: none; font-size: 0.6875rem; font-weight: 500; color: var(--slrs-muted); }
     .slri-master-foot { display: grid; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
     .slri-master-foot > button { width: 100%; }
 
@@ -140,7 +140,7 @@ export function ensureSellerInspectionStyle() {
     .slri-unit {
       display: grid; gap: 0.5rem; padding: 0.875rem 1rem; border-radius: 1rem; background: var(--slrs-soft);
     }
-    .slri-unit-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.75rem; font-weight: 700; color: var(--slrs-muted); }
+    .slri-unit-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.75rem; font-weight: 400; color: var(--slrs-muted); }
     .slri-unit-meta span { display: inline-flex; align-items: center; gap: 0.375rem; }
     .slri-unit-tags { display: flex; flex-wrap: wrap; gap: 0.375rem; }
     .slri-box {
@@ -148,9 +148,9 @@ export function ensureSellerInspectionStyle() {
       background: var(--pb-surface-card, #ffffff);
     }
     .slri-box-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; }
-    .slri-box-title { font-size: 0.9375rem; font-weight: 900; }
+    .slri-box-title { font-size: 0.9375rem; font-weight: 600; }
     .slri-box-note { font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); }
-    .slri-label { font-size: 0.75rem; font-weight: 800; }
+    .slri-label { font-size: 0.75rem; font-weight: 600; }
     .slri-field {
       width: 100%; min-width: 0; padding: 0.625rem 0.875rem; border-radius: 0.875rem; resize: vertical;
       border: 1px solid var(--pb-form-border, #e7dccd); background: var(--pb-form-input-bg, #ffffff);
@@ -161,13 +161,13 @@ export function ensureSellerInspectionStyle() {
     .slri-items { display: grid; }
     .slri-item { display: grid; gap: 0.5rem; padding: 0.875rem 0; border-top: 1px solid var(--slrs-line); }
     .slri-item:last-child { padding-bottom: 0; }
-    .slri-item-name { font-size: 0.8125rem; font-weight: 800; overflow-wrap: anywhere; }
+    .slri-item-name { font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
     .slri-item-desc { font-size: 0.75rem; font-weight: 500; line-height: 1.5; color: var(--slrs-muted); }
     .slri-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.375rem; }
     .slri-option {
       display: flex; align-items: center; gap: 0.5rem; min-width: 0; min-height: 2.5rem; padding: 0.375rem 0.75rem;
       border: 1px solid var(--slrs-line); border-radius: 0.75rem; background: var(--pb-surface-card, #ffffff);
-      font-size: 0.75rem; font-weight: 700; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
+      font-size: 0.75rem; font-weight: 500; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
     }
     .slri-option input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--slri-opt, var(--slrs-c)); }
     .slri-option:has(:focus-visible) { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
@@ -181,7 +181,7 @@ export function ensureSellerInspectionStyle() {
     }
     .slri-notes { display: grid; gap: 0.25rem; }
     .slri-notes .slri-field { field-sizing: content; min-height: 2.625rem; max-height: 10rem; }
-    .slri-notes-label { font-size: 0.6875rem; font-weight: 700; color: var(--slrs-muted); }
+    .slri-notes-label { font-size: 0.6875rem; font-weight: 500; color: var(--slrs-muted); }
     .slri-legacy { border-color: color-mix(in srgb, var(--pb-warning, #b45309) 30%, #ffffff); background: color-mix(in srgb, var(--pb-warning, #b45309) 6%, #ffffff); }
     .slri-legacy-item { display: grid; gap: 0.375rem; padding: 0.75rem 0; border-top: 1px solid color-mix(in srgb, var(--pb-warning, #b45309) 20%, #ffffff); }
     .slri-actions {
