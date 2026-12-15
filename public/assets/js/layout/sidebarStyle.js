@@ -44,20 +44,50 @@ export function ensureSidebarStyle() {
       --pbsb-muted: #64748b;
       --pbsb-line: #e8e3dc;
       --pbsb-focus: var(--pb-brand-primary, #1e81b0);
-      background: #ffffff;
+      /* Garis kanan digambar sebagai latar, bukan border, supaya bagian atas
+         (.pbsb-band) bisa menutupinya dan menyambung ke header tanpa sekat. */
+      background: linear-gradient(to left, var(--pbsb-line) 0 1px, #ffffff 1px 100%);
       color: var(--pbsb-ink);
-      border-right: 1px solid var(--pbsb-line);
-      padding: 18px 12px 24px;
+      /* Tanpa jarak atas: elemen sticky di wadah yang bisa digulir menempel di
+         bawah padding wadahnya, jadi .pbsb-band akan turun sejauh padding itu. */
+      padding: 0 12px 24px;
       scrollbar-width: thin;
       scrollbar-color: #d6dce5 transparent;
     }
     .pbsb--drawer {
-      border-right: 0;
+      background: #ffffff;
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
     }
     .pbsb::-webkit-scrollbar { width: 6px; }
     .pbsb::-webkit-scrollbar-thumb { background: #d6dce5; border-radius: 999px; }
     .pbsb::-webkit-scrollbar-track { background: transparent; }
+
+    /* Bagian atas sidebar: setinggi header aplikasi (--pb-app-header-h dari
+       appShell), latar dan garis bawahnya sama, jadi keduanya menyatu. Di
+       dasbor showroom berwarna, warnanya diatur showroomHeaderColor.js. */
+    .pbsb-band {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      isolation: isolate;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: var(--pb-app-header-h, 64px);
+      margin: 0 -12px 16px;
+      padding: 8px 16px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--pb-border, #e7dccd);
+    }
+    .pbsb-band::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--pb-shell-app-header, #ffffff);
+    }
+    .pbsb--rail .pbsb-band { justify-content: center; padding: 8px 0; }
 
     .pbsb-brand-name {
       margin: 0;

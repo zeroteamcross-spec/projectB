@@ -4,8 +4,9 @@
  * Satu warna dipilih seller di "Showroom Saya"; dari situ dibuat gradasi
  * (warna pilihan -> versi lebih gelap) seperti header bawaan. Dipakai di
  * header halaman pembeli/katalog showroom itu, dan di header atas dasbor
- * showroom. Sidebar dasbor tidak ikut: latarnya selalu putih
- * (layout/sidebarStyle.js). Kosong = tampilan bawaan, tidak ada yang diubah.
+ * showroom, termasuk bagian atas sidebar yang menyambung dengan header itu.
+ * Menu sidebar tetap berlatar putih (layout/sidebarStyle.js). Kosong =
+ * tampilan bawaan, tidak ada yang diubah.
  */
 
 export const DEFAULT_SHOWROOM_HEADER_COLOR = "#2d6d70";
@@ -100,10 +101,24 @@ function ensureSellerHeaderStyles() {
     html[data-slr-header] [data-ds="shell.app.header"] [data-shell-brand] strong {
       color: var(--slr-header-fg);
     }
-    /* Logo carlynk berwarna gelap; di atas header berwarna gelap dibuat
-       putih. Hanya di header: sidebar berlatar putih, logo di sana tetap
-       berwarna asli. Logo yang diunggah showroom selalu tampil apa adanya. */
-    html[data-slr-header="dark"] [data-ds="shell.app.header"] [data-shell-brand] img:not([data-brand-logo="showroom"]) {
+    /* Bagian atas sidebar menyambung header: warna awal gradasi header, jadi
+       tidak ada sambungan yang terlihat di batas keduanya. */
+    html[data-slr-header] [data-ds="shell.app.sidebar"] .pbsb-band {
+      border-bottom-color: transparent;
+      color: var(--slr-header-fg);
+    }
+    html[data-slr-header] [data-ds="shell.app.sidebar"] .pbsb-band::before {
+      background: var(--slr-header-start);
+    }
+    html[data-slr-header] [data-ds="shell.app.sidebar"] .pbsb-band .pbsb-brand-name,
+    html[data-slr-header] [data-ds="shell.app.sidebar"] .pbsb-band .pbsb-brand-tagline {
+      color: var(--slr-header-fg);
+    }
+    /* Logo carlynk berwarna gelap; di atas warna gelap (header dan bagian
+       atas sidebar) dibuat putih. Logo yang diunggah showroom selalu tampil
+       apa adanya. */
+    html[data-slr-header="dark"] [data-ds="shell.app.header"] [data-shell-brand] img:not([data-brand-logo="showroom"]),
+    html[data-slr-header="dark"] [data-ds="shell.app.sidebar"] .pbsb-band img:not([data-brand-logo="showroom"]) {
       filter: brightness(0) invert(1);
     }
   `;

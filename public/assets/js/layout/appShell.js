@@ -75,7 +75,26 @@ export class AppShell {
     this.mainNode = main;
     this.headerNode = header(this.store);
     main.append(this.headerNode, this.bannerHost, this.alertHost, this.content);
+    this.observeHeaderHeight();
     return main;
+  }
+
+  /**
+   * Bagian atas sidebar dibuat setinggi header supaya garis bawah keduanya
+   * segaris. Tingginya bisa berubah (mis. saat admin masuk sebagai user lain),
+   * jadi diukur terus, bukan ditulis tetap.
+   */
+  observeHeaderHeight() {
+    if (typeof ResizeObserver === "undefined" || !this.headerNode || !this.root) {
+      return;
+    }
+    this.headerResizeObserver = new ResizeObserver(() => {
+      const height = Math.round(this.headerNode.getBoundingClientRect().height);
+      if (height > 0) {
+        this.root.style.setProperty("--pb-app-header-h", `${height}px`);
+      }
+    });
+    this.headerResizeObserver.observe(this.headerNode);
   }
 
   contentOutlet() {
@@ -87,6 +106,7 @@ export class AppShell {
     this.mobileSidebarContentNode?.dispose?.();
     this.mobileSidebarNode?.dispose?.();
     this.headerNode?.dispose?.();
+    this.headerResizeObserver?.disconnect();
     this.backgroundVideoNode?.dispose?.();
     this.disposeSellerHeaderColor?.();
     this.unsubscribe?.();

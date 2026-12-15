@@ -1,7 +1,6 @@
 import { brandConfig } from "../theme/brandConfig.js";
 import { KELAS_GAMBAR_LOGO, renderBrandLockup } from "../theme/brandLockup.js";
 import { createIcon } from "../theme/iconRegistry.js";
-import { tw } from "../theme/tailwindClasses.js";
 import { applyDesignHook } from "../theme/designStudioHooks.js";
 import { adminMasterService } from "../modules/admin/services/adminMasterService.js";
 import { uiStore } from "../state/uiStore.js";
@@ -123,10 +122,10 @@ export function sidebar(store = null, options = {}) {
   applyDesignHook(aside, "shell.app.sidebar");
   aside.dataset.sidebarMode = mode;
 
+  // Bagian atas sidebar setinggi dan sewarna header aplikasi, jadi keduanya
+  // terbaca sebagai satu bilah di atas layar (lihat .pbsb-band).
   const brand = document.createElement("div");
-  brand.className = mode === "drawer"
-    ? "mb-[var(--pb-space-lg)] flex min-w-0 items-start justify-between gap-3"
-    : brandClassName(collapsed);
+  brand.className = "pbsb-band";
 
   const brandCopy = document.createElement("div");
   brandCopy.className = brandCopyClassName(collapsed);
@@ -174,10 +173,9 @@ export function sidebar(store = null, options = {}) {
   const syncBrand = () => {
     const collapsed = isSidebarCollapsed(store, mode);
     aside.className = mode === "drawer" ? drawerSidebarClassName() : desktopSidebarClassName(collapsed);
-    brand.className = mode === "drawer"
-      ? "mb-[var(--pb-space-lg)] flex min-w-0 items-start justify-between gap-3"
-      : brandClassName(collapsed);
-    brandCopy.className = mode === "drawer" ? "grid min-w-0 gap-1" : brandCopyClassName(collapsed);
+    // flex-1 di drawer: tanpa lebar pasti, logo SVG tanpa ukuran bawaan
+    // menyusut sampai 0 dan bagian atas drawer tampak kosong.
+    brandCopy.className = mode === "drawer" ? "grid min-w-0 flex-1 gap-1" : brandCopyClassName(collapsed);
     brandName.className = mode === "drawer" ? brandNameClassName(false) : brandNameClassName(collapsed);
     tagline.className = mode === "drawer" ? taglineClassName(false) : taglineClassName(collapsed);
     syncCompactToggle(compactToggle, collapsed);
@@ -263,12 +261,6 @@ function brandCopyClassName(collapsed = false) {
   return collapsed
     ? "grid w-full min-w-0 justify-items-center gap-1"
     : "grid w-full min-w-0 gap-1";
-}
-
-function brandClassName(collapsed = false) {
-  return collapsed
-    ? `${tw.layout.sidebarBrandBlock} justify-items-center`
-    : `${tw.layout.sidebarBrandBlock} justify-items-start`;
 }
 
 function brandNameClassName(collapsed = false) {
