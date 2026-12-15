@@ -3,6 +3,8 @@ import { Button } from "../../../ui/primitives/button.js";
 import { DataTable, DataTablePagination } from "../../../ui/composites/dataTable.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { planPriceView } from "../../../utils/planPrice.js";
+import { PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 
 export function AdminMasterPricingList({
   loading = false,
@@ -51,7 +53,7 @@ export function AdminMasterPricingList({
     icon,
     columns: [
       { label: "Paket", render: (plan) => planCell(plan) },
-      { label: "Harga", render: (plan) => textBlock("text-xs font-black text-gray-900", `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`) },
+      { label: "Harga", render: (plan) => priceCell(plan) },
       { label: "Batas Listing", render: (plan) => textBlock("text-xs text-gray-600", listingLimitLabel(plan)) },
       { label: "Fitur", render: (plan) => textBlock("text-xs text-gray-600", plan.features?.length ? plan.features.join(", ") : "-") },
       { label: "Status", render: (plan) => statusBadge(plan.status) },
@@ -63,14 +65,14 @@ export function AdminMasterPricingList({
     emptyTitle: "Paket harga belum tersedia",
     emptyDescription: "Tambahkan paket pertama supaya showroom bisa memilihnya saat mendaftar.",
     mobileCardTitle: (plan) => plan.name,
-    mobileCardSubtitle: (plan) => `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`,
+    mobileCardSubtitle: (plan) => priceText(plan),
     mobileCardBadges: (plan) => [
       statusBadge(plan.status),
       ...(plan.is_recommended ? [Badge({ label: "Rekomendasi", variant: "info" })] : []),
       ...(plan.allows_multi_branch ? [Badge({ label: "Multi-cabang", variant: "success" })] : []),
     ],
     mobilePrimaryFields: (plan) => [
-      { label: "Harga", value: `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}` },
+      { label: "Harga", value: priceText(plan) },
       { label: "Status", value: plan.status === "active" ? "Aktif" : "Nonaktif" },
     ],
     mobileDisclosureFields: (plan) => [
@@ -140,6 +142,27 @@ function statusBadge(status) {
 
 function listingLimitLabel(plan) {
   return plan.listing_limit ? `Maks ${plan.listing_limit} listing` : "Tanpa batas";
+}
+
+function priceLabel(plan) {
+  return `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`;
+}
+
+/** Teks satu baris untuk kartu mobile: harga dibayar, plus harga asli bila diskon. */
+function priceText(plan) {
+  const view = planPriceView(plan);
+  return view.hasDiscount ? `${priceLabel(plan)} (harga asli ${formatCurrency(view.originalPrice)})` : priceLabel(plan);
+}
+
+function priceCell(plan) {
+  const cell = document.createElement("div");
+  cell.className = "grid gap-1";
+  cell.append(textBlock("text-xs font-black text-gray-900", priceLabel(plan)));
+  const original = PlanOriginalPrice(plan);
+  if (original) {
+    cell.append(original);
+  }
+  return cell;
 }
 
 function textBlock(className, text) {

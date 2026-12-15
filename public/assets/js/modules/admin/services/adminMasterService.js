@@ -1,6 +1,7 @@
 import { normalizeCarBodyType } from "../../../core/carBodyTypes.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { iconRegistry } from "../../../theme/iconRegistry.js";
+import { normalizeOriginalPrice } from "../../../utils/planPrice.js";
 
 export const MASTER_BRANDS_KEY = "cars.brands";
 export const MASTER_SIDEBAR_KEY = "app.sidebar";
@@ -599,11 +600,14 @@ function normalizePlans(plans = []) {
   return plans.map((plan, index) => {
     const name = String(plan.name ?? "").trim();
     const slug = slugify(plan.slug || name || `plan-${index + 1}`);
+    const price = Math.max(0, Number(plan.price) || 0);
     const normalized = {
       id: String(plan.id || `plan_${Date.now()}_${index}`),
       slug,
       name,
-      price: Math.max(0, Number(plan.price) || 0),
+      price,
+      // Harga asli sebelum diskon, hanya untuk tampilan (utils/planPrice.js).
+      original_price: normalizeOriginalPrice(plan.original_price, price),
       billing_period: String(plan.billing_period ?? "").trim(),
       features: normalizePlanFeatures(plan.features),
       is_recommended: Boolean(plan.is_recommended),
@@ -730,6 +734,7 @@ function createEmptyPlan() {
     slug: "",
     name: "",
     price: 0,
+    original_price: null,
     billing_period: "/bulan",
     features: [],
     is_recommended: false,
@@ -825,6 +830,7 @@ function pricingSeed(id, name, price, billingPeriod, features = [], isRecommende
     slug: slugify(name),
     name,
     price,
+    original_price: null,
     billing_period: billingPeriod,
     features,
     is_recommended: isRecommended,

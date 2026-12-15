@@ -8,6 +8,7 @@ import { tw } from "../../../theme/tailwindClasses.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
 import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
@@ -737,7 +738,7 @@ function planCard(plan, state, actions, context) {
   price.className = "text-lg font-black text-[var(--pb-brand-secondary)]";
   price.textContent = `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`;
 
-  card.append(name, price);
+  card.append(...[name, PlanOriginalPrice(plan), price].filter(Boolean));
 
   if (plan.features?.length) {
     const list = document.createElement("ul");

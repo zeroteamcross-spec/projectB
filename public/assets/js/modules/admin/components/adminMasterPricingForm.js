@@ -2,6 +2,8 @@ import { Button } from "../../../ui/primitives/button.js";
 import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../services/adminMasterService.js";
+import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { planPriceView } from "../../../utils/planPrice.js";
 import {
   billingCycleEvery,
   billingCycleMonths,
@@ -51,7 +53,8 @@ export function AdminMasterPricingForm({
   fields.className = "grid items-start gap-4 md:grid-cols-2";
 
   const name = inputField("admstpr_plan_name_input", "name", "Nama paket", draft.name, "Contoh: Pro");
-  const price = inputField("admstpr_plan_price_input", "price", "Harga (Rp)", draft.price || "", "Contoh: 1500000", "number");
+  name.wrap.classList.add("md:col-span-2");
+  const prices = priceFields(draft);
   const billingPeriod = billingPeriodField(draft.billing_period);
   const listingLimit = inputField("admstpr_plan_listing_limit_input", "listing_limit", "Batas listing mobil (kosongkan = tanpa batas)", draft.listing_limit ?? "", "Contoh: 10", "number");
   listingLimit.input.min = "1";
@@ -64,7 +67,7 @@ export function AdminMasterPricingForm({
     ["active", "Aktif"],
     ["inactive", "Nonaktif"],
   ]);
-  fields.append(name.wrap, price.wrap, billingPeriod.wrap, listingLimit.wrap, staffLimit.wrap, status.wrap);
+  fields.append(name.wrap, prices.originalWrap, prices.discountWrap, billingPeriod.wrap, listingLimit.wrap, staffLimit.wrap, status.wrap);
 
   const recommendedWrap = document.createElement("label");
   recommendedWrap.className = "flex items-center gap-2 text-xs font-semibold text-gray-700";
@@ -135,7 +138,7 @@ export function AdminMasterPricingForm({
       ...draft,
       name: nameValue,
       slug: slugify(nameValue),
-      price: Math.max(0, Number(formData.get("price")) || 0),
+      ...prices.value(),
       billing_period: billingPeriod.value(),
       features: String(formData.get("features") ?? "").split("\n").map((line) => line.trim()).filter(Boolean),
       is_recommended: formData.get("is_recommended") === "on",
@@ -157,6 +160,75 @@ export function AdminMasterPricingForm({
   });
 
   return titipkanAksiModal(form, actions);
+}
+
+/**
+ * Harga asli + harga diskon (opsional). Yang disimpan sebagai `price` -- dan
+ * ditagihkan ke showroom, termasuk saat perpanjangan -- adalah harga diskon
+ * kalau diisi, selain itu harga asli. Harga asli disimpan di `original_price`
+ * hanya kalau ada diskon, untuk ditampilkan dicoret (utils/planPrice.js).
+ */
+function priceFields(draft) {
+  const view = planPriceView(draft);
+  const original = inputField(
+    "admstpr_plan_price_input",
+    "price",
+    "Harga asli (Rp)",
+    view.hasDiscount ? view.originalPrice : (draft.price || ""),
+    "Contoh: 1500000",
+    "number",
+  );
+  const discount = inputField(
+    "admstpr_plan_discount_price_input",
+    "discount_price",
+    "Harga diskon (Rp, opsional)",
+    view.hasDiscount ? view.price : "",
+    "Kosongkan bila tidak ada diskon",
+    "number",
+  );
+
+  const hint = document.createElement("span");
+  hint.id = "admstpr_plan_discount_price_hint";
+  hint.className = "block text-[11px] font-medium leading-5 text-gray-500";
+  discount.input.setAttribute("aria-describedby", hint.id);
+  discount.wrap.append(hint);
+
+  const read = () => {
+    const asli = Math.max(0, Number(original.input.value) || 0);
+    const raw = String(discount.input.value ?? "").trim();
+    return { asli, diskon: raw === "" ? null : Math.max(0, Math.trunc(Number(raw)) || 0) };
+  };
+  const sync = () => {
+    const { asli, diskon } = read();
+    if (diskon === null) {
+      discount.input.setCustomValidity("");
+      hint.textContent = "Tanpa diskon, showroom membayar harga asli.";
+      return;
+    }
+    if (diskon >= asli) {
+      const message = "Harga diskon harus lebih kecil dari harga asli.";
+      discount.input.setCustomValidity(message);
+      hint.textContent = message;
+      return;
+    }
+    discount.input.setCustomValidity("");
+    const { discountPercent } = planPriceView({ price: diskon, original_price: asli });
+    hint.textContent = `Showroom membayar ${formatCurrency(diskon)}${discountPercent >= 1 ? ` (hemat ${discountPercent}%)` : ""}, juga saat perpanjangan. Harga asli ${formatCurrency(asli)} tampil dicoret di kartu harga.`;
+  };
+  original.input.addEventListener("input", sync);
+  discount.input.addEventListener("input", sync);
+  sync();
+
+  return {
+    originalWrap: original.wrap,
+    discountWrap: discount.wrap,
+    value: () => {
+      const { asli, diskon } = read();
+      return diskon !== null && diskon < asli
+        ? { price: diskon, original_price: asli }
+        : { price: asli, original_price: null };
+    },
+  };
 }
 
 /**
@@ -214,7 +286,7 @@ function billingPeriodField(period) {
     custom.input.required = customOn;
     const months = readMonths();
     hint.textContent = months
-      ? `Harga di atas dibayar ${billingCycleEvery(months)}. Masa aktif ${billingCycleText(months)} dimulai saat pembayaran dikonfirmasi, lalu perpanjangannya juga ${billingCycleEvery(months)}. Showroom yang sudah memakai paket ini tidak ikut berubah.`
+      ? `Harga paket ditagih ${billingCycleEvery(months)}. Masa aktif ${billingCycleText(months)} dimulai saat pembayaran dikonfirmasi, lalu perpanjangannya juga ${billingCycleEvery(months)}. Showroom yang sudah memakai paket ini tidak ikut berubah.`
       : `Isi jumlah bulan dari 1 sampai ${MAX_BILLING_CYCLE_MONTHS}.`;
   };
 

@@ -6,6 +6,7 @@ import { Badge } from "../../../ui/primitives/badge.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -465,6 +466,10 @@ function planChangeCard(plan, showroom, state, actions) {
   }
   card.append(nameRow);
 
+  const originalPrice = PlanOriginalPrice(plan);
+  if (originalPrice) {
+    card.append(originalPrice);
+  }
   card.append(textNode("p", "text-sm font-black text-gray-900", `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`));
   card.append(textNode("p", "text-gray-600", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas"));
 
