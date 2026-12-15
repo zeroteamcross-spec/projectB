@@ -189,7 +189,7 @@ import{a as Y}from"./chunk-THTGZPTB.js";import{b as _e,c as ee,d as Xa,h as at,i
           <p class="ck-harga__nominal">${h(Ra(r.price))}</p>
           <p class="ck-harga__periode">${h(r.billing_period||"per bulan")}</p>
           ${Array.isArray(r.features)&&r.features.length?`<ul>${r.features.map(s=>`<li>${h(s)}</li>`).join("")}</ul>`:'<p class="ck-harga__kosong">Fitur paket dapat dilihat saat pendaftaran.</p>'}
-          <a class="ck-harga__pilih" href="${i}">Pilih Paket ${h(r.name)}</a>
+          <a class="ck-harga__pilih" href="${i}" aria-label="Pilih Paket ${h(r.name)}">Pilih Paket</a>
         </article>`}).join(""):'<p class="ck-harga__belum">Paket aktif sedang disiapkan. Hubungi tim Carlynk untuk informasi harga terbaru.</p>'}function zo(e,a,{loading:t=!1,error:n=!1}={}){let r=Ea(e,a,{loading:t,error:n});return`<section class="ck-harga" id="harga" aria-labelledby="ck_harga_title">
     <div class="ck-lajur">
       <div class="ck-harga__kepala">

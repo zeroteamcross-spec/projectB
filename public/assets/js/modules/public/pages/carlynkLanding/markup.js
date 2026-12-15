@@ -247,7 +247,7 @@ export function landingPricingCardsMarkup(plans, rute, { loading = false, error 
           ${Array.isArray(plan.features) && plan.features.length
             ? `<ul>${plan.features.map((feature) => `<li>${teks(feature)}</li>`).join("")}</ul>`
             : '<p class="ck-harga__kosong">Fitur paket dapat dilihat saat pendaftaran.</p>'}
-          <a class="ck-harga__pilih" href="${signupUrl}">Pilih Paket ${teks(plan.name)}</a>
+          <a class="ck-harga__pilih" href="${signupUrl}" aria-label="Pilih Paket ${teks(plan.name)}">Pilih Paket</a>
         </article>`;
       }).join("")
     : '<p class="ck-harga__belum">Paket aktif sedang disiapkan. Hubungi tim Carlynk untuk informasi harga terbaru.</p>';
