@@ -17,6 +17,7 @@ use App\Modules\MasterData\Services\MasterDataService;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
+use App\Modules\Showrooms\Support\BillingCycle;
 use Throwable;
 
 class ShowroomService
@@ -758,8 +759,8 @@ class ShowroomService
         $now = date('Y-m-d H:i:s');
         // Siklus berikutnya dihitung dari due date SEBELUMNYA (kalau ada),
         // bukan dari "sekarang" -- supaya tanggal jatuh tempo tetap di
-        // tanggal yang sama tiap bulan/tahun walau konfirmasinya telat
-        // beberapa hari, tidak makin bergeser tiap siklus.
+        // tanggal yang sama tiap siklus (1, 3, 6 bulan, setahun, dst) walau
+        // konfirmasinya telat beberapa hari, tidak makin bergeser.
         $anchor = $showroom['subscription_next_due_at'] ?? $showroom['subscription_confirmed_at'] ?? $now;
         $nextDueAt = $this->addBillingInterval($anchor, $showroom['selected_plan_billing_period'] ?? null);
 
@@ -1478,23 +1479,15 @@ class ShowroomService
     }
 
     /**
-     * Tanggal jatuh tempo berikutnya, dihitung dari $anchor + satu periode
-     * tagihan. selected_plan_billing_period nilainya bebas teks dari Master
-     * Harga ("/bulan", "/tahun", dst) -- cuma dicocokkan kata kuncinya di
-     * sini, default ke bulanan kalau tidak dikenali supaya tetap ada tanggal
-     * jatuh tempo daripada gagal diam-diam.
+     * Tanggal jatuh tempo berikutnya, dihitung dari $anchor + satu siklus
+     * paket. Siklusnya dibaca dari selected_plan_billing_period, snapshot
+     * teks periode Master Harga ("/bulan", "/3 bulan", "/6 bulan", "/tahun")
+     * -- lihat BillingCycle::months(). Jadi paket 6 bulan aktif 6 bulan
+     * setelah dibayar, dan tiap perpanjangannya juga 6 bulan.
      */
     private function addBillingInterval(string $anchor, ?string $billingPeriod): string
     {
-        $normalized = strtolower((string) $billingPeriod);
-        // VPS yang menjalankan aplikasi ini masih dapat memakai PHP 7.4;
-        // gunakan bentuk kompatibel ini agar konfirmasi paket tidak jatuh ke
-        // HTTP 500 hanya karena str_contains() baru tersedia di PHP 8.
-        $interval = strpos($normalized, 'tahun') !== false ? 'P1Y' : 'P1M';
-
-        $date = new \DateTimeImmutable($anchor);
-
-        return $date->add(new \DateInterval($interval))->format('Y-m-d H:i:s');
+        return BillingCycle::nextDueAt($anchor, $billingPeriod);
     }
 
     private function ensureSeller(array $user): void

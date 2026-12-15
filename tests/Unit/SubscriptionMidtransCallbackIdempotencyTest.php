@@ -28,6 +28,7 @@ class SubscriptionMidtransCallbackIdempotencyTest extends TestCase
         $this->newVirtualAccountForRenewalIsProcessed();
         $this->legacyRowWithStalePaidMarkIsProcessedOnce();
         $this->proofOpensOnlyForTheOwnerAndAdmins();
+        $this->sixMonthPlanActivatesAndRenewsEverySixMonths();
     }
 
     private function proofOpensOnlyForTheOwnerAndAdmins(): void
@@ -123,6 +124,43 @@ class SubscriptionMidtransCallbackIdempotencyTest extends TestCase
         $this->assertSame(true, $renewal['processed'], 'Paying a renewal VA must still be processed.');
         $this->assertSame(2, $this->historyCount($pdo));
         $this->assertTrue($this->column($pdo, 'subscription_next_due_at') > $dueAfterFirst, 'The renewal extends the plan once more.');
+    }
+
+    /**
+     * Paket dari Master Harga dengan periode "/6 bulan": pembayaran pertama
+     * memberi masa aktif 6 bulan, dan perpanjangan berikutnya menambah 6 bulan
+     * lagi dari jatuh tempo sebelumnya (bukan 1 bulan seperti paket bulanan).
+     */
+    private function sixMonthPlanActivatesAndRenewsEverySixMonths(): void
+    {
+        [$pdo, $service, $repository] = $this->fixture();
+        $firstOrder = $this->orderId(time() - 120);
+        $this->insertShowroom($pdo, $firstOrder, null, null);
+        $pdo->exec("UPDATE showrooms SET selected_plan_name = 'Promo 6 Bulan', selected_plan_price = 600000,
+            selected_plan_billing_period = '/6 bulan' WHERE id = 1");
+
+        $service->handleSubscriptionMidtransCallback($this->settlement($firstOrder));
+        $confirmedAt = (string) $this->column($pdo, 'subscription_confirmed_at');
+        $firstDue = (string) $this->column($pdo, 'subscription_next_due_at');
+        $this->assertSame($this->plusMonths($confirmedAt, 6), $firstDue, 'The first payment of a 6-month plan gives 6 months.');
+
+        $renewalOrder = $this->orderId(time() - 30);
+        $repository->updateSubscriptionMidtransCharge(1, [
+            'subscription_midtrans_order_id' => $renewalOrder,
+            'subscription_midtrans_transaction_id' => null,
+            'subscription_midtrans_payment_data' => '{"bank":"bca","va_number":"123"}',
+            'subscription_midtrans_expires_at' => date('Y-m-d H:i:s', strtotime('+1 day')),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        $service->handleSubscriptionMidtransCallback($this->settlement($renewalOrder));
+
+        $this->assertSame($this->plusMonths($firstDue, 6), (string) $this->column($pdo, 'subscription_next_due_at'), 'A renewal adds another 6 months.');
+        $this->assertSame('/6 bulan', $pdo->query('SELECT plan_billing_period FROM showroom_subscription_payments ORDER BY id DESC LIMIT 1')->fetchColumn());
+    }
+
+    private function plusMonths(string $dateTime, int $months): string
+    {
+        return (new \DateTimeImmutable($dateTime))->add(new \DateInterval('P' . $months . 'M'))->format('Y-m-d H:i:s');
     }
 
     private function legacyRowWithStalePaidMarkIsProcessedOnce(): void

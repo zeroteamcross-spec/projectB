@@ -2,24 +2,25 @@ import { Button } from "../../../ui/primitives/button.js";
 import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../services/adminMasterService.js";
+import {
+  billingCycleEvery,
+  billingCycleMonths,
+  billingCycleText,
+  billingPeriodLabel,
+  MAX_BILLING_CYCLE_MONTHS,
+} from "../../../utils/billingCycle.js";
 
-// Server hanya mengenal dua siklus tagihan: kata "tahun" di periode = jatuh
-// tempo maju 1 tahun, selain itu maju 1 bulan (ShowroomService::
-// addBillingInterval). Nilai yang disimpan tetap teks "/bulan" atau "/tahun"
-// karena teks ini juga ditampilkan di belakang harga ("Rp 500.000 /bulan").
+// Periode disimpan sebagai teks ("/bulan", "/6 bulan", "/tahun") karena teks
+// yang sama tampil di belakang harga ("Rp 600.000 /6 bulan"). Server membaca
+// jumlah bulannya dari teks ini untuk masa aktif dan jatuh tempo perpanjangan
+// (BillingCycle::months), jadi teksnya selalu dibuat dari pilihan di sini.
 const BILLING_PERIOD_OPTIONS = [
   ["/bulan", "Per bulan"],
+  ["/3 bulan", "Per 3 bulan"],
+  ["/6 bulan", "Per 6 bulan"],
   ["/tahun", "Per tahun"],
 ];
-const BILLING_PERIOD_HINTS = {
-  "/bulan": "Harga di atas dibayar setiap bulan. Setiap kali pembayaran dikonfirmasi, jatuh tempo berikutnya maju 1 bulan.",
-  "/tahun": "Harga di atas dibayar sekali setahun. Setiap kali pembayaran dikonfirmasi, jatuh tempo berikutnya maju 1 tahun.",
-};
-
-/** Nilai lama yang diketik bebas dipetakan sama seperti server membacanya. */
-function normalizeBillingPeriod(value) {
-  return String(value ?? "").toLowerCase().includes("tahun") ? "/tahun" : "/bulan";
-}
+const CUSTOM_BILLING_PERIOD = "lainnya";
 
 export function AdminMasterPricingForm({
   plan = null,
@@ -45,27 +46,13 @@ export function AdminMasterPricingForm({
 
   const fields = document.createElement("section");
   fields.id = "admstpr_form_fields_section";
-  fields.className = "grid gap-4 md:grid-cols-2";
+  // items-start: kolom Periode bisa lebih tinggi (jumlah bulan + keterangan);
+  // kolom di sebelahnya tidak ikut memanjang.
+  fields.className = "grid items-start gap-4 md:grid-cols-2";
 
   const name = inputField("admstpr_plan_name_input", "name", "Nama paket", draft.name, "Contoh: Pro");
   const price = inputField("admstpr_plan_price_input", "price", "Harga (Rp)", draft.price || "", "Contoh: 1500000", "number");
-  const billingPeriod = selectField(
-    "admstpr_plan_billing_period_input",
-    "billing_period",
-    "Periode tagihan",
-    normalizeBillingPeriod(draft.billing_period),
-    BILLING_PERIOD_OPTIONS,
-  );
-  const billingPeriodHint = document.createElement("span");
-  billingPeriodHint.id = "admstpr_plan_billing_period_hint";
-  billingPeriodHint.className = "block text-[11px] font-medium leading-5 text-gray-500";
-  const syncBillingPeriodHint = () => {
-    billingPeriodHint.textContent = `${BILLING_PERIOD_HINTS[billingPeriod.select.value] ?? ""} Showroom yang sudah memakai paket ini tidak ikut berubah.`;
-  };
-  syncBillingPeriodHint();
-  billingPeriod.select.setAttribute("aria-describedby", billingPeriodHint.id);
-  billingPeriod.select.addEventListener("change", syncBillingPeriodHint);
-  billingPeriod.wrap.append(billingPeriodHint);
+  const billingPeriod = billingPeriodField(draft.billing_period);
   const listingLimit = inputField("admstpr_plan_listing_limit_input", "listing_limit", "Batas listing mobil (kosongkan = tanpa batas)", draft.listing_limit ?? "", "Contoh: 10", "number");
   listingLimit.input.min = "1";
   const staffLimit = inputField("admstpr_plan_staff_limit_input", "staff_limit", "Batas akun staf (0 = fitur staf nonaktif)", draft.staff_limit ?? 0, "Contoh: 3", "number");
@@ -149,7 +136,7 @@ export function AdminMasterPricingForm({
       name: nameValue,
       slug: slugify(nameValue),
       price: Math.max(0, Number(formData.get("price")) || 0),
-      billing_period: normalizeBillingPeriod(formData.get("billing_period")),
+      billing_period: billingPeriod.value(),
       features: String(formData.get("features") ?? "").split("\n").map((line) => line.trim()).filter(Boolean),
       is_recommended: formData.get("is_recommended") === "on",
       allows_multi_branch: formData.get("allows_multi_branch") === "on",
@@ -170,6 +157,86 @@ export function AdminMasterPricingForm({
   });
 
   return titipkanAksiModal(form, actions);
+}
+
+/**
+ * Pilihan periode umum, plus "Jumlah bulan lain" untuk siklus bebas (mis. 2,
+ * 18 atau 24 bulan). Teks lama yang dulu diketik bebas dibaca sama seperti
+ * server membacanya, lalu disimpan ulang dalam bentuk baku.
+ */
+function billingPeriodField(period) {
+  const initialMonths = Math.min(billingCycleMonths(period), MAX_BILLING_CYCLE_MONTHS);
+  const preset = BILLING_PERIOD_OPTIONS.find(([value]) => billingCycleMonths(value) === initialMonths);
+
+  const wrap = document.createElement("div");
+  wrap.id = "admstpr_plan_billing_period_field";
+  wrap.className = "grid content-start gap-2";
+
+  const choice = selectField(
+    "admstpr_plan_billing_period_input",
+    "billing_period",
+    "Periode tagihan",
+    preset ? preset[0] : CUSTOM_BILLING_PERIOD,
+    [...BILLING_PERIOD_OPTIONS, [CUSTOM_BILLING_PERIOD, "Jumlah bulan lain"]],
+  );
+  const custom = inputField(
+    "admstpr_plan_billing_months_input",
+    "billing_months",
+    `Jumlah bulan per periode (1-${MAX_BILLING_CYCLE_MONTHS})`,
+    initialMonths,
+    "Contoh: 18",
+    "number",
+  );
+  custom.input.min = "1";
+  custom.input.max = String(MAX_BILLING_CYCLE_MONTHS);
+  custom.input.step = "1";
+  custom.input.inputMode = "numeric";
+
+  const hint = document.createElement("span");
+  hint.id = "admstpr_plan_billing_period_hint";
+  hint.className = "block text-[11px] font-medium leading-5 text-gray-500";
+  choice.select.setAttribute("aria-describedby", hint.id);
+  custom.input.setAttribute("aria-describedby", hint.id);
+
+  const isCustom = () => choice.select.value === CUSTOM_BILLING_PERIOD;
+  const readMonths = () => {
+    if (!isCustom()) {
+      return billingCycleMonths(choice.select.value);
+    }
+    const n = Math.trunc(Number(custom.input.value));
+    return Number.isFinite(n) && n >= 1 && n <= MAX_BILLING_CYCLE_MONTHS ? n : null;
+  };
+  const sync = () => {
+    const customOn = isCustom();
+    custom.wrap.classList.toggle("hidden", !customOn);
+    // Kolom yang tersembunyi tidak boleh ikut menahan simpan.
+    custom.input.disabled = !customOn;
+    custom.input.required = customOn;
+    const months = readMonths();
+    hint.textContent = months
+      ? `Harga di atas dibayar ${billingCycleEvery(months)}. Masa aktif ${billingCycleText(months)} dimulai saat pembayaran dikonfirmasi, lalu perpanjangannya juga ${billingCycleEvery(months)}. Showroom yang sudah memakai paket ini tidak ikut berubah.`
+      : `Isi jumlah bulan dari 1 sampai ${MAX_BILLING_CYCLE_MONTHS}.`;
+  };
+
+  let lastPresetMonths = initialMonths;
+  choice.select.addEventListener("change", () => {
+    if (isCustom()) {
+      // Mulai dari periode yang tadi dipilih, bukan kolom kosong.
+      custom.input.value = String(lastPresetMonths);
+    } else {
+      lastPresetMonths = billingCycleMonths(choice.select.value);
+    }
+    sync();
+  });
+  custom.input.addEventListener("input", sync);
+  sync();
+
+  wrap.append(choice.wrap, custom.wrap, hint);
+  return {
+    wrap,
+    /** Teks baku yang disimpan, mis. "/6 bulan" atau "/tahun". */
+    value: () => billingPeriodLabel(readMonths() ?? 1),
+  };
 }
 
 function inputField(id, name, label, value, placeholder, type = "text") {

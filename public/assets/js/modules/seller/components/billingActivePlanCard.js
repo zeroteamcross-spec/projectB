@@ -1,6 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { parseServerDateTime, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { billingCycleMonths, billingCycleText } from "../../../utils/billingCycle.js";
 
 const STYLE_ID = "slrbil_plan_style";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -15,9 +16,9 @@ const AUTO_SUSPEND_GRACE_DAYS = 14;
 /**
  * Kartu "Paket aktif" di halaman Langganan showroom. Hanya tampilan, dari
  * data showroom yang sudah dimuat halaman (selected_plan_*,
- * subscription_*). Masa aktif dihitung seperti server
- * (ShowroomService::addBillingInterval): satu bulan, atau satu tahun bila
- * periode tagihannya memuat kata "tahun", sampai subscription_next_due_at.
+ * subscription_*). Masa aktif dihitung seperti server (BillingCycle::months):
+ * satu siklus paket ("/bulan", "/3 bulan", "/6 bulan", "/tahun") sampai
+ * subscription_next_due_at.
  */
 export function BillingActivePlanCard({ showroom, pricingMaster }) {
   ensureStyle();
@@ -27,7 +28,7 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
   const dueAt = parseServerDateTime(showroom.subscription_next_due_at);
   const isDue = Boolean(showroom.subscription_is_due) || Boolean(dueAt && dueAt <= now);
   const activeNow = Boolean(dueAt && !isDue && ["paid", "pending_verification", "rejected"].includes(status));
-  const yearly = String(showroom.selected_plan_billing_period ?? "").toLowerCase().includes("tahun");
+  const cycleMonths = billingCycleMonths(showroom.selected_plan_billing_period);
   const vaState = subscriptionVaState(showroom, now.getTime());
   const state = planState(status, isDue, vaState);
 
@@ -60,7 +61,7 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
   if (unpaid) {
     body.append(unpaid);
   }
-  body.append(periodBlock({ dueAt, isDue, activeNow, yearly, now, status, inactive: showroom.is_active === false }));
+  body.append(periodBlock({ dueAt, isDue, activeNow, cycleMonths, now, status, inactive: showroom.is_active === false }));
 
   notes(showroom, status).forEach((note) => body.append(note));
   body.append(facts(showroom, vaState));
@@ -132,12 +133,12 @@ function unpaidNotice(showroom, { status, isDue, vaState }) {
   return notice;
 }
 
-function periodBlock({ dueAt, isDue, activeNow, yearly, now, status, inactive }) {
+function periodBlock({ dueAt, isDue, activeNow, cycleMonths, now, status, inactive }) {
   const block = document.createElement("div");
   block.id = "slrbil_active_period";
   block.className = "slrbil-period";
 
-  const length = yearly ? "1 tahun" : "1 bulan";
+  const length = billingCycleText(cycleMonths);
 
   if (!dueAt) {
     block.classList.add("is-empty");
@@ -150,7 +151,7 @@ function periodBlock({ dueAt, isDue, activeNow, yearly, now, status, inactive })
     return block;
   }
 
-  const startAt = minusPeriod(dueAt, yearly);
+  const startAt = minusPeriod(dueAt, cycleMonths);
   const grid = document.createElement("div");
   grid.className = "slrbil-period-grid";
 
@@ -280,14 +281,10 @@ function iconTile(icon) {
   return tile;
 }
 
-function minusPeriod(date, yearly) {
+function minusPeriod(date, months) {
   const start = new Date(date.getTime());
   const day = start.getDate();
-  if (yearly) {
-    start.setFullYear(start.getFullYear() - 1);
-  } else {
-    start.setMonth(start.getMonth() - 1);
-  }
+  start.setMonth(start.getMonth() - months);
   if (start.getDate() !== day) {
     start.setDate(0);
   }
