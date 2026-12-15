@@ -203,8 +203,8 @@ function appendFooterLink(actions, context, options) {
 /**
  * footerLink ber-variant "button" (login showroom /{slug}/login dan
  * /google-login/buyer, lihat public.showroom.buyer-login di
- * modules/public/routes.js dan auth/routes.js): tautan kembali di atas
- * formulir, sama posisinya dengan "Kembali ke beranda" di halaman login lain.
+ * modules/public/routes.js dan auth/routes.js): tautan kembali ke katalog di
+ * atas formulir. Halaman login peran lain sengaja tanpa tautan kembali.
  */
 function backLink(context, footerLink) {
   if (!footerLink?.path || footerLink.variant !== "button") {

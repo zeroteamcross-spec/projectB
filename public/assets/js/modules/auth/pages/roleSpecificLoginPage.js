@@ -6,7 +6,6 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { roleSpecificLoginService } from "../services/roleSpecificLoginService.js";
 import { emailVerificationFromError } from "../services/emailVerificationService.js";
 import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
-import { hostForRole, currentHost } from "../../../core/roleHosts.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
 import { AuthSplitLayout, authField, authHeading, authMessage, authSubmitButton } from "../components/authSplitLayout.js";
 
@@ -143,33 +142,11 @@ function render(root, context, config, state) {
 
   const frame = AuthSplitLayout({
     id: `role_login_${config.slug}_frame`,
-    back: backToLanding(context.router),
     content: [content],
     enter: !state.entered,
   });
   state.entered = true;
   root.replaceChildren(frame);
-}
-
-// Host peran (showroom/app/marketing/admin) tidak melayani halaman landing
-// publik ("/") -- domainRouteGuard akan melempar path itu balik ke halaman
-// dashboard/login perannya sendiri begitu di-render, bukan ke landing yang
-// sebenarnya. Jadi dari host peran, tombol ini harus benar-benar pindah host
-// ke domain utama, bukan sekadar router.navigate("/") yang cuma pushState di
-// host yang sama.
-function backToLanding(router) {
-  return {
-    id: "role_login_back_landing_button",
-    label: "Kembali ke beranda",
-    onClick: () => {
-      const defaultHost = hostForRole("default");
-      if (defaultHost && defaultHost !== currentHost()) {
-        window.location.href = `${window.location.protocol}//${defaultHost}/`;
-        return;
-      }
-      router.navigate("/");
-    },
-  };
 }
 
 function loginPanel({ config, isSubmitting, error, fieldErrors, identifier, onSubmit }) {
