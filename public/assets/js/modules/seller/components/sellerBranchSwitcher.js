@@ -1,6 +1,6 @@
 import { Button } from "../../../ui/primitives/button.js";
-import { Badge } from "../../../ui/primitives/badge.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 
@@ -20,7 +20,7 @@ import { activeShowroom } from "../state/activeShowroom.js";
 export function SellerBranchSwitcher() {
   const root = document.createElement("div");
   root.id = "slrbrn_switcher_section";
-  root.className = "grid gap-3";
+  root.className = "grid min-w-0";
 
   let branches = [];
   let loaded = false;
@@ -51,21 +51,17 @@ export function SellerBranchSwitcher() {
 
     const activeId = activeShowroom.id() ?? branches[0].id;
 
-    const card = document.createElement("section");
-    card.id = "slrbrn_switcher_card";
-    card.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-sm";
-
-    const heading = document.createElement("div");
-    heading.className = "flex flex-wrap items-center justify-between gap-2";
-    heading.append(
-      textNode("h2", "text-sm font-black text-gray-950", "Cabang Showroom"),
-      Badge({ label: `${branches.length} cabang`, variant: "info" }),
-    );
-    card.append(heading);
+    const { card: frame, body: card } = ShowroomSectionCard({
+      id: "slrbrn_switcher_card",
+      icon: "sitemap",
+      title: "Cabang Showroom",
+      note: "Pilih cabang yang ingin Anda kelola.",
+      aside: ShowroomPill(`${branches.length} cabang`),
+    });
 
     const grid = document.createElement("div");
     grid.id = "slrbrn_branch_list";
-    grid.className = "grid gap-2 sm:grid-cols-2";
+    grid.className = "slrs-branches";
     grid.append(...branches.map((branch) => branchCard(branch, activeId)));
     card.append(grid);
 
@@ -77,12 +73,15 @@ export function SellerBranchSwitcher() {
     });
     addButton.id = "slrbrn_add_branch_button";
     addButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
-    card.append(
+    const addRow = document.createElement("div");
+    addRow.className = "slrs-branch-add";
+    addRow.append(
       addButton,
-      textNode("p", "text-[10px] text-gray-500", "Upgrade ke paket yang mendukung multi-cabang untuk menambah cabang baru."),
+      textNode("p", "slrs-hint", "Upgrade ke paket yang mendukung multi-cabang untuk menambah cabang baru."),
     );
+    card.append(addRow);
 
-    root.append(card);
+    root.append(frame);
   }
 
   function branchCard(branch, activeId) {
@@ -91,17 +90,20 @@ export function SellerBranchSwitcher() {
     const card = document.createElement("button");
     card.type = "button";
     card.id = `slrbrn_branch_card_${branch.id}`;
-    card.className = [
-      "grid gap-1 rounded-2xl border p-3 text-left text-xs transition",
-      isActive
-        ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_6%,white)]"
-        : "border-[var(--pb-card-border)] bg-gray-50 hover:border-[color-mix(in_srgb,var(--pb-brand-primary)_35%,var(--pb-card-border))]",
-    ].join(" ");
-    card.append(textNode("p", "font-black text-gray-950", branch.name || `Showroom #${branch.id}`));
-    card.append(textNode("p", "text-gray-500", branch.slug || "-"));
+    card.className = isActive ? "slrs-branch is-active" : "slrs-branch";
     if (isActive) {
-      card.append(Badge({ label: "Sedang dikelola", variant: "success" }));
+      card.setAttribute("aria-current", "true");
     }
+    card.append(textNode("p", "slrs-branch-name", branch.name || `Showroom #${branch.id}`));
+    if (isActive) {
+      card.append(ShowroomPill("Sedang dikelola", "ok"));
+    } else {
+      const go = document.createElement("span");
+      go.className = "slrs-branch-go";
+      go.append(createIcon("chevronRight"));
+      card.append(go);
+    }
+    card.append(textNode("p", "slrs-branch-slug", branch.slug || "-"));
 
     card.addEventListener("click", () => {
       if (isActive) {

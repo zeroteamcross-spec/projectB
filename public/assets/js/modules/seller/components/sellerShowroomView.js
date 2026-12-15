@@ -1,140 +1,370 @@
-import { Badge } from "../../../ui/primitives/badge.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
-import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { hostForRole } from "../../../core/roleHosts.js";
+import { SHOWROOM_HEADER_COLOR_PRESETS, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
-const FIELDS = [
-  { key: "name", label: "Nama showroom", icon: "showroom" },
-  { key: "public_url", label: "Halaman publik", icon: "link", wide: true },
-  { key: "address", label: "Alamat", icon: "location", wide: true },
-  { key: "phone_number", label: "Nomor telepon", icon: "phone" },
-  { key: "bank_type", label: "Bank", icon: "bank" },
-  { key: "bank_account_number", label: "Nomor rekening", icon: "creditCard" },
-  { key: "bank_account_name", label: "Atas nama rekening", icon: "idCard" },
-];
+const STYLE_ID = "slrs_showroom_style";
 
-export function SellerShowroomView({ showroom = null, onEdit = null } = {}) {
+/**
+ * Isi halaman "Showroom Saya": kartu utama showroom lalu kartu-kartu data.
+ *
+ * Hanya tampilan. Aksi Edit dan semua penyimpanan tetap di showroomPage.js.
+ * Gayanya sama dengan "Profil Saya" (showroomProfileView.js) dan mengikuti
+ * warna header showroom (--slr-header-*, lihat theme/showroomHeaderColor.js);
+ * showroom yang belum memilih warna memakai biru bawaan.
+ *
+ * extraCards: kartu tambahan dari halaman (Domain Custom) yang ikut masuk
+ * grid kartu data, supaya tata letaknya satu alur.
+ */
+export function SellerShowroomView({ showroom = null, onEdit = null, extraCards = [] } = {}) {
+  ensureShowroomPageStyle();
+
   if (!showroom) {
-    const wrap = document.createElement("section");
-    wrap.id = "slrsr_empty_section";
-    wrap.className = "grid gap-4 rounded-[2rem] border border-dashed border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.78))] p-5 shadow-[var(--pb-shadow-card)] sm:p-6";
-    const action = document.createElement("section");
-    action.id = "slrsr_empty_actions_section";
-    action.className = "flex justify-center";
-    const createButton = Button({ label: "Buat showroom", onClick: onEdit });
-    createButton.id = "slrsr_create_showroom_button";
-    createButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
-    action.append(createButton);
-    wrap.append(
-      EmptyState({
-        title: "Showroom belum tersedia",
-        description: "Lengkapi profil showroom agar showroom bisa mengelola listing dan transaksi dengan jelas.",
-      }),
-      action
-    );
-    return wrap;
+    return emptyView(onEdit);
   }
 
-  const section = document.createElement("section");
-  section.id = "slrsr_view_section";
-  section.className = "grid gap-5 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/86 p-5 shadow-[0_22px_70px_rgba(15,23,42,0.09)] backdrop-blur-xl transition duration-150 sm:p-6";
-  section.dataset.ds = "seller.showroom.view";
+  const view = document.createElement("section");
+  view.id = "slrsr_view_section";
+  view.className = "slrs-view";
+  view.dataset.ds = "seller.showroom.view";
 
   if (showroom.is_active === false) {
-    const warning = document.createElement("section");
-    warning.id = "slrsr_deactivated_notice_section";
-    warning.className = "grid gap-1 rounded-[1.25rem] border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs leading-6 text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-    const warningTitle = document.createElement("p");
-    warningTitle.className = "font-black";
-    warningTitle.textContent = "Showroom Anda dinonaktifkan admin";
-    warning.append(warningTitle);
-    if (showroom.deactivated_reason) {
-      const warningBody = document.createElement("p");
-      warningBody.textContent = `Alasan: ${showroom.deactivated_reason}`;
-      warning.append(warningBody);
-    }
-    const warningHint = document.createElement("p");
-    warningHint.textContent = "Halaman showroom publik dan katalog mobil Anda untuk sementara menampilkan halaman maintenance ke buyer. Hubungi admin untuk mengaktifkannya kembali.";
-    warning.append(warningHint);
-    section.append(warning);
+    view.append(deactivatedNotice(showroom));
   }
 
-  const header = document.createElement("section");
-  header.id = "slrsr_view_header_section";
-  header.className = "flex flex-col gap-3 border-b border-[var(--pb-card-border)] pb-5 sm:flex-row sm:items-start sm:justify-between";
+  const grid = document.createElement("section");
+  grid.id = "slrsr_detail_grid";
+  grid.className = "slrs-grid";
+  grid.append(contactCard(showroom), bankCard(showroom), brandingCard(showroom), ...extraCards.filter(Boolean));
 
-  const titleWrap = document.createElement("div");
-  titleWrap.className = "grid min-w-0 gap-2";
-  const eyebrow = document.createElement("p");
-  eyebrow.className = "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]";
-  eyebrow.textContent = "Showroom identity";
-  const title = document.createElement("h2");
-  title.className = `${tw.text.sectionTitle} break-words`;
-  title.textContent = showroom.name || "Showroom";
-  const subtitle = document.createElement("p");
-  subtitle.className = `max-w-2xl text-xs leading-6 ${tw.text.muted}`;
-  subtitle.textContent = "Profil showroom dan informasi rekening showroom.";
-  titleWrap.append(eyebrow, title, subtitle);
+  view.append(heroCard(showroom, onEdit), grid);
+  return view;
+}
 
-  const actions = document.createElement("section");
+/** Judul halaman. "Home" membawa kembali ke dasbor showroom. */
+export function ShowroomPageHeader({ onHome = null } = {}) {
+  ensureShowroomPageStyle();
+
+  const header = document.createElement("header");
+  header.id = "slrsr_page_header";
+  header.className = "slrs-head";
+
+  const crumb = document.createElement("p");
+  crumb.className = "slrs-crumb";
+  const home = document.createElement("button");
+  home.type = "button";
+  home.id = "slrsr_dashboard_button";
+  home.className = "slrs-crumb-link";
+  home.textContent = "Home";
+  home.addEventListener("click", () => onHome?.());
+  crumb.append(home, document.createTextNode(" / Showroom Saya"));
+
+  header.append(
+    crumb,
+    text("h1", "slrs-title", "Showroom Saya"),
+    text("p", "slrs-sub", "Identitas, kontak, dan rekening showroom yang Anda kelola."),
+  );
+  return header;
+}
+
+/**
+ * Kerangka kartu bagian (ikon, judul, catatan, isi). Dipakai juga oleh kartu
+ * Domain Custom dan Cabang Showroom supaya semuanya satu gaya.
+ */
+export function ShowroomSectionCard({ id, icon, title, note = "", aside = null } = {}) {
+  ensureShowroomPageStyle();
+
+  const card = document.createElement("section");
+  card.id = id;
+  card.className = "slrs-card slrs-sec";
+
+  const head = document.createElement("header");
+  head.className = "slrs-sec-head";
+  const tile = document.createElement("span");
+  tile.className = "slrs-sec-icon";
+  tile.append(createIcon(icon));
+  const copy = document.createElement("div");
+  copy.className = "slrs-sec-copy";
+  copy.append(text("h2", "slrs-sec-title", title));
+  if (note) {
+    copy.append(text("p", "slrs-sec-note", note));
+  }
+  head.append(tile, copy);
+  if (aside) {
+    aside.classList.add("slrs-sec-aside");
+    head.append(aside);
+  }
+
+  const body = document.createElement("div");
+  body.className = "slrs-sec-body";
+
+  card.append(head, body);
+  return { card, body };
+}
+
+/** Label kecil berbentuk pil (status, jumlah cabang). tone: ok | warn | bad | info. */
+export function ShowroomPill(label, tone = "info") {
+  const pill = document.createElement("span");
+  pill.className = `slrs-pill is-${tone}`;
+  if (tone !== "info") {
+    pill.append(text("span", "slrs-dot", ""));
+  }
+  pill.append(document.createTextNode(label));
+  return pill;
+}
+
+function emptyView(onEdit) {
+  const wrap = document.createElement("section");
+  wrap.id = "slrsr_empty_section";
+  wrap.className = "slrs-card slrs-empty";
+  wrap.dataset.ds = "seller.showroom.view";
+
+  const action = document.createElement("section");
+  action.id = "slrsr_empty_actions_section";
+  action.className = "slrs-empty-actions";
+  const createButton = Button({ label: "Buat showroom", onClick: onEdit });
+  createButton.id = "slrsr_create_showroom_button";
+  createButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
+  action.append(createButton);
+
+  wrap.append(
+    EmptyState({
+      title: "Showroom belum tersedia",
+      description: "Lengkapi profil showroom agar showroom bisa mengelola listing dan transaksi dengan jelas.",
+    }),
+    action,
+  );
+  return wrap;
+}
+
+function deactivatedNotice(showroom) {
+  const warning = document.createElement("section");
+  warning.id = "slrsr_deactivated_notice_section";
+  warning.className = "slrs-alert";
+
+  const icon = document.createElement("span");
+  icon.className = "slrs-alert-icon";
+  icon.append(createIcon("triangleWarning"));
+
+  const copy = document.createElement("div");
+  copy.className = "slrs-alert-copy";
+  copy.append(text("p", "slrs-alert-title", "Showroom Anda dinonaktifkan admin"));
+  if (showroom.deactivated_reason) {
+    copy.append(text("p", "", `Alasan: ${showroom.deactivated_reason}`));
+  }
+  copy.append(text("p", "", "Halaman showroom publik dan katalog mobil Anda untuk sementara menampilkan halaman maintenance ke buyer. Hubungi admin untuk mengaktifkannya kembali."));
+
+  warning.append(icon, copy);
+  return warning;
+}
+
+function heroCard(showroom, onEdit) {
+  const card = document.createElement("section");
+  card.id = "slrsr_hero_section";
+  card.className = "slrs-card";
+  card.dataset.ds = "seller.showroom.hero";
+
+  const cover = document.createElement("div");
+  cover.className = "slrs-cover";
+
+  const body = document.createElement("div");
+  body.className = "slrs-hero";
+
+  const identity = document.createElement("div");
+  identity.className = "slrs-id";
+  identity.append(text("h2", "slrs-name", showroom.name || "Showroom"));
+
+  const publicUrl = showroomPublicUrl(showroom);
+  if (publicUrl) {
+    const link = document.createElement("a");
+    link.id = "slrsr_public_url_link";
+    link.className = "slrs-url";
+    link.href = publicUrl;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.append(createIcon("link"), text("span", "", publicUrl.replace(/^https?:\/\//, "")));
+    identity.append(link);
+  }
+
+  const badges = document.createElement("div");
+  badges.className = "slrs-badges";
+  badges.append(
+    showroom.is_active === false ? ShowroomPill("Dinonaktifkan", "bad") : ShowroomPill("Aktif", "ok"),
+    ShowroomPill(showroom.phone_number ? "Kontak siap" : "Kontak belum lengkap", showroom.phone_number ? "ok" : "warn"),
+  );
+  identity.append(badges);
+
+  const actions = document.createElement("div");
   actions.id = "slrsr_view_actions_section";
-  actions.className = "flex flex-wrap items-center gap-2";
-  actions.append(Badge({ label: showroom.phone_number ? "Kontak siap" : "Kontak belum lengkap", variant: showroom.phone_number ? "success" : "warning" }));
-  const editButton = Button({ label: "Edit", variant: "secondary", onClick: onEdit });
+  actions.className = "slrs-actions";
+  const editButton = Button({ label: "Edit Showroom", onClick: onEdit, designHook: "shared.button.primary" });
   editButton.id = "slrsr_edit_showroom_button";
-  editButton.prepend(createIcon("edit", { className: "h-4 w-4" }));
+  editButton.prepend(createIcon("edit", { className: "block h-4 w-4 leading-none" }));
   actions.append(editButton);
-  header.append(titleWrap, actions);
 
-  const grid = document.createElement("dl");
-  grid.className = "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
-  FIELDS.forEach((field) => {
-    const item = document.createElement("section");
-    item.id = `slrsr_fact_${field.key}_section`;
-    item.className = `${field.wide ? "sm:col-span-2 xl:col-span-2" : ""} grid gap-2 rounded-[1.25rem] border border-[var(--pb-card-border)] bg-[linear-gradient(135deg,rgba(249,250,251,0.95),rgba(255,255,255,0.88))] px-4 py-4 shadow-sm transition duration-150 hover:-translate-y-0.5 hover:border-[var(--pb-border)] hover:shadow-md`;
+  // Tombolnya hanya muncul kalau slug-nya ada -- tanpa slug tidak ada
+  // halaman publik untuk dituju.
+  if (publicUrl) {
+    const openButton = Button({
+      label: "Lihat Halaman Showroom",
+      variant: "secondary",
+      onClick: () => window.open(publicUrl, "_blank", "noopener"),
+      designHook: "shared.button.secondary",
+    });
+    openButton.id = "slrsr_open_public_page_button";
+    openButton.prepend(createIcon("eye", { className: "block h-4 w-4 leading-none" }));
+    actions.append(openButton);
+  }
 
-    const labelRow = document.createElement("div");
-    labelRow.className = "flex items-center gap-2";
-    const icon = document.createElement("span");
-    icon.className = "grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[var(--pb-surface-muted)] text-[var(--pb-brand-secondary)]";
-    icon.append(createIcon(field.icon, { className: "h-3.5 w-3.5" }));
-    const label = document.createElement("dt");
-    label.className = `text-[10px] font-black uppercase tracking-[0.12em] ${tw.text.muted}`;
-    label.textContent = field.label;
-    labelRow.append(icon, label);
+  body.append(logoTile(showroom), identity, actions);
+  card.append(cover, body);
+  return card;
+}
 
-    const publicUrl = field.key === "public_url" ? showroomPublicUrl(showroom) : "";
+function logoTile(showroom) {
+  const tile = document.createElement("div");
+  tile.className = "slrs-logo";
+  // Favicon sudah persegi, jadi paling pas di kotak ini; logo header (lebar)
+  // dipakai kalau favicon belum diunggah.
+  const src = imageUrl(showroom.icon_url || showroom.header_logo_url);
+  if (src) {
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = `Logo ${showroom.name || "showroom"}`;
+    image.addEventListener("error", () => {
+      image.remove();
+      tile.append(createIcon("showroom"));
+    }, { once: true });
+    tile.append(image);
+  } else {
+    tile.append(createIcon("showroom"));
+  }
+  return tile;
+}
 
-    const value = document.createElement("dd");
-    value.className = "min-w-0 break-words text-xs font-bold leading-6 text-gray-950";
-    value.textContent = field.key === "public_url" ? publicUrl || "-" : showroom[field.key] || "-";
+function contactCard(showroom) {
+  const { card, body } = ShowroomSectionCard({
+    id: "slrsr_contact_card",
+    icon: "location",
+    title: "Kontak & Lokasi",
+    note: "Ubah lewat tombol Edit Showroom.",
+  });
+  body.append(rows([
+    ["map", "Kota", showroom.city_name, "city_name"],
+    ["phone", "Nomor telepon", showroom.phone_number, "phone_number"],
+    ["location", "Alamat", showroom.address, "address"],
+  ]));
+  return card;
+}
 
-    item.append(labelRow, value);
+function bankCard(showroom) {
+  const { card, body } = ShowroomSectionCard({
+    id: "slrsr_bank_card",
+    icon: "bank",
+    title: "Rekening Bank",
+    note: "Ubah lewat tombol Edit Showroom.",
+  });
+  body.append(rows([
+    ["bank", "Bank", showroom.bank_type, "bank_type"],
+    ["creditCard", "Nomor rekening", showroom.bank_account_number, "bank_account_number"],
+    ["idCard", "Atas nama rekening", showroom.bank_account_name, "bank_account_name"],
+  ]));
+  return card;
+}
 
-    // Alamatnya sudah tertulis di atas, tapi menyalinnya ke bilah alamat itu
-    // kerja yang tidak perlu. Tombolnya hanya muncul kalau slug-nya ada --
-    // tanpa slug tidak ada halaman publik untuk dituju.
-    if (field.key === "public_url" && publicUrl) {
-      const openButton = Button({
-        label: "Lihat Halaman Showroom",
-        onClick: () => window.open(publicUrl, "_blank", "noopener"),
-      });
-      openButton.id = "slrsr_open_public_page_button";
-      openButton.prepend(createIcon("eye", { className: "h-4 w-4" }));
-
-      const openWrap = document.createElement("div");
-      openWrap.className = "flex pt-1";
-      openWrap.append(openButton);
-      item.append(openWrap);
-    }
-
-    grid.append(item);
+function brandingCard(showroom) {
+  const { card, body } = ShowroomSectionCard({
+    id: "slrsr_branding_card",
+    icon: "image",
+    title: "Branding Showroom",
+    note: "Logo, warna, dan judul tab di halaman showroom Anda.",
   });
 
-  section.append(header, grid);
-  return section;
+  const images = document.createElement("div");
+  images.className = "slrs-brand-images";
+  images.append(
+    brandImage("Logo header", showroom.header_logo_url, "is-wide", "slrsr_fact_header_logo_section"),
+    brandImage("Favicon", showroom.icon_url, "is-square", "slrsr_fact_icon_section"),
+  );
+
+  const color = normalizeHeaderColor(showroom.header_color);
+  const colorValue = document.createElement("span");
+  colorValue.className = "slrs-swatch-row";
+  const swatch = document.createElement("span");
+  swatch.className = "slrs-swatch";
+  if (color) {
+    swatch.style.background = color;
+  }
+  const preset = SHOWROOM_HEADER_COLOR_PRESETS.find((item) => item.value === color);
+  colorValue.append(swatch, document.createTextNode(color ? (preset ? `${preset.label} (${color})` : color) : "Bawaan Carlynk"));
+
+  const list = rows([
+    ["sparkles", "Warna header", colorValue, "header_color"],
+    ["globe", "Judul tab browser", showroom.tab_title, "tab_title"],
+  ]);
+
+  body.append(images, list);
+  return card;
+}
+
+function brandImage(label, url, shape, id) {
+  const item = document.createElement("figure");
+  item.id = id;
+  item.className = "slrs-brand-item";
+
+  const frame = document.createElement("span");
+  frame.className = `slrs-brand-frame ${shape}`;
+  const src = imageUrl(url);
+  if (src) {
+    const image = document.createElement("img");
+    image.src = src;
+    image.alt = label;
+    image.addEventListener("error", () => {
+      image.remove();
+      frame.append(text("span", "slrs-brand-empty", "Gagal dimuat"));
+    }, { once: true });
+    frame.append(image);
+  } else {
+    frame.append(text("span", "slrs-brand-empty", "Belum diunggah"));
+  }
+
+  item.append(frame, text("figcaption", "slrs-label", label));
+  return item;
+}
+
+function rows(items) {
+  const list = document.createElement("dl");
+  list.className = "slrs-rows";
+  items.forEach(([icon, label, value, key]) => {
+    const item = document.createElement("div");
+    item.id = `slrsr_fact_${key}_section`;
+    item.className = "slrs-row";
+
+    const mark = document.createElement("span");
+    mark.className = "slrs-row-icon";
+    mark.append(createIcon(icon));
+
+    const copy = document.createElement("div");
+    copy.className = "slrs-row-copy";
+    const term = text("dt", "slrs-label", label);
+    const detail = document.createElement("dd");
+    if (value instanceof Node) {
+      detail.className = "slrs-value";
+      detail.append(value);
+    } else if (value) {
+      detail.className = "slrs-value";
+      detail.textContent = value;
+    } else {
+      detail.className = "slrs-value is-empty";
+      detail.textContent = "Belum diisi";
+    }
+    copy.append(term, detail);
+
+    item.append(mark, copy);
+    list.append(item);
+  });
+  return list;
 }
 
 function showroomPublicUrl(showroom = {}) {
@@ -154,4 +384,225 @@ function showroomPublicUrl(showroom = {}) {
   // Showroom hidup langsung di root sejak URL-nya disederhanakan --
   // carlynk.id/<slug> -- bukan lagi di bawah /s/ atau /showrooms/.
   return `${origin}/${encodeURIComponent(slug)}`;
+}
+
+function imageUrl(url) {
+  const value = String(url ?? "").trim();
+  if (!value) {
+    return "";
+  }
+  if (/^(https?:|data:|blob:)/.test(value) || value.startsWith("/")) {
+    return value;
+  }
+  return `/${value}`;
+}
+
+function text(tagName, className, value) {
+  const node = document.createElement(tagName);
+  if (className) {
+    node.className = className;
+  }
+  node.textContent = value ?? "";
+  return node;
+}
+
+export function ensureShowroomPageStyle() {
+  if (document.getElementById(STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    .slrs {
+      --slrs-c: var(--slr-header-start, #1e81b0);
+      --slrs-c2: var(--slr-header-end, #0a5f9e);
+      --slrs-ink: color-mix(in srgb, var(--slrs-c) 74%, #000000);
+      --slrs-tint: color-mix(in srgb, var(--slrs-c) 10%, #ffffff);
+      --slrs-line: var(--pb-border, #e7dccd);
+      --slrs-muted: var(--pb-text-muted, #6f665e);
+      --slrs-soft: var(--pb-surface-muted, #faf4ed);
+      display: grid; gap: 1rem; width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto;
+      padding-bottom: 5.5rem; color: var(--pb-text, #1c1917);
+      container: slrs / inline-size;
+    }
+    .slrs i { line-height: 1; }
+    .slrs-view { display: grid; gap: 1rem; min-width: 0; }
+    .slrs-head { display: grid; gap: 0.25rem; }
+    .slrs-crumb { font-size: 0.75rem; font-weight: 700; color: var(--slrs-muted); }
+    .slrs-crumb-link {
+      padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--slrs-ink);
+    }
+    .slrs-crumb-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+    .slrs-crumb-link:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; border-radius: 0.25rem; }
+    .slrs-title { font-size: 1.5rem; line-height: 1.2; font-weight: 900; }
+    .slrs-sub { font-size: 0.8125rem; font-weight: 500; color: var(--slrs-muted); }
+    .slrs-card {
+      min-width: 0; overflow: hidden; border: 1px solid var(--slrs-line); border-radius: 1.25rem;
+      background: var(--pb-surface-card, #ffffff);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -22px rgba(15, 23, 42, 0.28);
+    }
+
+    .slrs-cover {
+      height: 6.5rem;
+      background: linear-gradient(120deg, var(--slrs-c) 0%, color-mix(in srgb, var(--slrs-c) 80%, #000000) 60%, var(--slrs-c2) 100%);
+    }
+    .slrs-hero { display: grid; gap: 0.875rem; padding: 0 1.25rem 1.25rem; }
+    .slrs-logo {
+      display: grid; place-items: center; width: 6rem; height: 6rem; margin-top: -3rem; overflow: hidden;
+      border-radius: 1.5rem; border: 4px solid var(--pb-surface-card, #ffffff); background: #ffffff;
+      color: var(--slrs-ink); font-size: 2rem; box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.45);
+    }
+    .slrs-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .slrs-id { display: grid; gap: 0.25rem; min-width: 0; justify-items: start; }
+    .slrs-name { font-size: 1.25rem; line-height: 1.25; font-weight: 900; overflow-wrap: anywhere; }
+    .slrs-url {
+      display: inline-flex; align-items: center; gap: 0.375rem; max-width: 100%;
+      font-size: 0.8125rem; font-weight: 700; color: var(--slrs-ink); text-decoration: none;
+    }
+    .slrs-url span { overflow-wrap: anywhere; }
+    .slrs-url i { flex: none; font-size: 0.75rem; }
+    .slrs-url:hover span { text-decoration: underline; text-underline-offset: 2px; }
+    .slrs-url:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; border-radius: 0.25rem; }
+    .slrs-badges { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-top: 0.375rem; }
+    .slrs-pill {
+      display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.3rem 0.625rem; border-radius: 999px;
+      background: var(--slrs-tint); color: var(--slrs-ink); font-size: 0.6875rem; font-weight: 800; white-space: nowrap;
+    }
+    .slrs-pill.is-ok { background: color-mix(in srgb, var(--pb-success, #15803d) 12%, #ffffff); color: color-mix(in srgb, var(--pb-success, #15803d) 85%, #000000); }
+    .slrs-pill.is-warn { background: color-mix(in srgb, var(--pb-warning, #b45309) 14%, #ffffff); color: color-mix(in srgb, var(--pb-warning, #b45309) 80%, #000000); }
+    .slrs-pill.is-bad { background: color-mix(in srgb, var(--pb-danger, #b91c1c) 12%, #ffffff); color: var(--pb-danger, #b91c1c); }
+    .slrs-dot { width: 0.4375rem; height: 0.4375rem; border-radius: 999px; background: currentColor; }
+    .slrs-actions { display: grid; gap: 0.5rem; }
+    .slrs-actions > * { width: 100%; }
+
+    .slrs-alert {
+      display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: 1rem;
+      border: 1px solid color-mix(in srgb, var(--pb-danger, #b91c1c) 26%, #ffffff);
+      background: color-mix(in srgb, var(--pb-danger, #b91c1c) 7%, #ffffff);
+      color: color-mix(in srgb, var(--pb-danger, #b91c1c) 84%, #000000); font-size: 0.75rem; font-weight: 600; line-height: 1.5;
+    }
+    .slrs-alert-icon { flex: none; margin-top: 0.1rem; font-size: 0.9375rem; }
+    .slrs-alert-copy { display: grid; gap: 0.25rem; min-width: 0; }
+    .slrs-alert-title { font-size: 0.8125rem; font-weight: 900; }
+
+    .slrs-grid { display: grid; gap: 1rem; min-width: 0; align-items: start; }
+    .slrs-sec { display: grid; align-content: start; gap: 0.25rem; padding: 1.125rem 1.25rem 0.5rem; container: slrs-sec / inline-size; }
+    .slrs-sec-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding-bottom: 0.5rem; }
+    .slrs-sec-icon {
+      flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem;
+      border-radius: 0.875rem; background: var(--slrs-tint); color: var(--slrs-ink); font-size: 1rem;
+    }
+    .slrs-sec-copy { display: grid; gap: 0.125rem; min-width: 0; flex: 1 1 11rem; }
+    .slrs-sec-title { font-size: 1rem; line-height: 1.3; font-weight: 900; overflow-wrap: anywhere; }
+    .slrs-sec-note { font-size: 0.75rem; font-weight: 500; line-height: 1.4; color: var(--slrs-muted); }
+    .slrs-sec-aside { flex: 0 1 auto; max-width: 100%; margin-left: auto; white-space: normal; }
+    .slrs-sec-body { display: grid; gap: 0.75rem; min-width: 0; padding-bottom: 0.75rem; }
+    .slrs-sec-body > .slrs-rows:last-child { margin-bottom: -0.75rem; }
+
+    .slrs-rows { display: grid; margin: 0; }
+    .slrs-row {
+      display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; gap: 0.75rem;
+      padding: 0.75rem 0; border-top: 1px solid var(--slrs-line);
+    }
+    .slrs-row-icon {
+      display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 999px;
+      background: var(--slrs-soft); color: var(--slrs-muted); font-size: 0.875rem;
+    }
+    .slrs-row-copy { display: grid; gap: 0.125rem; min-width: 0; }
+    .slrs-label { font-size: 0.6875rem; font-weight: 700; color: var(--slrs-muted); }
+    .slrs-value { margin: 0; font-size: 0.875rem; line-height: 1.4; font-weight: 800; overflow-wrap: anywhere; }
+    .slrs-value.is-empty { font-weight: 600; font-style: italic; color: var(--slrs-muted); }
+
+    .slrs-brand-images { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
+    .slrs-brand-item { display: grid; gap: 0.375rem; margin: 0; min-width: 0; }
+    .slrs-brand-frame {
+      display: grid; place-items: center; height: 4.5rem; overflow: hidden; padding: 0.5rem;
+      border: 1px dashed var(--slrs-line); border-radius: 1rem; background: var(--slrs-soft);
+    }
+    .slrs-brand-frame.is-square { width: 4.5rem; }
+    .slrs-brand-frame img { display: block; width: 100%; height: 3.5rem; object-fit: contain; }
+    .slrs-brand-empty { font-size: 0.6875rem; font-weight: 600; font-style: italic; color: var(--slrs-muted); text-align: center; }
+    .slrs-swatch-row { display: inline-flex; align-items: center; gap: 0.5rem; }
+    .slrs-swatch {
+      flex: none; width: 1.125rem; height: 1.125rem; border-radius: 0.375rem; border: 1px solid rgba(15, 23, 42, 0.12);
+      background: linear-gradient(120deg, var(--slrs-c), var(--slrs-c2));
+    }
+
+    .slrs-empty { display: grid; gap: 1rem; padding: 1.5rem 1.25rem; }
+    .slrs-empty-actions { display: flex; justify-content: center; }
+
+    /* Cabang Showroom (sellerBranchSwitcher.js) */
+    .slrs-branches { display: grid; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
+    .slrs-branch {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25rem 0.75rem;
+      width: 100%; padding: 0.75rem 0.875rem; border: 1px solid var(--slrs-line); border-radius: 1rem;
+      background: var(--pb-surface-card, #ffffff); color: inherit; text-align: left; cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .slrs-branch:hover { border-color: color-mix(in srgb, var(--slrs-c) 40%, var(--slrs-line)); }
+    .slrs-branch:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slrs-branch.is-active { border-color: var(--slrs-c); background: var(--slrs-tint); cursor: default; }
+    .slrs-branch-name { font-size: 0.875rem; font-weight: 800; overflow-wrap: anywhere; }
+    .slrs-branch-slug { grid-column: 1; font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); overflow-wrap: anywhere; }
+    .slrs-branch > .slrs-pill, .slrs-branch > .slrs-branch-go { grid-column: 2; grid-row: 1 / span 2; }
+    .slrs-branch-go { color: var(--slrs-muted); font-size: 0.75rem; }
+    .slrs-branch-add { display: grid; gap: 0.375rem; }
+    .slrs-branch-add > button { width: 100%; }
+    .slrs-hint { font-size: 0.6875rem; font-weight: 500; line-height: 1.4; color: var(--slrs-muted); }
+
+    /* Domain Custom (showroomPage.js) */
+    .slrs-domain-form { display: grid; gap: 0.625rem; }
+    .slrs-domain-form > button { width: 100%; }
+    .slrs-domain-name {
+      display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 0.875rem; border-radius: 1rem;
+      background: var(--slrs-soft); font-size: 0.875rem; font-weight: 800; overflow-wrap: anywhere;
+    }
+    .slrs-domain-name i { flex: none; color: var(--slrs-ink); }
+    .slrs-domain-actions { display: grid; gap: 0.5rem; }
+    .slrs-domain-actions > * { width: 100%; }
+    .slrs-error {
+      padding: 0.625rem 0.875rem; border-radius: 0.875rem; font-size: 0.75rem; font-weight: 700;
+      background: color-mix(in srgb, var(--pb-danger, #b91c1c) 10%, #ffffff); color: color-mix(in srgb, var(--pb-danger, #b91c1c) 84%, #000000);
+    }
+    .slrs-availability {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.625rem 0.875rem;
+      border: 1px solid var(--slrs-line); border-radius: 0.875rem; font-size: 0.75rem; font-weight: 600;
+    }
+
+    /* Tata letak mengikuti lebar area konten (sidebar bisa tampil atau
+       disembunyikan), bukan lebar layar. */
+    @container slrs (min-width: 560px) {
+      .slrs-actions { display: flex; flex-wrap: wrap; }
+      .slrs-actions > * { width: auto; }
+      .slrs-branches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .slrs-branch-add { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 0.75rem; }
+      .slrs-branch-add > button { width: auto; }
+    }
+    @container slrs-sec (min-width: 400px) {
+      .slrs-domain-actions { display: flex; flex-wrap: wrap; }
+      .slrs-domain-actions > * { width: auto; }
+      .slrs-domain-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .slrs-domain-form > :first-child { grid-column: 1 / -1; }
+    }
+    @container slrs-sec (min-width: 640px) {
+      .slrs-domain-form { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; }
+      .slrs-domain-form > :first-child { grid-column: auto; }
+      .slrs-domain-form > button { width: auto; }
+    }
+    @media (min-width: 768px) {
+      .slrs { gap: 1.25rem; padding-bottom: 1.5rem; }
+    }
+    @container slrs (min-width: 640px) {
+      .slrs-cover { height: 8rem; }
+      .slrs-hero { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; column-gap: 1.25rem; padding: 0 1.5rem 1.5rem; }
+      .slrs-logo { width: 7.5rem; height: 7.5rem; margin-top: -3.75rem; }
+      .slrs-id, .slrs-actions { padding-top: 0.875rem; }
+      .slrs-actions { justify-content: flex-end; }
+    }
+    @container slrs (min-width: 860px) {
+      .slrs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+      .slrs-grid > .slrs-wide { grid-column: 1 / -1; }
+    }
+  `;
+  document.head.append(style);
 }

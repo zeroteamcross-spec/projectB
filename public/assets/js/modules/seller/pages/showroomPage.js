@@ -4,7 +4,6 @@ import { appStore } from "../../../state/store.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { Input } from "../../../ui/primitives/input.js";
 import { Badge } from "../../../ui/primitives/badge.js";
-import { Card } from "../../../ui/composites/card.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -12,7 +11,7 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerShowroomForm } from "../components/sellerShowroomForm.js";
-import { SellerShowroomView } from "../components/sellerShowroomView.js";
+import { SellerShowroomView, ShowroomPageHeader, ShowroomPill, ShowroomSectionCard } from "../components/sellerShowroomView.js";
 import { SellerBranchSwitcher } from "../components/sellerBranchSwitcher.js";
 import { ModalHeaderFormActions } from "../../../ui/composites/modalHeaderFormActions.js";
 
@@ -41,10 +40,10 @@ const CUSTOM_DOMAIN_STATUS_LABEL = {
   active: "Aktif",
 };
 
-const CUSTOM_DOMAIN_STATUS_VARIANT = {
-  pending_dns: "warning",
+const CUSTOM_DOMAIN_STATUS_TONE = {
+  pending_dns: "warn",
   verified: "info",
-  active: "success",
+  active: "ok",
 };
 
 const CUSTOM_DOMAIN_AVAILABILITY_LABEL = {
@@ -111,9 +110,13 @@ export function SellerShowroomPage() {
     const cityOptions = locationMaster?.data?.cities ?? [];
     const runtime = runtimeState();
 
+    const domainCard = showroom?.id
+      ? applyDesignHook(customDomainCard(showroom, runtime), "seller.showroom.customDomain")
+      : null;
     const body = applyDesignHook(SellerShowroomView({
       showroom,
       onEdit: () => setRuntime({ editing: true, error: "" }),
+      extraCards: [domainCard],
     }), "seller.showroom.view");
 
     if (runtime.editing) {
@@ -129,13 +132,13 @@ export function SellerShowroomPage() {
 
     const layout = document.createElement("section");
     layout.id = "slrsr_page_section";
-    layout.className = "grid min-w-0 gap-6";
+    layout.className = "slrs";
     layout.dataset.ds = "seller.showroom.page";
-    layout.append(showroomHero({ router, showroom }), branchSwitcherWidget.element, body);
-
-    if (showroom?.id) {
-      layout.append(applyDesignHook(customDomainCard(showroom, runtime), "seller.showroom.customDomain"));
-    }
+    layout.append(
+      ShowroomPageHeader({ onHome: () => router?.navigate("/seller") }),
+      branchSwitcherWidget.element,
+      body,
+    );
 
     rootEl.replaceChildren(layout);
   }
@@ -290,40 +293,25 @@ async function saveShowroom(payload) {
  * menyiapkan nginx/SSL manual dan menekan Aktifkan).
  */
 function customDomainCard(showroom, runtime) {
-  const card = Card();
-  card.id = "slrsr_custom_domain_card";
-  card.classList.add("grid", "min-w-0", "gap-4");
-
-  const header = document.createElement("div");
-  header.className = "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between";
-  const heading = document.createElement("div");
-  heading.className = "grid gap-1";
-  heading.append(
-    textNode("p", "text-sm font-black text-gray-950", "Domain Custom"),
-    textNode(
-      "p",
-      "text-xs text-gray-600",
-      "Pakai domain Anda sendiri untuk membuka showroom ini, alih-alih hanya lewat carlynk.id."
-    ),
-  );
-  header.append(heading);
-
   const status = showroom.custom_domain_status;
-  if (status) {
-    header.append(Badge({ label: CUSTOM_DOMAIN_STATUS_LABEL[status] ?? status, variant: CUSTOM_DOMAIN_STATUS_VARIANT[status] ?? "default" }));
-  }
-  card.append(header);
+  const { card: frame, body: card } = ShowroomSectionCard({
+    id: "slrsr_custom_domain_card",
+    icon: "globe",
+    title: "Domain Custom",
+    note: "Pakai domain Anda sendiri untuk membuka showroom ini, alih-alih hanya lewat carlynk.id.",
+    aside: status ? ShowroomPill(CUSTOM_DOMAIN_STATUS_LABEL[status] ?? status, CUSTOM_DOMAIN_STATUS_TONE[status] ?? "info") : null,
+  });
 
   if (runtime.domainError) {
     const errorNode = document.createElement("div");
-    errorNode.className = "rounded-xl bg-[color-mix(in_srgb,var(--pb-danger)_10%,transparent)] px-3 py-2 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
+    errorNode.className = "slrs-error";
     errorNode.textContent = runtime.domainError;
     card.append(errorNode);
   }
 
   if (!showroom.custom_domain) {
     const form = document.createElement("form");
-    form.className = "grid gap-3 sm:flex sm:items-end sm:gap-3";
+    form.className = "slrs-domain-form";
     const field = Input({
       id: "slrsr_custom_domain_input",
       name: "domain",
@@ -331,7 +319,7 @@ function customDomainCard(showroom, runtime) {
       value: customDomainDraft,
       placeholder: "www.tokomobiljaya.com",
     });
-    field.classList.add("sm:flex-1");
+    field.classList.add("min-w-0");
     form.append(field);
 
     const submit = Button({
@@ -372,39 +360,42 @@ function customDomainCard(showroom, runtime) {
     const availability = availabilityForDraft(runtime.domainAvailability);
     if (availability) {
       const availabilityNode = document.createElement("div");
-      availabilityNode.className = "flex flex-wrap items-center gap-2 rounded-xl border border-[var(--pb-card-border)] bg-white/70 px-3 py-2";
+      availabilityNode.className = "slrs-availability";
       availabilityNode.append(
         Badge({
           label: CUSTOM_DOMAIN_AVAILABILITY_LABEL[availability.status] ?? "Status domain",
           variant: CUSTOM_DOMAIN_AVAILABILITY_VARIANT[availability.status] ?? "default",
         }),
-        textNode("p", "text-xs font-semibold text-gray-700", availability.message),
+        textNode("p", "", availability.message),
       );
       card.append(availabilityNode);
     }
 
-    return card;
+    return frame;
   }
 
   const info = document.createElement("div");
-  info.className = "grid gap-1";
-  info.append(textNode("p", "text-sm font-semibold text-gray-900", showroom.custom_domain));
+  info.className = "grid gap-2";
+  const domainName = document.createElement("p");
+  domainName.className = "slrs-domain-name";
+  domainName.append(createIcon("globe"), document.createTextNode(showroom.custom_domain));
+  info.append(domainName);
 
   if (status === "pending_dns") {
     info.append(textNode(
       "p",
-      "text-xs text-gray-600",
+      "slrs-sec-note",
       `Arahkan A record domain Anda ke ${window.__PROJECTB_CUSTOM_DOMAIN_SERVER_IP__ || "IP server kami"}, lalu klik Cek DNS.`
     ));
   } else if (status === "verified") {
-    info.append(textNode("p", "text-xs text-gray-600", "DNS sudah benar. Menunggu admin menyiapkan sertifikat & mengaktifkan domain ini."));
+    info.append(textNode("p", "slrs-sec-note", "DNS sudah benar. Menunggu admin menyiapkan sertifikat & mengaktifkan domain ini."));
   } else if (status === "active" && showroom.slug) {
-    info.append(textNode("p", "text-xs text-gray-600", `Aktif di: https://${showroom.custom_domain}/${showroom.slug}`));
+    info.append(textNode("p", "slrs-sec-note", `Aktif di: https://${showroom.custom_domain}/${showroom.slug}`));
   }
   card.append(info);
 
   const actions = document.createElement("div");
-  actions.className = "flex flex-wrap gap-2";
+  actions.className = "slrs-domain-actions";
 
   if (status !== "active") {
     actions.append(Button({
@@ -424,7 +415,7 @@ function customDomainCard(showroom, runtime) {
 
   card.append(actions);
 
-  return card;
+  return frame;
 }
 
 async function saveCustomDomain(showroomId, domain) {
@@ -556,47 +547,6 @@ function setRuntime(patch = {}) {
     ...runtimeState(),
     ...patch,
   }, "seller:showroom-runtime");
-}
-
-function showroomHero({ router, showroom }) {
-  const section = document.createElement("section");
-  section.id = "slrsr_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.84),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl transition-shadow duration-150 sm:p-6 lg:p-7";
-  section.dataset.ds = "seller.showroom.hero";
-
-  const layout = document.createElement("div");
-  layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-3";
-
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_16px_40px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("showroom", { className: "h-5 w-5" }));
-
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", "Seller showroom profile"),
-    textNode("h1", "max-w-3xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", showroom?.name || "Showroom Saya")
-  );
-
-  const dashboardButton = Button({
-    label: "Dashboard",
-    variant: "secondary",
-    onClick: () => router?.navigate("/seller"),
-    designHook: "shared.button.secondary",
-  });
-  dashboardButton.id = "slrsr_dashboard_button";
-  dashboardButton.prepend(createIcon("dashboard", { className: "h-4 w-4" }));
-
-  const side = document.createElement("section");
-  side.id = "slrsr_hero_actions_section";
-  side.className = "grid gap-3";
-  side.append(dashboardButton);
-
-  layout.append(copy, side);
-  section.append(layout);
-  return section;
 }
 
 function textNode(tagName, className, text) {
