@@ -10,6 +10,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { Badge } from "../../../ui/primitives/badge.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
+import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
@@ -19,17 +20,41 @@ import { buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
+import { activeShowroom } from "../../seller/state/activeShowroom.js";
+import { ShowroomProfileView } from "../components/showroomProfileView.js";
 
 const PROFILE_MODAL_KEY = "profile-edit-modal";
 const PASSWORD_MODAL_KEY = "profile-password-modal";
 const LOGOUT_MODAL_KEY = "profile-logout-confirm-modal";
+const AVATAR_REMOVE_MODAL_KEY = "profile-avatar-remove-confirm";
+const SHOWROOM_ROLES = new Set(["seller", "seller_staff"]);
 
 export function ProfilePage() {
   let root = null;
   let contextRef = null;
   let unsubscribe = null;
+  // Logo dan kota showroom hanya untuk tampilan; datanya sama dengan yang
+  // dimuat header showroom (GET /showrooms/me), diambil sekali per kunjungan.
+  let showroomDetail = null;
+  let showroomRequested = false;
+
+  const loadShowroomDetail = () => {
+    if (showroomRequested || !SHOWROOM_ROLES.has(resolveProfile().role)) {
+      return;
+    }
+    showroomRequested = true;
+    activeShowroom.resolveMine()
+      .then((showroom) => {
+        showroomDetail = showroom ?? null;
+        render(root, contextRef, actions);
+      })
+      .catch(() => {});
+  };
 
   const actions = {
+    showroomDetail() {
+      return showroomDetail;
+    },
     openEditProfile() {
       openEditProfileModal(resolveProfile(), () => render(root, contextRef, actions));
     },
@@ -49,17 +74,20 @@ export function ProfilePage() {
       contextRef = context;
       root = document.createElement("div");
       render(root, context, actions);
+      loadShowroomDetail();
       return root;
     },
     hydrate(context) {
       contextRef = context;
       render(root, context, actions);
+      loadShowroomDetail();
     },
     bindEvents(context) {
       contextRef = context;
       unsubscribe = appStore.subscribe((state, action) => {
         if (!String(action ?? "").startsWith("ui:")) {
           render(root, contextRef, actions);
+          loadShowroomDetail();
         }
       });
       return () => unsubscribe?.();
@@ -68,6 +96,7 @@ export function ProfilePage() {
       closeProfileModal(PROFILE_MODAL_KEY);
       closeProfileModal(PASSWORD_MODAL_KEY);
       closeProfileModal(LOGOUT_MODAL_KEY);
+      closeProfileModal(AVATAR_REMOVE_MODAL_KEY);
       unsubscribe = null;
     },
   });
@@ -89,6 +118,11 @@ function render(root, context, actions) {
     return;
   }
 
+  if (SHOWROOM_ROLES.has(profile.role)) {
+    renderShowroomProfile(root, profile, actions);
+    return;
+  }
+
   const page = document.createElement("section");
   page.id = "profile_page";
   page.className = "mx-auto grid min-w-0 w-full max-w-[1180px] gap-5 text-[var(--pb-text)]";
@@ -101,6 +135,64 @@ function render(root, context, actions) {
 
   disposeChildren(root);
   root.replaceChildren(page);
+}
+
+function renderShowroomProfile(root, profile, actions) {
+  const showroom = profile.showroom ?? {};
+  const detail = actions.showroomDetail?.() ?? null;
+  // Seller dengan beberapa cabang: logo hanya dipakai bila cabang aktif sama
+  // dengan showroom di profil, supaya logo dan nama tidak tertukar.
+  const sameShowroom = Boolean(detail?.id && showroom.id && Number(detail.id) === Number(showroom.id));
+  const optional = (value) => cleanValue(value, "");
+
+  const view = {
+    name: profileName(profile),
+    email: optional(profile.email),
+    phone: optional(profile.phone_number || profile.phone),
+    address: optional(profile.address),
+    roleText: roleLabel(profile.role),
+    status: { label: accountStatusLabel(profile.account_status), tone: accountStatusTone(profile.account_status) },
+    createdAt: optional(formatDate(profile.created_at)),
+    updatedAt: optional(formatDate(profile.updated_at)),
+    canChangePassword: profile.role !== "seller",
+    locked: isAdminImpersonatingAffiliate(),
+    avatar: {
+      src: normalizeImageUrl(avatarSource(profile)),
+      initials: initials(profile),
+      canManage: canManageAvatar(profile),
+      busy: avatarState.busy,
+    },
+    showroom: {
+      name: optional(showroom.name),
+      phone: optional(showroom.phone_number),
+      address: optional(showroom.address),
+      city: sameShowroom ? optional(detail.city_name) : "",
+      logoUrl: sameShowroom ? normalizeImageUrl(detail.icon_url || detail.header_logo_url || "") : "",
+    },
+  };
+
+  const page = ShowroomProfileView({
+    view,
+    actions: {
+      editProfile: actions.openEditProfile,
+      changePassword: actions.openChangePassword,
+      logout: actions.logout,
+      pickAvatar: uploadAvatar,
+      removeAvatar: confirmRemoveAvatar,
+      navigate: actions.navigate,
+    },
+    hiddenNodes: [hiddenLegacyLogoutButton("profile_logout_button", actions.logout)],
+  });
+
+  disposeChildren(root);
+  root.replaceChildren(page);
+}
+
+function accountStatusTone(status) {
+  if (status === "active") {
+    return "ok";
+  }
+  return status === "suspended" ? "bad" : "warn";
 }
 
 function isAdminImpersonatingAffiliate() {
@@ -471,9 +563,6 @@ function identityCard(profile, actions) {
   const identity = document.createElement("section");
   identity.className = "grid min-w-0 justify-items-center gap-3 text-center";
   identity.append(avatarNode(profile));
-  if (canManageAvatar(profile)) {
-    identity.append(avatarControls(profile));
-  }
 
   const facts = document.createElement("section");
   facts.className = "grid min-w-0 gap-2";
@@ -518,11 +607,7 @@ function detailPanel(profile, actions) {
   password.id = "profile_change_password_button";
   password.classList.add("w-full", "sm:w-auto");
   password.prepend(createIcon("lock", { className: "block h-4 w-4 leading-none" }));
-  if (profile.role !== "seller") {
-    actionBar.append(edit, password);
-  } else {
-    actionBar.append(edit);
-  }
+  actionBar.append(edit, password);
 
   panel.append(actionBar);
 
@@ -531,16 +616,14 @@ function detailPanel(profile, actions) {
   }
 
   panel.append(
-    profile.role === "seller"
-      ? showroomAccountSection(profile)
-      : detailSection("Informasi Akun", "idCard", [
-        ["Username", profile.username || profile.email || "-"],
-        ["Nama Lengkap", profileName(profile)],
-        ["Email", profile.email || "-"],
-        ["Nomor HP", profile.phone_number || profile.phone || "-"],
-        ["Foto Profil", avatarSource(profile) ? "Tersedia" : "Belum tersedia"],
-        ["Status Akun", accountStatusLabel(profile.account_status)],
-      ]),
+    detailSection("Informasi Akun", "idCard", [
+      ["Username", profile.username || profile.email || "-"],
+      ["Nama Lengkap", profileName(profile)],
+      ["Email", profile.email || "-"],
+      ["Nomor HP", profile.phone_number || profile.phone || "-"],
+      ["Foto Profil", avatarSource(profile) ? "Tersedia" : "Belum tersedia"],
+      ["Status Akun", accountStatusLabel(profile.account_status)],
+    ]),
     detailSection("Info Login", "clock", [
       ["Tanggal dibuat", formatDate(profile.created_at)],
       ["Terakhir diperbarui", formatDate(profile.updated_at)],
@@ -548,45 +631,6 @@ function detailPanel(profile, actions) {
   );
 
   return panel;
-}
-
-/**
- * Akun showroom tidak punya kolom "pemilik" terpisah lagi -- lihat perubahan
- * pendaftaran showroom. Kartunya dipecah dua kolom eksplisit (bukan grid rows
- * yang saling berselang-seling) supaya identitas pengguna dan identitas
- * showroom tetap terlihat sebagai dua hal yang berbeda.
- */
-function showroomAccountSection(profile) {
-  const section = document.createElement("section");
-  section.className = "grid min-w-0 w-full gap-4 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[var(--pb-shadow-card)]";
-
-  const header = document.createElement("header");
-  header.className = "flex min-w-0 items-center gap-3";
-  header.append(
-    iconBox("idCard", "h-11 w-11 rounded-full bg-[var(--pb-brand-primary)] text-white"),
-    textNode("h2", "break-words text-base font-black text-[var(--pb-text)]", "Informasi Akun"),
-  );
-
-  const grid = document.createElement("section");
-  grid.className = "grid min-w-0 gap-3 md:grid-cols-2";
-
-  const left = document.createElement("section");
-  left.className = "grid min-w-0 gap-3";
-  left.append(
-    infoItem("Nama", profileName(profile)),
-    infoItem("Email", profile.email || "-"),
-  );
-
-  const right = document.createElement("section");
-  right.className = "grid min-w-0 gap-3";
-  right.append(
-    infoItem("Nama Showroom", profile.showroom?.name || "-"),
-    infoItem("Nomor WA Showroom", profile.showroom?.phone_number || "-"),
-  );
-
-  grid.append(left, right);
-  section.append(header, grid);
-  return section;
 }
 
 function detailSection(title, icon, rows) {
@@ -1005,61 +1049,6 @@ function canManageAvatar(profile) {
   return ["seller", "seller_staff"].includes(String(profile?.role ?? ""));
 }
 
-function avatarControls(profile) {
-  const wrap = document.createElement("div");
-  wrap.id = "profile_avatar_controls";
-  wrap.className = "grid justify-items-center gap-2";
-
-  const input = document.createElement("input");
-  input.type = "file";
-  input.id = "profile_avatar_input";
-  input.accept = AVATAR_TYPES.join(",");
-  input.className = "sr-only";
-  input.tabIndex = -1;
-  input.addEventListener("change", () => {
-    const file = input.files?.[0] ?? null;
-    input.value = "";
-    if (file) {
-      uploadAvatar(file);
-    }
-  });
-
-  const buttons = document.createElement("div");
-  buttons.className = "flex flex-wrap items-center justify-center gap-2";
-
-  const busy = avatarState.busy !== "";
-  const change = document.createElement("button");
-  change.type = "button";
-  change.id = "profile_avatar_change_button";
-  change.className = "inline-flex items-center gap-1.5 rounded-full border border-[var(--pb-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--pb-brand-secondary)] transition hover:bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] disabled:cursor-not-allowed disabled:opacity-60";
-  change.disabled = busy;
-  change.append(createIcon("camera", { className: "h-3.5 w-3.5" }), document.createTextNode(avatarState.busy === "upload" ? "Mengunggah..." : (avatarSource(profile) ? "Ganti foto" : "Unggah foto")));
-  change.addEventListener("click", () => input.click());
-  buttons.append(change);
-
-  if (avatarSource(profile)) {
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.id = "profile_avatar_remove_button";
-    remove.className = "inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60";
-    remove.disabled = busy;
-    remove.append(createIcon("trash", { className: "h-3.5 w-3.5" }), document.createTextNode(avatarState.busy === "remove" ? "Menghapus..." : "Hapus foto"));
-    remove.addEventListener("click", () => {
-      if (window.confirm("Hapus foto profil? Tampilan akan kembali memakai inisial nama.")) {
-        removeAvatar();
-      }
-    });
-    buttons.append(remove);
-  }
-
-  const hint = document.createElement("p");
-  hint.className = "text-[11px] leading-4 text-[var(--pb-text-muted,#6b7280)]";
-  hint.textContent = "JPG, PNG, atau WEBP, maksimal 2 MB.";
-
-  wrap.append(input, buttons, hint);
-  return wrap;
-}
-
 async function uploadAvatar(file) {
   if (avatarState.busy) {
     return;
@@ -1074,6 +1063,22 @@ async function uploadAvatar(file) {
   }
 
   await runAvatarAction("upload", () => profileResource.uploadAvatar(file), "Foto profil berhasil diperbarui.");
+}
+
+async function confirmRemoveAvatar() {
+  if (avatarState.busy) {
+    return;
+  }
+  const confirmed = await confirmDialog({
+    title: "Hapus foto profil?",
+    message: "Tampilan akan kembali memakai inisial nama.",
+    confirmLabel: "Hapus foto",
+    tone: "danger",
+    key: AVATAR_REMOVE_MODAL_KEY,
+  });
+  if (confirmed) {
+    await removeAvatar();
+  }
 }
 
 async function removeAvatar() {
