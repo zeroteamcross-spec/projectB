@@ -77,7 +77,10 @@ export function enforceDomainRoute({ locationRef = window.location } = {}) {
     return true;
   }
 
-  const target = resolveCrossDomainTarget(path, { locationRef, peta, currentHost });
+  // Query dan hash ikut pindah host -- mis. ?from= yang dipasang roleGuard
+  // supaya halaman login tahu ke mana kembali sesudah masuk.
+  const suffix = `${locationRef.search ?? ""}${locationRef.hash ?? ""}`;
+  const target = resolveCrossDomainTarget(`${path}${suffix}`, { locationRef, peta, currentHost });
 
   if (!target) {
     return false;
@@ -108,7 +111,12 @@ export function resolveCrossDomainTarget(path, { locationRef = window.location, 
     return null;
   }
 
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const fullPath = path.startsWith("/") ? path : `/${path}`;
+  // Rute dicocokkan tanpa query/hash ("/login/seller?from=..." tetap halaman
+  // login showroom), lalu query/hash dibawa ke URL tujuan.
+  const queryStart = fullPath.search(/[?#]/);
+  const normalizedPath = queryStart === -1 ? fullPath : fullPath.slice(0, queryStart);
+  const suffix = queryStart === -1 ? "" : fullPath.slice(queryStart);
 
   if (normalizedPath === "/admin/tasks") {
     return `${locationRef.protocol}//${peta.default}/tasks`;
@@ -127,7 +135,7 @@ export function resolveCrossDomainTarget(path, { locationRef = window.location, 
       return null;
     }
 
-    return `${locationRef.protocol}//${peta.default}${normalizedPath}`;
+    return `${locationRef.protocol}//${peta.default}${normalizedPath}${suffix}`;
   }
 
   const targetRole = roleForHashPath(normalizedPath);
@@ -137,7 +145,7 @@ export function resolveCrossDomainTarget(path, { locationRef = window.location, 
     return null;
   }
 
-  return `${locationRef.protocol}//${targetHost}${normalizedPath}`;
+  return `${locationRef.protocol}//${targetHost}${normalizedPath}${suffix}`;
 }
 
 function pindah(locationRef, host, path) {

@@ -8,6 +8,7 @@ import { googleLoginService } from "../services/googleLoginService.js";
 import { emailVerificationFromError } from "../services/emailVerificationService.js";
 import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
+import { returnPathWithin } from "../../../utils/returnPath.js";
 import { AuthSplitLayout, authDivider, authField, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
 
 export function RoleSpecificLoginPage({ roleSlug } = {}) {
@@ -138,7 +139,7 @@ function render(root, context, config, state) {
   // Peran yang BERBEDA tetap ditampilkan panelnya karena itu titik keputusan
   // sungguhan (user perlu logout dulu sebelum masuk sebagai peran ini).
   if (authStore.isAuthenticated() && authStore.role() === config.role) {
-    context.router.navigate(config.home);
+    context.router.navigate(requestedPage(context, [config.home]) || config.home);
     return;
   }
 
@@ -303,7 +304,9 @@ async function beginGoogleLogin(context, config, state, root) {
   render(root, context, config, state);
 
   try {
-    const authUrl = await googleLoginService.begin(googleLoginService.configForSlug(config.slug));
+    // Server memvalidasi ulang "next" (GoogleAuthService::safeNextPath).
+    const next = requestedPage(context, [config.home]);
+    const authUrl = await googleLoginService.begin(googleLoginService.configForSlug(config.slug), next);
     window.location.assign(authUrl);
   } catch (error) {
     state.googleBusy = false;
@@ -330,7 +333,10 @@ async function submitRoleLogin(payload, context, config, state, root) {
     // Kalau tujuannya ada di subdomain lain, navigateTo() (dipanggil oleh
     // router.navigate() di bawah) sudah menangani ini sendiri lewat
     // location.replace() langsung -- lihat core/router.js.
-    context.router.navigate(result.target);
+    // Kembali ke halaman yang tadi diminta (?from=) bila halaman itu ada di
+    // area akun yang baru masuk; selain itu ke dasbornya.
+    const areas = authStore.role() === "super_admin" ? [result.target, "/admin"] : [result.target];
+    context.router.navigate(requestedPage(context, areas) || result.target);
     // Router.navigate() only sets location.hash; the actual page swap runs on
     // the next hashchange tick, and can take a while since it waits for the
     // destination role's dashboard data to preload first. Re-rendering this
@@ -385,4 +391,9 @@ async function submitRoleLogin(payload, context, config, state, root) {
 
 function roleLabel(role) {
   return roleSpecificLoginService.configForRole(role)?.label ?? role ?? "publik";
+}
+
+/** Halaman yang diminta sebelum diarahkan ke login, bila aman dibuka lagi. */
+function requestedPage(context, areas) {
+  return returnPathWithin(context?.query?.from, areas);
 }
