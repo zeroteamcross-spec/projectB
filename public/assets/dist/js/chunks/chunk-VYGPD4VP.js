@@ -1,0 +1,1 @@
+import{C as t,D as a,G as n}from"./chunk-JWAX6R2A.js";function c({label:o,variant:d="default",designHook:r=null}={}){let e=document.createElement("span");return e.className=a(t.badge.base,t.badge[d]??t.badge.default),e.textContent=o??"-",n(e,r),e}export{c as a};

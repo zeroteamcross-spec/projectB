@@ -209,6 +209,11 @@ export function SearchableSelect({
     }
 
     if (event.key === "Escape") {
+      // Escape yang menutup daftar pilihan tidak ikut menutup modal di
+      // sekitarnya (lihat bindModal di modal.js).
+      if (!panel.classList.contains("hidden")) {
+        event.preventDefault();
+      }
       tutupPanel();
     }
   });
