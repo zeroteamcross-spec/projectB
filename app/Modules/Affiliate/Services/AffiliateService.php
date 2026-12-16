@@ -17,6 +17,7 @@ use App\Modules\Affiliate\Repositories\AffiliateRepository;
 use App\Modules\Affiliate\Repositories\AffiliateSettlementRepository;
 use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Notifications\Services\NotificationService;
+use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use PDO;
 use Throwable;
 
@@ -360,7 +361,7 @@ class AffiliateService
                     'header_color' => $affiliate['showroom_header_color'] ?? null,
                     'icon_url' => $affiliate['showroom_icon_url'] ?? null,
                     'tab_title' => $affiliate['showroom_tab_title'] ?? null,
-                    'is_active' => (bool) ($affiliate['showroom_is_active'] ?? 1),
+                    'is_active' => PublicShowroomVisibility::isLive($affiliate['showroom_is_active'] ?? 1, $affiliate['seller_is_approved'] ?? 1),
                 ]
                 : null,
         ];

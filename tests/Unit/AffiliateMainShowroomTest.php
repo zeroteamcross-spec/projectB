@@ -81,7 +81,8 @@ class AffiliateMainShowroomTest extends TestCase
     {
         $pdo = $this->sqlite();
         $pdo->exec('CREATE TABLE users (
-            id INTEGER PRIMARY KEY, name TEXT, email TEXT, role TEXT, phone_number TEXT
+            id INTEGER PRIMARY KEY, name TEXT, email TEXT, role TEXT, phone_number TEXT,
+            is_approved INTEGER DEFAULT 1
         )');
         $pdo->exec('CREATE TABLE showrooms (
             id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, name TEXT, address TEXT,

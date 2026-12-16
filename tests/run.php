@@ -56,6 +56,7 @@ $tests = [
     Tests\Unit\CarFuelTypeTest::class,
     Tests\Unit\CarPriceRulesTest::class,
     Tests\Unit\ContactNumberTest::class,
+    Tests\Unit\PublicShowroomVisibilityTest::class,
     Tests\Unit\ShowroomHeaderColorTest::class,
     Tests\Unit\TransactionSummaryTest::class,
     Tests\Unit\DashboardStatsTest::class,

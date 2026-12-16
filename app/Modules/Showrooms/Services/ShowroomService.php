@@ -19,6 +19,7 @@ use App\Modules\Showrooms\Policies\ShowroomPolicy;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Support\BillingCycle;
 use App\Modules\Showrooms\Support\PlanBillingOptions;
+use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use Throwable;
 
 class ShowroomService
@@ -1426,8 +1427,9 @@ class ShowroomService
                 'tab_title' => $showroom['tab_title'] ?? null,
                 // Dipakai buat mengalihkan halaman showroom publik ke halaman
                 // maintenance -- alasannya sengaja tidak disertakan di sini,
-                // itu catatan internal admin, bukan untuk buyer.
-                'is_active' => (bool) ($showroom['is_active'] ?? 1),
+                // itu catatan internal admin, bukan untuk buyer. Showroom yang
+                // pemiliknya belum disetujui Admin juga tampil maintenance.
+                'is_active' => PublicShowroomVisibility::isLive($showroom['is_active'] ?? 1, $showroom['seller_is_approved'] ?? 1),
             ] : null,
         ];
     }

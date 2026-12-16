@@ -118,7 +118,8 @@ class ShowroomRepository
         $stmt = $this->pdo->prepare(
             'SELECT sh.id, sh.user_id, sh.slug, sh.name, sh.address, sh.city_name, sh.phone_number,
                     sh.icon_url, sh.header_logo_url, sh.header_color, sh.tab_title, sh.is_active,
-                    u.name AS seller_name, u.email AS seller_email, u.phone_number AS seller_phone_number
+                    u.name AS seller_name, u.email AS seller_email, u.phone_number AS seller_phone_number,
+                    u.is_approved AS seller_is_approved
              FROM showrooms AS sh
              INNER JOIN users AS u ON u.id = sh.user_id
              WHERE sh.slug = :slug
