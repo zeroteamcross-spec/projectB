@@ -47,7 +47,7 @@ export const KONTEN = Object.freeze({
 
   hero: {
     judul: "Bikin Showroom Digital Profesional *Dalam Hitungan Menit*",
-    deskripsi: "Kelola katalog, jangkau pembeli nasional serta terima DP otomatis dalam satu platform terpadu.",
+    deskripsi: "Kelola katalog, jangkau pembeli nasional serta terima Booking Fee otomatis dalam satu platform terpadu.",
     gambar: `${ASET}hero-showroom-digital.webp`,
     alt: "Katalog mobil showroom tampil di layar ponsel",
     tombolUtama: "Buat Showroom Sekarang",
@@ -85,8 +85,8 @@ export const KONTEN = Object.freeze({
         },
         {
           ikon: `${ASET}ikon-pembayaran.webp`,
-          judul: "Sistem Pembayaran & DP Otomatis",
-          deskripsi: "Terima pembayaran DP/Tanda Jadi secara aman menggunakan Payment Gateway.",
+          judul: "Sistem Pembayaran & Booking Fee Otomatis",
+          deskripsi: "Terima Booking Fee (tanda jadi) secara aman menggunakan Payment Gateway.",
         },
       ],
     ],

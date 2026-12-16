@@ -235,7 +235,13 @@ export class PublicShell {
       || Boolean(bareShowroomSlugFromPath(currentPath))
       || Boolean(isCustomDomainShowroomPage);
     const isExampleCatalogPage = isExampleCatalogPath(currentPath);
-    const showMobileFooter = !isLoginPath(currentPath) && (isBuyerLoggedIn || isShowroomPage || isExampleCatalogPage);
+    // Landing carlynk.id dan Daftar Showroom ditujukan ke calon pemilik
+    // showroom: menu bawah pembeli (Home, Katalog, Favorit, ...) tidak
+    // relevan di sana dan menutupi tombol daftar, walau pembeli sedang login.
+    const isShowroomOwnerPage = isMainDomainLandingRoot || isShowroomRegisterPath(currentPath);
+    const showMobileFooter = !isLoginPath(currentPath)
+      && !isShowroomOwnerPage
+      && (isBuyerLoggedIn || isShowroomPage || isExampleCatalogPage);
 
     if (this.headerNode) {
       // Selama status login belum dicek, header (logo + Login) belum
@@ -282,6 +288,11 @@ export class PublicShell {
   dispose() {
     this.unsubscribe?.();
   }
+}
+
+/** Halaman Daftar Showroom ("/daftar-showroom", dengan atau tanpa query). */
+function isShowroomRegisterPath(path) {
+  return /^\/daftar-showroom\/?$/.test(String(path ?? "").split("?", 1)[0]);
 }
 
 /** Semua halaman login: "/{showroom}/login", "/login/...", "/google-login/...". */

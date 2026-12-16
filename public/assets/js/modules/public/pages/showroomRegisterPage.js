@@ -24,7 +24,21 @@ import { billingOptionLabel, findPlanBillingOption, monthlyEquivalent, planBilli
 import { planPriceView } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 
-const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fafc_44%,#eaf4f9)]";
+const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
+
+/**
+ * Warna halaman depan carlynk.id (carlynkLanding/styles.js: hijau tua dan
+ * emas). Halaman daftar adalah lanjutan langsung dari tombol "Daftar" di
+ * sana, jadi memakai warna yang sama, bukan warna tema aplikasi.
+ */
+const LANDING_PALETTE = Object.freeze({
+  "--pb-brand-primary": "#00636b",
+  "--pb-brand-secondary": "#003f46",
+  "--pb-brand-accent": "#c1a372",
+  "--pb-btn-primary-from": "#00545d",
+  "--pb-btn-primary-to": "#00747a",
+  "--pb-form-focus": "#00636b",
+});
 
 const SLUG_MIN_LENGTH = 3;
 const SLUG_MAX_LENGTH = 80;
@@ -422,6 +436,7 @@ export function ShowroomRegisterPage() {
 
     const shell = document.createElement("div");
     shell.className = "relative isolate min-h-screen overflow-x-clip";
+    Object.entries(LANDING_PALETTE).forEach(([name, value]) => shell.style.setProperty(name, value));
     const background = getBackgroundVideoLayer();
 
     if (background) {
@@ -568,7 +583,7 @@ function stepIndicator(state, view) {
     dot.className = [
       "grid h-8 w-8 place-items-center rounded-full border text-xs font-black",
       active
-        ? "border-[var(--pb-brand-primary)] bg-[var(--pb-brand-primary)] text-white shadow-[0_8px_20px_rgba(30,129,176,0.28)]"
+        ? "border-[var(--pb-brand-primary)] bg-[var(--pb-brand-primary)] text-white shadow-[0_8px_20px_rgba(0,63,70,0.28)]"
         : done
           ? "border-[color-mix(in_srgb,var(--pb-success)_40%,white)] bg-[color-mix(in_srgb,var(--pb-success)_14%,white)] text-[var(--pb-success)]"
           : "border-gray-200 bg-white text-gray-400",
@@ -644,15 +659,15 @@ function planOfferCard(plan, state, actions, context) {
   card.className = [
     "relative flex flex-col gap-3 rounded-[1.5rem] border p-5",
     plan.is_recommended
-      ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_6%,white)] shadow-[0_16px_34px_rgba(30,129,176,0.16)]"
+      ? "border-2 border-[#dbbb81] bg-[color-mix(in_srgb,var(--pb-brand-primary)_5%,white)] shadow-[0_16px_34px_rgba(0,63,70,0.16)]"
       : "border-[var(--pb-card-border)] bg-white/80",
     isSelected ? "ring-2 ring-[var(--pb-brand-primary)]" : "",
   ].join(" ");
 
   if (plan.is_recommended) {
     const ribbon = document.createElement("span");
-    ribbon.className = "absolute -top-2.5 left-4 rounded-full bg-[var(--pb-brand-primary)] px-3 py-1 text-[10px] font-black uppercase tracking-wide text-white shadow-sm";
-    ribbon.textContent = "Rekomendasi";
+    ribbon.className = "absolute -top-2.5 left-4 rounded-full bg-[#c1a372] px-3 py-1 text-[11px] font-extrabold text-[#092d32] shadow-sm";
+    ribbon.textContent = "Paling diminati";
     card.append(ribbon);
   }
 
@@ -852,8 +867,8 @@ function planSummaryCard(state, actions, context) {
   nameRow.append(name);
   if (plan.is_recommended) {
     const pill = document.createElement("span");
-    pill.className = "rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide";
-    pill.textContent = "Rekomendasi";
+    pill.className = "rounded-full bg-[#c1a372] px-2.5 py-0.5 text-[10px] font-extrabold text-[#092d32]";
+    pill.textContent = "Paling diminati";
     nameRow.append(pill);
   }
   const change = document.createElement("button");
@@ -936,7 +951,7 @@ function billingOptionCard(option, index, plan, checked, onSelect) {
   label.className = [
     "relative grid cursor-pointer content-start gap-1 rounded-2xl border p-3 text-left transition",
     checked
-      ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] shadow-[0_10px_24px_rgba(30,129,176,0.16)]"
+      ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] shadow-[0_10px_24px_rgba(0,63,70,0.16)]"
       : "border-[var(--pb-card-border)] bg-white hover:border-[color-mix(in_srgb,var(--pb-brand-primary)_35%,var(--pb-card-border))]",
   ].join(" ");
 
@@ -1059,11 +1074,11 @@ function registerPanel(state, actions, context) {
   const slugInput = field({
     id: "shr_register_showroom_slug_input",
     name: "showroom_slug",
-    label: "Alamat URL Showroom",
+    label: "Alamat halaman showroom",
     placeholder: "toko-jaya-motor",
     value: state.draft.showroom_slug,
     error: state.fieldErrors["showroom.slug"],
-    hint: "Huruf kecil, angka, dan dash. Inilah alamat halaman publik Anda.",
+    hint: "Dipakai untuk link katalog yang Anda bagikan ke pembeli. Boleh diketik biasa, misalnya nama showroom.",
   });
   const slugStatus = statusNode("shr_register_showroom_slug_status");
 
@@ -1073,8 +1088,8 @@ function registerPanel(state, actions, context) {
   const paintSlugPreview = (value) => {
     const normalized = normalizeSlug(value);
     slugPreview.textContent = normalized
-      ? `Halaman Anda: ${window.location.origin}/${normalized}`
-      : "Halaman Anda akan muncul di sini setelah slug diisi.";
+      ? `Link katalog Anda: ${window.location.origin}/${normalized}`
+      : "Link katalog Anda akan tampil di sini.";
   };
   paintSlugPreview(state.draft.showroom_slug ?? "");
 
@@ -1212,12 +1227,13 @@ function registerPanel(state, actions, context) {
         type: "tel",
         label: "Nomor WA Showroom",
         placeholder: "08123456789",
-        required: false,
+        hint: "Pembeli menghubungi showroom Anda lewat WhatsApp di nomor ini.",
         value: state.draft.showroom_phone_number,
         error: state.fieldErrors["showroom.phone_number"],
       }),
     ]),
     fieldGroup("Rekening showroom (opsional)", [
+      hintNode("Ditampilkan ke pembeli yang membayar Booking Fee lewat transfer manual. Bisa diisi nanti di menu Showroom Saya."),
       selectField({
         id: "shr_register_bank_type_input",
         name: "bank_type",
@@ -1264,7 +1280,7 @@ function registerPanel(state, actions, context) {
   });
   submit.id = "shr_register_submit_button";
   submit.type = "submit";
-  submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(30,129,176,0.24)]", "transition", "duration-200");
+  submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
   form.append(submit);
 
   const helper = document.createElement("p");
@@ -1391,7 +1407,7 @@ function confirmPlanStep(state, actions, context) {
     onClick: () => actions.savePlan(context),
   });
   submit.id = "shr_register_plan_confirm_button";
-  submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(30,129,176,0.24)]", "transition", "duration-200");
+  submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
   panel.append(submit);
 
   const layout = document.createElement("div");
@@ -1510,7 +1526,7 @@ function paymentPanel(state, actions, context) {
   const noteInput = document.createElement("textarea");
   noteInput.id = "shr_register_proof_note_input";
   noteInput.rows = 2;
-  noteInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+  noteInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-base text-[var(--pb-text)] outline-none transition sm:text-xs focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
   noteInput.value = state.paymentNote;
   noteInput.addEventListener("input", (event) => actions.updateProofNote(event.target.value));
   noteLabel.append(noteInput);
@@ -1532,7 +1548,7 @@ function paymentPanel(state, actions, context) {
     onClick: () => actions.submitProof(context),
   });
   submit.id = "shr_register_payment_submit_button";
-  submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(30,129,176,0.24)]", "transition", "duration-200");
+  submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
   section.append(submit);
 
   return section;
@@ -2030,7 +2046,7 @@ function textareaField({ id, name, label, placeholder = "", required = true, val
 }
 
 function inputClassName(hasError) {
-  const base = "min-h-11 min-w-0 w-full rounded-2xl border bg-white/90 px-4 py-2.5 text-xs text-gray-950 outline-none transition duration-200 placeholder:text-[var(--pb-text-muted)] focus:bg-white focus:ring-4";
+  const base = "min-h-11 min-w-0 w-full rounded-2xl border bg-white/90 px-4 py-2.5 text-base text-gray-950 outline-none sm:text-xs transition duration-200 placeholder:text-[var(--pb-text-muted)] focus:bg-white focus:ring-4";
 
   return hasError
     ? `${base} border-[color-mix(in_srgb,var(--pb-danger)_42%,white)] focus:border-[color-mix(in_srgb,var(--pb-danger)_70%,white)] focus:ring-[color-mix(in_srgb,var(--pb-danger)_14%,white)]`
@@ -2088,7 +2104,9 @@ function validateDraft(data) {
     fields["showroom.slug"] = `Alamat halaman maksimal ${SLUG_MAX_LENGTH} karakter.`;
   }
 
-  const phoneError = phoneNumberError("Nomor WA showroom", data.showroom_phone_number);
+  const phoneError = String(data.showroom_phone_number ?? "").trim()
+    ? phoneNumberError("Nomor WA showroom", data.showroom_phone_number)
+    : "Nomor WA showroom wajib diisi.";
   if (phoneError) {
     fields["showroom.phone_number"] = phoneError;
   }

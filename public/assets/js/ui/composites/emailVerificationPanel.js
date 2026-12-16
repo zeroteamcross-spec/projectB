@@ -243,8 +243,10 @@ export function EmailVerificationPanel({
     const strong = document.createElement("strong");
     strong.className = "break-all font-bold text-gray-950";
     strong.textContent = local.email;
+    // Bila email gagal terkirim, kalimat "Kami mengirim kode" bertentangan
+    // dengan peringatan di bawahnya, jadi kalimatnya ikut disesuaikan.
     intro.replaceChildren(
-      document.createTextNode("Kami mengirim kode 6 angka ke "),
+      document.createTextNode(local.sent === false ? "Kode 6 angka akan dikirim ke " : "Kami mengirim kode 6 angka ke "),
       strong,
       document.createTextNode(`. Masukkan kode itu untuk mengonfirmasi email, ${nextStep}.`),
     );
@@ -502,6 +504,8 @@ function ensureStyles() {
       width: 100%; min-height: 2.75rem; border-radius: 1rem; border: 1px solid #e5e7eb; background: #fff;
       padding: 0.6rem 1rem; font-size: 0.75rem; color: #111827; outline: none;
     }
+    /* Di bawah 16px, Safari iPhone memperbesar layar saat isian diketuk. */
+    @media (max-width: 639px) { .pbev-input { font-size: 1rem; } }
     .pbev-note { border-radius: 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.75rem; line-height: 1.5; font-weight: 500; }
     .pbev-note-bad {
       border: 1px solid color-mix(in srgb, var(--pb-danger, #dc2626) 26%, white);

@@ -64,6 +64,13 @@ class RegisterRequest extends FormRequest
             $errors['showroom.city_name'] = 'Kota showroom wajib dipilih.';
         }
 
+        // Nomor WA wajib: tombol WhatsApp di katalog dan detail mobil memakai
+        // nomor ini, jadi showroom tanpa nomor tidak bisa dihubungi pembeli.
+        $phone = $data['showroom']['phone_number'] ?? null;
+        if (! is_string($phone) || trim($phone) === '') {
+            $errors['showroom.phone_number'] = 'Nomor WA showroom wajib diisi.';
+        }
+
         $this->validateOptionalShowroomString($data, 'slug', 80, $errors);
         $this->validateOptionalShowroomString($data, 'city_name', 100, $errors);
         $this->validateOptionalShowroomString($data, 'address', 512, $errors);

@@ -183,7 +183,7 @@ class PlanBillingOptionsTest extends TestCase
             'name' => 'Pemilik',
             'email' => 'bot@contoh.test',
             'password' => 'rahasia123',
-            'showroom' => ['name' => 'Jaya Motor', 'slug' => 'jaya-motor', 'city_name' => 'Kota Surabaya'],
+            'showroom' => ['name' => 'Jaya Motor', 'slug' => 'jaya-motor', 'city_name' => 'Kota Surabaya', 'phone_number' => '081234567890'],
         ];
 
         (new RegisterRequest(new Request('POST', '/api/auth/register', '/api/auth/register', [], $body + ['website' => ''])))->validate();

@@ -123,7 +123,7 @@ class FieldLabel
         'showroom.bank_account_number' => 'Nomor rekening showroom',
         'showroom.city_name' => 'Kota showroom',
         'showroom.name' => 'Nama showroom',
-        'showroom.phone_number' => 'Nomor telepon showroom',
+        'showroom.phone_number' => 'Nomor WA showroom',
         'showroom.slug' => 'Slug showroom',
         'sort_order' => 'Urutan',
         'source_showroom_id' => 'Showroom asal',

@@ -22,6 +22,7 @@ class ShowroomRegistrationTest extends TestCase
     {
         $this->sellerRegistrationRequiresShowroomSlug();
         $this->sellerRegistrationRequiresShowroomCity();
+        $this->sellerRegistrationRequiresShowroomWhatsapp();
         $this->buyerCannotRegisterWithPassword();
         $this->showroomFieldLengthsAreValidated();
         $this->registrationStoresNormalizedSlugAndBankDetails();
@@ -85,6 +86,31 @@ class ShowroomRegistrationTest extends TestCase
         $this->expectException(ValidationException::class, static function () use ($request): void {
             (new RegisterRequest($request))->validate();
         }, 'showroom.city_name');
+    }
+
+    /**
+     * Nomor WA showroom dipakai tombol WhatsApp di katalog, jadi pendaftaran
+     * tanpa nomor itu ditolak. Spasi saja dianggap kosong.
+     */
+    private function sellerRegistrationRequiresShowroomWhatsapp(): void
+    {
+        foreach ([null, '   '] as $phone) {
+            $showroom = ['name' => 'Toko Jaya', 'slug' => 'toko-jaya', 'city_name' => 'Kota Bekasi'];
+            if ($phone !== null) {
+                $showroom['phone_number'] = $phone;
+            }
+            $request = $this->registerRequest([
+                'role' => 'seller',
+                'name' => 'Pemilik',
+                'email' => 'pemilik@example.test',
+                'password' => 'RahasiaKu123',
+                'showroom' => $showroom,
+            ]);
+
+            $this->expectException(ValidationException::class, static function () use ($request): void {
+                (new RegisterRequest($request))->validate();
+            }, 'showroom.phone_number');
+        }
     }
 
     private function buyerCannotRegisterWithPassword(): void
