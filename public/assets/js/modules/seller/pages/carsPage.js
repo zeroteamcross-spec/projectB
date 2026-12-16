@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { carsResource } from "../../../resources/carsResource.js";
 import { appStore } from "../../../state/store.js";
@@ -607,7 +608,7 @@ async function saveCar(payload, router) {
       router?.navigate("/seller/cars/" + car.id + "/images?openUpload=1");
     }
   } catch (error) {
-    const message = error?.message ?? "Mobil gagal disimpan.";
+    const message = apiErrorMessage(error, "Mobil gagal disimpan.");
     setRuntime({
       saving: false,
       error: message,

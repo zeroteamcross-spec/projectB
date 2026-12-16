@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { authService } from "../../../core/auth.js";
 import { authStore } from "../../../state/authStore.js";
@@ -298,7 +299,7 @@ export function ShowroomRegisterPage() {
         await showroomsResource.submitSubscriptionProof(state.paymentProofFile, state.paymentNote);
         state.paymentSubmitted = true;
       } catch (error) {
-        state.paymentError = error?.message || "Gagal mengunggah bukti transfer.";
+        state.paymentError = apiErrorMessage(error, "Gagal mengunggah bukti transfer.");
       } finally {
         state.isSubmittingProof = false;
         rerender(context);

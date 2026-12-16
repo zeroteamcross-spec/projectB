@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { showToast } from "../../../ui/primitives/toast.js";
@@ -132,7 +133,7 @@ export function SellerBillingPage() {
         state.note = "";
         showToast("Bukti transfer berhasil diunggah.", { type: "success" });
       } catch (error) {
-        state.error = error.message || "Gagal mengunggah bukti transfer.";
+        state.error = apiErrorMessage(error, "Gagal mengunggah bukti transfer.");
         showToast(state.error, { type: "error" });
       } finally {
         state.isSubmitting = false;

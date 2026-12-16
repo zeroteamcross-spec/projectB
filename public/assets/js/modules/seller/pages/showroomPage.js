@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { appStore } from "../../../state/store.js";
@@ -275,7 +276,7 @@ async function saveShowroom(payload) {
     closeModal({ notify: false });
     showToast(isCreate ? "Showroom berhasil dibuat." : "Showroom berhasil diperbarui.", { type: "success" });
   } catch (error) {
-    const message = error?.message ?? (isCreate ? "Showroom gagal dibuat." : "Showroom gagal diperbarui.");
+    const message = apiErrorMessage(error, isCreate ? "Showroom gagal dibuat." : "Showroom gagal diperbarui.");
     setRuntime({
       saving: false,
       error: message,

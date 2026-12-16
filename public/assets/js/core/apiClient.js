@@ -8,6 +8,27 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Pesan galat untuk pengguna. Pada respons validasi (422) server mengirim
+ * pesan umum ("Data belum lengkap atau belum sesuai ...") plus pesan per
+ * isian di `errors`; pesan isian pertama itulah yang menjelaskan apa yang
+ * harus diperbaiki (mis. "Booking Fee harus lebih kecil dari harga cash.").
+ * Tanpa pesan isian, kembali ke pesan galat biasa, lalu ke `fallback`.
+ */
+export function apiErrorMessage(error, fallback = "") {
+  const errors = error?.errors;
+  if (errors && typeof errors === "object" && !Array.isArray(errors)) {
+    for (const value of Object.values(errors)) {
+      const text = Array.isArray(value) ? value[0] : value;
+      if (typeof text === "string" && text.trim()) {
+        return text.trim();
+      }
+    }
+  }
+
+  return error?.message || fallback;
+}
+
 export class ApiFetchError extends Error {
   constructor(cause) {
     const message = cause?.name === "AbortError"
