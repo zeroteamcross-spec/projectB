@@ -369,17 +369,50 @@ function validateStep(form, step) {
     form.elements.namedItem("registration_date")?.focus?.();
     return { valid: false, message: "Isi Tahun Registrasi dengan 4 digit." };
   }
+  if (!missing && step === 3) {
+    const priceProblem = priceRuleProblem(data);
+    if (priceProblem) {
+      focusField(form, priceProblem.field);
+      return { valid: false, message: priceProblem.message };
+    }
+  }
   if (!missing) {
     return { valid: true, message: "" };
   }
-  const field = form.elements.namedItem(missing);
+  const focusTarget = focusField(form, missing);
+  const label = fieldLabel(focusTarget, missing);
+  return { valid: false, message: `Lengkapi ${label} sebelum lanjut.` };
+}
+
+// Aturan harga yang sama dengan server (CarPayloadRules): harga diskon adalah
+// harga promo pengganti harga cash, dan Booking Fee hanya pengikat unit.
+function priceRuleProblem(data) {
+  const amount = (name) => Number(String(data.get(name) ?? "").replace(/\D/g, "")) || 0;
+  const cash = amount("price_cash");
+  const discount = amount("price_discount");
+  const bookingFee = amount("dp_amount");
+  if (cash > 0 && discount > 0 && discount >= cash) {
+    return { field: "price_discount", message: "Harga diskon harus lebih kecil dari harga cash." };
+  }
+  if (bookingFee <= 0) {
+    return { field: "dp_amount", message: "Booking Fee harus lebih besar dari 0." };
+  }
+  if (cash > 0 && bookingFee >= cash) {
+    return { field: "dp_amount", message: "Booking Fee harus lebih kecil dari harga cash." };
+  }
+  return null;
+}
+
+// Kolom angka dan kolom pencarian menyimpan nilainya di input tersembunyi;
+// fokus diarahkan ke input yang terlihat.
+function focusField(form, name) {
+  const field = form.elements.namedItem(name);
   const visibleControlId = field?.dataset?.numericVisibleId ?? field?.dataset?.searchableVisibleId;
   const focusTarget = visibleControlId
     ? form.querySelector(`[id="${visibleControlId}"]`)
     : field;
-  const label = fieldLabel(focusTarget, missing);
   focusTarget?.focus?.();
-  return { valid: false, message: `Lengkapi ${label} sebelum lanjut.` };
+  return focusTarget;
 }
 
 function fieldLabel(field, fallback) {

@@ -75,6 +75,7 @@ trait CarPayloadRules
             }
         }
 
+        $this->validatePromoPrice($data, $errors);
         $this->validateBookingFee($data, $errors, $creating);
 
         if (! $creating) {
@@ -82,6 +83,26 @@ trait CarPayloadRules
             if (array_intersect(array_keys($data), $allowed) === []) {
                 $errors['payload'] = 'Isi minimal satu data mobil yang ingin diubah.';
             }
+        }
+    }
+
+    /**
+     * Harga diskon adalah harga promo yang tampil di katalog menggantikan
+     * harga cash (kartu mobil menghitung "Promo x%" dari selisihnya), jadi
+     * harus lebih kecil dari harga cash. Harga diskon yang sama atau lebih
+     * tinggi akan tampil sebagai harga jual yang lebih mahal dari harga cash.
+     */
+    private function validatePromoPrice(array $data, array &$errors): void
+    {
+        if (isset($errors['price_discount'])) {
+            return;
+        }
+
+        $hargaDiskon = isset($data['price_discount']) && $data['price_discount'] !== '' ? (int) $data['price_discount'] : 0;
+        $hargaCash = isset($data['price_cash']) && $data['price_cash'] !== '' ? (int) $data['price_cash'] : 0;
+
+        if ($hargaDiskon > 0 && $hargaCash > 0 && $hargaDiskon >= $hargaCash) {
+            $errors['price_discount'] = 'Harga diskon harus lebih kecil dari harga cash.';
         }
     }
 
