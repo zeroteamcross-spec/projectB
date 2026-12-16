@@ -21,6 +21,15 @@ const REQUIRED_FIELDS = {
   3: ["price_cash", "dp_amount"],
 };
 
+// Sama dengan server (CarPayloadRules): plat nomor Indonesia berupa 1-2 huruf
+// kode wilayah, 1-4 angka, lalu 0-3 huruf, mis. "B 1234 ABC" atau "D 12 A".
+const PLATE_PATTERN = /^[A-Z]{1,2} ?\d{1,4} ?[A-Z]{0,3}$/;
+const REGISTRATION_YEAR_MIN = 1950;
+
+function normalizePlate(value) {
+  return String(value ?? "").trim().toUpperCase().replace(/\s+/g, " ");
+}
+
 const STATUS_OPTIONS = [
   { value: "draft", label: "Draft" },
   { value: "published", label: "Published" },
@@ -365,9 +374,21 @@ function firstInvalidStep(form) {
 function validateStep(form, step) {
   const data = new FormData(form);
   const missing = (REQUIRED_FIELDS[step] ?? []).find((name) => !String(data.get(name) ?? "").trim());
+  if (!missing && step === 1 && !PLATE_PATTERN.test(normalizePlate(data.get("license_plate_number")))) {
+    focusField(form, "license_plate_number");
+    return { valid: false, message: "Format Nomor Polisi belum sesuai. Contoh: B 1234 ABC." };
+  }
   if (!missing && step === 2 && !/^\d{4}$/.test(String(data.get("registration_date") ?? "").trim())) {
     form.elements.namedItem("registration_date")?.focus?.();
     return { valid: false, message: "Isi Tahun Registrasi dengan 4 digit." };
+  }
+  if (!missing && step === 2) {
+    const year = Number(String(data.get("registration_date") ?? "").trim());
+    const maxYear = new Date().getFullYear();
+    if (year < REGISTRATION_YEAR_MIN || year > maxYear) {
+      focusField(form, "registration_date");
+      return { valid: false, message: `Tahun Registrasi harus antara ${REGISTRATION_YEAR_MIN} dan ${maxYear}.` };
+    }
   }
   if (!missing && step === 3) {
     const priceProblem = priceRuleProblem(data);
@@ -587,7 +608,7 @@ function normalizeCarPayload(formData, originalRegistrationDate = null) {
   return {
     brand_name: textValue(formData, "brand_name"),
     model_name: textValue(formData, "model_name"),
-    license_plate_number: nullableText(formData, "license_plate_number"),
+    license_plate_number: normalizePlate(formData.get("license_plate_number")) || null,
     sub_model_name: nullableText(formData, "sub_model_name"),
     primary_color: nullableText(formData, "primary_color"),
     secondary_color: nullableText(formData, "secondary_color"),

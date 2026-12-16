@@ -8,6 +8,8 @@ use App\Core\Validation\FieldLabel;
 
 trait CarPayloadRules
 {
+    private const REGISTRATION_YEAR_MIN = 1950;
+
     protected function carRules(bool $creating): array
     {
         $required = $creating ? 'required' : 'nullable';
@@ -55,6 +57,23 @@ trait CarPayloadRules
     {
         if (! empty($data['registration_date']) && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $data['registration_date'])) {
             $errors['registration_date'] = 'Tanggal registrasi harus memakai format TTTT-BB-HH, contoh 2021-05-30.';
+        }
+
+        // Tahun registrasi tidak mungkin di masa depan, dan mobil sebelum 1950
+        // bukan barang yang dijual di katalog ini.
+        if (! isset($errors['registration_date']) && ! empty($data['registration_date'])) {
+            $year = (int) substr((string) $data['registration_date'], 0, 4);
+            $maxYear = (int) date('Y');
+            if ($year < self::REGISTRATION_YEAR_MIN || $year > $maxYear) {
+                $errors['registration_date'] = sprintf('Tahun registrasi harus antara %d dan %d.', self::REGISTRATION_YEAR_MIN, $maxYear);
+            }
+        }
+
+        // Plat nomor Indonesia: 1-2 huruf kode wilayah, 1-4 angka, lalu 0-3
+        // huruf, mis. "B 1234 ABC" atau "D 12 A". Spasi boleh dilewati.
+        $plate = isset($data['license_plate_number']) ? preg_replace('/\s+/', ' ', strtoupper(trim((string) $data['license_plate_number']))) : '';
+        if (! isset($errors['license_plate_number']) && $plate !== '' && preg_match('/^[A-Z]{1,2} ?\d{1,4} ?[A-Z]{0,3}$/', $plate) !== 1) {
+            $errors['license_plate_number'] = 'Format nomor polisi belum sesuai. Contoh: B 1234 ABC.';
         }
 
         foreach (['stock', 'engine_capacity_cc', 'mileage_km', 'seat_count', 'previous_owner_count', 'key_count'] as $field) {

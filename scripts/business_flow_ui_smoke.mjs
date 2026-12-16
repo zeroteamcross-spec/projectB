@@ -345,7 +345,8 @@ async function main() {
       await goto(sellerPage, "/seller/cars");
       await sellerPage.locator("#slrc_add_car_button").click();
       await sellerPage.waitForSelector("#slrc_car_form_section", { timeout: 10000 });
-      const plate = `QA UI ${RUN_ID.slice(-8)}`;
+      // Harus berformat plat Indonesia (1-2 huruf, 1-4 angka, 0-3 huruf).
+      const plate = `QA ${RUN_ID.slice(-4)} UI`;
       await sellerPage.locator("#slrc_license_plate_number_input").fill(plate);
       const brand = sellerPage.locator("#slrc_brand_name_input");
       const brandValue = await brand.locator("option").evaluateAll((options) => options.map((option) => option.value).find(Boolean));

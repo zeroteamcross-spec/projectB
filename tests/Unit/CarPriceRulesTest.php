@@ -23,6 +23,37 @@ class CarPriceRulesTest extends TestCase
         $this->promoNotBelowCashIsRejected();
         $this->noPromoIsAccepted();
         $this->updateWithoutCashSkipsTheRule();
+        $this->registrationYearMustBeRealistic();
+        $this->plateMustLookLikeAnIndonesianPlate();
+    }
+
+    private function registrationYearMustBeRealistic(): void
+    {
+        $thisYear = (int) date('Y');
+        foreach (['1950-01-01', $thisYear . '-01-01'] as $date) {
+            $payload = (new CreateCarRequest($this->carRequest($this->baseCar() + ['registration_date' => $date])))->validate();
+            $this->assertSame($date, $payload['registration_date']);
+        }
+        foreach (['1890-01-01', ($thisYear + 1) . '-01-01', '2035-01-01'] as $date) {
+            $request = $this->carRequest(['registration_date' => $date], 'PATCH');
+            $this->expectException(ValidationException::class, static function () use ($request): void {
+                (new UpdateCarRequest($request))->validate();
+            }, 'registration_date');
+        }
+    }
+
+    private function plateMustLookLikeAnIndonesianPlate(): void
+    {
+        foreach (['B 9911 UJI', 'D 12 A', 'AB 1', 'b1234abc', '  B   1234  XY '] as $plate) {
+            (new CreateCarRequest($this->carRequest($this->baseCar() + ['license_plate_number' => $plate])))->validate();
+        }
+        foreach (['123', 'QA-MASTER-397714', 'B 73547 YY', 'UJI 0001', 'B 1234 ABCD'] as $plate) {
+            $request = $this->carRequest(['license_plate_number' => $plate], 'PATCH');
+            $this->expectException(ValidationException::class, static function () use ($request): void {
+                (new UpdateCarRequest($request))->validate();
+            }, 'license_plate_number');
+        }
+        $this->assertSame(true, true);
     }
 
     private function promoBelowCashIsAccepted(): void

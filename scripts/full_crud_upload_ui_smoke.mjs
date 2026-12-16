@@ -104,7 +104,8 @@ async function selectFirstOption(page, id) {
 async function createSellerCarForCommission(page) {
   await goto(page, "/seller/cars");
   await page.locator("#slrc_add_car_button").click();
-  const plate = `QA-${RUN_ID}`.slice(0, 12);
+  // Harus berformat plat Indonesia (1-2 huruf, 1-4 angka, 0-3 huruf).
+  const plate = `QA ${RUN_ID.slice(-4)} CR`;
   await fill(page, "slrc_license_plate_number_input", plate);
   await selectFirstOption(page, "slrc_brand_name_input");
   await page.locator("#slrc_model_name_input option[value]:not([value=''])").first().waitFor({ state: "attached", timeout: 12000 });
