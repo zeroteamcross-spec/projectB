@@ -86,6 +86,11 @@ export function ShowroomRegisterPage() {
     // Langkah "Pilih paket" sudah dilewati: paket dipilih di halaman ini atau
     // lewat tombol paket di landing (?paket=).
     planChosen: false,
+    // Showroom yang sudah disetujui dan sedang login: nama showroomnya untuk
+    // pesan "Anda sudah punya showroom" (existingShowroomPanel).
+    existingShowroomName: "",
+    isLeavingSession: false,
+    leaveSessionError: "",
     isSelectingPlan: false,
     planError: "",
     // Cuma menahan di pilihan paket kalau memang ada paket aktif untuk
@@ -312,6 +317,25 @@ export function ShowroomRegisterPage() {
     goToLogin(context) {
       context?.router?.navigate("/login/seller");
     },
+    openSellerDashboard(context) {
+      context?.router?.navigate("/seller");
+    },
+    async leaveSessionForNewRegistration(context) {
+      if (state.isLeavingSession) {
+        return;
+      }
+      state.isLeavingSession = true;
+      state.leaveSessionError = "";
+      rerender(context);
+      try {
+        await authService.logout();
+        state.existingShowroomName = "";
+      } catch (error) {
+        state.leaveSessionError = apiErrorMessage(error, "Gagal keluar. Coba lagi.");
+      }
+      state.isLeavingSession = false;
+      rerender(context);
+    },
     switchPaymentMethodTab(context, tab) {
       state.paymentMethodTab = tab;
       rerender(context);
@@ -407,6 +431,15 @@ export function ShowroomRegisterPage() {
     const view = currentView(pageState);
     const frame = document.createElement("div");
     frame.className = `relative z-10 mx-auto grid w-full ${frameWidth(view, pageState)} gap-5 px-4 py-8 sm:px-6`;
+
+    if (view === "existing-showroom") {
+      releaseMidtransPanel(pageState);
+      frame.append(existingShowroomPanel(pageState, actions, context));
+      shell.append(frame);
+      target.replaceChildren(shell);
+      return;
+    }
+
     frame.append(pageHeader(pageState));
 
     const steps = stepIndicator(pageState, view);
@@ -444,6 +477,9 @@ const REGISTER_STEPS = ["Pilih paket", "Data showroom", "Konfirmasi email", "Pem
 
 /** Langkah yang sedang tampil. */
 function currentView(state) {
+  if (!state.registered && hasApprovedShowroomSession()) {
+    return "existing-showroom";
+  }
   if (!state.registered) {
     return state.plans.length && !state.planChosen ? "plans" : "register";
   }
@@ -1537,6 +1573,68 @@ function paymentMethodTabs(state, actions, context, paymentMode = "both") {
   return wrap;
 }
 
+/**
+ * Pemilik showroom yang sudah disetujui dan sedang login tidak perlu
+ * formulir pendaftaran baru: arahkan ke dasbor, atau keluar dulu untuk
+ * mendaftarkan showroom lain dengan email berbeda. Showroom yang belum
+ * disetujui tidak sampai ke sini (resumeExistingRegistration melanjutkan
+ * langkah bayarnya).
+ */
+function hasApprovedShowroomSession() {
+  return authStore.isAuthenticated() && authStore.role() === "seller" && Boolean(authStore.user()?.is_approved);
+}
+
+function existingShowroomPanel(state, actions, context) {
+  const section = document.createElement("section");
+  section.id = "shr_register_existing_showroom_section";
+  section.className = PANEL_CLASS;
+
+  const badge = document.createElement("span");
+  badge.className = "inline-flex w-fit items-center gap-2 rounded-full bg-[color-mix(in_srgb,var(--pb-success)_16%,white)] px-3 py-1.5 text-xs font-bold text-[var(--pb-success)]";
+  badge.append(createIcon("showroom", { className: "block h-4 w-4 leading-none" }), document.createTextNode("Sudah terdaftar"));
+
+  const title = document.createElement("h1");
+  title.id = "shr_register_existing_showroom_title";
+  title.className = "text-lg font-black tracking-normal text-gray-950 sm:text-xl";
+  title.textContent = "Anda sudah punya showroom";
+
+  const body = document.createElement("p");
+  body.className = "text-xs leading-6 text-gray-600";
+  body.textContent = state.existingShowroomName
+    ? `Anda sedang masuk sebagai pemilik showroom "${state.existingShowroomName}". Kelola showroom, mobil, dan transaksinya dari dasbor.`
+    : "Anda sedang masuk sebagai pemilik showroom. Kelola showroom, mobil, dan transaksinya dari dasbor.";
+
+  const note = document.createElement("p");
+  note.className = "text-[11px] leading-5 text-gray-500";
+  note.textContent = "Ingin mendaftarkan showroom lain? Keluar dulu, lalu daftar dengan email yang berbeda.";
+
+  const actionsRow = document.createElement("div");
+  actionsRow.className = "grid gap-2 sm:grid-cols-2";
+  const dashboard = Button({ label: "Buka dasbor showroom", variant: "primary", onClick: () => actions.openSellerDashboard(context) });
+  dashboard.id = "shr_register_existing_dashboard_button";
+  const leave = Button({
+    label: state.isLeavingSession ? "Keluar..." : "Keluar & daftar akun lain",
+    variant: "secondary",
+    disabled: state.isLeavingSession,
+    onClick: () => actions.leaveSessionForNewRegistration(context),
+  });
+  leave.id = "shr_register_existing_logout_button";
+  actionsRow.append(dashboard, leave);
+
+  section.append(badge, title, body, note, actionsRow);
+
+  if (state.leaveSessionError) {
+    const error = document.createElement("p");
+    error.id = "shr_register_existing_logout_error";
+    error.setAttribute("role", "alert");
+    error.className = "rounded-xl border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-3 py-2 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
+    error.textContent = state.leaveSessionError;
+    section.append(error);
+  }
+
+  return section;
+}
+
 function successPanel(state, actions, context) {
   const registered = state.registered;
   const section = document.createElement("section");
@@ -2051,6 +2149,13 @@ async function resumeExistingRegistration(state) {
 
   const user = authStore.user() ?? {};
   if (user.is_approved) {
+    // Sudah punya showroom aktif: halaman ini menampilkan pesan, bukan
+    // formulir baru. Nama showroom hanya untuk kalimatnya.
+    try {
+      state.existingShowroomName = (await showroomsResource.mine())?.name ?? "";
+    } catch {
+      state.existingShowroomName = "";
+    }
     return;
   }
 
