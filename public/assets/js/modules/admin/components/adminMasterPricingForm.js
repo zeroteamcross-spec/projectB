@@ -57,6 +57,7 @@ export function AdminMasterPricingForm({
   name.wrap.classList.add("md:col-span-2");
   const prices = priceFields(draft);
   const billingPeriod = billingPeriodField(draft.billing_period);
+  const billingOptions = additionalBillingOptionsField(draft.additional_billing_options, billingPeriod);
   const listingLimit = inputField("admstpr_plan_listing_limit_input", "listing_limit", "Batas listing mobil (kosongkan = tanpa batas)", draft.listing_limit ?? "", "Contoh: 10", "number");
   listingLimit.input.min = "1";
   const staffLimit = inputField("admstpr_plan_staff_limit_input", "staff_limit", "Batas akun staf (0 = fitur staf nonaktif)", draft.staff_limit ?? 0, "Contoh: 3", "number");
@@ -124,7 +125,7 @@ export function AdminMasterPricingForm({
   right.append(cancel, submit);
   actions.append(left, right);
 
-  form.append(intro, fields, recommendedWrap, marketingLimit.wrap, featuresWrap);
+  form.append(intro, fields, billingOptions.wrap, recommendedWrap, marketingLimit.wrap, featuresWrap);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData(form);
@@ -135,6 +136,7 @@ export function AdminMasterPricingForm({
       slug: slugify(nameValue),
       ...prices.value(),
       billing_period: billingPeriod.value(),
+      additional_billing_options: billingOptions.value(),
       features: String(formData.get("features") ?? "").split("\n").map((line) => line.trim()).filter(Boolean),
       is_recommended: formData.get("is_recommended") === "on",
       allows_multi_branch: Boolean(draft.allows_multi_branch),
@@ -167,19 +169,19 @@ export function AdminMasterPricingForm({
  * (`discount_first_payment_only`): perpanjangannya lalu memakai harga asli
  * (ShowroomService::planPricesFor()).
  */
-function priceFields(draft) {
+function priceFields(draft, { idPrefix = "admstpr_plan", namePrefix = "" } = {}) {
   const view = planPriceView(draft);
   const original = inputField(
-    "admstpr_plan_price_input",
-    "price",
+    `${idPrefix}_price_input`,
+    `${namePrefix}price`,
     "Harga asli (Rp)",
     view.hasDiscount ? view.originalPrice : (draft.price || ""),
     "Contoh: 1500000",
     "number",
   );
   const discount = inputField(
-    "admstpr_plan_discount_price_input",
-    "discount_price",
+    `${idPrefix}_discount_price_input`,
+    `${namePrefix}discount_price`,
     "Harga diskon (Rp, opsional)",
     view.hasDiscount ? view.price : "",
     "Kosongkan bila tidak ada diskon",
@@ -187,8 +189,8 @@ function priceFields(draft) {
   );
 
   const scope = selectField(
-    "admstpr_plan_discount_scope_input",
-    "discount_scope",
+    `${idPrefix}_discount_scope_input`,
+    `${namePrefix}discount_scope`,
     "Harga diskon berlaku untuk",
     view.firstPaymentOnly ? "first" : "all",
     [
@@ -198,13 +200,13 @@ function priceFields(draft) {
   );
 
   const hint = document.createElement("span");
-  hint.id = "admstpr_plan_discount_price_hint";
+  hint.id = `${idPrefix}_discount_price_hint`;
   hint.className = "block text-[11px] font-medium leading-5 text-gray-500";
   discount.input.setAttribute("aria-describedby", hint.id);
   scope.select.setAttribute("aria-describedby", hint.id);
 
   const discountGroup = document.createElement("div");
-  discountGroup.id = "admstpr_plan_discount_field";
+  discountGroup.id = `${idPrefix}_discount_field`;
   discountGroup.className = "grid content-start gap-2";
   discountGroup.append(discount.wrap, scope.wrap, hint);
 
@@ -355,24 +357,25 @@ function marketingLimitField(limit) {
  * 18 atau 24 bulan). Teks lama yang dulu diketik bebas dibaca sama seperti
  * server membacanya, lalu disimpan ulang dalam bentuk baku.
  */
-function billingPeriodField(period) {
+function billingPeriodField(period, { idPrefix = "admstpr_plan", namePrefix = "" } = {}) {
   const initialMonths = Math.min(billingCycleMonths(period), MAX_BILLING_CYCLE_MONTHS);
   const preset = BILLING_PERIOD_OPTIONS.find(([value]) => billingCycleMonths(value) === initialMonths);
+  const changeListeners = [];
 
   const wrap = document.createElement("div");
-  wrap.id = "admstpr_plan_billing_period_field";
+  wrap.id = `${idPrefix}_billing_period_field`;
   wrap.className = "grid content-start gap-2";
 
   const choice = selectField(
-    "admstpr_plan_billing_period_input",
-    "billing_period",
+    `${idPrefix}_billing_period_input`,
+    `${namePrefix}billing_period`,
     "Periode tagihan",
     preset ? preset[0] : CUSTOM_BILLING_PERIOD,
     [...BILLING_PERIOD_OPTIONS, [CUSTOM_BILLING_PERIOD, "Jumlah bulan lain"]],
   );
   const custom = inputField(
-    "admstpr_plan_billing_months_input",
-    "billing_months",
+    `${idPrefix}_billing_months_input`,
+    `${namePrefix}billing_months`,
     `Jumlah bulan per periode (1-${MAX_BILLING_CYCLE_MONTHS})`,
     initialMonths,
     "Contoh: 18",
@@ -384,10 +387,16 @@ function billingPeriodField(period) {
   custom.input.inputMode = "numeric";
 
   const hint = document.createElement("span");
-  hint.id = "admstpr_plan_billing_period_hint";
+  hint.id = `${idPrefix}_billing_period_hint`;
   hint.className = "block text-[11px] font-medium leading-5 text-gray-500";
-  choice.select.setAttribute("aria-describedby", hint.id);
-  custom.input.setAttribute("aria-describedby", hint.id);
+  // Pesan galat (mis. durasi kembar) tampil di bawah kolom, bukan hanya
+  // sebagai gelembung bawaan browser saat Simpan ditekan.
+  const errorText = document.createElement("span");
+  errorText.id = `${idPrefix}_billing_period_error`;
+  errorText.className = "hidden text-[11px] font-semibold leading-5 text-[var(--pb-danger)]";
+  errorText.setAttribute("role", "alert");
+  choice.select.setAttribute("aria-describedby", `${hint.id} ${errorText.id}`);
+  custom.input.setAttribute("aria-describedby", `${hint.id} ${errorText.id}`);
 
   const isCustom = () => choice.select.value === CUSTOM_BILLING_PERIOD;
   const readMonths = () => {
@@ -418,15 +427,142 @@ function billingPeriodField(period) {
       lastPresetMonths = billingCycleMonths(choice.select.value);
     }
     sync();
+    changeListeners.forEach((listener) => listener());
   });
-  custom.input.addEventListener("input", sync);
+  custom.input.addEventListener("input", () => {
+    sync();
+    changeListeners.forEach((listener) => listener());
+  });
   sync();
 
-  wrap.append(choice.wrap, custom.wrap, hint);
+  wrap.append(choice.wrap, custom.wrap, errorText, hint);
   return {
     wrap,
     /** Teks baku yang disimpan, mis. "/6 bulan" atau "/tahun". */
     value: () => billingPeriodLabel(readMonths() ?? 1),
+    /** Jumlah bulan yang dipilih, atau null kalau isian belum sah. */
+    months: () => readMonths(),
+    onChange: (listener) => changeListeners.push(listener),
+    /** Pesan galat ("" = sah) yang menahan simpan, mis. durasi kembar. */
+    setError: (message) => {
+      choice.select.setCustomValidity(message);
+      custom.input.setCustomValidity(isCustom() ? message : "");
+      errorText.textContent = message;
+      errorText.classList.toggle("hidden", !message);
+    },
+  };
+}
+
+/**
+ * "Pilihan durasi lain": durasi tambahan paket ini, mis. Tahunan di samping
+ * durasi utama Bulanan, masing-masing dengan harga sendiri. Showroom memilih
+ * salah satunya saat mendaftar atau mengganti paket. Batas listing,
+ * marketing dan isi paket sama untuk semua durasi. Disimpan di
+ * `additional_billing_options` (utils/planBillingOptions.js); server memakai
+ * aturan yang sama untuk harga yang ditagihkan (PlanBillingOptions.php).
+ */
+function additionalBillingOptionsField(options = [], mainPeriod) {
+  const wrap = document.createElement("section");
+  wrap.id = "admstpr_plan_billing_options_section";
+  wrap.className = "grid gap-3 rounded-[1.25rem] border border-[var(--pb-border)] bg-white/70 p-4";
+
+  const heading = document.createElement("div");
+  heading.className = "grid gap-1";
+  heading.append(
+    textNode("p", "text-xs font-black text-gray-900", "Pilihan durasi lain (opsional)"),
+    textNode("p", "text-[11px] font-medium leading-5 text-gray-500", "Tambahkan durasi lain dengan harga sendiri, misalnya Tahunan di samping Bulanan. Showroom memilih salah satu durasi saat mendaftar atau mengganti paket. Batas listing, marketing, dan isi paket sama untuk semua durasi."),
+  );
+
+  const list = document.createElement("div");
+  list.id = "admstpr_plan_billing_options_list";
+  list.className = "grid gap-3";
+
+  const rows = [];
+  let nextRowNumber = 1;
+
+  const validate = () => {
+    const mainMonths = mainPeriod.months();
+    const seen = new Map();
+    if (mainMonths) {
+      seen.set(mainMonths, "durasi utama");
+    }
+    rows.forEach((row, index) => {
+      row.title.textContent = `Durasi tambahan ${index + 1}`;
+      const months = row.period.months();
+      if (months && seen.has(months)) {
+        row.period.setError(`Jumlah bulan ini sama dengan ${seen.get(months)}. Pilih jumlah bulan lain.`);
+        return;
+      }
+      row.period.setError("");
+      if (months) {
+        seen.set(months, `durasi tambahan ${index + 1}`);
+      }
+    });
+  };
+
+  const addRow = (option = null) => {
+    const number = nextRowNumber++;
+    const idPrefix = `admstpr_plan_option_${number}`;
+    const namePrefix = `option_${number}_`;
+    // Durasi baru dimulai dari Tahunan: pilihan tambahan yang paling umum.
+    const draftOption = option ?? { billing_period: "/tahun", price: "", original_price: null, discount_first_payment_only: false };
+
+    const card = document.createElement("div");
+    card.id = `${idPrefix}_section`;
+    card.className = "grid gap-3 rounded-[1rem] border border-[var(--pb-border)] bg-[var(--pb-form-input-bg)] p-3";
+
+    const head = document.createElement("div");
+    head.className = "flex items-center justify-between gap-2";
+    const title = textNode("p", "text-xs font-black text-gray-800", "");
+    const remove = Button({ label: "Hapus durasi", variant: "secondary" });
+    remove.id = `${idPrefix}_remove_button`;
+    remove.type = "button";
+    remove.classList.add("min-h-8", "px-3", "text-[11px]");
+    remove.prepend(createIcon("trash", { className: "h-3.5 w-3.5" }));
+    head.append(title, remove);
+
+    const grid = document.createElement("div");
+    grid.className = "grid items-start gap-4 md:grid-cols-2";
+    const period = billingPeriodField(draftOption.billing_period, { idPrefix, namePrefix });
+    const prices = priceFields(draftOption, { idPrefix, namePrefix });
+    prices.originalWrap.querySelector("input")?.setAttribute("required", "");
+    grid.append(period.wrap, prices.originalWrap, prices.discountWrap);
+
+    card.append(head, grid);
+    const row = { card, title, period, prices };
+    rows.push(row);
+    list.append(card);
+    period.onChange(validate);
+
+    remove.addEventListener("click", () => {
+      rows.splice(rows.indexOf(row), 1);
+      card.remove();
+      validate();
+    });
+
+    validate();
+    return row;
+  };
+
+  const add = Button({ label: "Tambah durasi", variant: "secondary" });
+  add.id = "admstpr_plan_billing_options_add_button";
+  add.type = "button";
+  add.classList.add("w-fit");
+  add.addEventListener("click", () => {
+    const row = addRow();
+    row.period.wrap.querySelector("select")?.focus();
+  });
+
+  (Array.isArray(options) ? options : []).forEach((option) => addRow(option));
+  mainPeriod.onChange(validate);
+
+  wrap.append(heading, list, add);
+  return {
+    wrap,
+    value: () => rows.map((row) => ({
+      billing_period: row.period.value(),
+      ...row.prices.value(),
+    })),
   };
 }
 

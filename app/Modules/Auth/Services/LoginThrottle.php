@@ -47,7 +47,7 @@ class LoginThrottle
                 $wait = $expiresAt - $now;
 
                 throw new HttpException(
-                    sprintf('Terlalu banyak percobaan login. Coba lagi dalam %d menit.', (int) ceil($wait / 60)),
+                    $this->limitMessage($wait),
                     429,
                     [],
                     ['retry_after' => $wait]
@@ -65,6 +65,12 @@ class LoginThrottle
             flock($handle, LOCK_UN);
             fclose($handle);
         }
+    }
+
+    /** Pesan saat batas tercapai; subclass untuk pemeriksaan lain menggantinya. */
+    protected function limitMessage(int $waitSeconds): string
+    {
+        return sprintf('Terlalu banyak percobaan login. Coba lagi dalam %d menit.', (int) ceil($waitSeconds / 60));
     }
 
     public function clear(string $key): void

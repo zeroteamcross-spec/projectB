@@ -18,6 +18,7 @@ use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Support\BillingCycle;
+use App\Modules\Showrooms\Support\PlanBillingOptions;
 use Throwable;
 
 class ShowroomService
@@ -567,12 +568,18 @@ class ShowroomService
         // harga & periode selalu diambil ulang dari Master Harga di sini,
         // bukan dari $data.
         $hasPlanSelection = array_key_exists('selected_plan_name', $data);
-        $plan = $hasPlanSelection ? $this->resolveSelectedPlan($data['selected_plan_name']) : null;
+        $plan = $hasPlanSelection
+            ? $this->resolveSelectedPlan($data['selected_plan_name'], $data['selected_plan_billing_period'] ?? null, $existing)
+            : null;
         $planPrices = $hasPlanSelection ? $this->planPricesFor($plan, $existing) : null;
-        // Ganti paket (mis. upgrade/downgrade) berarti harga berubah, jadi
-        // pembayaran & bukti transfer yang lama tidak lagi berlaku untuk
-        // paket yang baru -- harus bayar ulang, bukan otomatis "sudah lunas".
-        $planChanged = $hasPlanSelection && ($plan['name'] ?? null) !== $existing['selected_plan_name'];
+        // Ganti paket (mis. upgrade/downgrade) atau ganti durasinya (mis.
+        // bulanan ke tahunan) berarti harga berubah, jadi pembayaran & bukti
+        // transfer yang lama tidak lagi berlaku -- harus bayar ulang, bukan
+        // otomatis "sudah lunas".
+        $planChanged = $hasPlanSelection && (
+            ($plan['name'] ?? null) !== $existing['selected_plan_name']
+            || ($plan['name'] !== null && ! $this->sameBillingCycle($plan['billing_period'], $existing['selected_plan_billing_period'] ?? null))
+        );
 
         $payload = [
             'slug' => $existing['slug'] ?: $this->generateSlug((string) ($data['name'] ?? $existing['name']), (int) $existing['id']),
@@ -1432,9 +1439,10 @@ class ShowroomService
      * (typo, sudah dihapus admin, atau dikarang manual) ditolak, bukan
      * diterima apa adanya.
      */
-    private function resolveSelectedPlan($planName): array
+    private function resolveSelectedPlan($planName, $billingPeriod = null, ?array $existing = null): array
     {
         $planName = is_string($planName) ? trim($planName) : '';
+        $billingPeriod = is_string($billingPeriod) ? trim($billingPeriod) : '';
 
         if ($planName === '') {
             return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null];
@@ -1458,19 +1466,17 @@ class ShowroomService
                 // "Batasi jumlah marketing": NULL = tanpa batas, 0 = paket tanpa
                 // marketing aktif. Ditegakkan di AffiliateService.
                 $marketingLimit = $candidate['marketing_limit'] ?? null;
-                $price = (float) ($candidate['price'] ?? 0);
-                // Harga asli sebelum diskon. Di Master Harga ini hanya tampilan
-                // (dicoret), kecuali paketnya memakai opsi "Pembayaran pertama":
-                // harga asli itulah harga perpanjangannya (planPricesFor()).
-                $originalPrice = $candidate['original_price'] ?? null;
-                $originalPrice = is_numeric($originalPrice) && (float) $originalPrice > $price ? (float) $originalPrice : null;
+                // Harga, harga asli (dicoret, atau harga perpanjangan untuk opsi
+                // "Pembayaran pertama" -- planPricesFor()) dan periode diambil
+                // dari durasi yang dipilih (PlanBillingOptions).
+                $option = $this->selectedBillingOption($candidate, $billingPeriod, $existing);
 
                 return [
                     'name' => $candidate['name'],
-                    'price' => $price,
-                    'original_price' => $originalPrice,
-                    'discount_first_payment_only' => $originalPrice !== null && (bool) ($candidate['discount_first_payment_only'] ?? false),
-                    'billing_period' => $candidate['billing_period'] ?? null,
+                    'price' => $option['price'],
+                    'original_price' => $option['original_price'],
+                    'discount_first_payment_only' => $option['discount_first_payment_only'],
+                    'billing_period' => $option['billing_period'],
                     'listing_limit' => $listingLimit !== null && $listingLimit !== '' ? (int) $listingLimit : null,
                     'allows_multi_branch' => (bool) ($candidate['allows_multi_branch'] ?? false),
                     'staff_limit' => (int) ($candidate['staff_limit'] ?? 0),
@@ -1482,6 +1488,45 @@ class ShowroomService
         throw new ValidationException([
             'selected_plan_name' => "Paket '{$planName}' tidak ditemukan atau sudah tidak aktif.",
         ]);
+    }
+
+    /**
+     * Durasi paket yang dipakai untuk snapshot:
+     * - durasi yang diminta, kalau dikirim (harus dijual paket ini);
+     * - tanpa permintaan durasi dan paketnya tetap sama: durasi yang sedang
+     *   dipakai showroom, supaya klien lama yang hanya mengirim nama paket
+     *   tidak diam-diam memindahkan showroom tahunan ke durasi utama;
+     * - selain itu durasi utama paket.
+     */
+    private function selectedBillingOption(array $plan, string $billingPeriod, ?array $existing): array
+    {
+        if ($billingPeriod !== '') {
+            $option = PlanBillingOptions::find($plan, $billingPeriod);
+
+            if ($option === null) {
+                throw new ValidationException([
+                    'selected_plan_billing_period' => "Durasi '{$billingPeriod}' tidak tersedia untuk paket '{$plan['name']}'.",
+                ]);
+            }
+
+            return $option;
+        }
+
+        if ($existing !== null && ($existing['selected_plan_name'] ?? null) === $plan['name']) {
+            $current = PlanBillingOptions::find($plan, $existing['selected_plan_billing_period'] ?? null);
+
+            if ($current !== null) {
+                return $current;
+            }
+        }
+
+        return PlanBillingOptions::all($plan)[0];
+    }
+
+    /** Dua teks periode dengan jumlah bulan yang sama dianggap durasi yang sama. */
+    private function sameBillingCycle(?string $left, ?string $right): bool
+    {
+        return BillingCycle::months($left) === BillingCycle::months($right);
     }
 
     /**

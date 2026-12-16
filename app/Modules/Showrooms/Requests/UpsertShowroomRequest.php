@@ -27,6 +27,10 @@ class UpsertShowroomRequest extends FormRequest
             // selected_plan_name (lihat ShowroomService::resolveSelectedPlan()),
             // supaya klien tidak bisa mengaku pilih paket dengan harga karangan.
             'selected_plan_name' => 'nullable|string|max:120',
+            // Durasi paket yang dipilih (mis. "/tahun"), hanya berarti bersama
+            // selected_plan_name. Harganya tetap diambil dari Master Harga
+            // (ShowroomService::selectedBillingOption()).
+            'selected_plan_billing_period' => 'nullable|string|max:50',
         ];
     }
 
@@ -44,7 +48,12 @@ class UpsertShowroomRequest extends FormRequest
             'header_color',
             'tab_title',
             'selected_plan_name',
+            'selected_plan_billing_period',
         ];
+
+        if (array_key_exists('selected_plan_billing_period', $data) && ! array_key_exists('selected_plan_name', $data)) {
+            $errors['selected_plan_billing_period'] = 'Pilih paket bersama durasinya.';
+        }
 
         $headerColor = $data['header_color'] ?? null;
         if ($headerColor !== null && $headerColor !== '' && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $headerColor) !== 1) {

@@ -6,6 +6,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { planPriceView } from "../../../utils/planPrice.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { marketingLimitText } from "../../../utils/marketingLimit.js";
+import { billingOptionLabel, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
 
 export function AdminMasterPricingList({
   loading = false,
@@ -74,6 +75,9 @@ export function AdminMasterPricingList({
     ],
     mobilePrimaryFields: (plan) => [
       { label: "Harga", value: priceText(plan) },
+      ...(otherBillingOptions(plan).length
+        ? [{ label: "Durasi lain", value: otherBillingOptions(plan).map((option) => priceText(planWithBillingOption(plan, option))).join("; ") }]
+        : []),
       { label: "Status", value: plan.status === "active" ? "Aktif" : "Nonaktif" },
     ],
     mobileDisclosureFields: (plan) => [
@@ -162,16 +166,33 @@ function priceText(plan) {
 function priceCell(plan) {
   const cell = document.createElement("div");
   cell.className = "grid gap-1";
-  cell.append(textBlock("text-xs font-black text-gray-900", priceLabel(plan)));
+  appendPriceLines(cell, plan);
+  // Durasi tambahan (mis. Tahunan) di bawah harga utama, dengan harga masing-masing.
+  otherBillingOptions(plan).forEach((option) => {
+    const optionPlan = planWithBillingOption(plan, option);
+    const block = document.createElement("div");
+    block.className = "mt-1 grid gap-1 border-t border-[var(--pb-border)] pt-1";
+    block.append(textBlock("text-[10px] font-bold uppercase tracking-wide text-gray-500", billingOptionLabel(option)));
+    appendPriceLines(block, optionPlan);
+    cell.append(block);
+  });
+  return cell;
+}
+
+function appendPriceLines(target, plan) {
+  target.append(textBlock("text-xs font-black text-gray-900", priceLabel(plan)));
   const original = PlanOriginalPrice(plan);
   if (original) {
-    cell.append(original);
+    target.append(original);
   }
   const firstPayment = PlanFirstPaymentNote(plan);
   if (firstPayment) {
-    cell.append(firstPayment);
+    target.append(firstPayment);
   }
-  return cell;
+}
+
+function otherBillingOptions(plan) {
+  return planBillingOptions(plan).filter((option) => !option.is_main);
 }
 
 function textBlock(className, text) {

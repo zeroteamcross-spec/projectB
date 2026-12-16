@@ -17,6 +17,14 @@ return [
         'lockout_seconds' => 900,
     ],
 
+    // Pemeriksaan email saat mengetik di halaman Daftar Showroom, per alamat
+    // IP (RegistrationEmailCheckThrottle).
+    'registration_email_check' => [
+        'path' => base_path('storage/cache/registration-email-checks'),
+        'max_attempts' => 30,
+        'window_seconds' => 600,
+    ],
+
     'remember_cookie' => [
         'name' => 'remember_me',
         'ttl_days' => 365,

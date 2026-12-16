@@ -33,6 +33,15 @@ class RegisterRequest extends FormRequest
             return;
         }
 
+        // Kolom jebakan bot: tersembunyi di formulir Daftar Showroom, jadi
+        // orang tidak pernah mengisinya. Program pengisi formulir otomatis
+        // biasanya mengisi kolom bernama "website".
+        $website = $data['website'] ?? null;
+        if ($website !== null && (! is_string($website) || trim($website) !== '')) {
+            $errors['payload'] = 'Pendaftaran tidak dapat diproses. Muat ulang halaman lalu coba lagi.';
+            return;
+        }
+
         if (! isset($data['showroom']) || ! is_array($data['showroom'])) {
             $errors['showroom'] = 'Data showroom wajib diisi untuk pendaftaran seller.';
             return;

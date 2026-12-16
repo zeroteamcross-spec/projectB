@@ -16,6 +16,7 @@ import { KONTEN } from "./content.js";
 import { formatCurrency } from "../../../../utils/formatCurrency.js";
 import { firstPaymentNote, planPriceView } from "../../../../utils/planPrice.js";
 import { registrationPackageUrl } from "../../services/subscriptionPricing.js";
+import { billingOptionLabel, planBillingOptions } from "../../../../utils/planBillingOptions.js";
 
 export function landingMarkup({ rute, plans = [], pricingLoading = false, pricingError = false }) {
   return [
@@ -221,6 +222,7 @@ export function landingPricingCardsMarkup(plans, rute, { loading = false, error 
           <p class="ck-harga__nominal">${teks(formatCurrency(plan.price))}</p>
           <p class="ck-harga__periode">${teks(plan.billing_period || "per bulan")}</p>
           ${firstPaymentMarkup(plan)}
+          ${otherDurationsMarkup(plan)}
           ${Array.isArray(plan.features) && plan.features.length
             ? `<ul>${plan.features.map((feature) => `<li>${teks(feature)}</li>`).join("")}</ul>`
             : '<p class="ck-harga__kosong">Fitur paket dapat dilihat saat pendaftaran.</p>'}
@@ -238,6 +240,18 @@ function originalPriceMarkup(plan) {
   }
   const saving = view.discountPercent >= 1 ? `<span class="ck-harga__hemat">Hemat ${view.discountPercent}%</span>` : "";
   return `<p class="ck-harga__asli"><span class="ck-harga__sr">Harga asli</span><s>${teks(formatCurrency(view.originalPrice))}</s>${saving}</p>`;
+}
+
+/** "Tersedia juga: Tahunan Rp 1.500.000 · ..." untuk paket dengan pilihan durasi lain; dipilih saat mendaftar. */
+function otherDurationsMarkup(plan) {
+  const others = planBillingOptions(plan).slice(1);
+  if (!others.length) {
+    return "";
+  }
+  const items = others
+    .map((option) => `<span><strong>${teks(billingOptionLabel(option))}</strong> ${teks(formatCurrency(option.price))}</span>`)
+    .join('<span aria-hidden="true"> · </span>');
+  return `<p class="ck-harga__durasi">Tersedia juga: ${items}</p>`;
 }
 
 /** "Harga promo untuk pembayaran pertama. Perpanjangan Rp ..." untuk paket promo pembayaran pertama. */

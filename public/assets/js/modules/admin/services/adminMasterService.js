@@ -3,6 +3,7 @@ import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { iconRegistry } from "../../../theme/iconRegistry.js";
 import { normalizeOriginalPrice } from "../../../utils/planPrice.js";
 import { normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
+import { billingCycleMonths } from "../../../utils/billingCycle.js";
 
 export const MASTER_BRANDS_KEY = "cars.brands";
 export const MASTER_SIDEBAR_KEY = "app.sidebar";
@@ -614,6 +615,9 @@ function normalizePlans(plans = []) {
       // pertama, perpanjangan memakai harga asli. Tanpa diskon tidak berarti.
       discount_first_payment_only: originalPrice !== null && Boolean(plan.discount_first_payment_only),
       billing_period: String(plan.billing_period ?? "").trim(),
+      // Durasi lain paket ini (mis. Tahunan di samping Bulanan), lihat
+      // utils/planBillingOptions.js. Durasi utama tetap kolom di atas.
+      additional_billing_options: normalizeAdditionalBillingOptions(plan.additional_billing_options, plan.billing_period),
       features: normalizePlanFeatures(plan.features),
       is_recommended: Boolean(plan.is_recommended),
       listing_limit: normalizeListingLimit(plan.listing_limit),
@@ -629,6 +633,35 @@ function normalizePlans(plans = []) {
     }
     seen.add(normalized.slug);
     return normalized;
+  }).filter(Boolean);
+}
+
+/**
+ * Durasi tambahan satu paket: masing-masing punya periode, harga, harga asli
+ * (opsional) dan opsi "Pembayaran pertama", sama seperti durasi utama.
+ * Periode kosong, atau jumlah bulan yang sama dengan durasi utama atau durasi
+ * lain di atasnya, dibuang (ShowroomService memakai aturan yang sama).
+ */
+function normalizeAdditionalBillingOptions(options, mainBillingPeriod) {
+  if (!Array.isArray(options)) {
+    return [];
+  }
+  const seenMonths = new Set([billingCycleMonths(mainBillingPeriod)]);
+  return options.map((option) => {
+    const billingPeriod = String(option?.billing_period ?? "").trim();
+    const months = billingCycleMonths(billingPeriod);
+    if (!billingPeriod || seenMonths.has(months)) {
+      return null;
+    }
+    seenMonths.add(months);
+    const price = Math.max(0, Number(option?.price) || 0);
+    const originalPrice = normalizeOriginalPrice(option?.original_price, price);
+    return {
+      billing_period: billingPeriod,
+      price,
+      original_price: originalPrice,
+      discount_first_payment_only: originalPrice !== null && Boolean(option?.discount_first_payment_only),
+    };
   }).filter(Boolean);
 }
 
@@ -745,6 +778,7 @@ function createEmptyPlan() {
     discount_first_payment_only: false,
     marketing_limit: null,
     billing_period: "/bulan",
+    additional_billing_options: [],
     features: [],
     is_recommended: false,
     listing_limit: null,
@@ -843,6 +877,7 @@ function pricingSeed(id, name, price, billingPeriod, features = [], isRecommende
     discount_first_payment_only: false,
     marketing_limit: null,
     billing_period: billingPeriod,
+    additional_billing_options: [],
     features,
     is_recommended: isRecommended,
     listing_limit: listingLimit,

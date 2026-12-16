@@ -229,6 +229,35 @@ class AuthService
         ];
     }
 
+    /**
+     * Dipanggil halaman Daftar Showroom saat email diketik: apakah email ini
+     * bisa dipakai mendaftar. Jawabannya sama dengan yang diberikan
+     * register() saat formulir dikirim (ensureEmailAvailable()), tanpa
+     * mengubah apa pun: pendaftaran lama yang belum dikonfirmasi dan sudah
+     * lewat 24 jam dianggap bebas, karena register() akan menghapusnya.
+     *
+     * @return array{available: bool, reason: string|null, message: string}
+     */
+    public function registrationEmailAvailability(string $email): array
+    {
+        $existing = $this->users->findByEmail(trim($email));
+
+        if ($existing === null || (EmailVerificationService::isPending($existing) && EmailVerificationService::isExpired($existing))) {
+            return ['available' => true, 'reason' => null, 'message' => 'Email bisa dipakai untuk mendaftar.'];
+        }
+
+        if (EmailVerificationService::isPending($existing)) {
+            return [
+                'available' => false,
+                'reason' => 'pending_verification',
+                'message' => 'Email ini sudah dipakai mendaftar dan masih menunggu konfirmasi. Masuk dengan email dan password '
+                    . 'pendaftaran itu untuk memasukkan kodenya, atau daftar lagi setelah batas 24 jam lewat.',
+            ];
+        }
+
+        return ['available' => false, 'reason' => 'taken', 'message' => 'Email sudah terdaftar.'];
+    }
+
     private function ensureEmailAvailable(string $email): void
     {
         $existing = $this->users->findByEmail($email);

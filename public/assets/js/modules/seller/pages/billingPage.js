@@ -9,6 +9,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { planPriceForShowroom } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
+import { billingOptionLabel, findPlanBillingOption, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -50,6 +51,8 @@ export function SellerBillingPage() {
     midtransPanelWidget: null,
     midtransPanelShowroomId: null,
     changingPlanName: null,
+    // "<nama paket>|<jumlah bulan>": durasi yang sedang disimpan.
+    changingPlanKey: null,
   };
 
   const rerender = () => render(root, currentContext, state, actions);
@@ -136,10 +139,12 @@ export function SellerBillingPage() {
         rerender();
       }
     },
-    async changePlan(plan, currentPlanName) {
+    async changePlan(plan, currentPlanName, option = null) {
       const isFirstPlan = !currentPlanName;
+      const hasDurationChoice = planBillingOptions(plan).length > 1;
+      const choiceName = hasDurationChoice && option ? `${plan.name} (${billingOptionLabel(option)})` : plan.name;
       const confirmed = isFirstPlan || await confirmDialog({
-        title: `Ganti ke paket ${plan.name}?`,
+        title: `Ganti ke paket ${choiceName}?`,
         message: "Pembayaran siklus saat ini akan dianggap tidak berlaku untuk paket baru -- status langganan kembali ke \"Belum bayar\" dan Anda perlu membayar ulang sesuai harga paket baru.",
         confirmLabel: "Ya, ganti paket",
         cancelLabel: "Batal",
@@ -152,13 +157,20 @@ export function SellerBillingPage() {
       }
 
       state.changingPlanName = plan.name;
+      state.changingPlanKey = planChoiceKey(plan, option);
       rerender();
 
       try {
+        // Durasi dikirim sebagai teks periode Master Harga; harganya tetap
+        // ditentukan server (ShowroomService::resolveSelectedPlan()).
+        const payload = { selected_plan_name: plan.name };
+        if (option?.billing_period) {
+          payload.selected_plan_billing_period = option.billing_period;
+        }
         const showroomId = currentShowroomId();
         const showroom = showroomId
-          ? await showroomsResource.updateBranch(showroomId, { selected_plan_name: plan.name })
-          : await showroomsResource.updateMine({ selected_plan_name: plan.name });
+          ? await showroomsResource.updateBranch(showroomId, payload)
+          : await showroomsResource.updateMine(payload);
         appStore.patchState("working.sellerBilling.showroom", {
           data: showroom,
           hydratedAt: Date.now(),
@@ -167,11 +179,12 @@ export function SellerBillingPage() {
           ...(appStore.get("snapshot.seller.showroom", {}) ?? {}),
           data: showroom,
         }, "seller-billing:snapshot-synced");
-        showToast(`Paket berhasil diganti ke ${plan.name}. Silakan lanjutkan pembayaran.`, { type: "success" });
+        showToast(`Paket berhasil diganti ke ${choiceName}. Silakan lanjutkan pembayaran.`, { type: "success" });
       } catch (error) {
         showToast(error.message || "Gagal mengganti paket.", { type: "error" });
       } finally {
         state.changingPlanName = null;
+        state.changingPlanKey = null;
         rerender();
       }
     },
@@ -419,7 +432,7 @@ function plansSection(showroom, pricingMaster, state, actions) {
 
   section.append(
     textNode("h2", "text-sm font-black text-gray-950", "Ganti Paket"),
-    textNode("p", "text-xs text-gray-600", "Mengganti paket akan mengembalikan status pembayaran siklus ini ke \"Belum bayar\" -- Anda perlu membayar ulang sesuai harga paket baru."),
+    textNode("p", "text-xs text-gray-600", "Mengganti paket atau durasinya akan mengembalikan status pembayaran siklus ini ke \"Belum bayar\" -- Anda perlu membayar ulang sesuai harga paket baru."),
   );
 
   const plans = (pricingMaster?.data?.plans ?? [])
@@ -447,15 +460,25 @@ function plansSection(showroom, pricingMaster, state, actions) {
   return section;
 }
 
+/**
+ * Satu kartu per paket. Paket dengan beberapa durasi (Bulanan, Tahunan, ...)
+ * menampilkan tiap durasi dengan tombolnya sendiri; "Paket Anda saat ini"
+ * berarti nama paket dan durasinya sama dengan yang dipakai showroom.
+ */
 function planChangeCard(plan, showroom, state, actions) {
-  const isCurrent = (showroom.selected_plan_name || "") === plan.name;
-  const isBusy = state.changingPlanName === plan.name;
+  const isCurrentPlan = (showroom.selected_plan_name || "") === plan.name;
+  const options = planBillingOptions(plan);
+  const currentPeriod = String(showroom.selected_plan_billing_period || "").trim();
+  // Showroom lama tanpa periode tersimpan memakai durasi utama paket.
+  const currentOption = isCurrentPlan
+    ? (findPlanBillingOption(plan, currentPeriod) ?? (currentPeriod ? null : options[0] ?? null))
+    : null;
 
   const card = document.createElement("article");
   card.id = `slrbil_plan_card_${plan.id}`;
   card.className = [
-    "grid gap-2 rounded-2xl border p-4 text-xs",
-    isCurrent
+    "grid content-start gap-2 rounded-2xl border p-4 text-xs",
+    isCurrentPlan
       ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_6%,white)]"
       : "border-[var(--pb-card-border)] bg-gray-50",
   ].join(" ");
@@ -471,42 +494,88 @@ function planChangeCard(plan, showroom, state, actions) {
   // Promo "Pembayaran pertama" tidak berlaku untuk showroom yang sudah
   // pernah membayar: kartunya menampilkan harga yang akan ditagihkan.
   const hasPaidBefore = hasPaidSubscriptionBefore(showroom);
-  const pricing = planPriceForShowroom(plan, { hasPaidBefore });
-  const originalPrice = pricing.promoApplies ? PlanOriginalPrice(plan) : null;
-  if (originalPrice) {
-    card.append(originalPrice);
-  }
-  card.append(textNode("p", "text-sm font-black text-gray-900", `${formatCurrency(pricing.payNow)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`));
-  const firstPayment = PlanFirstPaymentNote(plan, { hasPaidBefore });
-  if (firstPayment) {
-    card.append(firstPayment);
-  }
-  card.append(textNode("p", "text-gray-600", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas"));
+  const details = [textNode("p", "text-gray-600", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas")];
   const marketingLine = marketingLimitLine(plan.marketing_limit);
   if (marketingLine) {
-    card.append(textNode("p", "text-gray-600", marketingLine));
+    details.push(textNode("p", "text-gray-600", marketingLine));
   }
-
   if (plan.features?.length) {
-    card.append(textNode("p", "text-gray-500", plan.features.join(", ")));
+    details.push(textNode("p", "text-gray-500", plan.features.join(", ")));
   }
 
+  if (options.length <= 1) {
+    const option = options[0] ?? null;
+    card.append(...planChoicePrice(plan, option, hasPaidBefore), ...details);
+    card.append(planChoiceAction(plan, option, showroom, state, actions, isCurrentPlan));
+    return card;
+  }
+
+  card.append(...details);
+  if (isCurrentPlan && !currentOption && currentPeriod) {
+    card.append(textNode("p", "font-semibold text-gray-700", `Durasi Anda saat ini (${currentPeriod}) sudah tidak ditawarkan. Pilih durasi lain untuk siklus berikutnya.`));
+  }
+
+  const list = document.createElement("div");
+  list.id = `slrbil_plan_options_${plan.id}`;
+  list.className = "grid gap-2";
+  options.forEach((option) => {
+    const isCurrent = Boolean(currentOption) && currentOption.months === option.months;
+    const row = document.createElement("div");
+    row.className = [
+      "grid gap-1.5 rounded-xl border p-3",
+      isCurrent ? "border-[var(--pb-brand-primary)] bg-white" : "border-[var(--pb-card-border)] bg-white/70",
+    ].join(" ");
+    row.append(
+      textNode("p", "text-[11px] font-black uppercase tracking-wide text-gray-500", billingOptionLabel(option)),
+      ...planChoicePrice(plan, option, hasPaidBefore),
+      planChoiceAction(plan, option, showroom, state, actions, isCurrent),
+    );
+    list.append(row);
+  });
+  card.append(list);
+  return card;
+}
+
+function planChoiceKey(plan, option) {
+  return `${plan?.name ?? ""}|${option?.months ?? ""}`;
+}
+
+function planChoicePrice(plan, option, hasPaidBefore) {
+  const optionPlan = option ? planWithBillingOption(plan, option) : plan;
+  const pricing = planPriceForShowroom(optionPlan, { hasPaidBefore });
+  const nodes = [];
+  const originalPrice = pricing.promoApplies ? PlanOriginalPrice(optionPlan) : null;
+  if (originalPrice) {
+    nodes.push(originalPrice);
+  }
+  nodes.push(textNode("p", "text-sm font-black text-gray-900", `${formatCurrency(pricing.payNow)}${optionPlan.billing_period ? ` ${optionPlan.billing_period}` : ""}`));
+  const firstPayment = PlanFirstPaymentNote(optionPlan, { hasPaidBefore });
+  if (firstPayment) {
+    nodes.push(firstPayment);
+  }
+  return nodes;
+}
+
+function planChoiceAction(plan, option, showroom, state, actions, isCurrent) {
+  const suffix = option && !option.is_main ? `_${option.months}` : "";
   if (isCurrent) {
     const badge = Badge({ label: "Paket Anda saat ini", variant: "success" });
-    badge.id = `slrbil_plan_current_badge_${plan.id}`;
-    card.append(badge);
-  } else {
-    const button = Button({
-      label: isBusy ? "Mengganti..." : "Pilih paket ini",
-      variant: "secondary",
-      disabled: isBusy || Boolean(state.changingPlanName),
-      onClick: () => actions.changePlan(plan, showroom.selected_plan_name),
-    });
-    button.id = `slrbil_plan_select_button_${plan.id}`;
-    card.append(button);
+    badge.id = `slrbil_plan_current_badge_${plan.id}${suffix}`;
+    return badge;
   }
 
-  return card;
+  const isBusy = state.changingPlanKey === planChoiceKey(plan, option);
+  const button = Button({
+    label: isBusy ? "Mengganti..." : "Pilih paket ini",
+    variant: "secondary",
+    disabled: isBusy || Boolean(state.changingPlanName),
+    onClick: () => actions.changePlan(plan, showroom.selected_plan_name, option),
+  });
+  button.id = `slrbil_plan_select_button_${plan.id}${suffix}`;
+  if (option && planBillingOptions(plan).length > 1) {
+    button.setAttribute("aria-label", `Pilih paket ${plan.name} ${billingOptionLabel(option)}`);
+  }
+  return button;
 }
 
 /**

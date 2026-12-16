@@ -18,20 +18,48 @@ use App\Modules\Auth\Requests\ListPendingUsersRequest;
 use App\Modules\Auth\Requests\LoginRequest;
 use App\Modules\Auth\Requests\LogoutRequest;
 use App\Modules\Auth\Requests\RegisterRequest;
+use App\Modules\Auth\Requests\RegistrationEmailAvailabilityRequest;
 use App\Modules\Auth\Services\AuthService;
 use App\Modules\Auth\Services\AuthSessionService;
+use App\Modules\Auth\Services\RegistrationEmailCheckThrottle;
 
 class AuthController extends Controller
 {
     private AuthService $service;
     private AuthSessionService $sessionService;
+    private ?RegistrationEmailCheckThrottle $emailCheckThrottle;
 
-    public function __construct(AuthService $service, AuthSessionService $sessionService)
-    {
+    public function __construct(
+        AuthService $service,
+        AuthSessionService $sessionService,
+        ?RegistrationEmailCheckThrottle $emailCheckThrottle = null
+    ) {
         parent::__construct();
 
         $this->service = $service;
         $this->sessionService = $sessionService;
+        $this->emailCheckThrottle = $emailCheckThrottle;
+    }
+
+    /**
+     * Publik: halaman Daftar Showroom memeriksa email saat diketik. POST
+     * supaya alamat email tidak tercatat di log akses sebagai bagian URL.
+     * Dibatasi per alamat IP (REMOTE_ADDR saja, karena X-Forwarded-For bisa
+     * diisi bebas oleh pengirim).
+     */
+    public function registrationEmailAvailability(Request $request): JsonResponse
+    {
+        $payload = (new RegistrationEmailAvailabilityRequest($request))->validate();
+        $remoteAddr = $request->server('REMOTE_ADDR');
+
+        if ($this->emailCheckThrottle !== null) {
+            $this->emailCheckThrottle->hit('registration-email-check|' . (is_string($remoteAddr) ? $remoteAddr : 'unknown'));
+        }
+
+        return JsonResponse::success(
+            $this->service->registrationEmailAvailability((string) $payload['email']),
+            'Email berhasil diperiksa.'
+        );
     }
 
     public function register(Request $request): JsonResponse

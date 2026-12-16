@@ -659,6 +659,12 @@ Catatan:
 - gunakan hanya untuk data referensi dinamis
 - jangan gunakan untuk transaksi inti
 
+Isi `master_key = 'pricing.plans'` (Master Harga):
+- `data_json.plans[]`: satu paket per item (`name`, `price`, `original_price`, `discount_first_payment_only`, `billing_period`, `features`, batas listing/staff/marketing, `status`). Field harga di tingkat paket adalah durasi utama paket.
+- `data_json.plans[].additional_billing_options[]` (opsional): durasi lain untuk paket yang sama, masing-masing `billing_period` (teks periode, mis. `/tahun`), `price`, `original_price` (null bila tanpa diskon), `discount_first_payment_only`. Batas dan fitur paket berlaku untuk semua durasinya.
+- Durasi dibedakan dari jumlah bulannya (`BillingCycle::months()`); durasi dengan jumlah bulan yang sudah ada diabaikan, yang pertama yang dipakai (`PlanBillingOptions`).
+- Durasi yang dipilih showroom disimpan sebagai salinan di `showrooms.selected_plan_price`, `selected_plan_renewal_price`, dan `selected_plan_billing_period`; tidak ada kolom baru untuk durasi.
+
 ---
 
 ## 4.15 `api_versions`
