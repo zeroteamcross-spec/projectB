@@ -44,6 +44,10 @@ const CSS = `
   --ck-garis:#d8e7ea;
   --ck-lajur:1160px;
   --ck-nav:104px;
+  /* Tinggi navbar setelah digulir (ck-nav--kecil). Dipakai juga sebagai
+     scroll-margin bagian tujuan tautan #fitur/#harga, supaya judulnya tidak
+     tertutup navbar yang menempel di atas. */
+  --ck-nav-kecil:74px;
 
   color:var(--ck-tinta);
   font-family:"Plus Jakarta Sans",system-ui,-apple-system,Segoe UI,sans-serif;
@@ -114,7 +118,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-nav__logo{height:clamp(30px,3.4vw,50px);width:auto}
 #carlynk_landing_root .ck-nav__aksi{display:flex;align-items:center;gap:12px}
 #carlynk_landing_root .ck-nav .ck-tombol{padding:13px 30px;font-size:15px}
-#carlynk_landing_root .ck-nav--kecil{--ck-nav:74px}
+#carlynk_landing_root .ck-nav--kecil{--ck-nav:var(--ck-nav-kecil)}
 #carlynk_landing_root .ck-nav--kecil .ck-tombol{box-shadow:none}
 
 /* --- Hero ------------------------------------------------------------ */
@@ -153,6 +157,12 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   position:absolute;right:0;bottom:0;height:100%;width:auto;max-width:none;
   object-fit:contain;object-position:bottom right;z-index:1;
 }
+
+/* Tujuan tautan di halaman yang sama. Gulirnya berhenti tepat di bawah
+   navbar yang sudah menyusut, lalu padding atas bagian itu sendiri yang
+   memberi jarak ke judulnya. */
+#carlynk_landing_root .ck-fitur,
+#carlynk_landing_root .ck-harga{scroll-margin-top:var(--ck-nav-kecil)}
 
 /* --- Bagian fitur ----------------------------------------------------- */
 #carlynk_landing_root .ck-fitur{
@@ -241,7 +251,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 }
 
 /* --- Harga paket aktif ------------------------------------------------ */
-#carlynk_landing_root .ck-harga{padding:clamp(56px,7vw,96px) 0;background:linear-gradient(145deg,#003f46,#00636b 60%,#004950);color:#fff;scroll-margin-top:88px}
+#carlynk_landing_root .ck-harga{padding:clamp(56px,7vw,96px) 0;background:linear-gradient(145deg,#003f46,#00636b 60%,#004950);color:#fff}
 #carlynk_landing_root .ck-harga__kepala{text-align:center;max-width:650px;margin:0 auto 30px}
 #carlynk_landing_root .ck-harga__kepala p{font-size:12px;font-weight:800;letter-spacing:.17em;color:#e7d1a9}
 #carlynk_landing_root .ck-harga__kepala h2{margin:10px 0;color:#fff}
@@ -348,8 +358,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 }
 
 @media (max-width:1024px){
-  #carlynk_landing_root{--ck-nav:88px}
-  #carlynk_landing_root .ck-nav--kecil{--ck-nav:70px}
+  #carlynk_landing_root{--ck-nav:88px;--ck-nav-kecil:70px}
   #carlynk_landing_root .ck-hero__kisi{grid-template-columns:1fr;gap:28px}
   #carlynk_landing_root .ck-hero__gambar{max-width:540px;margin:0 auto}
   #carlynk_landing_root .ck-kenapa__kisi{grid-template-columns:1fr;align-items:start}
@@ -363,8 +372,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 }
 
 @media (max-width:680px){
-  #carlynk_landing_root{--ck-nav:72px}
-  #carlynk_landing_root .ck-nav--kecil{--ck-nav:62px}
+  #carlynk_landing_root{--ck-nav:72px;--ck-nav-kecil:62px}
   /* Logo dan dua tombol harus muat dalam satu baris: logonya dikecilkan dan
      tombolnya dirapatkan. */
   #carlynk_landing_root .ck-nav__logo{height:clamp(25px,4.4vw,34px)}
