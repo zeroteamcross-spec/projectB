@@ -33,6 +33,16 @@ export class AuthService {
     return response;
   }
 
+  /**
+   * Halaman Daftar Showroom memeriksa email saat diketik:
+   * { available, reason: null | "taken" | "pending_verification", message }.
+   * Server memberi jawaban yang sama saat formulir dikirim.
+   */
+  async checkRegistrationEmail(email, options = {}) {
+    const response = await this.client.post("/auth/register/email-availability", { email }, options);
+    return response.data ?? null;
+  }
+
   async logout() {
     const response = await profileResource.logout();
     this.setUser(null);
