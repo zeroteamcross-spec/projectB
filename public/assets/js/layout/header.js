@@ -33,9 +33,16 @@ export function header(store) {
 
   titleWrap.append(mark, title);
 
+  // Lencana "Level User" hanya berguna bagi admin yang berpindah level
+  // (Level User Switcher). Bagi pemilik showroom, marketing, atau staf
+  // isinya selalu sama dan hanya menambah istilah teknis di header.
   const role = document.createElement("span");
-  role.className = `${tw.layout.rolePill} hidden md:inline-flex`;
-  role.textContent = `Level User: ${roleLabel(currentRole(store))}`;
+  const syncRolePill = (label) => {
+    const realRole = store?.get?.("auth.user.role", "") || store?.get?.("auth.role", "");
+    role.className = ["admin", "super_admin"].includes(realRole) ? `${tw.layout.rolePill} hidden md:inline-flex` : "hidden";
+    role.textContent = `Level User: ${roleLabel(label)}`;
+  };
+  syncRolePill(currentRole(store));
 
   const actions = document.createElement("div");
   actions.className = "flex shrink-0 items-center justify-end gap-2";
@@ -52,7 +59,7 @@ export function header(store) {
 
   const sync = (state) => {
     const isAuthenticated = Boolean(state.auth?.isAuthenticated);
-    role.textContent = `Level User: ${roleLabel(state.auth?.role ?? state.app.activeRole ?? "public")}`;
+    syncRolePill(state.auth?.role ?? state.app.activeRole ?? "public");
     renderBrand(mark, title, store);
     syncBrandLink(titleWrap, currentRole(store));
     renderBanner(bannerHost, state);

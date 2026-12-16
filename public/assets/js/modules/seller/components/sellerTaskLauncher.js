@@ -21,8 +21,8 @@ const TASKS = [
   },
   {
     key: "cars",
-    title: "Kelola mobil",
-    description: "Listing, harga, status publikasi, foto, dan inspeksi.",
+    title: "Katalog",
+    description: "Tambah mobil, atur harga, foto, inspeksi, dan status tayang.",
     route: "/seller/cars",
     icon: "car",
     accent: "from-[var(--pb-brand-primary)] to-[var(--pb-brand-primary)]",
@@ -32,7 +32,7 @@ const TASKS = [
   {
     key: "transactions",
     title: "Pantau transaksi",
-    description: "Buyer yang perlu follow up dari showroom.",
+    description: "Pembeli yang perlu dihubungi atau diproses.",
     route: "/seller/transactions",
     icon: "transaction",
     accent: "from-[var(--pb-danger)] to-[var(--pb-brand-secondary)]",
@@ -42,7 +42,7 @@ const TASKS = [
   {
     key: "affiliates",
     title: "Kelola marketing",
-    description: "Slug marketing, nomor WhatsApp, dan landing showroom.",
+    description: "Tambah marketing, nomor WhatsApp, dan link katalog masing-masing.",
     route: "/seller/affiliates",
     icon: "affiliate",
     accent: "from-[var(--pb-brand-primary)] to-[var(--pb-brand-primary)]",
@@ -52,7 +52,7 @@ const TASKS = [
   {
     key: "commissions",
     title: "Atur komisi",
-    description: "Rule global dan override per mobil untuk marketing.",
+    description: "Besar komisi marketing, untuk semua mobil atau per mobil.",
     route: "/seller/affiliate-commissions",
     icon: "commission",
     accent: "from-[var(--pb-success)] to-[var(--pb-brand-primary)]",

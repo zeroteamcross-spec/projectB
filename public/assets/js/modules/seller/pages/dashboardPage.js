@@ -172,7 +172,9 @@ function sellerHero({ router, summary = {}, showroom = null, notFound = false })
   identity.append(logo, copy);
 
   const carsButton = Button({
-    label: "Kelola mobil",
+    // Sama dengan nama menunya, supaya pemilik tahu tombol dan menu ini
+    // membuka halaman yang sama.
+    label: "Katalog",
     onClick: () => router?.navigate("/seller/cars"),
     designHook: "shared.button.primary",
   });
@@ -180,7 +182,7 @@ function sellerHero({ router, summary = {}, showroom = null, notFound = false })
   carsButton.prepend(createIcon("car", { className: "h-4 w-4" }));
 
   const showroomButton = Button({
-    label: "Showroom",
+    label: "Showroom Saya",
     variant: "secondary",
     onClick: () => router?.navigate("/seller/showroom"),
     designHook: "shared.button.secondary",

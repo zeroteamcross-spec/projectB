@@ -2,6 +2,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { hostForRole } from "../../../core/roleHosts.js";
+import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { SHOWROOM_HEADER_COLOR_PRESETS, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 const STYLE_ID = "slrs_showroom_style";
@@ -184,7 +185,7 @@ function heroCard(showroom, onEdit) {
     link.target = "_blank";
     link.rel = "noopener";
     link.append(createIcon("link"), text("span", "", publicUrl.replace(/^https?:\/\//, "")));
-    identity.append(link);
+    identity.append(link, shareRow(showroom, publicUrl));
   }
 
   const badges = document.createElement("div");
@@ -221,6 +222,49 @@ function heroCard(showroom, onEdit) {
   body.append(logoTile(showroom), identity, actions);
   card.append(cover, body);
   return card;
+}
+
+/**
+ * Salin link dan Bagikan ke WhatsApp, tepat di bawah alamat showroom: dua hal
+ * yang paling sering dilakukan pemilik dengan link katalognya.
+ */
+function shareRow(showroom, publicUrl) {
+  const row = document.createElement("div");
+  row.id = "slrsr_share_section";
+  row.className = "slrs-share";
+
+  const copyButton = document.createElement("button");
+  copyButton.type = "button";
+  copyButton.id = "slrsr_copy_public_url_button";
+  copyButton.className = "slrs-share-btn";
+  const copyLabel = text("span", "", "Salin link");
+  copyButton.append(createIcon("link"), copyLabel);
+  let resetTimer = 0;
+  copyButton.addEventListener("click", async () => {
+    const copied = await copyTextToClipboard(publicUrl);
+    copyLabel.textContent = copied ? "Link tersalin" : "Gagal menyalin";
+    window.clearTimeout(resetTimer);
+    resetTimer = window.setTimeout(() => {
+      copyLabel.textContent = "Salin link";
+    }, 2000);
+  });
+
+  const message = `Lihat katalog mobil ${showroom.name || "showroom kami"}: ${publicUrl}`;
+  const whatsapp = document.createElement("a");
+  whatsapp.id = "slrsr_share_whatsapp_link";
+  whatsapp.className = "slrs-share-btn";
+  whatsapp.href = `https://wa.me/?text=${encodeURIComponent(message)}`;
+  whatsapp.target = "_blank";
+  whatsapp.rel = "noopener";
+  // Label pendek supaya muat di HP kecil; nama lengkapnya untuk pembaca layar.
+  whatsapp.setAttribute("aria-label", "Bagikan ke WhatsApp");
+  whatsapp.title = "Bagikan ke WhatsApp";
+  whatsapp.append(createIcon("whatsapp"), text("span", "", "Bagikan ke WA"));
+
+  // Status salin diumumkan ke pembaca layar tanpa memindahkan fokus.
+  copyLabel.setAttribute("aria-live", "polite");
+  row.append(copyButton, whatsapp);
+  return row;
 }
 
 function logoTile(showroom) {
@@ -478,6 +522,16 @@ export function ensureShowroomPageStyle() {
     .slrs-url span { overflow-wrap: anywhere; }
     .slrs-url i { flex: none; font-size: 0.75rem; }
     .slrs-url:hover span { text-decoration: underline; text-underline-offset: 2px; }
+    .slrs-share { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.25rem; }
+    .slrs-share-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; min-width: 0;
+      padding: 0.4rem 0.75rem; border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--pb-surface-card, #ffffff);
+      font-size: 0.75rem; font-weight: 700; color: var(--slrs-ink); text-decoration: none; cursor: pointer;
+    }
+    .slrs-share-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .slrs-share-btn:hover { background: var(--slrs-soft); }
+    .slrs-share-btn:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slrs-share-btn .fa-whatsapp { color: #128c4b; }
     .slrs-url:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; border-radius: 0.25rem; }
     .slrs-badges { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
     .slrs-pill {
