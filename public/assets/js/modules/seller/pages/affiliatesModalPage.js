@@ -1124,7 +1124,7 @@ function affiliateFormView({
     name: "referral_code",
     label: "URL marketing",
     value: draft.referral_code ?? "",
-    placeholder: "Contoh: JOKO_SANTOSO",
+    placeholder: "Contoh: joko_santoso",
     mono: true,
     autocomplete: "off",
   });
@@ -1143,7 +1143,21 @@ function affiliateFormView({
   };
   renderPreview(draft.referral_code ?? "");
   const referralInput = referralField.querySelector("input");
-  referralInput?.addEventListener("input", () => renderPreview(referralInput.value));
+  // Kolom langsung menampilkan URL yang akan disimpan (huruf kecil, spasi
+  // menjadi garis bawah, karakter lain dibuang), jadi tidak ada perubahan
+  // diam-diam saat disimpan. Listener ini terpasang di input sendiri, jadi
+  // berjalan sebelum listener form membaca nilainya.
+  referralInput?.addEventListener("input", () => {
+    const raw = referralInput.value;
+    const cleaned = sellerAffiliateService.typingSlug(raw);
+    if (cleaned !== raw) {
+      const caret = referralInput.selectionStart ?? raw.length;
+      const caretAfter = sellerAffiliateService.typingSlug(raw.slice(0, caret)).length;
+      referralInput.value = cleaned;
+      referralInput.setSelectionRange?.(caretAfter, caretAfter);
+    }
+    renderPreview(referralInput.value);
+  });
   referralField.append(preview);
 
   if (!checkingSlug && slugState && slugState.is_available === false) {
@@ -1153,8 +1167,8 @@ function affiliateFormView({
     referralField.append(slugError);
   }
   referralField.append(textNode("p", "slraf-field-note", isEdit
-    ? "Huruf, angka, garis bawah, dan tanda minus. Tidak boleh sama dengan marketing lain."
-    : "Huruf, angka, garis bawah, dan tanda minus. Tidak boleh sama dengan marketing lain. Link bisa langsung dibagikan setelah disimpan."));
+    ? "Huruf kecil, angka, garis bawah, dan tanda minus; spasi otomatis menjadi garis bawah. Tidak boleh sama dengan marketing lain."
+    : "Huruf kecil, angka, garis bawah, dan tanda minus; spasi otomatis menjadi garis bawah. Tidak boleh sama dengan marketing lain. Link bisa langsung dibagikan setelah disimpan."));
   linkGroup.append(referralField);
 
   // Link yang sedang dipakai (tersimpan), bukan isian yang belum disimpan.

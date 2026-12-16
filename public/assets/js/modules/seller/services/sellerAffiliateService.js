@@ -33,6 +33,17 @@ export const sellerAffiliateService = {
     return affiliatesResource.sellerCheckSlugAvailability(normalized, { ignoreAffiliateId, ...options });
   },
 
+  // Versi normalizeSlug() untuk dipakai saat mengetik: sama, tetapi tidak
+  // memangkas spasi di ujung, supaya spasi yang baru diketik langsung tampil
+  // sebagai garis bawah dan tidak hilang di tengah kata.
+  typingSlug(slug = "") {
+    return String(slug ?? "")
+      .replace(/^\s+/, "")
+      .replace(/\s+/g, "_")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .toLowerCase();
+  },
+
   normalizeSlug(slug = "") {
     return String(slug ?? "")
       .trim()
