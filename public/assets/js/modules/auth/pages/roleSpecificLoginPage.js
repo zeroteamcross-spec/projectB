@@ -177,7 +177,7 @@ function loginPanel({ config, isSubmitting, error, fieldErrors, identifier, onSu
   section.id = `role_login_${config.slug}_panel`;
   section.className = "grid min-w-0 gap-6";
   section.append(
-    authHeading({ title: config.title, subtitle: "Selamat datang kembali. Masuk untuk melanjutkan." }),
+    authHeading({ title: config.title, hidden: true }),
     loginForm({ config, isSubmitting, error, fieldErrors, identifier, onSubmit, google }),
   );
   return section;
@@ -278,7 +278,7 @@ function activeSessionPanel({ config, router }) {
     onClick: () => router.navigate(currentRole === config.role ? config.home : roleSpecificLoginService.configForRole(currentRole).home),
   });
 
-  section.append(authHeading({ title: config.title }), card, dashboard);
+  section.append(authHeading({ title: config.title, hidden: true }), card, dashboard);
   return section;
 }
 

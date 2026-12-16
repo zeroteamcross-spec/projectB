@@ -13,17 +13,16 @@ import { AuthSplitLayout, authDivider, authHeading, authMessage, authSecondaryBu
  * @param {string} [showroomSlug] For roleSlug "buyer" only: records this
  *   showroom as the one the buyer is a customer of (users.home_showroom_id),
  *   so a later logout returns them here even in a brand new session.
- * @param {string} [subtitle] Overrides the generic login subtitle.
  * @param {{ label: string, path: string, variant?: string }} [footerLink]
  *   Optional way back, for scoped logins that should offer a way back to
  *   where the buyer came from. variant "button" is the "Kembali ke katalog"
  *   back link, which is hidden on the login page for now (no back links on
  *   any login page); otherwise it is a link under the actions.
  */
-export function GoogleLoginPage({ roleSlug, next = "", showroomSlug = "", subtitle = "", footerLink = null } = {}) {
+export function GoogleLoginPage({ roleSlug, next = "", showroomSlug = "", footerLink = null } = {}) {
   let root = null;
   let disposed = false;
-  const options = { next, showroomSlug, subtitle, footerLink };
+  const options = { next, showroomSlug, footerLink };
   const config = googleLoginService.configForSlug(roleSlug);
   const state = {
     loading: true,
@@ -90,8 +89,8 @@ function render(root, context, config, state, options = {}) {
     content: [
       authHeading({
         id: `google_login_${config.slug}_title`,
-        title: "Selamat datang!",
-        subtitle: options.subtitle || "Masuk untuk melanjutkan dan nikmati pengalaman terbaik.",
+        title: "Masuk",
+        hidden: true,
       }),
       actionContent(root, context, config, state, options),
     ],
@@ -148,7 +147,7 @@ function actionContent(root, context, config, state, options = {}) {
 
   const button = authSecondaryButton({
     id: `google_login_${config.slug}_button`,
-    label: state.submitting ? "Membuka Google..." : "Login dengan Google",
+    label: state.submitting ? "Membuka Google..." : "Masuk dengan Google",
     leading: googleGlyph(),
     onClick: () => beginGoogleLogin(root, context, config, state, options),
   });
@@ -175,7 +174,7 @@ function appendMarketingLoginButton(actions, context, config) {
 
   const button = authSecondaryButton({
     id: "google_login_buyer_marketing_button",
-    label: "Login sebagai Marketing",
+    label: "Masuk sebagai Marketing",
     onClick: () => context.router.navigate("/login/affiliate"),
   });
   button.classList.add("is-quiet");

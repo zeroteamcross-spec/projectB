@@ -42,9 +42,11 @@ export function AuthSplitLayout({ id = "", brand = null, back = null, content = 
 }
 
 /** Judul dan kalimat pembuka di atas formulir. */
-export function authHeading({ id = "", title, subtitle = "" }) {
+// hidden: judul tetap ada untuk pembaca layar, tetapi tidak tampil. Form
+// login cukup logo dan kolomnya; teks "Login ..." dan sapaan dibuang.
+export function authHeading({ id = "", title, subtitle = "", hidden = false }) {
   const header = document.createElement("header");
-  header.className = "pbauth-head";
+  header.className = hidden ? "pbauth-head is-hidden" : "pbauth-head";
   const heading = element("h1", "pbauth-title", title);
   if (id) {
     heading.id = id;
@@ -444,6 +446,7 @@ function ensureAuthStyle() {
     .pbauth-logo:not(.is-chip) .pbauth-logo-name { color: var(--pbauth-accent); }
 
     .pbauth-head { display: grid; gap: 0.5rem; text-align: center; }
+    .pbauth-head.is-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     .pbauth-title { font-size: 1.75rem; line-height: 1.15; font-weight: 800; letter-spacing: -0.025em; color: var(--pbauth-ink); }
     .pbauth-sub { font-size: 0.9375rem; line-height: 1.55; font-weight: 400; color: var(--pbauth-muted); }
 

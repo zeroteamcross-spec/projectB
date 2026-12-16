@@ -33,7 +33,7 @@ function render(root, context) {
 
   root.replaceChildren(AuthSplitLayout({
     id: "google_login_chooser_frame",
-    content: [authHeading({ title: "Masuk", subtitle: "Pilih jenis akun Anda untuk melanjutkan." }), list],
+    content: [authHeading({ title: "Masuk", hidden: true }), list],
     enter: true,
   }));
 }

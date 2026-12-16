@@ -87,7 +87,7 @@ async function testTransactionEntry() {
     hasAccessCard: /Akun akses/i.test(text),
     hasLoginButton: await page.getByRole("button", { name: /^Masuk$/i }).count() > 0,
     hasBuyerRegisterButton: await page.getByRole("button", { name: /Daftar Pembeli/i }).count() > 0,
-    hasGoogleButton: await page.getByRole("button", { name: /Login dengan Google/i }).count() > 0,
+    hasGoogleButton: await page.getByRole("button", { name: /Masuk dengan Google/i }).count() > 0,
     overflow: await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1),
   };
   assert(!result.transactionEntry.hasAccessCard, "Card Akun akses masih tampil di guest transaction entry.");
