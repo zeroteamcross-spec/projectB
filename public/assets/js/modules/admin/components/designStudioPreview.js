@@ -50,7 +50,7 @@ function previewHeader(config) {
   title.textContent = config?.brand?.appName ?? "BeliMobil";
   const subtitle = document.createElement("span");
   subtitle.className = "truncate text-[10px] text-[var(--pb-text-muted)]";
-  subtitle.textContent = config?.brand?.tagline ?? "Jual beli mobil terpercaya";
+  subtitle.textContent = config?.brand?.tagline ?? "Satu platform untuk manajemen Showroom Mobil";
   copy.append(title, subtitle);
 
   const actions = document.createElement("div");

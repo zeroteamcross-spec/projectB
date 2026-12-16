@@ -44,7 +44,7 @@ export function AdminLandingPageConfigPage() {
         const result = await webConfigResource.update({
           icon_url: currentConfig.icon_url ?? "",
           app_name: currentConfig.app_name ?? "BeliMobil",
-          tagline: currentConfig.tagline ?? "Jual beli mobil terpercaya",
+          tagline: currentConfig.tagline ?? "Satu platform untuk manajemen Showroom Mobil",
           whatsapp_number: currentConfig.whatsapp_number ?? "",
           landing_page_route_name: state.selected,
         });

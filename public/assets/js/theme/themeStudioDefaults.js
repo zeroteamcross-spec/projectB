@@ -2,7 +2,7 @@ const FALLBACK_DEFAULTS = {
   brand: {
     appName: "BeliMobil",
     shortMark: "BM",
-    tagline: "Jual beli mobil terpercaya",
+    tagline: "Satu platform untuk manajemen Showroom Mobil",
     logoIcon: "brandMark",
     logoMarkAsset: "brand.logoMark",
   },

@@ -547,7 +547,7 @@ function loadPublicWebConfigMetadata(array $theme): array
 {
     $defaults = [
         'app_name' => 'BeliMobil',
-        'tagline' => 'Jual beli mobil terpercaya',
+        'tagline' => 'Satu platform untuk manajemen Showroom Mobil',
         'icon_url' => '',
     ];
 
@@ -595,7 +595,7 @@ function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOv
 {
     $appName = (string) ($metadata['app_name'] ?? 'BeliMobil');
     $tabTitle = trim((string) $tabTitleOverride) !== '' ? trim((string) $tabTitleOverride) : $appName;
-    $tagline = (string) ($metadata['tagline'] ?? 'Jual beli mobil terpercaya');
+    $tagline = (string) ($metadata['tagline'] ?? 'Satu platform untuk manajemen Showroom Mobil');
     $iconUrl = (string) ($metadata['icon_url'] ?? '');
     $absoluteIconUrl = $iconUrl !== '' ? absolutePublicMetadataUrl($iconUrl) : '';
 

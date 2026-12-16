@@ -121,7 +121,7 @@ class WebConfigService
         return [
             'icon_url' => $theme['brand']['iconUrl'] ?? $theme['brand']['logoMarkAsset'] ?? null,
             'app_name' => $theme['brand']['appName'] ?? 'BeliMobil',
-            'tagline' => $theme['brand']['tagline'] ?? 'Jual beli mobil terpercaya',
+            'tagline' => $theme['brand']['tagline'] ?? 'Satu platform untuk manajemen Showroom Mobil',
             'whatsapp_number' => $theme['contact']['whatsapp'] ?? '',
             'landing_page_route_name' => $theme['landingPage']['routeName'] ?? 'public.carlynk-landing',
         ];

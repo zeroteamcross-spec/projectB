@@ -7,7 +7,7 @@ export const brandConfig = {
     return runtimeTheme().brand?.appName ?? "BeliMobil";
   },
   get appTagline() {
-    return runtimeTheme().brand?.tagline ?? "Jual beli mobil terpercaya";
+    return runtimeTheme().brand?.tagline ?? "Satu platform untuk manajemen Showroom Mobil";
   },
   get shellTitle() {
     return runtimeTheme().brand?.appName ?? "BeliMobil";

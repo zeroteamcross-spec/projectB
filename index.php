@@ -263,7 +263,7 @@ function loadWebConfigMetadata(): array
 {
     $defaults = [
         'app_name' => 'BeliMobil',
-        'tagline' => 'Jual beli mobil terpercaya',
+        'tagline' => 'Satu platform untuk manajemen Showroom Mobil',
         'icon_url' => '',
     ];
 
@@ -324,7 +324,7 @@ function loadWebConfigMetadata(): array
 function injectRuntimeMetadata(string $html, array $metadata): string
 {
     $appName = (string) ($metadata['app_name'] ?? 'BeliMobil');
-    $tagline = (string) ($metadata['tagline'] ?? 'Jual beli mobil terpercaya');
+    $tagline = (string) ($metadata['tagline'] ?? 'Satu platform untuk manajemen Showroom Mobil');
     $iconUrl = (string) ($metadata['icon_url'] ?? '');
     $absoluteIconUrl = $iconUrl !== '' ? absolutePublicUrl($iconUrl) : '';
 
