@@ -33,7 +33,7 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
 
   const profileSection = fieldGroup("slrsr_profile_fields_section", "Profil showroom", "showroom");
   profileSection.body.append(
-    inputField({ id: "slrsr_name_input", name: "name", label: "Nama showroom", value: showroom?.name ?? "", placeholder: "Contoh: ProjectB Auto" }),
+    inputField({ id: "slrsr_name_input", name: "name", label: "Nama showroom", value: showroom?.name ?? "", placeholder: "Contoh: ProjectB Auto", required: true, maxLength: 225 }),
     SearchableSelect({
       id: "slrsr_city_name_input",
       name: "city_name",
@@ -135,8 +135,17 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData(form);
+    const name = String(formData.get("name") ?? "").trim();
+    // `required` sudah menahan kolom kosong, tetapi isian berupa spasi saja
+    // tetap lolos; nama kosong tidak boleh sampai ke server.
+    if (!name) {
+      errorNode.textContent = "Nama showroom wajib diisi.";
+      errorNode.hidden = false;
+      form.querySelector("#slrsr_name_input")?.focus();
+      return;
+    }
     onSubmit?.({
-      name: String(formData.get("name") ?? "").trim(),
+      name,
       city_name: String(formData.get("city_name") ?? "").trim(),
       address: String(formData.get("address") ?? "").trim(),
       phone_number: String(formData.get("phone_number") ?? "").trim(),
@@ -276,7 +285,7 @@ function fieldGroup(id, title, iconName) {
   return { section, body };
 }
 
-function inputField({ id, name, label, value = "", placeholder = "" }) {
+function inputField({ id, name, label, value = "", placeholder = "", required = false, maxLength = null }) {
   const wrap = document.createElement("label");
   wrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700";
   wrap.textContent = label;
@@ -285,6 +294,8 @@ function inputField({ id, name, label, value = "", placeholder = "" }) {
   input.name = name;
   input.value = value ?? "";
   input.placeholder = placeholder;
+  input.required = required;
+  if (maxLength) input.maxLength = maxLength;
   input.className = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
   wrap.append(input);
   return wrap;

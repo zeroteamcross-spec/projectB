@@ -20,6 +20,24 @@ class ShowroomHeaderColorTest extends TestCase
         $this->validHexColorIsAccepted();
         $this->emptyColorResetsToDefault();
         $this->invalidColorIsRejected();
+        $this->blankNameIsRejected();
+        $this->omittedNameIsAllowed();
+    }
+
+    private function blankNameIsRejected(): void
+    {
+        foreach (['', '   ', null] as $name) {
+            $request = $this->request(['name' => $name, 'tab_title' => 'Tab']);
+            $this->expectException(ValidationException::class, static function () use ($request): void {
+                (new UpsertShowroomRequest($request))->validate();
+            }, 'name');
+        }
+    }
+
+    private function omittedNameIsAllowed(): void
+    {
+        $payload = (new UpsertShowroomRequest($this->request(['tab_title' => 'Tab'])))->validate();
+        $this->assertSame(false, array_key_exists('name', $payload));
     }
 
     private function validHexColorIsAccepted(): void

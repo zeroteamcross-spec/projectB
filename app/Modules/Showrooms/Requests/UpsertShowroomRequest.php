@@ -55,6 +55,13 @@ class UpsertShowroomRequest extends FormRequest
             $errors['selected_plan_billing_period'] = 'Pilih paket bersama durasinya.';
         }
 
+        // Nama boleh tidak dikirim (PATCH sebagian, mis. hanya paket), tetapi
+        // kalau dikirim tidak boleh kosong: nama kosong membuat showroom
+        // tampil tanpa nama di katalog publik dan di panel.
+        if (array_key_exists('name', $data) && ! isset($errors['name']) && trim((string) $data['name']) === '') {
+            $errors['name'] = 'Nama showroom wajib diisi.';
+        }
+
         $headerColor = $data['header_color'] ?? null;
         if ($headerColor !== null && $headerColor !== '' && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $headerColor) !== 1) {
             $errors['header_color'] = 'Warna header harus berupa kode warna seperti #1f5b60.';
