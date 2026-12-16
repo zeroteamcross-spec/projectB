@@ -160,6 +160,10 @@ export function ensureSidebarStyle() {
       min-width: 0;
     }
     .pbsb-group { display: grid; min-width: 0; }
+    /* Kerangka menu selama Master Sidebar dimuat (sidebar.js). */
+    .pbsb-pill--placeholder { background: #eef2f8; animation: pbsb-placeholder 1.2s ease-in-out infinite alternate; }
+    @keyframes pbsb-placeholder { from { opacity: 0.55; } to { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .pbsb-pill--placeholder { animation: none; } }
 
     .pbsb-pill {
       display: flex;

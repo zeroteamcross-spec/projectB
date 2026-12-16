@@ -110,6 +110,25 @@ export function bindInternalLinkInterceptor(root = document) {
   return () => root.removeEventListener("click", handleClick);
 }
 
+/**
+ * Peran yang data awalnya (snapshot) dimuat untuk sebuah rute. Rute yang
+ * dibagi beberapa peran menyebut role sebagai array (mis. ["seller",
+ * "seller_staff"]). Array itu dulu diteruskan apa adanya ke
+ * PreloadManager.boot(), yang tidak mengenalinya lalu memakai rencana
+ * pembeli -- akibatnya setelah login lewat formulir, Master Sidebar showroom
+ * tidak pernah dimuat dan menu baru berganti ke versi yang benar setelah
+ * halaman dimuat ulang. Peran yang dipakai: peran user yang login bila ada
+ * di array, selain itu peran pertama.
+ */
+export function snapshotRoleForRoute(declared, store = null) {
+  if (!Array.isArray(declared)) {
+    return declared ?? "public";
+  }
+
+  const current = store?.get?.("auth.role", "") || store?.get?.("auth.user.role", "");
+  return declared.includes(current) ? current : (declared[0] ?? "public");
+}
+
 export class Router {
   constructor({ outlet, store, preloadManager, bus, notFound = null, guard = null, resolveMissing = null, resolveArea = null } = {}) {
     this.routes = [];
@@ -352,7 +371,7 @@ export class Router {
   }
 
   async ensureRoleSnapshot(route) {
-    const role = route?.role ?? "public";
+    const role = snapshotRoleForRoute(route?.role, this.store);
     if (!this.preloadManager || role === "public") {
       return null;
     }

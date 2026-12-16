@@ -330,7 +330,7 @@ function syncCompactToggle(button, collapsed = false) {
 
   button.classList.toggle("w-12", collapsed);
   button.classList.toggle("w-full", !collapsed);
-  const label = collapsed ? "Lebarkan sidebar" : "Sembunyikan Sidebar";
+  const label = collapsed ? "Tampilkan menu" : "Sembunyikan menu";
   button.setAttribute("aria-label", label);
   button.title = label;
   button.replaceChildren(
@@ -344,7 +344,7 @@ function compactToggleLabel(collapsed = false) {
   // Saat diciutkan hanya icon yang tersisa, jadi teksnya cuma untuk pembaca
   // layar -- kalau ditampilkan ia yang justru melebarkan kembali rail-nya.
   label.className = collapsed ? "sr-only" : "min-w-0 truncate";
-  label.textContent = collapsed ? "Lebarkan sidebar" : "Sembunyikan Sidebar";
+  label.textContent = collapsed ? "Tampilkan menu" : "Sembunyikan menu";
   return label;
 }
 
@@ -373,9 +373,21 @@ function renderLinks(nav, store, options = {}) {
         : role === "affiliate_admin"
           ? AFFILIATE_LINKS
           : BUYER_LINKS;
+  const userRealRole = store?.get("auth.user.role", "") || store?.get("auth.role", "");
+
+  // Menu showroom/admin/marketing berasal dari Master Sidebar. Selama data itu
+  // belum datang, menu bawaan di atas sempat tampil lalu berganti sendiri
+  // menjadi menu berkelompok -- membingungkan pemilik showroom. Jadi selama
+  // menunggu, yang tampil hanya kerangka menu; menu bawaan baru dipakai bila
+  // Master Sidebar kosong, gagal dimuat, atau belum datang setelah
+  // SIDEBAR_MASTER_WAIT_MS.
+  if (userRealRole !== "super_admin" && isSidebarMasterPending(nav, role, store, options)) {
+    renderSidebarPlaceholder(nav);
+    return;
+  }
+
   let links = hideSellerStaffMenu(getSidebarLinksForRole(role, store, fallbackLinks), role);
 
-  const userRealRole = store?.get("auth.user.role", "") || store?.get("auth.role", "");
   if (userRealRole === "super_admin") {
     links = SUPER_ADMIN_LINKS;
   }
@@ -395,6 +407,7 @@ function renderLinks(nav, store, options = {}) {
   }
   nav.__sidebarSignature = signature;
 
+  nav.removeAttribute("aria-busy");
   const items = simplifySidebarLinks(visibleLinks);
   const context = {
     ...options,
@@ -411,6 +424,59 @@ function renderLinks(nav, store, options = {}) {
     const index = groupIndex;
     groupIndex += 1;
     return renderSidebarGroup(link, context, index);
+  }));
+}
+
+const SIDEBAR_MASTER_WAIT_MS = 5000;
+
+/**
+ * true selama Master Sidebar untuk peran ini belum pernah dimuat (bukan
+ * "kosong": hasil kosong atau gagal tetap tersimpan sebagai snapshot dan
+ * memakai menu bawaan). Batas tunggu dihitung per elemen nav, dan setelah
+ * lewat, nav digambar ulang sekali walau store tidak berubah.
+ */
+function isSidebarMasterPending(nav, role, store, options) {
+  const normalizedRole = normalizeSidebarRole(role);
+  if (!["admin", "seller", "affiliate"].includes(normalizedRole)) {
+    return false;
+  }
+
+  const snapshotRole = role === "affiliate_admin" ? "affiliate_admin" : normalizedRole;
+  const loaded = store?.get("working.adminMaster.sidebar.data", null)
+    ?? store?.get(`snapshot.${snapshotRole}.masterSidebar`, null)
+    ?? store?.get("snapshot.admin.masterSidebar", null);
+  if (loaded) {
+    return false;
+  }
+
+  nav.__sidebarPendingSince ??= Date.now();
+  const waited = Date.now() - nav.__sidebarPendingSince;
+  if (waited >= SIDEBAR_MASTER_WAIT_MS) {
+    return false;
+  }
+
+  if (!nav.__sidebarPendingTimer) {
+    nav.__sidebarPendingTimer = window.setTimeout(() => {
+      nav.__sidebarPendingTimer = 0;
+      if (nav.isConnected) {
+        renderLinks(nav, store, options);
+      }
+    }, SIDEBAR_MASTER_WAIT_MS - waited + 50);
+  }
+  return true;
+}
+
+function renderSidebarPlaceholder(nav) {
+  if (nav.__sidebarSignature === "pending") {
+    return;
+  }
+  nav.__sidebarSignature = "pending";
+  nav.setAttribute("aria-busy", "true");
+  nav.replaceChildren(...Array.from({ length: 6 }, () => {
+    const bar = document.createElement("div");
+    bar.className = "pbsb-pill pbsb-pill--placeholder";
+    bar.setAttribute("aria-hidden", "true");
+    return bar;
   }));
 }
 
