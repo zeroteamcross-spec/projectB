@@ -16,6 +16,7 @@ test("landing legal links open dedicated public routes while WhatsApp remains se
   assert.equal(routes.syarat, "/syarat-ketentuan");
   assert.equal(routes.privasi, "/kebijakan-privasi");
   assert.equal(routes.konsultasi, "https://wa.me/628111111111111");
+  assert.equal(routes.tentang, "#top");
   assert.equal(routes.facebook, null);
   assert.equal(routes.instagram, null);
 });

@@ -110,6 +110,12 @@ function pasangTautanAnkor(akar) {
     }
 
     const tujuan = akar.querySelector(`#${CSS.escape(id)}`);
+    // "#top" tanpa elemen ber-id itu: kembali ke bagian paling atas halaman.
+    if (!tujuan && id === "top") {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     if (!tujuan) {
       return;
     }

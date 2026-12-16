@@ -190,7 +190,8 @@ export function bangunRute(tautanWhatsapp = "", tautanMasuk = "") {
     masuk: tautanMasuk || "/login/seller",
     demo: "/contoh-katalog",
     konsultasi: wa,
-    tentang: wa,
+    // "Tentang Carlynk" di footer membawa kembali ke bagian atas landing.
+    tentang: "#top",
     fitur: "#fitur",
     harga: "#harga",
     syarat: "/syarat-ketentuan",
