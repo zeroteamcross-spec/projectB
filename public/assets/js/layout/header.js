@@ -9,6 +9,7 @@ import { NotificationBell } from "../modules/notifications/components/notificati
 import { navigateToOwnShowroom, hasOwnShowroomLink } from "./ownShowroomLink.js";
 import { navigateTo } from "../core/router.js";
 import { sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
+import { attachProfileMenu } from "./profileMenu.js";
 
 export function header(store) {
   const node = document.createElement("header");
@@ -40,6 +41,10 @@ export function header(store) {
   actions.className = "flex shrink-0 items-center justify-end gap-2";
   const notificationBell = NotificationBell({ idPrefix: "global", withBackdrop: true });
   const profileAction = profileButton(store);
+  const profileMenu = attachProfileMenu(profileAction, {
+    getUser: () => store?.get?.("auth.user", null) ?? null,
+    getRole: () => currentRole(store),
+  });
   actions.append(role, notificationBell, profileAction);
 
   const bannerHost = document.createElement("div");
@@ -58,6 +63,9 @@ export function header(store) {
     if (!wasAuthenticated && isAuthenticated) {
       profileAction.reset?.();
     }
+    if (wasAuthenticated && !isAuthenticated) {
+      profileMenu.close({ restoreFocus: false });
+    }
     wasAuthenticated = isAuthenticated;
   };
 
@@ -67,6 +75,7 @@ export function header(store) {
   node.append(topRow, bannerHost);
   node.dispose = () => {
     notificationBell.dispose?.();
+    profileMenu.dispose();
     unsubscribe?.();
   };
   return node;
@@ -178,7 +187,8 @@ function profileButton(store) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--pb-border)] bg-[var(--pb-surface-card)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-soft)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] disabled:cursor-not-allowed disabled:opacity-55";
-  button.setAttribute("aria-label", "Profil pengguna");
+  // Klik membuka menu profil kecil (profileMenu.js), bukan langsung /profile.
+  button.setAttribute("aria-label", "Buka menu profil");
   button.title = "Profil";
   applyDesignHook(button, "shared.button.secondary");
   button.reset = () => {
@@ -186,9 +196,6 @@ function profileButton(store) {
     syncProfileButton(button, store?.get?.("auth.user", null) ?? null);
   };
   syncProfileButton(button, store?.get?.("auth.user", null) ?? null);
-  button.addEventListener("click", () => {
-    navigateTo("/profile");
-  });
 
   return button;
 }

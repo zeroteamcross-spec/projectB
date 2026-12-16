@@ -27,6 +27,7 @@ const ICONS = {
   shield: "fa-solid fa-shield-halved",
   lock: "fa-solid fa-lock",
   unlock: "fa-solid fa-unlock",
+  logout: "fa-solid fa-right-from-bracket",
   chart: "fa-solid fa-chart-line",
   pieChart: "fa-solid fa-chart-pie",
   money: "fa-solid fa-money-bill-wave",

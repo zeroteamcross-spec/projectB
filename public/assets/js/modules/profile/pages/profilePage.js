@@ -1,6 +1,7 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { navigateTo } from "../../../core/router.js";
 import { authService } from "../../../core/auth.js";
+import { logoutRedirectPath } from "../../../core/logoutRedirect.js";
 import { roleLabel } from "../../../core/roleLabels.js";
 import { profileResource } from "../../../resources/profileResource.js";
 import { appStore } from "../../../state/store.js";
@@ -16,7 +17,6 @@ import { formatDate } from "../../../utils/formatDate.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../../buyer/components/buyerMobileFooterNav.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
-import { buyerDesignShowroomSlug } from "../../../utils/buyerDesignShowroom.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
@@ -894,33 +894,6 @@ function openLogoutConfirmModal() {
   };
 
   renderModal();
-}
-
-/**
- * Where logout lands, per role.
- *
- * Admin and seller (a showroom account) always go to the landing page —
- * their session doesn't belong to any one showroom the way a buyer's or a
- * marketing's does. Buyer and marketing return to the showroom they belong
- * to; otherwise they fall back to the landing page too, since "/s/" without
- * a slug isn't a real page.
- */
-function logoutRedirectPath(role) {
-  if (role === "buyer") {
-    // The showroom this visitor viewed last; the account's own showroom is
-    // only the fallback (see buyerDesignShowroom.js).
-    const slug = buyerDesignShowroomSlug(authStore.user());
-    return slug ? `/${encodeURIComponent(slug)}` : "/";
-  }
-
-  if (role === "affiliate_admin") {
-    // Preloaded at boot for every affiliate_admin session (preloadPlans.js),
-    // so this is already in the store by the time Logout is reachable.
-    const slug = appStore.get("snapshot.affiliate_admin.affiliateProfile.data.showroom.slug", null);
-    return slug ? `/${encodeURIComponent(slug)}` : "/";
-  }
-
-  return "/";
 }
 
 function formInput(label, id, type, value, onChange, error, disabled, hint = "") {
