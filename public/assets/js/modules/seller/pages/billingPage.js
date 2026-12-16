@@ -1,5 +1,7 @@
 import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
+import { proofFileError } from "../../../utils/proofFile.js";
+import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
 import { appStore } from "../../../state/store.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { Button } from "../../../ui/primitives/button.js";
@@ -97,17 +99,18 @@ export function SellerBillingPage() {
         ],
       });
     },
-    updateProofFile(file) {
+    updateProofFile(file, error = "") {
       state.proofFile = file;
-      state.error = "";
+      state.error = error;
       rerender();
     },
     updateNote(note) {
       state.note = note;
     },
     async submitProof() {
-      if (!state.proofFile) {
-        state.error = "Pilih file bukti transfer terlebih dahulu.";
+      const fileError = proofFileError(state.proofFile);
+      if (fileError) {
+        state.error = fileError;
         rerender();
         return;
       }
@@ -375,16 +378,12 @@ function paymentForm(showroom, state, actions, destinationMaster) {
     section.append(recap);
   }
 
-  const fileLabel = document.createElement("label");
-  fileLabel.className = "grid gap-1 text-xs font-semibold text-gray-700";
-  fileLabel.textContent = "Bukti transfer (JPG, PNG, atau PDF, maks. 5 MB)";
-  const fileInput = document.createElement("input");
-  fileInput.id = "slrbil_proof_file_input";
-  fileInput.type = "file";
-  fileInput.accept = "image/jpeg,image/png,image/webp,application/pdf";
-  fileInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  fileInput.addEventListener("change", (event) => actions.updateProofFile(event.target.files?.[0] ?? null));
-  fileLabel.append(fileInput);
+  const fileLabel = ProofFilePicker({
+    id: "slrbil_proof_file_input",
+    file: state.proofFile,
+    disabled: state.isSubmitting,
+    onFile: (file, error) => actions.updateProofFile(file, error),
+  });
 
   const noteLabel = document.createElement("label");
   noteLabel.className = "grid gap-1 text-xs font-semibold text-gray-700";

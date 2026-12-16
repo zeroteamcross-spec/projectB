@@ -1,5 +1,7 @@
 import { Button } from "../../../ui/primitives/button.js";
 import { tw } from "../../../theme/tailwindClasses.js";
+import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
+import { proofFileError } from "../../../utils/proofFile.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 
 export function ManualTransferPanel({
@@ -122,18 +124,19 @@ function uploadForm({ transactionId, onSubmit }) {
   form.dataset.transactionId = String(transactionId ?? "");
   form.className = "grid gap-3";
 
-  const fileLabel = document.createElement("label");
-  fileLabel.className = "grid gap-1 text-xs font-bold text-gray-800";
-  fileLabel.textContent = "Bukti transfer (jpg, png, webp, atau pdf, maks 5 MB)";
-
-  const fileInput = document.createElement("input");
-  fileInput.id = "byrpay_manual_transfer_proof_input";
-  fileInput.type = "file";
-  fileInput.name = "proof";
-  fileInput.accept = "image/jpeg,image/png,image/webp,application/pdf";
-  fileInput.required = true;
-  fileInput.className = "rounded-xl border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-3 py-2 text-xs";
-  fileLabel.append(fileInput);
+  // Form ini tidak digambar ulang saat berkas dipilih, jadi berkasnya dibaca
+  // langsung dari input saat dikirim; berkas yang tidak sesuai ditolak oleh
+  // komponen ini dan pesannya tampil di form.
+  // Pesan berkas yang ditolak tetap tampil bila pembeli lalu menekan kirim.
+  let pickError = "";
+  const fileLabel = ProofFilePicker({
+    id: "byrpay_manual_transfer_proof_input",
+    onFile: (_file, error) => {
+      pickError = error;
+      updateUploadForm(form, { isSubmitting: false, error });
+    },
+  });
+  const fileInput = fileLabel.querySelector("input[type=file]");
 
   const noteLabel = document.createElement("label");
   noteLabel.className = "grid gap-1 text-xs font-bold text-gray-800";
@@ -160,7 +163,9 @@ function uploadForm({ transactionId, onSubmit }) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const file = fileInput.files?.[0] ?? null;
-    if (!file) {
+    const fileError = proofFileError(file);
+    if (fileError) {
+      updateUploadForm(form, { isSubmitting: false, error: (!file && pickError) || fileError });
       return;
     }
     onSubmit?.(file, noteInput.value.trim());

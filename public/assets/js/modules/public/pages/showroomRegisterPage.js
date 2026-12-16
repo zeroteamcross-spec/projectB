@@ -1,6 +1,8 @@
 import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
+import { proofFileError } from "../../../utils/proofFile.js";
+import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
 import { authService } from "../../../core/auth.js";
 import { authStore } from "../../../state/authStore.js";
 import { Button } from "../../../ui/primitives/button.js";
@@ -277,17 +279,18 @@ export function ShowroomRegisterPage() {
         rerender(context);
       }
     },
-    updateProofFile(context, file) {
+    updateProofFile(context, file, error = "") {
       state.paymentProofFile = file;
-      state.paymentError = "";
+      state.paymentError = error;
       rerender(context);
     },
     updateProofNote(note) {
       state.paymentNote = note;
     },
     async submitProof(context) {
-      if (!state.paymentProofFile) {
-        state.paymentError = "Pilih file bukti transfer terlebih dahulu.";
+      const fileError = proofFileError(state.paymentProofFile);
+      if (fileError) {
+        state.paymentError = fileError;
         rerender(context);
         return;
       }
@@ -1456,30 +1459,14 @@ function paymentPanel(state, actions, context) {
     );
   }
 
-  const fileLabel = document.createElement("label");
-  fileLabel.className = "grid gap-1 text-xs font-semibold text-gray-700";
-  fileLabel.textContent = "Bukti transfer (JPG, PNG, atau PDF, maks. 5 MB)";
-  const fileInput = document.createElement("input");
-  fileInput.id = "shr_register_proof_file_input";
-  fileInput.type = "file";
-  fileInput.accept = "image/jpeg,image/png,image/webp,application/pdf";
-  fileInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  fileInput.addEventListener("change", (event) => actions.updateProofFile(context, event.target.files?.[0] ?? null));
-  fileLabel.append(fileInput);
-
-  // Memilih file men-trigger rerender() penuh, yang membuat <input type=file>
-  // baru -- input file tidak bisa membawa nilai "file terpilih" lintas
-  // re-render (native browser tidak mengizinkan .files diisi ulang lewat
-  // script), jadi labelnya selalu balik ke "No file chosen" walau
-  // state.paymentProofFile-nya benar. Nama file di sini sumbernya dari state,
-  // bukan dari elemen input, jadi konfirmasinya tetap terlihat.
-  if (state.paymentProofFile) {
-    const fileName = document.createElement("p");
-    fileName.id = "shr_register_proof_file_name";
-    fileName.className = "text-[11px] font-medium text-[var(--pb-success)]";
-    fileName.textContent = `File dipilih: ${state.paymentProofFile.name}`;
-    fileLabel.append(fileName);
-  }
+  // Pilih file menggambar ulang seluruh halaman, jadi nama berkas yang
+  // tampil diambil dari state (input file baru tidak membawa berkas lama).
+  const fileLabel = ProofFilePicker({
+    id: "shr_register_proof_file_input",
+    file: state.paymentProofFile,
+    disabled: state.isSubmittingProof,
+    onFile: (file, error) => actions.updateProofFile(context, file, error),
+  });
 
   const noteLabel = document.createElement("label");
   noteLabel.className = "grid gap-1 text-xs font-semibold text-gray-700";
