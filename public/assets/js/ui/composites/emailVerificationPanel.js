@@ -28,6 +28,9 @@ export function EmailVerificationPanel({
   onRestart = null,
   backLabel = "",
   onBack = null,
+  // Kelanjutan kalimat "Masukkan kode itu untuk mengonfirmasi email, ...":
+  // langkah sesudah konfirmasi berbeda antara pendaftaran dan halaman login.
+  nextStep = "lalu lanjutkan pendaftaran",
 }) {
   ensureStyles();
 
@@ -41,6 +44,9 @@ export function EmailVerificationPanel({
     resendAt: 0,
     busy: "",
     changing: false,
+    // Pesan terbaru dari server saat email kode gagal terkirim; tampil di
+    // tempat peringatan "belum terkirim", bukan sebagai pesan kedua.
+    sendWarningText: "",
   };
   applyState(state);
 
@@ -182,6 +188,18 @@ export function EmailVerificationPanel({
     },
   };
 
+  // Email gagal terkirim: satu pesan saja, di peringatan atas form (yang
+  // memang tampil selama local.sent false), memakai kalimat terbaru server.
+  function showSendResult(result, sentText) {
+    if (result.state?.sent === false) {
+      local.sendWarningText = result.message || "";
+      setNote(status, "");
+      return;
+    }
+    local.sendWarningText = "";
+    setNote(status, result.message || sentText, "ok");
+  }
+
   function applyState(next) {
     if (!next || typeof next !== "object") {
       return;
@@ -228,11 +246,11 @@ export function EmailVerificationPanel({
     intro.replaceChildren(
       document.createTextNode("Kami mengirim kode 6 angka ke "),
       strong,
-      document.createTextNode(". Masukkan kode itu untuk mengonfirmasi email, lalu lanjut memilih paket."),
+      document.createTextNode(`. Masukkan kode itu untuk mengonfirmasi email, ${nextStep}.`),
     );
 
     sendWarning.hidden = local.sent !== false;
-    sendWarning.textContent = "Email berisi kode belum berhasil terkirim. Tekan \"Kirim ulang kode\" untuk mencoba lagi.";
+    sendWarning.textContent = local.sendWarningText || "Email berisi kode belum berhasil terkirim. Tekan \"Kirim ulang kode\" untuk mencoba lagi.";
 
     form.hidden = false;
     hint.hidden = false;
@@ -328,7 +346,7 @@ export function EmailVerificationPanel({
     try {
       const result = await emailVerificationService.resend({ email: local.email, password: local.password });
       applyState(result.state);
-      setNote(status, result.message || "Kode baru sudah dikirim.", result.state?.sent === false ? "warn" : "ok");
+      showSendResult(result, "Kode baru sudah dikirim.");
       input.value = "";
     } catch (failure) {
       setNote(error, failureMessage(failure));
@@ -366,7 +384,7 @@ export function EmailVerificationPanel({
       local.changing = false;
       newEmailInput.value = "";
       input.value = "";
-      setNote(status, result.message || `Kode baru sudah dikirim ke ${local.email}.`, result.state?.sent === false ? "warn" : "ok");
+      showSendResult(result, `Kode baru sudah dikirim ke ${local.email}.`);
       onEmailChanged?.(local.email);
     } catch (failure) {
       setNote(changeError, failureMessage(failure));

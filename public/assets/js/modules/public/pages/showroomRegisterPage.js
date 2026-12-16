@@ -1593,6 +1593,9 @@ function verificationPanel(state, actions, context) {
       credentials: { email: state.verification.email, password: state.verification.password },
       state: state.verification.state,
       className: "rounded-[2rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6",
+      // Sesudah konfirmasi, paket dari langkah 1 langsung disimpan dan
+      // pendaftar masuk ke Pembayaran (handleEmailConfirmed).
+      nextStep: state.plans.length ? "lalu lanjut ke pembayaran" : "lalu selesaikan pendaftaran",
       onConfirmed: (user) => actions.handleEmailConfirmed(context, user),
       onEmailChanged: (email) => actions.handleRegistrationEmailChanged(email),
       onRestart: () => actions.restartRegistration(context),
