@@ -114,6 +114,7 @@ Daftar tabel inti untuk `projectB`:
 29. `email_logs`
 30. `email_verification_codes`
 31. `customer_contacts`
+32. `password_reset_codes`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1101,6 +1102,7 @@ Catatan:
 - `template_key` yang dipakai:
   - `showroom_registration_received` (pemilik showroom; `source_type` = `user_registration`, `source_id` = `users.id`). Untuk pendaftaran mandiri dikirim setelah email dikonfirmasi; untuk akun buatan super admin dikirim saat akun dibuat;
   - `showroom_email_verification_code` (kode konfirmasi email pendaftaran showroom; `source_type` = `email_verification_code`, `source_id` = `email_verification_codes.id`). Kodenya hanya ada di isi email, tidak di `subject`.
+  - `password_reset_code` (kode lupa password pemilik showroom; `source_type` = `password_reset_code`, `source_id` = `password_reset_codes.id`). Kodenya hanya ada di isi email, tidak di `subject`.
 - jika SMTP belum dikonfigurasi (`MAIL_HOST` / `MAIL_FROM_ADDRESS` kosong), percobaan tetap dicatat sebagai `failed` dengan alasannya.
 - kegagalan kirim maupun kegagalan menulis log tidak boleh menggagalkan alur bisnis pemicu; kegagalan menulis log jatuh ke `error_log`.
 - patch: `scripts/sql/20261207_email_logs.sql`.
@@ -1170,6 +1172,41 @@ Catatan:
 - endpoint: `POST /api/customer-contacts` (publik: customer_name, customer_phone, showroom_slug, referral_code opsional) dan `GET /api/showrooms/{showroom_id}/mine/customer-contacts` (pemilik showroom; staf ditolak). Daftar dikirim utuh, maksimal 2000 baris terbaru, pagination di frontend.
 - tidak memakai `deleted_at`: baris ikut terhapus bersama showroom-nya.
 - patch: `scripts/sql/20261215_customer_contacts.sql`; menu sidebar `seller.customers`: `scripts/sql/20261215_customer_contacts_sidebar_menu.sql`.
+
+---
+
+## 4.30 `password_reset_codes`
+
+Tujuan:
+Menyimpan kode 6 angka yang dikirim ke email pemilik showroom (`users.role` = `seller`) yang lupa password. Kode itu ditukar dengan password baru.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `user_id` bigint unsigned, FK -> `users.id`, not null, ON DELETE CASCADE
+- `email` varchar(100) not null — alamat akun saat kode dikirim (kode selalu dikirim ke email yang tersimpan di akun, bukan ke teks yang diketik)
+- `code_hash` char(64) not null — SHA-256 dari kode yang digabung dengan id akunnya (awalan berbeda dari `email_verification_codes`); kode mentah tidak disimpan
+- `attempt_count` smallint unsigned not null default 0
+- `expires_at` datetime not null
+- `consumed_at` datetime null — kode cocok dan password baru sudah tersimpan
+- `revoked_at` datetime null — dicabut karena kode baru dikirim
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- index on (`user_id`, `created_at`)
+- index on `expires_at`
+
+Catatan:
+- hanya role `seller`. Buyer masuk dengan Google, password marketing (`affiliate_admin`) dan staf (`seller_staff`) diatur pemilik showroom, dan akun `admin` / `super_admin` sengaja tidak diberi jalan ini.
+- tabel terpisah dari `email_verification_codes`, supaya kode lupa password tidak terbaca sebagai kode konfirmasi pendaftaran.
+- satu baris per kode yang dikirim. Kode baru mencabut semua kode yang masih terbuka milik akun yang sama.
+- kode berlaku 30 menit, boleh dicoba 5 kali, dan percobaan dipesan dengan satu UPDATE sebelum kode dibandingkan supaya permintaan bersamaan tidak melewati batasnya.
+- kirim ulang paling cepat 60 detik sekali, dan paling banyak 5 kode per akun dalam 24 jam. Keduanya diterapkan diam-diam (tanpa pesan berbeda), dan kode terakhir tetap berlaku.
+- tidak membocorkan email mana yang terdaftar: meminta kode selalu dijawab sama, email dikirim setelah respons selesai, dan semua kode yang ditolak mendapat pesan yang sama.
+- kode benar: `users.password_hash` diganti (`password_hash(..., PASSWORD_DEFAULT)`), kode ditandai `consumed_at`, semua baris `user_auth_tokens` akun itu dicabut, dan jeda login akun itu dihapus. Tidak ada login otomatis, dan `users.email_verified_at` tidak diubah.
+- endpoint: `POST /api/auth/password-reset/request` (email) dan `POST /api/auth/password-reset/confirm` (email, code, new_password, new_password_confirmation). Keduanya publik dan dibatasi per alamat IP (`REMOTE_ADDR`).
+- tidak memakai `deleted_at`: baris ikut terhapus bersama akunnya.
+- patch: `scripts/sql/20261216_password_reset_codes.sql`.
 
 ---
 

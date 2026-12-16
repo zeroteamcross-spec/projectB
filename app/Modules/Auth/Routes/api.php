@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Core\Router;
 use App\Modules\Auth\Controllers\AuthController;
 use App\Modules\Auth\Controllers\GoogleAuthController;
+use App\Modules\Auth\Controllers\PasswordResetController;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
 
 return static function (Router $router): void {
@@ -24,6 +25,8 @@ return static function (Router $router): void {
         $router->post('/email-verification/confirm', [AuthController::class, 'confirmEmailVerification']);
         $router->post('/email-verification/resend', [AuthController::class, 'resendEmailVerification']);
         $router->post('/email-verification/change-email', [AuthController::class, 'changeRegistrationEmail']);
+        $router->post('/password-reset/request', [PasswordResetController::class, 'requestCode']);
+        $router->post('/password-reset/confirm', [PasswordResetController::class, 'confirm']);
         $router->get('/pending-users', [AuthController::class, 'pendingUsers'], [AuthenticatedUserMiddleware::class]);
         $router->post('/approve-users', [AuthController::class, 'approveUsers'], [AuthenticatedUserMiddleware::class]);
     });

@@ -10,6 +10,7 @@ import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
 import { returnPathWithin } from "../../../utils/returnPath.js";
 import { AuthSplitLayout, authDivider, authField, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
+import { PasswordResetPanel, forgotPasswordLink } from "../components/passwordResetPanel.js";
 
 export function RoleSpecificLoginPage({ roleSlug } = {}) {
   let root = null;
@@ -28,6 +29,11 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     // panel kode terbuka, untuk kirim ulang atau ganti email.
     verification: null,
     verificationWidget: null,
+    // Panel "Lupa password?" (hanya login showroom), dibuat sekali selama
+    // terbuka supaya isiannya tidak hilang saat render ulang.
+    resetWidget: null,
+    // Pesan di atas tombol Masuk, mis. setelah password berhasil diganti.
+    notice: "",
     // Animasi masuk hanya pada gambar pertama halaman ini.
     entered: false,
   };
@@ -49,8 +55,10 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
       state.error = "";
       state.fieldErrors = {};
       state.identifier = "";
+      state.notice = "";
       state.entered = false;
       closeVerification(state);
+      closeReset(state);
     },
     mount(context) {
       lastContext = context;
@@ -67,6 +75,7 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
     dispose() {
       window.removeEventListener("pageshow", onPageShow);
       closeVerification(state);
+      closeReset(state);
     },
   });
 }
@@ -75,6 +84,52 @@ function closeVerification(state) {
   state.verificationWidget?.dispose?.();
   state.verificationWidget = null;
   state.verification = null;
+}
+
+function closeReset(state) {
+  state.resetWidget?.dispose?.();
+  state.resetWidget = null;
+}
+
+/**
+ * "Lupa password?" dari formulir login showroom. Berhasil: kembali ke
+ * formulir login dengan email terisi dan pesan bahwa password sudah diganti.
+ * Tidak ada login otomatis.
+ */
+function openReset(context, config, state, root, email) {
+  // Login atau Google yang sedang berjalan tidak ditimpa.
+  if (state.isSubmitting || state.googleBusy) {
+    return;
+  }
+  closeReset(state);
+  state.error = "";
+  state.fieldErrors = {};
+  state.notice = "";
+  state.identifier = email;
+  state.resetWidget = PasswordResetPanel({
+    idPrefix: `role_login_${config.slug}_reset`,
+    email,
+    onDone: (doneEmail, message) => {
+      closeReset(state);
+      state.identifier = doneEmail;
+      state.notice = message;
+      render(root, context, config, state);
+      focusPasswordSoon(root, config);
+    },
+  });
+  render(root, context, config, state);
+}
+
+function leaveReset(context, config, state, root) {
+  state.identifier = state.resetWidget?.email?.() || state.identifier;
+  closeReset(state);
+  render(root, context, config, state);
+}
+
+function focusPasswordSoon(root, config) {
+  window.requestAnimationFrame(() => {
+    root?.querySelector(`#role_login_${config.slug}_password_input`)?.focus({ preventScroll: true });
+  });
 }
 
 /**
@@ -144,15 +199,24 @@ function render(root, context, config, state) {
   }
 
   let content;
+  let back = null;
   if (authStore.isAuthenticated()) {
     content = activeSessionPanel({ config, router: context.router });
   } else if (state.verification) {
     content = verificationPanel(context, config, state, root);
+  } else if (state.resetWidget) {
+    content = state.resetWidget.element;
+    back = {
+      id: `role_login_${config.slug}_reset_back_button`,
+      label: "Kembali ke halaman masuk",
+      onClick: () => leaveReset(context, config, state, root),
+    };
   } else {
     content = loginPanel({
       config,
       isSubmitting: state.isSubmitting,
       error: state.error,
+      notice: state.notice,
       fieldErrors: state.fieldErrors,
       identifier: state.identifier,
       onSubmit: (payload) => submitRoleLogin(payload, context, config, state, root),
@@ -160,11 +224,17 @@ function render(root, context, config, state) {
       google: config.slug === "seller" && googleLoginService.configForSlug(config.slug)?.googleEnabled
         ? { busy: state.googleBusy, onClick: () => beginGoogleLogin(context, config, state, root) }
         : null,
+      // Lupa password hanya untuk pemilik showroom (server menolak peran lain
+      // tanpa memberi tahu, lihat PasswordResetService).
+      onForgotPassword: config.slug === "seller"
+        ? (email) => openReset(context, config, state, root, email)
+        : null,
     });
   }
 
   const frame = AuthSplitLayout({
     id: `role_login_${config.slug}_frame`,
+    back,
     content: [content],
     enter: !state.entered,
   });
@@ -172,18 +242,18 @@ function render(root, context, config, state) {
   root.replaceChildren(frame);
 }
 
-function loginPanel({ config, isSubmitting, error, fieldErrors, identifier, onSubmit, google = null }) {
+function loginPanel({ config, isSubmitting, error, notice = "", fieldErrors, identifier, onSubmit, google = null, onForgotPassword = null }) {
   const section = document.createElement("section");
   section.id = `role_login_${config.slug}_panel`;
   section.className = "grid min-w-0 gap-6";
   section.append(
     authHeading({ title: config.title, hidden: true }),
-    loginForm({ config, isSubmitting, error, fieldErrors, identifier, onSubmit, google }),
+    loginForm({ config, isSubmitting, error, notice, fieldErrors, identifier, onSubmit, google, onForgotPassword }),
   );
   return section;
 }
 
-function loginForm({ config, isSubmitting, error, fieldErrors = {}, identifier = "", onSubmit, google = null }) {
+function loginForm({ config, isSubmitting, error, notice = "", fieldErrors = {}, identifier = "", onSubmit, google = null, onForgotPassword = null }) {
   const form = document.createElement("form");
   form.className = "pbauth-form";
   const isBuyer = config.role === "buyer";
@@ -210,6 +280,20 @@ function loginForm({ config, isSubmitting, error, fieldErrors = {}, identifier =
       error: fieldErrors.password,
     }),
   );
+
+  if (onForgotPassword) {
+    form.append(forgotPasswordLink({
+      id: `role_login_${config.slug}_forgot_password_button`,
+      // Email yang sudah diketik ikut dibawa ke langkah lupa password.
+      onClick: () => onForgotPassword(String(form.elements.namedItem("email")?.value ?? "").trim()),
+    }));
+  }
+
+  if (notice && !error) {
+    const noticeBox = authMessage(notice, "info", `role_login_${config.slug}_notice`);
+    noticeBox.setAttribute("role", "status");
+    form.append(noticeBox);
+  }
 
   if (error) {
     form.append(authMessage(error, "error", `role_login_${config.slug}_error`));
@@ -318,6 +402,7 @@ async function beginGoogleLogin(context, config, state, root) {
 async function submitRoleLogin(payload, context, config, state, root) {
   state.isSubmitting = true;
   state.error = "";
+  state.notice = "";
   state.fieldErrors = {};
   state.identifier = payload.email ?? payload.buyer_username ?? "";
   render(root, context, config, state);

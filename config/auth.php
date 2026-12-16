@@ -25,6 +25,20 @@ return [
         'window_seconds' => 600,
     ],
 
+    // Lupa password pemilik showroom, per alamat IP: meminta kode
+    // (PasswordResetRequestThrottle) dan memasukkan kode
+    // (PasswordResetConfirmThrottle).
+    'password_reset_request' => [
+        'path' => base_path('storage/cache/password-reset-requests'),
+        'max_attempts' => 10,
+        'window_seconds' => 900,
+    ],
+    'password_reset_confirm' => [
+        'path' => base_path('storage/cache/password-reset-confirms'),
+        'max_attempts' => 20,
+        'window_seconds' => 900,
+    ],
+
     'remember_cookie' => [
         'name' => 'remember_me',
         'ttl_days' => 365,
