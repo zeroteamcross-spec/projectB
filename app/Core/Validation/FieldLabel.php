@@ -120,6 +120,7 @@ class FieldLabel
         'showroom' => 'Data showroom',
         'showroom_id' => 'Showroom',
         'showroom.address' => 'Alamat showroom',
+        'showroom.bank_account_number' => 'Nomor rekening showroom',
         'showroom.city_name' => 'Kota showroom',
         'showroom.name' => 'Nama showroom',
         'showroom.phone_number' => 'Nomor telepon showroom',

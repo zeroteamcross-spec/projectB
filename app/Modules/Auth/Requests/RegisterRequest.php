@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\Requests;
 
+use App\Core\Validation\ContactNumber;
 use App\Core\Validation\FieldLabel;
 use App\Core\Validation\FormRequest;
 
@@ -70,6 +71,16 @@ class RegisterRequest extends FormRequest
         $this->validateOptionalShowroomString($data, 'bank_type', 100, $errors);
         $this->validateOptionalShowroomString($data, 'bank_account_number', 50, $errors);
         $this->validateOptionalShowroomString($data, 'bank_account_name', 225, $errors);
+
+        foreach (['phone_number' => 'phoneError', 'bank_account_number' => 'accountNumberError'] as $field => $check) {
+            $key = 'showroom.' . $field;
+            if (! isset($errors[$key]) && isset($data['showroom'][$field]) && is_string($data['showroom'][$field])) {
+                $message = ContactNumber::$check(FieldLabel::for($key), $data['showroom'][$field]);
+                if ($message !== null) {
+                    $errors[$key] = $message;
+                }
+            }
+        }
     }
 
     private function validateOptionalShowroomString(array $data, string $field, int $maxLength, array &$errors): void

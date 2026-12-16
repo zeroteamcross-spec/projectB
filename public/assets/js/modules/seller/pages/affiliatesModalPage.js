@@ -1,4 +1,5 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
+import { phoneNumberError } from "../../../utils/contactNumber.js";
 import { appStore } from "../../../state/store.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
@@ -1501,6 +1502,10 @@ function validateAffiliatePayload(payload, mode) {
   }
   if (!String(payload.phone_number ?? "").trim()) {
     return "Nomor WhatsApp marketing wajib diisi.";
+  }
+  const phoneError = phoneNumberError("Nomor WhatsApp marketing", payload.phone_number);
+  if (phoneError) {
+    return phoneError;
   }
 
   const password = String(payload.password ?? "");

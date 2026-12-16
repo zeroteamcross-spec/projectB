@@ -2,6 +2,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
 import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, SHOWROOM_HEADER_COLOR_PRESETS, headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 export function SellerShowroomForm({ showroom = null, saving = false, error = "", bankOptions = [], cityOptions = [], uploadingIcon = false, uploadingLogo = false, onUploadIcon = null, onUploadLogo = null, onSubmit = null } = {}) {
@@ -138,10 +139,15 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
     const name = String(formData.get("name") ?? "").trim();
     // `required` sudah menahan kolom kosong, tetapi isian berupa spasi saja
     // tetap lolos; nama kosong tidak boleh sampai ke server.
-    if (!name) {
-      errorNode.textContent = "Nama showroom wajib diisi.";
+    const problem = [
+      [name ? "" : "Nama showroom wajib diisi.", "#slrsr_name_input"],
+      [phoneNumberError("Nomor telepon", formData.get("phone_number")), "#slrsr_phone_number_input"],
+      [accountNumberError("Nomor rekening", formData.get("bank_account_number")), "#slrsr_bank_account_number_input"],
+    ].map(([message, field]) => ({ message, field })).find((item) => item.message);
+    if (problem) {
+      errorNode.textContent = problem.message;
       errorNode.hidden = false;
-      form.querySelector("#slrsr_name_input")?.focus();
+      form.querySelector(problem.field)?.focus();
       return;
     }
     onSubmit?.({

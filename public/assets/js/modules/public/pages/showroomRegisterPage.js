@@ -1,5 +1,6 @@
 import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
+import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
 import { authService } from "../../../core/auth.js";
 import { authStore } from "../../../state/authStore.js";
 import { Button } from "../../../ui/primitives/button.js";
@@ -1169,6 +1170,7 @@ function registerPanel(state, actions, context) {
       field({
         id: "shr_register_showroom_phone_input",
         name: "showroom_phone_number",
+        type: "tel",
         label: "Nomor WA Showroom",
         placeholder: "08123456789",
         required: false,
@@ -1996,6 +1998,16 @@ function validateDraft(data) {
     fields["showroom.slug"] = `Alamat halaman minimal ${SLUG_MIN_LENGTH} karakter.`;
   } else if (slug.length > SLUG_MAX_LENGTH) {
     fields["showroom.slug"] = `Alamat halaman maksimal ${SLUG_MAX_LENGTH} karakter.`;
+  }
+
+  const phoneError = phoneNumberError("Nomor WA showroom", data.showroom_phone_number);
+  if (phoneError) {
+    fields["showroom.phone_number"] = phoneError;
+  }
+
+  const accountError = accountNumberError("Nomor rekening", data.bank_account_number);
+  if (accountError) {
+    fields["showroom.bank_account_number"] = accountError;
   }
 
   if (!data.terms) {

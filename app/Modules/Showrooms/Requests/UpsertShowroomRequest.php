@@ -13,8 +13,8 @@ class UpsertShowroomRequest extends FormRequest
         return [
             'name' => 'nullable|string|max:225',
             'address' => 'nullable|string|max:512',
-            'phone_number' => 'nullable|string|max:25',
-            'bank_account_number' => 'nullable|string|max:50',
+            'phone_number' => 'nullable|string|max:25|phone',
+            'bank_account_number' => 'nullable|string|max:50|account_number',
             'bank_type' => 'nullable|string|max:100',
             'bank_account_name' => 'nullable|string|max:225',
             'icon_url' => 'nullable|string|max:255',

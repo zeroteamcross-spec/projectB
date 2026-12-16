@@ -61,6 +61,14 @@ class Validator
             $errors[$field] = $label . ' harus berupa alamat email yang benar.';
         }
 
+        if ($name === 'phone' && ($message = ContactNumber::phoneError($label, $value)) !== null) {
+            $errors[$field] = $message;
+        }
+
+        if ($name === 'account_number' && ($message = ContactNumber::accountNumberError($label, $value)) !== null) {
+            $errors[$field] = $message;
+        }
+
         if ($name === 'boolean' && ! is_bool($value) && ! in_array($value, [0, 1, '0', '1'], true)) {
             $errors[$field] = $label . ' harus bernilai ya atau tidak.';
         }

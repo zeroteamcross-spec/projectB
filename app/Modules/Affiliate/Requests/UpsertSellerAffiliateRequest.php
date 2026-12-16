@@ -15,7 +15,7 @@ class UpsertSellerAffiliateRequest extends FormRequest
         return [
             'name' => 'required|string|min:2|max:200',
             'email' => 'required|email|max:100',
-            'phone_number' => 'required|string|max:25',
+            'phone_number' => 'required|string|max:25|phone',
             'referral_code' => 'required|string|min:3|max:50',
             'status' => 'required|string|in:active,inactive',
             'password' => ($isCreate ? 'required' : 'nullable') . '|string|min:6|max:255',
