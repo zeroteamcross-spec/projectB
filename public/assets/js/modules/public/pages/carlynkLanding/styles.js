@@ -136,9 +136,23 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-nav--kecil .ck-tombol{box-shadow:none}
 
 /* --- Hero ------------------------------------------------------------ */
+/* Latar seperti hero mymasjeed.id, dengan warna Carlynk: cahaya putih
+   membulat di belakang ponsel yang memudar ke biru langit di tepi, sedikit
+   cahaya emas di tepi kanan, lalu lapisan "kabut" (::before) yang meratakan
+   sisi teks dan melebur ke bawah. Lapisan kabut ada di bawah isi hero
+   (isolation + z-index:-1). */
 #carlynk_landing_root .ck-hero{
-  background:linear-gradient(118deg,var(--ck-langit-1) 0%,var(--ck-langit-2) 55%,#e4f2f7 100%);
+  position:relative;isolation:isolate;
+  background:
+    radial-gradient(40% 58% at 100% 42%,rgba(189,166,126,.34),rgba(189,166,126,0) 70%),
+    radial-gradient(120% 95% at 74% 36%,#fff 0%,#eef7fa 36%,#ddeef3 68%,#cfe6ed 100%);
   padding:calc(var(--ck-nav) + clamp(40px,5vw,72px)) 0 clamp(48px,6vw,88px);
+}
+#carlynk_landing_root .ck-hero::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:
+    linear-gradient(90deg,rgba(243,250,252,.88),rgba(243,250,252,.5) 40%,rgba(243,250,252,0) 66%),
+    linear-gradient(0deg,var(--ck-langit-1) 0%,rgba(243,250,252,0) 24%);
 }
 #carlynk_landing_root .ck-hero__kisi{
   display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);
@@ -614,6 +628,17 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root{--ck-nav:88px;--ck-nav-kecil:70px}
   #carlynk_landing_root .ck-hero__kisi{grid-template-columns:1fr;gap:28px}
   #carlynk_landing_root .ck-hero__gambar{max-width:540px;margin:0 auto}
+  /* Ponsel pindah ke bawah teks: cahayanya ikut turun, kabutnya dari atas. */
+  #carlynk_landing_root .ck-hero{
+    background:
+      radial-gradient(70% 34% at 100% 72%,rgba(189,166,126,.3),rgba(189,166,126,0) 70%),
+      radial-gradient(120% 72% at 50% 74%,#fff 0%,#eef7fa 36%,#ddeef3 68%,#cfe6ed 100%);
+  }
+  #carlynk_landing_root .ck-hero::before{
+    background:
+      linear-gradient(180deg,rgba(243,250,252,.9),rgba(243,250,252,.55) 40%,rgba(243,250,252,0) 62%),
+      linear-gradient(0deg,var(--ck-langit-1) 0%,rgba(243,250,252,0) 16%);
+  }
   #carlynk_landing_root .ck-footer__kisi{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 }
 
