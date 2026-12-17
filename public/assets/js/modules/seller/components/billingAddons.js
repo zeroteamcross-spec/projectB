@@ -25,9 +25,11 @@ const TYPE_UNIT = { listing: "listing", marketing: "marketing" };
  *
  * Dibuat sekali per halaman supaya panel VA/QRIS tidak mulai dari awal
  * setiap render ulang. `requestRender` menggambar ulang halaman,
- * `onPurchased` dipanggil setelah add-on aktif (batas paket berubah).
+ * `onPurchased` dipanggil setelah add-on aktif (batas paket berubah),
+ * `onRenewalChanged` setelah rencana perpanjangan disimpan (rincian tagihan
+ * perpanjangan di kartu paket ikut berubah).
  */
-export function createBillingAddons({ requestRender, onPurchased = null } = {}) {
+export function createBillingAddons({ requestRender, onPurchased = null, onRenewalChanged = null } = {}) {
   const state = {
     overview: null,
     loading: false,
@@ -733,6 +735,7 @@ export function createBillingAddons({ requestRender, onPurchased = null } = {}) 
         closeModal({ notify: false });
         showToast("Rencana perpanjangan add-on disimpan.", { type: "success" });
         requestRender?.();
+        onRenewalChanged?.();
       } catch (saveError) {
         error.textContent = apiErrorMessage(saveError, "Rencana perpanjangan gagal disimpan.");
         error.classList.remove("hidden");

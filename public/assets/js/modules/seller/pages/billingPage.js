@@ -216,6 +216,10 @@ export function SellerBillingPage() {
         data: appStore.get("working.sellerBilling.history.data", null),
         hydratedAt: 0,
       }, "seller-billing:addon-purchased");
+      await actions.refreshShowroom();
+    },
+    /** Data paket dari server lagi: batas dan rincian tagihan perpanjangan. */
+    async refreshShowroom() {
       try {
         const showroomId = currentShowroomId();
         const showroom = showroomId ? await showroomsResource.mineById(showroomId) : await showroomsResource.mine();
@@ -223,7 +227,7 @@ export function SellerBillingPage() {
           actions.handleMidtransPaid(showroom);
         }
       } catch {
-        // Batas baru tetap berlaku di server; halaman menyusul saat dibuka lagi.
+        // Data di server sudah benar; halaman menyusul saat dibuka lagi.
       }
     },
   };
@@ -242,6 +246,7 @@ export function SellerBillingPage() {
       state.addons = createBillingAddons({
         requestRender: () => rerender(),
         onPurchased: () => void actions.handleAddonPurchased(),
+        onRenewalChanged: () => void actions.refreshShowroom(),
       });
       root = document.createElement("div");
       rerender();
