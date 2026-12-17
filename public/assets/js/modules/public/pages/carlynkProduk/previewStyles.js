@@ -215,9 +215,6 @@ ${R} .pv-notif--baru{background:#f4faff;border-color:#cfe3f5}
 
 /* Pembayaran (ponsel) */
 ${R} .pv-bayar{display:grid;gap:8px;padding:12px}
-${R} .pv-va{display:grid;gap:4px;padding:10px;border-radius:12px;background:linear-gradient(135deg,#00545d,#00707a);color:#fff}
-${R} .pv-va span{font-size:8.5px;opacity:.85}
-${R} .pv-va b{font-size:15px;letter-spacing:.06em}
 ${R} .pv-unggah{display:grid;justify-items:center;gap:4px;padding:14px;border-radius:12px;border:1.5px dashed #b9c9cb;background:#f7fbfb;font-size:9px;color:#4d6264;text-align:center}
 ${R} .pv-unggah svg{width:20px;height:20px;color:#00707a}
 ${R} .pv-langkah{display:grid;gap:6px}
@@ -225,6 +222,52 @@ ${R} .pv-langkah div{display:grid;grid-template-columns:16px minmax(0,1fr);gap:7
 ${R} .pv-langkah i{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#e2e2e2;color:#fff;font-style:normal;font-size:8px;font-weight:800}
 ${R} .pv-langkah i.selesai{background:#16a37c}
 ${R} .pv-langkah i.sekarang{background:#f4b62f}
+
+/* Checkout pembeli (ponsel), tiruan PublicMobileCheckout. --u = 1px layar
+   asli selebar 405px, diskalakan ke lebar layar ponsel contoh (cqw dari
+   .pv-cko), jadi semua ukuran di bawah sama dengan ukuran aslinya dan
+   tampilannya tetap utuh di ponsel contoh sekecil apa pun. */
+${R} .pv-cko{
+  --u:calc(100cqw / 405);--pv-aksi:#00707a;
+  container-type:inline-size;position:relative;height:100%;background:#f3f3f3;color:#1f1f1f;
+}
+${R} .pv-cko__kepala{display:flex;align-items:center;gap:calc(12 * var(--u));background:#fff;padding:calc(12 * var(--u)) calc(16 * var(--u))}
+${R} .pv-cko__kembali{flex:none;width:calc(20 * var(--u));height:calc(20 * var(--u));margin:calc(8 * var(--u)) 0;color:var(--pv-aksi);stroke-width:2.6;transform:scaleX(-1)}
+${R} .pv-cko__kepala b{font-size:calc(18 * var(--u));font-weight:600}
+${R} .pv-cko__badan{display:grid;gap:calc(10 * var(--u));padding:calc(10 * var(--u))}
+${R} .pv-cko__kartu{display:grid;background:#fff;border-radius:calc(14 * var(--u));padding:calc(4 * var(--u)) calc(14 * var(--u))}
+${R} .pv-cko__showroom{display:flex;align-items:center;gap:calc(8 * var(--u));padding:calc(12 * var(--u)) 0 calc(8 * var(--u));font-size:calc(14 * var(--u))}
+${R} .pv-cko__showroom svg{flex:none;width:calc(17 * var(--u));height:calc(17 * var(--u));color:var(--pv-aksi)}
+${R} .pv-cko__mobil{display:grid;grid-template-columns:calc(84 * var(--u)) minmax(0,1fr);gap:calc(12 * var(--u));padding:calc(6 * var(--u)) 0 calc(14 * var(--u))}
+${R} .pv-cko__mobil .pv-foto{width:calc(84 * var(--u));height:calc(84 * var(--u));aspect-ratio:auto;border-radius:calc(10 * var(--u));border:1px solid #ececec}
+${R} .pv-cko__mobil > div{display:grid;align-content:start;gap:calc(4 * var(--u));min-width:0}
+${R} .pv-cko__nama{font-size:calc(14 * var(--u));line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+${R} .pv-cko__meta{font-size:calc(12 * var(--u));color:#8a8a8a}
+${R} .pv-cko__harga{display:flex;flex-wrap:wrap;align-items:baseline;gap:calc(6 * var(--u));margin-top:calc(4 * var(--u))}
+${R} .pv-cko__harga b{font-size:calc(15 * var(--u));font-weight:600;color:var(--pv-aksi)}
+${R} .pv-cko__harga s{font-size:calc(12 * var(--u));color:#9a9a9a}
+${R} .pv-cko__baris{display:grid;grid-template-columns:1fr auto;align-items:center;gap:calc(2 * var(--u)) calc(12 * var(--u));border-top:1px solid #f0f0f0;padding:calc(12 * var(--u)) 0;font-size:calc(14 * var(--u))}
+${R} .pv-cko__baris b{font-weight:600}
+${R} .pv-cko__baris small{grid-column:1/-1;margin-top:calc(2 * var(--u));font-size:calc(11 * var(--u));line-height:1.5;color:#8a8a8a}
+${R} .pv-cko__baris--total b{font-size:calc(15 * var(--u))}
+${R} .pv-cko__metode{display:grid;gap:calc(8 * var(--u));border-top:1px solid #f0f0f0;padding:calc(12 * var(--u)) 0 calc(14 * var(--u))}
+${R} .pv-cko__metode > span{margin-bottom:calc(4 * var(--u));font-size:calc(14 * var(--u))}
+${R} .pv-cko__opsi{position:relative;display:grid;gap:calc(4 * var(--u));overflow:hidden;border:1px solid #e6e6e6;border-radius:calc(10 * var(--u));padding:calc(12 * var(--u)) calc(14 * var(--u))}
+${R} .pv-cko__opsi--pilih{border-color:var(--pv-aksi);background:color-mix(in srgb,var(--pv-aksi) 7%,#fff)}
+${R} .pv-cko__opsi i{position:absolute;top:0;left:0;width:calc(26 * var(--u));height:calc(26 * var(--u));background:linear-gradient(135deg,var(--pv-aksi) 50%,transparent 50%)}
+${R} .pv-cko__opsi i svg{position:absolute;top:calc(3 * var(--u));left:calc(3 * var(--u));width:calc(10 * var(--u));height:calc(10 * var(--u));color:#fff;stroke-width:3.4}
+${R} .pv-cko__opsi b{display:flex;align-items:center;gap:calc(8 * var(--u));font-size:calc(14 * var(--u));font-weight:500}
+${R} .pv-cko__opsi > span{font-size:calc(12 * var(--u));color:#6f6f6f}
+${R} .pv-cko__bca{font-size:calc(12 * var(--u));font-style:italic;font-weight:900;letter-spacing:-.02em;color:#0a5aa6}
+${R} .pv-cko__bar{
+  position:absolute;left:calc(14 * var(--u));right:calc(14 * var(--u));bottom:calc(12 * var(--u));
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:calc(12 * var(--u));
+  padding:calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(18 * var(--u));
+  background:#fff;border:1px solid #cfcfcf;border-radius:999px;box-shadow:0 calc(6 * var(--u)) calc(24 * var(--u)) rgba(0,0,0,.08);
+}
+${R} .pv-cko__bar > span:first-child{display:grid;font-size:calc(11 * var(--u));line-height:1.2;color:#6f6f6f}
+${R} .pv-cko__bar > span:first-child b{font-size:calc(15 * var(--u));font-weight:700;white-space:nowrap;color:var(--pv-aksi)}
+${R} .pv-cko__tombol{display:grid;place-items:center;min-height:calc(40 * var(--u));padding:0 calc(8 * var(--u));border-radius:999px;font-size:calc(13 * var(--u));font-weight:700;white-space:nowrap;color:#fff;background:var(--pv-aksi)}
 
 /* Profil showroom */
 ${R} .pv-sampul{height:62px;background:linear-gradient(120deg,#1f7fb2,#0d5f97)}

@@ -236,26 +236,52 @@ function inspeksi() {
 /* Penjualan dan pembayaran                                                */
 /* ---------------------------------------------------------------------- */
 
+/* Ikon showroom pada Checkout (gudang, ikon "showroom" aplikasi). */
+const IKON_GUDANG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 2.8 1.5 7.6V21h3.2V10.6h14.6V21h3.2V7.6z"/><path d="M6.5 12.4h11v2.2h-11zm0 3.6h11v2.2h-11zm0 3.6h11V21h-11z"/></svg>';
+
+/* Rupiah tanpa spasi, seperti di Checkout aplikasi ("Rp5.000.000"). */
+function rupiahRapat(angka) {
+  return rupiah(angka).replace(/\s+/g, "");
+}
+
+/* Checkout pembeli di HP, mengikuti layar aslinya (PublicMobileCheckout):
+   kartu showroom + mobil, Booking Fee, metode pembayaran, total, lalu bar
+   bawah Total + Booking Sekarang. Warna tombol dan aksennya warna header
+   showroom contoh (teal), seperti aplikasinya memakai warna header showroom. */
 function bookingDp() {
   const m = MOBIL.avanza;
+  const fee = 5000000;
+  const metode = [
+    ["BCA Virtual Account", "Transfer VA BCA", true],
+    ["GoPay", "Bayar lewat aplikasi GoPay", false],
+    ["QRIS", "Scan QR dengan e-wallet atau m-banking", false],
+    ["Transfer Manual", "Transfer ke rekening showroom, upload bukti", false],
+  ];
   return ponsel(`
-    <div class="pv-bayar">
-      <b style="font-size:12px">Booking mobil</b>
-      <div class="pv-mobil-baris" style="border:0;padding:0;grid-template-columns:58px minmax(0,1fr)">${foto(m)}<div><h4>${teks(m.nama)}</h4><div class="pv-kecil">${teks(SHOWROOM)}</div><div class="pv-harga">Booking fee ${rupiah(5000000)}</div></div></div>
-      <span class="pv-kecil pv-tebal" style="color:#1c1917">Pilih cara bayar</span>
-      <div class="pv-kisi2">
-        <span class="pv-chip pv-chip--aktif" style="justify-content:center;padding:6px">BCA Virtual Account</span>
-        <span class="pv-chip" style="justify-content:center;padding:6px">GoPay</span>
-        <span class="pv-chip" style="justify-content:center;padding:6px">QRIS</span>
-        <span class="pv-chip" style="justify-content:center;padding:6px">Transfer Manual</span>
+    <div class="pv-cko">
+      <div class="pv-cko__kepala">${ikon("panah", "pv-cko__kembali")}<b>Checkout</b></div>
+      <div class="pv-cko__badan">
+        <div class="pv-cko__kartu">
+          <div class="pv-cko__showroom">${IKON_GUDANG}<b>${teks(SHOWROOM)}</b></div>
+          <div class="pv-cko__mobil">${foto(m)}<div>
+            <span class="pv-cko__nama">${teks(m.nama)}</span>
+            <span class="pv-cko__meta">${m.tahun}, ${teks(m.transmisi)}, ${teks(m.warna)}</span>
+            <span class="pv-cko__harga"><b>${rupiahRapat(m.promo)}</b><s>${rupiahRapat(m.harga)}</s></span>
+          </div></div>
+          <div class="pv-cko__baris"><span>Booking Fee</span><b>${rupiahRapat(fee)}</b><small>Nominal ditentukan showroom. Sisa pembayaran diselesaikan langsung dengan showroom.</small></div>
+          <div class="pv-cko__metode">
+            <span>Metode Pembayaran</span>
+            ${metode.map(([nama, keterangan, dipilih]) => `<div class="pv-cko__opsi${dipilih ? " pv-cko__opsi--pilih" : ""}">
+              ${dipilih ? `<i>${ikon("centang")}</i>` : ""}
+              <b>${nama.startsWith("BCA") ? '<em class="pv-cko__bca">BCA</em>' : ""}${teks(nama)}</b>
+              <span>${teks(keterangan)}</span>
+            </div>`).join("")}
+          </div>
+          <div class="pv-cko__baris pv-cko__baris--total"><span>Total Booking Fee</span><b>${rupiahRapat(fee)}</b></div>
+        </div>
       </div>
-      <div class="pv-va"><span>Nomor Virtual Account BCA</span><b>8808 1234 5678 901</b><span>Selesaikan sebelum waktu habis · 04:52</span></div>
-      <div class="pv-langkah">
-        <div><i class="selesai">✓</i><span>Mobil dikunci untuk Anda</span></div>
-        <div><i class="sekarang">2</i><span><b>Menunggu pembayaran</b> — status berubah sendiri setelah dibayar</span></div>
-        <div><i>3</i><span>Sisa harga dibayar langsung di showroom</span></div>
-      </div>
-    </div>`, { label: "Contoh pembeli booking dan membayar booking fee", latar: "#fff" });
+      <div class="pv-cko__bar"><span>Total<b>${rupiahRapat(fee)}</b></span><span class="pv-cko__tombol">Booking Sekarang</span></div>
+    </div>`, { label: "Contoh halaman Checkout pembeli: booking mobil dan memilih cara bayar booking fee", latar: "#fff" });
 }
 
 function buktiTransfer() {
