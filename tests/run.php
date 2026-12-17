@@ -68,6 +68,7 @@ $tests = [
     Tests\Unit\AffiliateReferralCodePerShowroomTest::class,
     Tests\Unit\EmailVerificationTest::class,
     Tests\Unit\PasswordResetTest::class,
+    Tests\Unit\RegistrationEmailVerificationTest::class,
     Tests\Unit\CustomerContactTest::class,
     Tests\Unit\MarketingAccountSessionTest::class,
     Tests\Unit\AffiliateMainShowroomTest::class,

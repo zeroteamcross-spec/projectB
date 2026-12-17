@@ -17,6 +17,8 @@ import { brandConfig } from "../../../theme/brandConfig.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
 import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
+import { openRegistrationEmailCodeDialog } from "../../../ui/composites/registrationEmailCodeDialog.js";
+import { registrationEmailService } from "../../auth/services/registrationEmailService.js";
 import { subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/subscriptionPricing.js";
@@ -142,6 +144,13 @@ export function ShowroomRegisterPage() {
     // hanya disimpan di memori untuk kirim ulang/ganti email, lalu dibuang.
     verification: null,
     verificationWidget: null,
+    // Tombol "Verifikasi" di kolom Email, sebelum akunnya dibuat:
+    // emailVerification = { email, token, expiresAt } setelah kode dari email
+    // cocok (tokennya ikut dikirim saat mendaftar dan hanya berlaku untuk
+    // email itu), emailCode = { email, sent, resendAt, ttlMinutes } untuk kode
+    // terakhir yang diminta. Keduanya hanya di memori.
+    emailVerification: null,
+    emailCode: null,
     // Hasil cek email dan alamat halaman yang sudah didapat, supaya render
     // ulang tidak memeriksa nilai yang sama lagi.
     emailChecks: new Map(),
@@ -175,9 +184,13 @@ export function ShowroomRegisterPage() {
         };
         delete state.draft.password;
         delete state.draft.password_confirmation;
-        // Sesi baru ada setelah kode dari email dimasukkan (lihat
-        // AuthService::confirmEmailVerification()). Sampai saat itu halaman ini
-        // hanya menampilkan langkah "Cek email Anda".
+        state.emailVerification = null;
+        state.emailCode = null;
+        // Email yang sudah diverifikasi lewat tombol "Verifikasi" langsung
+        // mendapat sesi. Tanpa token itu (mis. halaman lama yang masih
+        // terbuka), sesi baru ada setelah kode dari email dimasukkan (lihat
+        // AuthService::confirmEmailVerification()) dan halaman ini menampilkan
+        // langkah "Cek email Anda".
         const verification = response?.data?.email_verification ?? null;
         if (verification?.required) {
           state.verification = { email: payload.email, password: payload.password, state: verification };
@@ -192,6 +205,11 @@ export function ShowroomRegisterPage() {
         }
       } catch (error) {
         state.fieldErrors = normalizeFieldErrors(error);
+        // Token kedaluwarsa atau sudah terpakai: tombol "Verifikasi" aktif
+        // lagi, dan pesannya tampil di bawah kolom Email.
+        if (error?.response?.meta?.email_verification_token_invalid) {
+          state.emailVerification = null;
+        }
         // "Validation failed" is the transport-level message; when the server
         // pinpointed fields, point the reader at those instead.
         state.error = state.fieldErrors.payload
@@ -1183,6 +1201,12 @@ function registerPanel(state, actions, context) {
     error: state.fieldErrors.email,
   });
   const emailStatus = statusNode("shr_register_email_status");
+  // Baru bisa ditekan setelah email dipastikan bisa dipakai mendaftar.
+  const verifyEmailButton = Button({ label: "Verifikasi", variant: "ya", disabled: true });
+  verifyEmailButton.id = "shr_register_email_verify_button";
+  verifyEmailButton.classList.add("min-w-[6.5rem]", "shrink-0");
+  verifyEmailButton.setAttribute("aria-describedby", emailStatus.id);
+  const emailBlock = withSideButton(emailInput, verifyEmailButton);
 
   const passwordRow = document.createElement("div");
   passwordRow.className = "grid gap-3 sm:grid-cols-2";
@@ -1236,15 +1260,35 @@ function registerPanel(state, actions, context) {
   };
   paintSlugPreview(state.draft.showroom_slug ?? "");
 
-  const emailField = emailInput.querySelector("input");
+  const emailField = emailBlock.querySelector("input");
   const slugField = slugInput.querySelector("input");
+
+  // Hasil cek email terakhir; email yang sudah diverifikasi selalu tampil
+  // sebagai "Email terverifikasi.".
+  let emailOutcome = null;
+  let sendingCode = false;
+  const paintEmail = () => {
+    const verified = emailVerifiedFor(state, emailField.value);
+    const outcome = verified ? EMAIL_VERIFIED_OUTCOME : (emailOutcome ?? EMAIL_IDLE_OUTCOME);
+    paintStatus(emailStatus, outcome, verified ? [] : [
+      outcome.suggestion ? inlineAction(outcome.suggestion, () => {
+        emailField.value = outcome.suggestion;
+        emailField.dispatchEvent(new Event("input", { bubbles: true }));
+        emailField.focus();
+      }, "?") : null,
+      outcome.login ? inlineAction("Masuk di sini", () => actions.goToLogin(context)) : null,
+      outcome.retry ? inlineAction("Periksa lagi", () => void emailCheck.check()) : null,
+    ]);
+    verifyEmailButton.disabled = sendingCode || verified || outcome.ok !== true;
+    verifyEmailButton.textContent = sendingCode ? "Mengirim..." : (verified ? "Terverifikasi" : "Verifikasi");
+  };
 
   // Email diperiksa saat diketik (setelah jeda) dan saat keluar kolom:
   // email yang sudah punya akun langsung diarahkan ke halaman masuk.
   const emailCheck = createLiveCheck({
     input: emailField,
     cache: state.emailChecks,
-    normalize: (value) => String(value ?? "").trim().toLowerCase(),
+    normalize: normalizeEmail,
     validate: (email, { typing }) => {
       if (!email) {
         return { ok: false, kind: "idle", message: "" };
@@ -1268,21 +1312,96 @@ function registerPanel(state, actions, context) {
       if (result?.available === false) {
         return { ok: false, kind: "error", message: result.message || "Email sudah terdaftar.", login: result.reason === "taken" };
       }
-      return { ok: null, kind: "info", message: EMAIL_CHECK_UNAVAILABLE };
+      return { ok: null, kind: "info", message: EMAIL_CHECK_UNAVAILABLE, retry: true };
     },
     interpretError: (error) => ({
       ok: null,
       kind: "info",
       message: error?.status === 429 && error?.message ? error.message : EMAIL_CHECK_UNAVAILABLE,
+      retry: true,
     }),
-    paint: (outcome) => paintStatus(emailStatus, outcome, [
-      outcome.suggestion ? inlineAction(outcome.suggestion, () => {
-        emailField.value = outcome.suggestion;
-        emailField.dispatchEvent(new Event("input", { bubbles: true }));
-        emailField.focus();
-      }, "?") : null,
-      outcome.login ? inlineAction("Masuk di sini", () => actions.goToLogin(context)) : null,
-    ]),
+    paint: (outcome) => {
+      emailOutcome = outcome;
+      paintEmail();
+    },
+  });
+
+  const openCodeDialog = (email, notice = "") => {
+    openRegistrationEmailCodeDialog({
+      email,
+      code: state.emailCode,
+      notice,
+      onCodeSent: (code) => {
+        state.emailCode = { email, ...code };
+      },
+      onVerified: ({ token, expiresAt }) => {
+        state.emailVerification = { email, token, expiresAt };
+        state.emailCode = null;
+        clearFieldError(form, state, emailField);
+        paintEmail();
+        emailField.focus({ preventScroll: true });
+      },
+    });
+  };
+
+  // Kode dikirim hanya untuk email yang lolos cek (server memeriksanya lagi).
+  // Kode yang baru dikirim dan masih dalam jeda kirim ulang tidak dikirim
+  // lagi: popupnya dibuka dengan hitung mundur.
+  verifyEmailButton.addEventListener("click", async () => {
+    const email = normalizeEmail(emailField.value);
+    if (sendingCode || emailOutcome?.ok !== true || emailVerifiedFor(state, email)) {
+      return;
+    }
+    if (state.emailCode?.email === email && state.emailCode.resendAt > Date.now()) {
+      openCodeDialog(email);
+      return;
+    }
+
+    sendingCode = true;
+    paintEmail();
+    let opened = false;
+    let failureOutcome = null;
+    try {
+      const result = await registrationEmailService.send(email);
+      state.emailCode = {
+        email,
+        sent: result.state?.sent !== false,
+        resendAt: Date.now() + Math.max(0, Number(result.state?.resend_after_seconds) || 0) * 1000,
+        ttlMinutes: Number(result.state?.code_ttl_minutes) || 30,
+      };
+      opened = true;
+      if (normalizeEmail(emailField.value) === email) {
+        openCodeDialog(email, result.state?.sent === false ? result.message : "");
+      }
+    } catch (failure) {
+      const meta = failure?.response?.meta ?? {};
+      const wait = Number(meta.resend_after_seconds);
+      const message = (failure?.errors && !Array.isArray(failure.errors) && failure.errors.email) || failure?.message || "Kode belum bisa dikirim. Coba lagi.";
+      if (meta.code_sent && wait > 0) {
+        // Kode sebelumnya (mis. sebelum halaman dimuat ulang) masih berlaku.
+        state.emailCode = { email, sent: true, resendAt: Date.now() + wait * 1000, ttlMinutes: state.emailCode?.ttlMinutes || 30 };
+        opened = normalizeEmail(emailField.value) === email;
+        if (opened) {
+          openCodeDialog(email);
+        }
+      } else if (meta.email_unavailable) {
+        failureOutcome = { ok: false, kind: "error", message, login: meta.reason === "taken" };
+        state.emailChecks.set(email, failureOutcome);
+      } else {
+        // Batas harian tercapai: tombolnya mati untuk email ini. Gagal
+        // lainnya (jaringan, batas per IP): boleh dicoba lagi.
+        failureOutcome = { ok: meta.resend_limit_reached ? false : true, kind: "error", message };
+      }
+    } finally {
+      sendingCode = false;
+      if (failureOutcome && normalizeEmail(emailField.value) === email) {
+        emailOutcome = failureOutcome;
+      }
+      paintEmail();
+      if (failureOutcome && !opened) {
+        verifyEmailButton.disabled ? emailField.focus({ preventScroll: true }) : verifyEmailButton.focus({ preventScroll: true });
+      }
+    }
   });
 
   // Alamat halaman diperiksa dengan cara yang sama, tanpa tombol "Cek".
@@ -1337,7 +1456,7 @@ function registerPanel(state, actions, context) {
   form.append(
     fieldGroup("Akun pemilik", [
       nameInput,
-      withStatus(emailInput, emailStatus),
+      withStatus(emailBlock, emailStatus),
       passwordRow,
     ]),
     fieldGroup("Data showroom", [
@@ -1443,15 +1562,29 @@ function registerPanel(state, actions, context) {
     // Email dan alamat halaman harus lolos pemeriksaan dulu. Yang gagal
     // langsung difokuskan (pesannya sudah tampil di bawah kolomnya). Kalau
     // belum bisa diperiksa (null), server tetap memeriksanya saat menyimpan.
+    // Email yang sudah diverifikasi tidak perlu dicek lagi: server memeriksa
+    // email dan tokennya saat menyimpan.
+    const emailVerified = emailVerifiedFor(state, data.email);
     isChecking = true;
     submit.disabled = true;
     submit.textContent = "Memeriksa email dan alamat halaman...";
-    const [emailOk, slugOk] = await Promise.all([emailCheck.check(), slugCheck.check()]);
+    const [emailOk, slugOk] = await Promise.all([emailVerified ? true : emailCheck.check(), slugCheck.check()]);
     isChecking = false;
     submit.disabled = false;
     submit.textContent = submitLabel;
     if (emailOk === false) {
       focusField(emailField);
+      return;
+    }
+    // Pendaftaran baru wajib memverifikasi email lebih dulu.
+    if (!emailVerified) {
+      if (emailOk === true) {
+        emailOutcome = EMAIL_VERIFY_FIRST_OUTCOME;
+        paintEmail();
+        focusField(verifyEmailButton);
+      } else {
+        focusField(emailField);
+      }
       return;
     }
     if (slugOk === false) {
@@ -1467,6 +1600,7 @@ function registerPanel(state, actions, context) {
       address: emptyToNull(data.address),
       // Kolom jebakan bot (honeypotField): selalu kosong bila diisi orang.
       website: String(new FormData(form).get("website") ?? ""),
+      email_verification_token: state.emailVerification.token,
       showroom: {
         name: String(data.showroom_name ?? "").trim(),
         slug: normalizeSlug(data.showroom_slug),
@@ -1482,6 +1616,9 @@ function registerPanel(state, actions, context) {
   // Hasil pemeriksaan yang sudah ada tetap terlihat setelah render ulang.
   emailCheck.restore();
   slugCheck.restore();
+  if (!emailOutcome) {
+    paintEmail();
+  }
   return section;
 
   function render() {
@@ -2647,7 +2784,22 @@ function forgetPendingPlan() {
 const LIVE_CHECK_DELAY_MS = 600;
 // Sengaja longgar: sama seperti filter "email" di server, hanya bentuk dasarnya.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const EMAIL_CHECK_UNAVAILABLE = "Email belum dapat diperiksa sekarang. Email ini akan diperiksa lagi saat formulir dikirim.";
+const EMAIL_CHECK_UNAVAILABLE = "Email belum dapat diperiksa sekarang.";
+const EMAIL_IDLE_OUTCOME = { ok: null, kind: "idle", message: "" };
+const EMAIL_VERIFIED_OUTCOME = { ok: true, kind: "ok", message: "Email terverifikasi." };
+const EMAIL_VERIFY_FIRST_OUTCOME = { ok: true, kind: "error", message: "Verifikasi email dulu: tekan \"Verifikasi\", lalu masukkan kode yang dikirim ke email Anda." };
+
+function normalizeEmail(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+/** Token dari tombol "Verifikasi" yang masih berlaku untuk email di kolom. */
+function emailVerifiedFor(state, value) {
+  const verification = state.emailVerification;
+  return Boolean(verification?.token)
+    && verification.email === normalizeEmail(value)
+    && verification.expiresAt > Date.now();
+}
 
 /**
  * Memeriksa satu kolom ke server saat diketik (setelah jeda) dan saat
@@ -2745,6 +2897,25 @@ function statusNode(id) {
   node.setAttribute("role", "status");
   node.setAttribute("aria-live", "polite");
   return node;
+}
+
+/**
+ * Kolom dengan tombol di sebelah kanannya. Tombolnya di luar <label>, supaya
+ * nama kolomnya tetap "Email" dan klik tombol tidak memindahkan fokus.
+ */
+function withSideButton(fieldNode, button) {
+  const input = fieldNode.querySelector("input");
+  const wrap = document.createElement("div");
+  wrap.className = fieldNode.className;
+  const row = document.createElement("div");
+  row.className = "flex items-stretch gap-2";
+  const rest = Array.from(fieldNode.children).filter((child) => child !== input);
+  fieldNode.className = "justify-self-start";
+  fieldNode.htmlFor = input.id;
+  input.classList.add("flex-1");
+  row.append(input, button);
+  wrap.append(fieldNode, row, ...rest);
+  return wrap;
 }
 
 /** Kolom formulir + baris hasil pemeriksaan di bawahnya (di luar <label>, supaya nama kolomnya tetap pendek). */

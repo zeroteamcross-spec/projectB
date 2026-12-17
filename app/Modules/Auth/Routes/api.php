@@ -6,12 +6,16 @@ use App\Core\Router;
 use App\Modules\Auth\Controllers\AuthController;
 use App\Modules\Auth\Controllers\GoogleAuthController;
 use App\Modules\Auth\Controllers\PasswordResetController;
+use App\Modules\Auth\Controllers\RegistrationEmailController;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
 
 return static function (Router $router): void {
     $router->group('/api/auth', static function (Router $router): void {
         $router->post('/register', [AuthController::class, 'register']);
         $router->post('/register/email-availability', [AuthController::class, 'registrationEmailAvailability']);
+        // Tombol "Verifikasi" di formulir Daftar Showroom, sebelum akunnya dibuat.
+        $router->post('/register/email-verification/send', [RegistrationEmailController::class, 'send']);
+        $router->post('/register/email-verification/confirm', [RegistrationEmailController::class, 'confirm']);
         $router->post('/login', [AuthController::class, 'login']);
         $router->post('/logout', [AuthController::class, 'logout']);
         $router->get('/autologin', [AuthController::class, 'autologin']);

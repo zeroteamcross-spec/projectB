@@ -474,6 +474,11 @@ function dateTimeLabel(date) {
   return `${day} pukul ${time}`;
 }
 
+/** Gaya kotak kode (pbev-*), dipakai juga popup verifikasi email pendaftaran. */
+export function ensureEmailVerificationStyles() {
+  ensureStyles();
+}
+
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) {
     return;

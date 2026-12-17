@@ -20,6 +20,9 @@ class RegisterRequest extends FormRequest
             'password' => 'required|string|min:6|max:255',
             'address' => 'nullable|string|max:512',
             'showroom' => 'nullable|array',
+            // Dari tombol "Verifikasi" email di formulir Daftar Showroom
+            // (AuthService::register()); tanpa token, kode dikirim setelah mendaftar.
+            'email_verification_token' => 'nullable|string|max:128',
         ];
     }
 

@@ -43,6 +43,8 @@ class AuthService
 
     private ?EmailVerificationService $emailVerification;
 
+    private ?RegistrationEmailVerificationService $registrationEmailVerification;
+
     public function __construct(
         PDO $pdo,
         AuthUserRepository $users,
@@ -50,7 +52,8 @@ class AuthService
         ShowroomRepository $showrooms,
         ?ShowroomRegistrationEmailService $registrationEmails = null,
         ?LoginThrottle $loginThrottle = null,
-        ?EmailVerificationService $emailVerification = null
+        ?EmailVerificationService $emailVerification = null,
+        ?RegistrationEmailVerificationService $registrationEmailVerification = null
     ) {
         $this->pdo = $pdo;
         $this->users = $users;
@@ -59,18 +62,26 @@ class AuthService
         $this->registrationEmails = $registrationEmails;
         $this->loginThrottle = $loginThrottle;
         $this->emailVerification = $emailVerification;
+        $this->registrationEmailVerification = $registrationEmailVerification;
     }
 
     /**
      * Pendaftaran showroom mandiri wajib mengonfirmasi email dengan kode 6
-     * angka sebelum bisa memilih paket, membayar, dan login (lihat
-     * EmailVerificationService). Akun yang dibuat super admin melewati
-     * langkah itu lewat $options['email_verified'].
+     * angka sebelum bisa memilih paket, membayar, dan login. Ada dua jalan:
+     * - formulir membawa email_verification_token dari tombol "Verifikasi"
+     *   (RegistrationEmailVerificationService): akun tersimpan sebagai
+     *   terkonfirmasi dan pendaftar langsung masuk;
+     * - tanpa token: akun menunggu kode yang dikirim setelah mendaftar
+     *   (EmailVerificationService), seperti sebelum tombol itu ada.
+     * Akun yang dibuat super admin melewati keduanya lewat
+     * $options['email_verified'].
      */
     public function register(array $data, array $options = []): array
     {
         $data['email'] = trim((string) ($data['email'] ?? ''));
-        $requiresVerification = $data['role'] === 'seller' && empty($options['email_verified']);
+        $verificationToken = trim((string) ($data['email_verification_token'] ?? ''));
+        $verifiedByToken = $data['role'] === 'seller' && empty($options['email_verified']) && $verificationToken !== '';
+        $requiresVerification = $data['role'] === 'seller' && empty($options['email_verified']) && ! $verifiedByToken;
 
         if ($this->emailVerification !== null) {
             $this->emailVerification->releaseStaleRegistrationForEmail($data['email']);
@@ -102,6 +113,13 @@ class AuthService
 
             if ($requiresVerification) {
                 $userData['email_verified_at'] = null;
+            }
+
+            // Di dalam transaksi: pendaftaran yang gagal (mis. alamat halaman
+            // keduluan orang lain) tidak menghabiskan tokennya.
+            if ($verifiedByToken) {
+                $this->registrationEmailService()->useToken($verificationToken, $data['email']);
+                $userData['email_verified_at'] = $now;
             }
 
             $userId = $this->users->createUser($userData);
@@ -157,7 +175,69 @@ class AuthService
             ]);
         }
 
+        // Email sudah terbukti lewat tombol "Verifikasi": langsung masuk, sama
+        // seperti setelah confirmEmailVerification().
+        if ($verifiedByToken && is_array($user)) {
+            $session = $this->sessionAfterVerifiedRegistration($user);
+            if ($session !== null) {
+                $result['remember_token'] = $session;
+            }
+        }
+
         return $result;
+    }
+
+    /**
+     * Tombol "Verifikasi" di formulir Daftar Showroom: kode hanya dikirim ke
+     * email yang bisa dipakai mendaftar, dengan jawaban yang sama seperti
+     * registrationEmailAvailability().
+     */
+    public function sendRegistrationEmailCode(string $email): array
+    {
+        $email = trim($email);
+        $availability = $this->registrationEmailAvailability($email);
+
+        if (($availability['available'] ?? false) !== true) {
+            $message = (string) ($availability['message'] ?? 'Email sudah terdaftar.');
+
+            throw new ValidationException(['email' => $message], $message, [
+                'email_unavailable' => true,
+                'reason' => $availability['reason'] ?? null,
+            ]);
+        }
+
+        return $this->registrationEmailService()->send($email);
+    }
+
+    public function confirmRegistrationEmailCode(string $email, string $code): array
+    {
+        return $this->registrationEmailService()->confirm($email, $code);
+    }
+
+    /**
+     * Akun baru tetap tersimpan walau sesinya tidak bisa dibuat; pendaftar
+     * cukup masuk dengan email dan password-nya.
+     */
+    private function sessionAfterVerifiedRegistration(array $user): ?array
+    {
+        try {
+            $this->ensureCanAuthenticate($user);
+
+            return $this->issueRememberToken((int) $user['id']);
+        } catch (Throwable $exception) {
+            error_log(sprintf('[auth] sesi setelah pendaftaran user #%d tidak dibuat: %s', (int) ($user['id'] ?? 0), $exception->getMessage()));
+
+            return null;
+        }
+    }
+
+    private function registrationEmailService(): RegistrationEmailVerificationService
+    {
+        if ($this->registrationEmailVerification === null) {
+            throw new RuntimeException('Layanan verifikasi email pendaftaran belum tersedia.');
+        }
+
+        return $this->registrationEmailVerification;
     }
 
     /**

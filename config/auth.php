@@ -39,6 +39,20 @@ return [
         'window_seconds' => 900,
     ],
 
+    // Tombol "Verifikasi" email di formulir Daftar Showroom, per alamat IP:
+    // meminta kode (RegistrationEmailCodeSendThrottle) dan memasukkan kode
+    // (RegistrationEmailCodeConfirmThrottle).
+    'registration_email_code_send' => [
+        'path' => base_path('storage/cache/registration-email-code-sends'),
+        'max_attempts' => 10,
+        'window_seconds' => 900,
+    ],
+    'registration_email_code_confirm' => [
+        'path' => base_path('storage/cache/registration-email-code-confirms'),
+        'max_attempts' => 20,
+        'window_seconds' => 900,
+    ],
+
     'remember_cookie' => [
         'name' => 'remember_me',
         'ttl_days' => 365,
