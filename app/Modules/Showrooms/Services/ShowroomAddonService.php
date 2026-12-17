@@ -62,6 +62,9 @@ class ShowroomAddonService
 
     private ?AddonPaymentEmailService $emails;
 
+    /** Jumlah mobil/marketing yang terpakai, untuk peringatan batas turun; null = tidak ditampilkan. */
+    private ?ShowroomLimitEnforcer $limits;
+
     public function __construct(
         ShowroomRepository $showrooms,
         ShowroomAddonRepository $addons,
@@ -70,7 +73,8 @@ class ShowroomAddonService
         StorageServiceInterface $storage,
         MidtransHttpClient $midtransHttp,
         ?NotificationService $notifications = null,
-        ?AddonPaymentEmailService $emails = null
+        ?AddonPaymentEmailService $emails = null,
+        ?ShowroomLimitEnforcer $limits = null
     ) {
         $this->showrooms = $showrooms;
         $this->addons = $addons;
@@ -80,6 +84,7 @@ class ShowroomAddonService
         $this->midtransHttp = $midtransHttp;
         $this->notifications = $notifications;
         $this->emails = $emails;
+        $this->limits = $limits;
     }
 
     public static function isAddonOrderId(string $orderId): bool
@@ -732,6 +737,13 @@ class ShowroomAddonService
         foreach ($this->addons->findByShowroom($showroomId) as $row) {
             $rows[(string) $row['addon_type']] = $row;
         }
+        // Batas setelah tagihan paket berikutnya lunas = batas paket + add-on
+        // yang ikut di tagihan itu (perpanjangan, atau tagihan paket baru).
+        $usage = $this->limits !== null ? $this->limits->usage($showroom) : null;
+        $billedQuantity = [];
+        foreach (($this->billing->bill($showroom, false) ?? ['addons' => []])['addons'] as $line) {
+            $billedQuantity[$line['addon_type']] = ($billedQuantity[$line['addon_type']] ?? 0) + (int) $line['quantity'];
+        }
 
         $types = [];
         foreach (AddonCatalog::TYPES as $type) {
@@ -785,6 +797,11 @@ class ShowroomAddonService
                 'available' => $unavailable === null,
                 'unavailable_reason' => $unavailable,
                 'plan_limit' => $planLimit !== null ? (int) $planLimit : null,
+                // Mobil (showroom ini) / marketing aktif (akun pemilik) yang
+                // terpakai, dan batasnya setelah tagihan berikutnya lunas.
+                // Kelebihannya dinonaktifkan saat itu (ShowroomLimitEnforcer).
+                'in_use' => $usage[$type] ?? null,
+                'limit_after_payment' => $planLimit !== null ? (int) $planLimit + ($billedQuantity[$type] ?? 0) : null,
                 'current' => $active ? $this->serializeAddon($row, $options, $plan, $planMonths, $cycleStart) : null,
                 'options' => $typeOptions,
             ];

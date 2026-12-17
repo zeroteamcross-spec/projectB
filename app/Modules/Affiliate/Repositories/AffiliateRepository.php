@@ -347,6 +347,66 @@ class AffiliateRepository
         return $limit === false || $limit === null ? null : (int) $limit;
     }
 
+    /**
+     * Marketing aktif yang dinonaktifkan otomatis saat batas marketing turun
+     * (ShowroomLimitEnforcer): yang terbaru ditambahkan lebih dulu.
+     *
+     * @return list<array{id: int, user_id: int}>
+     */
+    public function findActiveToDeactivateForLimit(int $sellerUserId, int $count): array
+    {
+        if ($count <= 0) {
+            return [];
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT id, user_id FROM affiliates
+             WHERE seller_user_id = :seller_user_id
+             AND status = 'active'
+             AND deleted_at IS NULL
+             ORDER BY created_at DESC, id DESC
+             LIMIT " . (int) $count
+        );
+        $stmt->execute(['seller_user_id' => $sellerUserId]);
+
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'user_id' => (int) $row['user_id'],
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Sama seperti showroom menonaktifkan marketing lewat formulirnya:
+     * affiliates.status inactive dan akun marketingnya suspended (tidak bisa
+     * masuk), riwayat komisinya tetap.
+     *
+     * @param list<array{id: int, user_id: int}> $affiliates
+     * @return int jumlah marketing yang benar-benar dinonaktifkan
+     */
+    public function deactivateForLimit(int $sellerUserId, array $affiliates, string $now): int
+    {
+        $done = 0;
+        $affiliate = $this->pdo->prepare(
+            "UPDATE affiliates SET status = 'inactive', updated_at = :updated_at
+             WHERE id = :id AND seller_user_id = :seller_user_id AND status = 'active' AND deleted_at IS NULL"
+        );
+        $user = $this->pdo->prepare(
+            "UPDATE users SET account_status = 'suspended', updated_at = :updated_at
+             WHERE id = :id AND role = 'affiliate_admin' AND deleted_at IS NULL"
+        );
+
+        foreach ($affiliates as $row) {
+            $affiliate->execute(['updated_at' => $now, 'id' => (int) $row['id'], 'seller_user_id' => $sellerUserId]);
+            if ($affiliate->rowCount() === 0) {
+                continue;
+            }
+            $user->execute(['updated_at' => $now, 'id' => (int) $row['user_id']]);
+            $done++;
+        }
+
+        return $done;
+    }
+
     public function countBySeller(int $sellerUserId): int
     {
         $stmt = $this->pdo->prepare(

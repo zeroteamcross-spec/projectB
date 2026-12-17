@@ -59,3 +59,59 @@ export function activeAddonQuantity(showroom, type) {
   const addon = (showroom?.subscription_addons ?? []).find((item) => item?.addon_type === type);
   return addon ? Number(addon.quantity) || 0 : 0;
 }
+
+/**
+ * Batas paket dari Master Harga, sama dengan ShowroomService::resolveSelectedPlan():
+ * null = tanpa batas. Batas marketing 0 = paket tanpa marketing aktif.
+ */
+export function planLimitFor(plan, type) {
+  const raw = type === "marketing" ? plan?.marketing_limit : plan?.listing_limit;
+  if (raw === null || raw === undefined || raw === "") {
+    return null;
+  }
+  const value = Math.trunc(Number(raw));
+  if (!Number.isFinite(value)) {
+    return type === "marketing" ? null : 0;
+  }
+  return type === "marketing" ? Math.max(0, value) : value;
+}
+
+/**
+ * Batas setelah ganti ke `plan` dan tagihannya lunas: batas paket baru +
+ * add-on yang ikut (yang diperpanjang, kalau paket baru membolehkannya).
+ * `addonType` adalah satu jenis dari GET /showrooms/me/addons.
+ */
+export function limitAfterPlanSwitch(plan, type, addonType) {
+  const base = planLimitFor(plan, type);
+  if (base === null) {
+    return null;
+  }
+  const renewing = addonType?.current?.renewal_quantity;
+  const extra = planAllowsAddon(plan, type) && renewing !== null && renewing !== undefined ? Number(renewing) || 0 : 0;
+  return base + extra;
+}
+
+/** Jumlah yang dinonaktifkan saat batas turun ke `limit`; 0 kalau tidak ada. */
+export function limitExcess(inUse, limit) {
+  if (limit === null || limit === undefined || inUse === null || inUse === undefined) {
+    return 0;
+  }
+  return Math.max(0, (Number(inUse) || 0) - (Number(limit) || 0));
+}
+
+/**
+ * Kalimat peringatan batas turun, tanpa awalan dan titik, atau null kalau
+ * tidak ada yang dinonaktifkan. Urutannya sama dengan ShowroomLimitEnforcer.
+ */
+export function limitDropSentence(type, limit, inUse) {
+  const excess = limitExcess(inUse, limit);
+  if (excess <= 0) {
+    return null;
+  }
+  if (type === "marketing") {
+    return limit > 0
+      ? `batas marketing jadi ${limit} aktif, sedangkan sekarang ${inUse} aktif: ${excess} marketing yang paling baru ditambahkan dinonaktifkan otomatis`
+      : `paket tidak lagi termasuk marketing aktif: ${excess} marketing dinonaktifkan otomatis`;
+  }
+  return `batas listing jadi ${limit} mobil, sedangkan sekarang ada ${inUse}: ${excess} mobil diarsipkan otomatis (draf dulu, lalu yang terjual, lalu yang tayang paling baru; mobil yang sedang dipesan pembeli tidak ikut)`;
+}

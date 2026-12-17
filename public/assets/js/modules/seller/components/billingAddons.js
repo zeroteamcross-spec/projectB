@@ -12,6 +12,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { proofFileError } from "../../../utils/proofFile.js";
 import { parseServerDateTime, subscriptionMidtransMethod, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
+import { limitDropSentence } from "../../../utils/planAddons.js";
 
 const TYPE_ICON = { listing: "car", marketing: "users" };
 const TYPE_UNIT = { listing: "listing", marketing: "marketing" };
@@ -53,6 +54,8 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
   return {
     element: (showroom, destinationMaster) => render(showroom, destinationMaster),
     reload: () => load(),
+    /** Data GET /showrooms/me/addons terakhir (null sebelum dimuat), untuk peringatan ganti paket. */
+    overview: () => (state.loaded ? state.overview : null),
     dispose() {
       state.disposed = true;
       releasePanel();
@@ -95,9 +98,11 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
     }
 
     const types = (overview.types ?? []).filter((type) => type.current || (type.available && type.options?.length));
+    const limitWarning = limitDropNote(overview);
     if (!types.length) {
       releasePanel();
-      return null;
+      // Tanpa add-on yang bisa dibeli, peringatan batas turun tetap tampil.
+      return limitWarning;
     }
 
     const section = document.createElement("section");
@@ -111,6 +116,10 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
       textNode("p", "text-xs leading-5 text-gray-600", "Tambah batas listing atau marketing tanpa ganti paket. Add-on aktif sampai masa aktif paket berakhir, lalu ikut ditagih saat paket diperpanjang."),
     );
     section.append(head);
+
+    if (limitWarning) {
+      section.append(limitWarning);
+    }
 
     if (!overview.can_purchase && overview.purchase_blocked_reason) {
       section.append(note("slrbil_addon_blocked_note", "info", overview.purchase_blocked_reason, "amber"));
@@ -134,6 +143,26 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
     types.forEach((type) => grid.append(typeCard(type)));
     section.append(grid);
     return section;
+  }
+
+  /**
+   * Tagihan paket berikutnya membawa batas yang lebih kecil dari yang
+   * terpakai: kelebihannya dinonaktifkan saat tagihan itu lunas
+   * (ShowroomLimitEnforcer).
+   */
+  function limitDropNote(overview) {
+    const sentences = (overview.types ?? [])
+      .map((type) => limitDropSentence(type.type, type.limit_after_payment, type.in_use))
+      .filter(Boolean);
+    if (!sentences.length) {
+      return null;
+    }
+    return note(
+      "slrbil_addon_limit_warning",
+      "triangleWarning",
+      `Setelah tagihan paket berikutnya dibayar, ${sentences.join("; ")}. Kurangi sendiri lebih dulu kalau ingin memilih mana yang tetap aktif.`,
+      "amber",
+    );
   }
 
   function errorSection() {
@@ -704,6 +733,25 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
       list.append(label);
     });
     form.append(list);
+
+    // Batas setelah perpanjangan = batas paket + jumlah pilihan (0 kalau berhenti).
+    const quantities = new Map([["keep", Number(current.quantity) || 0], ["stop", 0]]);
+    smaller.forEach((option) => quantities.set(`change:${option.id}`, Number(option.quantity) || 0));
+    const limitWarning = document.createElement("p");
+    limitWarning.id = "slrbil_addon_renewal_limit_warning";
+    limitWarning.className = "hidden rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900";
+    const updateLimitWarning = () => {
+      const value = String(new FormData(form).get("addon_renewal") ?? "keep");
+      const planLimit = type.plan_limit;
+      const sentence = planLimit === null || planLimit === undefined
+        ? null
+        : limitDropSentence(type.type, Number(planLimit) + (quantities.get(value) ?? 0), type.in_use);
+      limitWarning.textContent = sentence ? `Saat perpanjangan dibayar, ${sentence}.` : "";
+      limitWarning.classList.toggle("hidden", !sentence);
+    };
+    form.addEventListener("change", updateLimitWarning);
+    form.append(limitWarning);
+    updateLimitWarning();
 
     const error = document.createElement("p");
     error.id = "slrbil_addon_renewal_error";

@@ -297,6 +297,12 @@ class CarService
 
         $payload['showroom_id'] = array_key_exists('showroom_id', $data) ? $data['showroom_id'] : $car['showroom_id'];
         $this->ensureShowroomOwnership($user, $payload['seller_user_id'], $payload['showroom_id']);
+        // Mobil arsip yang dimunculkan lagi ikut dihitung ke batas listing,
+        // termasuk yang diarsipkan otomatis saat batas paket turun
+        // (ShowroomLimitEnforcer): yang aktif tetap sesuai batasnya.
+        if ($car['listing_status'] === 'archived' && $payload['listing_status'] !== 'archived') {
+            $this->enforceListingLimit($user, $payload['showroom_id']);
+        }
         $payload['inspection_summary_status'] = $data['inspection_summary_status'] ?? $car['inspection_summary_status'];
         $payload['updated_at'] = date('Y-m-d H:i:s');
 

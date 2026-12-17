@@ -197,6 +197,76 @@ class CarRepository
         return (int) ($row['total'] ?? 0);
     }
 
+    /**
+     * Mobil yang diarsipkan otomatis saat batas listing showroom turun
+     * (ShowroomLimitEnforcer): draf dulu, lalu yang terjual, lalu yang
+     * tayang; di tiap kelompok yang terbaru ditambahkan lebih dulu. Mobil
+     * yang sedang dipesan pembeli tidak pernah ikut: status reserved, atau
+     * transaksinya masih menunggu pembayaran atau sedang proses refund.
+     *
+     * @return list<int>
+     */
+    public function findIdsToArchiveForLimit(int $showroomId, int $count): array
+    {
+        if ($count <= 0) {
+            return [];
+        }
+
+        $stmt = $this->pdo->prepare(
+            "SELECT c.id FROM cars c
+             WHERE c.showroom_id = :showroom_id
+             AND c.deleted_at IS NULL
+             AND c.listing_status NOT IN ('archived', 'reserved')
+             AND NOT EXISTS (
+                 SELECT 1 FROM transactions t
+                 WHERE t.car_id = c.id
+                 AND t.deleted_at IS NULL
+                 AND t.transaction_status IN ('pending_payment', 'refund_requested', 'refund_review_required')
+             )
+             ORDER BY CASE
+                     WHEN c.listing_status = 'draft' THEN 0
+                     WHEN c.listing_status IN ('sold', 'view_sold') THEN 1
+                     ELSE 2
+                 END,
+                 c.created_at DESC, c.id DESC
+             LIMIT " . (int) $count
+        );
+        $stmt->execute(['showroom_id' => $showroomId]);
+
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return int jumlah mobil yang benar-benar diarsipkan
+     */
+    public function archiveForLimit(int $showroomId, array $ids, string $now): int
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            return 0;
+        }
+
+        $params = ['showroom_id' => $showroomId, 'updated_at' => $now];
+        $placeholders = [];
+        foreach ($ids as $index => $id) {
+            $placeholders[] = ':id_' . $index;
+            $params['id_' . $index] = $id;
+        }
+
+        $stmt = $this->pdo->prepare(
+            "UPDATE cars
+             SET listing_status = 'archived', updated_at = :updated_at
+             WHERE showroom_id = :showroom_id
+             AND deleted_at IS NULL
+             AND listing_status NOT IN ('archived', 'reserved')
+             AND id IN (" . implode(', ', $placeholders) . ')'
+        );
+        $stmt->execute($params);
+
+        return $stmt->rowCount();
+    }
+
     public function showroomIdForSeller(int $sellerUserId): ?int
     {
         $stmt = $this->pdo->prepare(

@@ -10,6 +10,8 @@ export function confirmDialog({
   title = "Konfirmasi",
   message = "Lanjutkan aksi ini?",
   description = "",
+  // Akibat penting yang perlu dibaca sebelum menekan tombol (kotak kuning).
+  warning = "",
   confirmLabel = "Lanjutkan",
   cancelLabel = "Batal",
   tone = "danger",
@@ -66,6 +68,13 @@ export function confirmDialog({
       note.className = "break-words text-[10px] font-semibold leading-5 text-gray-500";
       note.textContent = description;
       copy.append(note);
+    }
+    if (warning) {
+      const alert = document.createElement("p");
+      alert.id = "pb_confirm_dialog_warning";
+      alert.className = "mt-1 break-words rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900";
+      alert.textContent = warning;
+      copy.append(alert);
     }
     card.append(accent, icon, copy);
 

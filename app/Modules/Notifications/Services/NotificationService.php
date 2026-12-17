@@ -44,6 +44,7 @@ class NotificationService
         'addon_proof_submitted',
         'addon_payment_confirmed',
         'addon_payment_rejected',
+        'subscription_limit_reduced',
     ];
 
     private const ICON_KEYS = [
@@ -572,6 +573,58 @@ class NotificationService
                 : 'Tagihan paket Anda menunggak lebih dari 14 hari. Showroom Anda dinonaktifkan sementara -- segera lunasi tagihan.',
             'data' => $this->showroomSubscriptionNotificationData($showroom),
             'link_url' => '/seller/billing',
+            'icon_key' => 'payment',
+            'priority' => 'high',
+        ]);
+    }
+
+    /**
+     * Dikirim dari ShowroomLimitEnforcer: tagihan paket lunas dengan batas
+     * listing/marketing yang lebih kecil, jadi kelebihannya dinonaktifkan.
+     *
+     * @param array{listing_limit: ?int, marketing_limit: ?int, archived_car_ids: list<int>, deactivated_affiliate_ids: list<int>} $result
+     */
+    public function createSubscriptionLimitReducedNotification(array $showroom, array $result): ?array
+    {
+        $sellerUserId = (int) ($showroom['user_id'] ?? 0);
+        $cars = count($result['archived_car_ids'] ?? []);
+        $marketing = count($result['deactivated_affiliate_ids'] ?? []);
+        if ($sellerUserId <= 0 || ($cars === 0 && $marketing === 0)) {
+            return null;
+        }
+
+        $limits = [];
+        if ($cars > 0) {
+            $limits[] = sprintf('%d listing mobil', (int) $result['listing_limit']);
+        }
+        if ($marketing > 0) {
+            $limits[] = sprintf('%d marketing aktif', (int) $result['marketing_limit']);
+        }
+        $changes = [];
+        if ($cars > 0) {
+            $changes[] = sprintf('%d mobil diarsipkan', $cars);
+        }
+        if ($marketing > 0) {
+            $changes[] = sprintf('%d marketing dinonaktifkan', $marketing);
+        }
+
+        return $this->create([
+            'user_id' => $sellerUserId,
+            'role' => 'seller',
+            'type' => 'subscription_limit_reduced',
+            'title' => 'Batas Paket Turun',
+            'body' => sprintf(
+                'Batas paket Anda sekarang %s, jadi %s otomatis. Anda bisa mengganti mana yang aktif, selama jumlahnya tidak melebihi batas.',
+                implode(' dan ', $limits),
+                implode(' dan ', $changes)
+            ),
+            'data' => array_merge($this->showroomSubscriptionNotificationData($showroom), [
+                'archived_car_ids' => array_values($result['archived_car_ids'] ?? []),
+                'deactivated_affiliate_ids' => array_values($result['deactivated_affiliate_ids'] ?? []),
+                'listing_limit' => $result['listing_limit'] ?? null,
+                'marketing_limit' => $result['marketing_limit'] ?? null,
+            ]),
+            'link_url' => $cars > 0 ? '/seller/cars' : '/seller/affiliates',
             'icon_key' => 'payment',
             'priority' => 'high',
         ]);

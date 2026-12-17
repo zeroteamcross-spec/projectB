@@ -12,6 +12,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { planPriceForShowroom } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
+import { ADDON_TYPES, limitAfterPlanSwitch, limitDropSentence } from "../../../utils/planAddons.js";
 import { billingOptionLabel, findPlanBillingOption, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
@@ -170,6 +171,7 @@ export function SellerBillingPage() {
         confirmLabel: "Ya, ganti paket",
         cancelLabel: "Batal",
         tone: "danger",
+        warning: planSwitchLimitWarning(plan, state.addons?.overview?.() ?? null),
         key: "seller-billing-change-plan-confirm",
       });
 
@@ -790,6 +792,19 @@ function hasPaidSubscriptionBefore(showroom) {
   const history = appStore.get("working.sellerBilling.history.data", null);
   return Boolean(showroom?.subscription_confirmed_at)
     || (Array.isArray(history) && history.some((row) => row?.record_type !== "addon" && row?.status === "paid"));
+}
+
+/**
+ * Peringatan di konfirmasi ganti paket: batas paket baru (+ add-on yang
+ * ikut) lebih kecil dari yang terpakai, jadi kelebihannya dinonaktifkan
+ * saat tagihan paket baru lunas (ShowroomLimitEnforcer).
+ */
+function planSwitchLimitWarning(plan, overview) {
+  const sentences = ADDON_TYPES.map((type) => {
+    const addonType = (overview?.types ?? []).find((item) => item.type === type);
+    return addonType ? limitDropSentence(type, limitAfterPlanSwitch(plan, type, addonType), addonType.in_use) : null;
+  }).filter(Boolean);
+  return sentences.length ? `Setelah tagihan paket baru dibayar, ${sentences.join("; ")}.` : "";
 }
 
 const HISTORY_STATUS_LABEL = {

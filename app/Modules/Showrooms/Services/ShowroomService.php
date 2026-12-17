@@ -66,6 +66,9 @@ class ShowroomService
     /** Add-on paket (Add-on Listing/Marketing); null = tanpa add-on (dipakai tes lama). */
     private ?ShowroomAddonService $addons;
 
+    /** Kelebihan mobil/marketing saat batas turun; null = tidak ditegakkan (tes lama). */
+    private ?ShowroomLimitEnforcer $limits;
+
     private const SUBSCRIPTION_ORDER_PREFIX = 'SUBSCR-';
 
     /** Membedakan order paket langganan dari order transaksi mobil di Midtrans. */
@@ -83,7 +86,8 @@ class ShowroomService
         ?NotificationService $notificationService = null,
         ?CustomDomainRdapService $customDomainRdap = null,
         ?SubscriptionPaymentEmailService $subscriptionEmails = null,
-        ?ShowroomAddonService $addons = null
+        ?ShowroomAddonService $addons = null,
+        ?ShowroomLimitEnforcer $limits = null
     ) {
         $this->showrooms = $showrooms;
         $this->masterData = $masterData;
@@ -94,6 +98,7 @@ class ShowroomService
         $this->customDomainRdap = $customDomainRdap ?? new CustomDomainRdapService();
         $this->subscriptionEmails = $subscriptionEmails;
         $this->addons = $addons;
+        $this->limits = $limits;
     }
 
     public function mine(array $user): array
@@ -878,6 +883,8 @@ class ShowroomService
             $this->subscriptionEmails->queuePaid($showroomId, 'admin:' . $now);
         }
 
+        $this->enforcePlanLimits($showroomId);
+
         return $this->serializeShowroom($confirmed);
     }
 
@@ -1454,6 +1461,8 @@ class ShowroomService
             $this->subscriptionEmails->queuePaid($showroomId, 'midtrans:' . $orderId);
         }
 
+        $this->enforcePlanLimits($showroomId);
+
         // Approval akun cuma relevan untuk pendaftaran PERTAMA KALI (belum
         // is_approved) -- pembayaran perpanjangan (akun sudah aktif) tidak
         // menyentuh ini sama sekali. Sejak fitur multi-cabang, ini juga harus
@@ -1740,6 +1749,25 @@ class ShowroomService
         }
 
         return strtotime((string) $dueAt) <= time();
+    }
+
+    /**
+     * Tagihan paket baru lunas: kalau batasnya turun (add-on turun/berhenti
+     * atau paket baru lebih kecil), kelebihan mobil dan marketing
+     * dinonaktifkan -- lihat ShowroomLimitEnforcer. Kegagalannya tidak
+     * boleh membatalkan pembayaran yang sudah tercatat.
+     */
+    private function enforcePlanLimits(int $showroomId): void
+    {
+        if ($this->limits === null) {
+            return;
+        }
+
+        try {
+            $this->limits->enforce($showroomId);
+        } catch (Throwable $exception) {
+            error_log(sprintf('[langganan] batas paket showroom #%d tidak ditegakkan: %s', $showroomId, $exception->getMessage()));
+        }
     }
 
     /**

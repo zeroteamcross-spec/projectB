@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { activeAddonQuantity, addonLabel, addonTypeLabel, normalizeAddonOptions, planAllowsAddon } from "../public/assets/js/utils/planAddons.js";
+import {
+  activeAddonQuantity, addonLabel, addonTypeLabel, limitAfterPlanSwitch, limitDropSentence, limitExcess, normalizeAddonOptions,
+  planAllowsAddon, planLimitFor,
+} from "../public/assets/js/utils/planAddons.js";
 import { subscriptionBillAddons, subscriptionBillTotal, subscriptionVaState } from "../public/assets/js/utils/subscriptionPaymentState.js";
 import { paymentRecord } from "../public/assets/js/modules/seller/components/billingAddons.js";
 
@@ -92,4 +95,45 @@ test("Master Harga saves add-on options and plan ticks, Langganan shows the add-
   const admin = await read("../public/assets/js/modules/admin/pages/dueSubscriptionsPage.js");
   assert.match(admin, /pendingAddonPayments\(\)/);
   assert.match(admin, /confirmAddonPayment\(payment\.id\)/);
+});
+
+test("plan limits read like ShowroomService: empty is unlimited, marketing 0 means none", () => {
+  assert.equal(planLimitFor({ listing_limit: 10 }, "listing"), 10);
+  assert.equal(planLimitFor({ listing_limit: null }, "listing"), null);
+  assert.equal(planLimitFor({ listing_limit: "" }, "listing"), null);
+  assert.equal(planLimitFor({ marketing_limit: 0 }, "marketing"), 0);
+  assert.equal(planLimitFor({ marketing_limit: -2 }, "marketing"), 0);
+  assert.equal(planLimitFor({}, "marketing"), null);
+});
+
+test("limit after a plan switch keeps only the renewing add-on the new plan allows", () => {
+  const listing = { type: "listing", in_use: 20, current: { quantity: 10, renewal_quantity: 5 } };
+  assert.equal(limitAfterPlanSwitch({ listing_limit: 10, allows_listing_addon: true }, "listing", listing), 15);
+  assert.equal(limitAfterPlanSwitch({ listing_limit: 10, allows_listing_addon: false }, "listing", listing), 10);
+  assert.equal(limitAfterPlanSwitch({ listing_limit: 10, allows_listing_addon: true }, "listing", { current: { quantity: 2, renewal_quantity: null } }), 10, "A stopping add-on adds nothing.");
+  assert.equal(limitAfterPlanSwitch({ listing_limit: null }, "listing", listing), null);
+});
+
+test("limit drop warnings name the excess and the order, like ShowroomLimitEnforcer", () => {
+  assert.equal(limitExcess(20, 15), 5);
+  assert.equal(limitExcess(3, 5), 0);
+  assert.equal(limitExcess(null, 5), 0);
+  assert.equal(limitExcess(4, null), 0, "Unlimited never drops.");
+  assert.equal(limitDropSentence("listing", 15, 15), null);
+  assert.match(limitDropSentence("listing", 15, 20), /batas listing jadi 15 mobil, sedangkan sekarang ada 20: 5 mobil diarsipkan otomatis \(draf dulu, lalu yang terjual, lalu yang tayang paling baru; mobil yang sedang dipesan pembeli tidak ikut\)/);
+  assert.equal(limitDropSentence("marketing", 3, 5), "batas marketing jadi 3 aktif, sedangkan sekarang 5 aktif: 2 marketing yang paling baru ditambahkan dinonaktifkan otomatis");
+  assert.equal(limitDropSentence("marketing", 0, 2), "paket tidak lagi termasuk marketing aktif: 2 marketing dinonaktifkan otomatis");
+});
+
+test("billing page warns before a renewal plan or plan switch lowers the limits", async () => {
+  const addons = await read("../public/assets/js/modules/seller/components/billingAddons.js");
+  assert.match(addons, /slrbil_addon_limit_warning/, "Add-on section shows the coming limit drop.");
+  assert.match(addons, /slrbil_addon_renewal_limit_warning/, "Renewal plan form warns for the picked choice.");
+  assert.match(addons, /overview: \(\) =>/, "The page can read the add-on data for the plan switch warning.");
+
+  const billing = await read("../public/assets/js/modules/seller/pages/billingPage.js");
+  assert.match(billing, /warning: planSwitchLimitWarning\(plan,/);
+
+  const dialog = await read("../public/assets/js/ui/primitives/confirmDialog.js");
+  assert.match(dialog, /pb_confirm_dialog_warning/);
 });

@@ -123,6 +123,7 @@ const TYPE_LABELS = {
   addon_proof_submitted: "Add-on",
   addon_payment_confirmed: "Add-on",
   addon_payment_rejected: "Add-on",
+  subscription_limit_reduced: "Langganan",
 };
 
 function typeBadge(item) {
