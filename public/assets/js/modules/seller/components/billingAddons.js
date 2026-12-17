@@ -233,11 +233,17 @@ export function createBillingAddons({ requestRender, onPurchased = null } = {}) 
     }
     box.append(line);
 
+    // renewal_months 0: masa add-on sudah dibayar melewati perpanjangan berikutnya.
+    const renewalCharge = Number(current.renewal_months) > 0
+      ? `${formatCurrency(current.renewal_amount)} untuk ${current.renewal_months} bulan`
+      : null;
     const renewal = current.renewal_note
       ? current.renewal_note
+      : !renewalCharge
+      ? `Perpanjangan berikutnya belum menagih add-on ini, karena masanya sudah dibayar sampai ${dateLabel(current.period_ends_at)}.`
       : current.renewal_action === "change"
-      ? `Saat perpanjangan turun ke ${current.renewal_label}: ${formatCurrency(current.renewal_amount)} untuk ${current.renewal_months} bulan.`
-      : `Saat perpanjangan ikut ditagih ${formatCurrency(current.renewal_amount)} untuk ${current.renewal_months} bulan.`;
+      ? `Saat perpanjangan turun ke ${current.renewal_label}: ${renewalCharge}.`
+      : `Saat perpanjangan ikut ditagih ${renewalCharge}.`;
     box.append(textNode("p", "text-[11px] leading-5 text-gray-700", renewal));
 
     const locked = state.overview.renewal_locked_reason;

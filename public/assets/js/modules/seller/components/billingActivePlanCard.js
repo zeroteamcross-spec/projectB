@@ -302,7 +302,7 @@ function billBreakdown(showroom) {
       `${line.type_label} ${line.label}`,
       formatCurrency(line.amount ?? 0),
       credited > 0
-        ? `${line.months} bulan, ${credited} bulan sudah dibayar`
+        ? Number(line.months) > 0 ? `${line.months} bulan, ${credited} bulan sudah dibayar` : `${credited} bulan sudah dibayar`
         : `${formatCurrency(line.monthly_price ?? 0)} x ${line.months} bulan`,
     );
   });

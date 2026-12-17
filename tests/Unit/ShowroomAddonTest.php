@@ -40,6 +40,7 @@ class ShowroomAddonTest extends TestCase
         $this->purchaseIsRefusedWhenThePlanDoesNotAllowIt();
         $this->purchaseIsRefusedForAnUnlimitedPlan();
         $this->renewalBillAddsTheAddonAtTheLatestPrice();
+        $this->upcomingRenewalBillCountsFromTheDueDate();
         $this->paidRenewalKeepsTheAddonUntilTheNewDueDate();
         $this->scheduledStopDropsTheAddonAtRenewal();
         $this->scheduledDowngradeAppliesAtRenewal();
@@ -170,6 +171,35 @@ class ShowroomAddonTest extends TestCase
         $this->assertSame(1440000, $payload['item_details'][1]['price']);
         $this->assertSame(2440000, $showroom['subscription_midtrans_payment_data']['amount']);
         $this->assertSame(true, $showroom['subscription_bill']['is_frozen'], 'The bill is fixed while the Virtual Account can be paid.');
+    }
+
+    private function upcomingRenewalBillCountsFromTheDueDate(): void
+    {
+        // Paket tahunan lunas, jatuh tempo 7 bulan lagi; add-on dibayar sampai
+        // jatuh tempo itu. Perkiraan tagihan perpanjangan berikutnya menagih
+        // add-on 12 bulan penuh, karena masa add-on habis bersamaan dengan paket.
+        [$pdo, $showrooms, $addons] = $this->fixture(['due' => '+7 months +10 days', 'plan' => 'Tahunan']);
+        $this->activeAddon($pdo, 'listing', 'l20', 20, 100000, $this->dueAt($pdo));
+
+        $bill = $showrooms->mine(self::SELLER)['subscription_bill'];
+        $this->assertSame(true, $bill['is_upcoming']);
+        $this->assertSame(12, $bill['addons'][0]['months'], 'Bulan add-on dihitung dari tanggal jatuh tempo, bukan dari hari ini.');
+        $this->assertSame(0, $bill['addons'][0]['credited_months']);
+        $this->assertSame(1200000, $bill['addons_amount']);
+        $current = $addons->overview(self::SELLER)['types'][0]['current'];
+        $this->assertSame(12, $current['renewal_months']);
+        $this->assertSame(1200000, $current['renewal_amount']);
+
+        // Masa add-on 3 bulan lebih panjang dari paket (sisa dari ganti paket
+        // sebelumnya): 3 bulan itu tidak ditagih lagi di perpanjangan berikutnya.
+        $pdo->exec('DELETE FROM showroom_addons');
+        $this->activeAddon($pdo, 'listing', 'l20', 20, 100000, date('Y-m-d H:i:s', strtotime($this->dueAt($pdo) . ' +3 months')));
+        $bill = $showrooms->mine(self::SELLER)['subscription_bill'];
+        $this->assertSame(9, $bill['addons'][0]['months']);
+        $this->assertSame(3, $bill['addons'][0]['credited_months']);
+        $current = $addons->overview(self::SELLER)['types'][0]['current'];
+        $this->assertSame(9, $current['renewal_months']);
+        $this->assertSame(900000, $current['renewal_amount']);
     }
 
     private function paidRenewalKeepsTheAddonUntilTheNewDueDate(): void

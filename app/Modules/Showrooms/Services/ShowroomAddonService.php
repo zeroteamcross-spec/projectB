@@ -725,6 +725,7 @@ class ShowroomAddonService
         $options = $this->billing->options();
         $plan = $this->billing->plan($showroom['selected_plan_name'] ?? null);
         $planMonths = BillingCycle::months($showroom['selected_plan_billing_period'] ?? null);
+        $cycleStart = ShowroomAddonBilling::nextCycleStart($showroom, time());
         $blocked = $this->purchaseBlockedReason($showroom);
         $open = $this->openPayment($showroomId);
         $rows = [];
@@ -784,7 +785,7 @@ class ShowroomAddonService
                 'available' => $unavailable === null,
                 'unavailable_reason' => $unavailable,
                 'plan_limit' => $planLimit !== null ? (int) $planLimit : null,
-                'current' => $active ? $this->serializeAddon($row, $options, $plan, $planMonths) : null,
+                'current' => $active ? $this->serializeAddon($row, $options, $plan, $planMonths, $cycleStart) : null,
                 'options' => $typeOptions,
             ];
         }
@@ -808,7 +809,7 @@ class ShowroomAddonService
         ];
     }
 
-    private function serializeAddon(array $row, array $options, ?array $plan, int $planMonths): array
+    private function serializeAddon(array $row, array $options, ?array $plan, int $planMonths, int $cycleStart): array
     {
         $type = (string) $row['addon_type'];
         $action = (string) ($row['renewal_action'] ?? 'keep');
@@ -825,6 +826,9 @@ class ShowroomAddonService
             $renewalNote = 'Pilihan ini sudah tidak dijual, jadi add-on berhenti saat perpanjangan.';
         }
         $renews = $renewalNote === null;
+        // Sama dengan ShowroomAddonBilling::cycleLines(): bulan yang masih
+        // tercakup masa add-on saat perpanjangan tidak ditagih lagi.
+        $renewalMonths = $planMonths - min($planMonths, AddonCatalog::wholeMonthsLeft($row['period_ends_at'] ?? null, $cycleStart));
 
         return [
             'addon_type' => $type,
@@ -839,8 +843,8 @@ class ShowroomAddonService
             'renewal_quantity' => $renews ? $renewalOption['quantity'] : null,
             'renewal_label' => $renews ? AddonCatalog::label($type, $renewalOption['quantity']) : null,
             'renewal_monthly_price' => $renews ? $renewalOption['monthly_price'] : null,
-            'renewal_months' => $renews ? $planMonths : null,
-            'renewal_amount' => $renews ? $renewalOption['monthly_price'] * $planMonths : 0,
+            'renewal_months' => $renews ? $renewalMonths : null,
+            'renewal_amount' => $renews ? $renewalOption['monthly_price'] * $renewalMonths : 0,
             'renewal_note' => $renewalNote,
         ];
     }

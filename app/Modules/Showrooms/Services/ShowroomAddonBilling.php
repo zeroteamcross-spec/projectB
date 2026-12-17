@@ -64,6 +64,24 @@ class ShowroomAddonBilling
         return $expiresAt !== null && $expiresAt !== '' && strtotime((string) $expiresAt) > $now;
     }
 
+    /**
+     * Saat siklus paket berikutnya dimulai, untuk menghitung sisa bulan
+     * add-on yang sudah dibayar. Paket lunas yang belum jatuh tempo baru
+     * diperpanjang pada tanggal jatuh temponya (tagihan perpanjangan baru
+     * bisa dibayar setelah jatuh tempo); tagihan lain -- sudah jatuh tempo,
+     * atau paket baru setelah ganti paket -- dimulai sekarang.
+     */
+    public static function nextCycleStart(array $showroom, int $now): int
+    {
+        if (($showroom['subscription_payment_status'] ?? 'unpaid') !== 'paid') {
+            return $now;
+        }
+
+        $dueAt = strtotime((string) ($showroom['subscription_next_due_at'] ?? ''));
+
+        return $dueAt !== false && $dueAt > $now ? $dueAt : $now;
+    }
+
     /** @return list<array{id: string, type: string, quantity: int, monthly_price: int, status: string}> */
     public function options(): array
     {
@@ -354,7 +372,9 @@ class ShowroomAddonBilling
         $now = $now ?? time();
         $status = (string) ($showroom['subscription_payment_status'] ?? 'unpaid');
         $frozen = self::planBillInProgress($showroom, $now);
-        $lines = $frozen ? $this->frozenLines((int) $showroom['id'], $rows) : $this->cycleLines($showroom, $now, $rows);
+        $lines = $frozen
+            ? $this->frozenLines((int) $showroom['id'], $rows)
+            : $this->cycleLines($showroom, self::nextCycleStart($showroom, $now), $rows);
         $planAmount = isset($showroom['selected_plan_price']) ? (int) round((float) $showroom['selected_plan_price']) : 0;
         // Setelah lunas, selected_plan_price sudah berisi harga perpanjangan
         // (lihat ShowroomService::confirmSubscriptionPayment()).
