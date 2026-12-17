@@ -118,6 +118,14 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-nav__logo{height:clamp(30px,3.4vw,50px);width:auto}
 #carlynk_landing_root .ck-nav__aksi{display:flex;align-items:center;gap:12px}
 #carlynk_landing_root .ck-nav .ck-tombol{padding:13px 30px;font-size:15px}
+/* Tautan teks di navbar (Fitur Lengkap / Beranda). Layar sempit tidak punya
+   ruang untuknya; di sana tautan yang sama ada di footer. */
+#carlynk_landing_root .ck-nav__tautan{
+  font-weight:700;font-size:15px;color:var(--ck-teal-judul);padding:10px 12px;border-radius:8px;
+  transition:background .2s ease,color .2s ease;
+}
+#carlynk_landing_root .ck-nav__tautan:hover{background:rgba(0,96,105,.08)}
+#carlynk_landing_root .ck-fitur__lanjut{display:flex;justify-content:center;margin-top:clamp(26px,3vw,40px)}
 #carlynk_landing_root .ck-nav--kecil{--ck-nav:var(--ck-nav-kecil)}
 #carlynk_landing_root .ck-nav--kecil .ck-tombol{box-shadow:none}
 
@@ -379,6 +387,8 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
      tombolnya dirapatkan. */
   #carlynk_landing_root .ck-nav__logo{height:clamp(25px,4.4vw,34px)}
   #carlynk_landing_root .ck-nav__aksi{gap:8px}
+  #carlynk_landing_root .ck-nav__tautan{display:none}
+  #carlynk_landing_root .ck-fitur__lanjut .ck-tombol{white-space:normal;text-align:center;line-height:1.35}
   #carlynk_landing_root .ck-lajur{padding:0 18px}
   #carlynk_landing_root .ck-nav .ck-tombol{padding:9px 14px;font-size:13px}
   #carlynk_landing_root .ck-korsel__slide{grid-template-columns:1fr;gap:16px}

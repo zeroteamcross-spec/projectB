@@ -43,6 +43,7 @@ export const KONTEN = Object.freeze({
     logoPutih: `${ASET}logo-carlynk-putih.webp`,
     daftar: "Daftar",
     masuk: "Masuk",
+    produk: "Fitur Lengkap",
   },
 
   hero: {
@@ -76,6 +77,7 @@ export const KONTEN = Object.freeze({
 
   fitur: {
     judul: "Semua Fitur yang Dibutuhkan Showroom Mobil Anda Ada di Carlynk",
+    tombolSemua: "Lihat Semua Fitur & Contoh Tampilannya",
     slides: [
       [
         {
@@ -159,6 +161,7 @@ export const KONTEN = Object.freeze({
       [
         { label: "Tentang Carlynk", kunci: "tentang" },
         { label: "Fitur", kunci: "fitur" },
+        { label: "Fitur Lengkap", kunci: "produk" },
         { label: "Harga", kunci: "harga" },
       ],
       [
@@ -193,6 +196,7 @@ export function bangunRute(tautanWhatsapp = "", tautanMasuk = "") {
     // "Tentang Carlynk" di footer membawa kembali ke bagian atas landing.
     tentang: "#top",
     fitur: "#fitur",
+    produk: "/produk",
     harga: "#harga",
     syarat: "/syarat-ketentuan",
     privasi: "/kebijakan-privasi",

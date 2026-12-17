@@ -19,6 +19,7 @@ import { publicTasksBackupService, publicTasksService } from "./services/publicT
 import { FeatureChecklistPage } from "./pages/featureChecklistPage.js";
 import { SecurityReportPage } from "./pages/securityReportPage.js";
 import { LegalDocumentPage } from "./pages/legalDocumentPage.js";
+import { CarlynkProdukPage } from "./pages/carlynkProdukPage.js";
 import { detailLoadFailed, listLoadFailed } from "../../utils/pageLoadFailure.js";
 
 export { publicReservedRoutePrefixes };
@@ -431,6 +432,15 @@ export const publicRoutes = [
     shell: "public",
     role: "public",
     page: SecurityReportPage,
+    workingStateKey: null,
+  },
+  {
+    // Halaman jualan: semua fitur showroom beserta contoh tampilannya.
+    name: "public.product",
+    path: "/produk",
+    shell: "public",
+    role: "public",
+    page: CarlynkProdukPage,
     workingStateKey: null,
   },
   {

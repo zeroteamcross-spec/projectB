@@ -41,6 +41,7 @@ const FALLBACK_RESERVED_ROUTE_PREFIXES = [
   "saas-landing",
   "carlynk-landing",
   "contoh-katalog",
+  "produk",
   "health",
   "uploads",
   "assets",

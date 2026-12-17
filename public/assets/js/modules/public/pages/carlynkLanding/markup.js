@@ -20,10 +20,10 @@ import { billingOptionLabel, planBillingOptions } from "../../../../utils/planBi
 
 export function landingMarkup({ rute, plans = [], pricingLoading = false, pricingError = false }) {
   return [
-    nav(rute),
+    nav(rute, { tautan: { label: KONTEN.nav.produk, href: rute.produk } }),
     hero(rute),
     masalah(),
-    fitur(),
+    fitur(rute),
     kenapa(),
     testimoni(),
     partner(),
@@ -35,7 +35,12 @@ export function landingMarkup({ rute, plans = [], pricingLoading = false, pricin
 
 /* ---------- bagian ---------- */
 
-function nav({ daftar, masuk }) {
+/**
+ * @param {{ label: string, href: string }|null} [opsi.tautan] Tautan teks di
+ *   kiri tombol Daftar (layar lebar saja), mis. "Fitur Lengkap" di landing
+ *   dan "Beranda" di halaman Produk.
+ */
+function nav({ daftar, masuk }, { tautan = null } = {}) {
   const { logoTeal } = KONTEN.nav;
 
   return `
@@ -45,6 +50,7 @@ function nav({ daftar, masuk }) {
       <img class="ck-nav__logo" src="${logoTeal}" alt="Carlynk" width="1930" height="365">
     </a>
     <div class="ck-nav__aksi">
+      ${tautan?.href ? `<a class="ck-nav__tautan" href="${tautan.href}">${teks(tautan.label)}</a>` : ""}
       <a class="ck-tombol ck-tombol--emas" href="${daftar}">${teks(KONTEN.nav.daftar)}</a>
       <a class="ck-tombol ck-tombol--teal" href="${masuk}">${teks(KONTEN.nav.masuk)}</a>
     </div>
@@ -93,7 +99,7 @@ function kartuMasalah(kartu) {
 </article>`;
 }
 
-function fitur() {
+function fitur(rute) {
   const f = KONTEN.fitur;
   const slides = f.slides.map((slide) => slide.map(kartuFitur).join("")).join("|");
 
@@ -102,6 +108,7 @@ function fitur() {
   <div class="ck-lajur">
     <h2 data-reveal>${judul(f.judul)}</h2>
     ${korsel({ nama: "fitur", slides, satuLajur: true })}
+    ${rute?.produk ? `<div class="ck-fitur__lanjut" data-reveal><a class="ck-tombol ck-tombol--teal" href="${rute.produk}">${teks(f.tombolSemua)}</a></div>` : ""}
   </div>
 </section>`;
 }
@@ -398,6 +405,17 @@ function judul(nilai) {
 function tebal(nilai) {
   return teks(nilai).replace(/\*([^*]+)\*/g, (_, isi) => `<b>${isi}</b>`);
 }
+
+/* ---------- dipakai halaman Produk ---------- */
+
+export {
+  nav as landingNavMarkup,
+  footer as landingFooterMarkup,
+  pricing as landingPricingSectionMarkup,
+  judul as judulMarkup,
+  ikonSosial as ikonSosialMarkup,
+  teks as teksAman,
+};
 
 function teks(nilai) {
   return String(nilai ?? "")

@@ -65,13 +65,14 @@ test("selected package survives the landing-to-registration URL and query lookup
 
 test("landing renders before pricing resolves and the main shell suppresses its duplicate header", async () => {
   const landing = await read("../public/assets/js/modules/public/pages/carlynkLandingPage.js");
+  const shellHeader = await read("../public/assets/js/modules/public/pages/carlynkLanding/shellHeader.js");
   const shell = await read("../public/assets/js/layout/publicShell.js");
   const app = await read("../public/assets/js/core/app.js");
   const initialMarkup = landingPricingCardsMarkup([], { daftar: "/daftar-showroom" }, { loading: true });
 
   assert.match(initialMarkup, /Memuat harga paket terbaru/);
   assert.match(landing, /root\.innerHTML = landingMarkup\(\{ rute, pricingLoading: true \}\)/);
-  assert.match(landing, /void muatHargaPaket\(root, rute\)/);
+  assert.match(landing, /void muatHargaPaket\(akar, rute, \(\) => root === akar\)/);
   assert.doesNotMatch(landing, /async bootstrap\s*\(/);
   assert.match(shell, /isMainDomainLandingRoot/);
   assert.match(shell, /headerNode\.classList\.toggle\("hidden", isAuthenticated \|\| isMainDomainLandingRoot\)/);
@@ -83,7 +84,8 @@ test("landing renders before pricing resolves and the main shell suppresses its 
 
   // On navigation away, keep the inline suppression until the landing root is
   // actually replaced, avoiding a header-only frame during async registration bootstrap.
-  assert.match(landing, /const observer = new MutationObserver\(\(\) => \{[\s\S]*if \(oldRoot\.isConnected\) \{[\s\S]*observer\.disconnect\(\);\s*restore\(\);/);
+  assert.match(landing, /kembalikanHeaderShell\(pemilikHeader, root\)/);
+  assert.match(shellHeader, /const pengamat = new MutationObserver\(\(\) => \{[\s\S]*if \(akar\.isConnected\) \{[\s\S]*pengamat\.disconnect\(\);\s*lepas\(\);/);
 });
 
 test("main-domain showroom registration gets Carlynk tab title and favicon on direct and SPA navigation", async () => {

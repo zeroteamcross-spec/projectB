@@ -231,14 +231,18 @@ export class PublicShell {
     // showroom tetap memakai header shell katalog seperti biasa.
     const isMainDomainLandingRoot = currentPath === "/"
       && !publicContextService.customDomainShowroomSlug();
+    // Halaman Fitur Lengkap (carlynk.id/produk) memakai navbar landing yang
+    // sama, jadi header shell juga disembunyikan sejak render pertama.
+    const isMainDomainProductPage = currentPath === "/produk"
+      && !publicContextService.customDomainShowroomSlug();
     const isShowroomPage = /^\/(?:s|showrooms)\/[^/]+/.test(currentPath)
       || Boolean(bareShowroomSlugFromPath(currentPath))
       || Boolean(isCustomDomainShowroomPage);
     const isExampleCatalogPage = isExampleCatalogPath(currentPath);
-    // Landing carlynk.id dan Daftar Showroom ditujukan ke calon pemilik
+    // Landing carlynk.id, Fitur Lengkap, dan Daftar Showroom ditujukan ke calon pemilik
     // showroom: menu bawah pembeli (Home, Katalog, Favorit, ...) tidak
     // relevan di sana dan menutupi tombol daftar, walau pembeli sedang login.
-    const isShowroomOwnerPage = isMainDomainLandingRoot || isShowroomRegisterPath(currentPath);
+    const isShowroomOwnerPage = isMainDomainLandingRoot || isMainDomainProductPage || isShowroomRegisterPath(currentPath);
     const showMobileFooter = !isLoginPath(currentPath)
       && !isShowroomOwnerPage
       && (isBuyerLoggedIn || isShowroomPage || isExampleCatalogPage);
@@ -250,7 +254,7 @@ export class PublicShell {
       const authChecked = this.store?.get("auth.checked", true) ?? true;
       // Halaman login (modules/auth/components/authSplitLayout.js) membawa
       // logo dan merek sendiri, selebar layar, jadi header shell tidak perlu.
-      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isShowroomCatalogPath(currentPath) || isExampleCatalogPage || isLoginPath(currentPath));
+      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isMainDomainProductPage || isShowroomCatalogPath(currentPath) || isExampleCatalogPage || isLoginPath(currentPath));
       this.headerNode.classList.toggle("sm:block", false);
     }
 
