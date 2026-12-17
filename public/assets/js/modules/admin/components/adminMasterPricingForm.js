@@ -22,6 +22,9 @@ const BILLING_PERIOD_OPTIONS = [
   ["/3 bulan", "Per 3 bulan"],
   ["/6 bulan", "Per 6 bulan"],
   ["/tahun", "Per tahun"],
+  // "/2 tahun" = 24 bulan (billingCycleMonths), sama dengan "Jumlah bulan
+  // lain" 24; pilihan ini hanya supaya tidak perlu diketik.
+  ["/2 tahun", "Per 2 tahun"],
 ];
 const CUSTOM_BILLING_PERIOD = "lainnya";
 
