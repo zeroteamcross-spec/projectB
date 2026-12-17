@@ -23,7 +23,7 @@ class CreateAccountRequest extends FormRequest
             'name' => 'required|string|max:200',
             'phone_number' => 'nullable|string|max:25',
             'email' => 'required|email|max:100',
-            'password' => 'required|string|min:8|max:255',
+            'password' => 'required|string|min:6|max:255',
             'address' => 'nullable|string|max:512',
             'showroom' => 'nullable|array',
         ];

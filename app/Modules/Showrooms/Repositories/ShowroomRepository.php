@@ -552,6 +552,7 @@ class ShowroomRepository
         $stmt = $this->pdo->prepare(
             'UPDATE showrooms
              SET subscription_payment_status = \'pending_verification\',
+                 subscription_payment_method = \'manual\',
                  subscription_proof_path = :subscription_proof_path,
                  subscription_proof_note = :subscription_proof_note,
                  subscription_proof_submitted_at = :subscription_proof_submitted_at,

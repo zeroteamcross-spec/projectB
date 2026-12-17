@@ -162,7 +162,7 @@ function formAdmin(root, context, state) {
   const nama = Input({ id: "sadm_admin_name_input", name: "name", label: "Nama", value: "" });
   const email = Input({ id: "sadm_admin_email_input", name: "email", label: "Email", type: "email", value: "" });
   const telepon = Input({ id: "sadm_admin_phone_input", name: "phone_number", label: "Nomor telepon", value: "" });
-  const sandi = Input({ id: "sadm_admin_password_input", name: "password", label: "Password", type: "password", value: "" });
+  const sandi = Input({ id: "sadm_admin_password_input", name: "password", label: "Password", type: "password", value: "", placeholder: "Minimal 6 karakter" });
 
   const tombol = Button({
     label: state.mengirim ? "Menyimpan..." : "Buat akun admin",
@@ -189,7 +189,7 @@ function formShowroom(root, context, state) {
   const nama = Input({ id: "sadm_seller_name_input", name: "name", label: "Nama pemilik", value: "" });
   const email = Input({ id: "sadm_seller_email_input", name: "email", label: "Email pemilik", type: "email", value: "" });
   const telepon = Input({ id: "sadm_seller_phone_input", name: "phone_number", label: "Nomor telepon pemilik", value: "" });
-  const sandi = Input({ id: "sadm_seller_password_input", name: "password", label: "Password", type: "password", value: "" });
+  const sandi = Input({ id: "sadm_seller_password_input", name: "password", label: "Password", type: "password", value: "", placeholder: "Minimal 6 karakter" });
   const namaShowroom = Input({ id: "sadm_seller_showroom_name_input", name: "showroom_name", label: "Nama showroom", value: "" });
   const slug = Input({ id: "sadm_seller_showroom_slug_input", name: "showroom_slug", label: "Slug showroom", value: "", placeholder: "toko-jaya-motor" });
   const alamat = Input({ id: "sadm_seller_showroom_address_input", name: "showroom_address", label: "Alamat showroom", value: "" });

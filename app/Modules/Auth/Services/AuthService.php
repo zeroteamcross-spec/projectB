@@ -376,9 +376,9 @@ class AuthService
         string $password,
         ?string $email = null
     ): int {
-        if (strlen($password) < 8 || strlen($password) > 72) {
+        if (strlen($password) < 6 || strlen($password) > 72) {
             throw new ValidationException([
-                'password' => 'Password Buyer harus 8-72 karakter.',
+                'password' => 'Password Buyer harus 6-72 karakter.',
             ]);
         }
         if (trim($buyerUsername) === '') {

@@ -69,8 +69,8 @@ export function readOfflineBookingFields(form, car = {}) {
   if (buyerUsername.length < 3 || buyerUsername.length > 50) {
     throw new Error("Username buyer harus berisi 3–50 karakter.");
   }
-  if (buyerPassword.length < 8 || buyerPassword.length > 72) {
-    throw new Error("Password buyer harus berisi 8–72 karakter.");
+  if (buyerPassword.length < 6 || buyerPassword.length > 72) {
+    throw new Error("Password buyer harus berisi 6–72 karakter.");
   }
   if (!phone && !email) {
     throw new Error("Isi nomor telepon atau email buyer sebagai kontak.");

@@ -17,10 +17,11 @@ import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
+import { PaymentMethodSwitch, VA_LOCKED_REASON } from "../../../ui/composites/paymentMethodSwitch.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
-import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount } from "../../../utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 
@@ -342,14 +343,24 @@ function paymentForm(showroom, state, actions, destinationMaster) {
   }
 
   const paymentMode = adminMasterService.normalizeSubscriptionPaymentMode(destinationMaster?.data?.payment_mode);
-  const activePaymentTab = paymentMode === "manual" ? "manual" : paymentMode === "midtrans" ? "midtrans" : state.paymentMethodTab;
+  // Metode hanya bisa diganti sebelum mulai bayar: selama Virtual Account
+  // tagihan ini masih bisa dibayar (atau sedang dikonfirmasi), tetap di VA.
+  const vaState = subscriptionVaState(showroom);
+  const vaStarted = paymentMode !== "manual" && (vaState === "waiting" || vaState === "confirming");
+  const activePaymentTab = vaStarted ? "midtrans" : paymentMode === "manual" ? "manual" : paymentMode === "midtrans" ? "midtrans" : state.paymentMethodTab;
   if (state.paymentMethodTab !== activePaymentTab) {
     state.paymentMethodTab = activePaymentTab;
   }
 
   section.append(
     textNode("h2", "text-sm font-black text-gray-950", "Bayar paket showroom"),
-    billingPaymentMethodTabs(state, actions, paymentMode),
+    PaymentMethodSwitch({
+      idPrefix: "slrbil",
+      method: activePaymentTab,
+      paymentMode,
+      lockedReason: vaStarted ? (vaState === "confirming" ? "Pembayaran Virtual Account sedang dikonfirmasi." : VA_LOCKED_REASON) : "",
+      onSwitch: (method) => actions.switchPaymentMethodTab(method),
+    }),
   );
 
   if (activePaymentTab === "midtrans") {
@@ -815,41 +826,6 @@ function historyRow(entry) {
   }
 
   return row;
-}
-
-function billingPaymentMethodTabs(state, actions, paymentMode = "both") {
-  const wrap = document.createElement("div");
-  wrap.id = "slrbil_payment_method_tabs";
-  const options = [
-    { value: "midtrans", label: "Virtual Account (Instan)" },
-    { value: "manual", label: "Transfer Manual" },
-  ].filter(({ value }) => paymentMode === "both" || paymentMode === value);
-
-  if (options.length === 1) {
-    wrap.className = "rounded-xl border border-[var(--pb-card-border)] bg-gray-50 px-3 py-2 text-xs font-bold text-gray-700";
-    wrap.textContent = `Metode pembayaran: ${options[0].label}`;
-    return wrap;
-  }
-
-  wrap.className = "grid grid-cols-2 gap-2";
-
-  options.forEach(({ value, label }) => {
-    const tab = document.createElement("button");
-    tab.type = "button";
-    tab.dataset.paymentMethodTab = value;
-    const isActive = state.paymentMethodTab === value;
-    tab.className = [
-      "rounded-xl border px-3 py-2 text-xs font-bold transition",
-      isActive
-        ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] text-[var(--pb-brand-secondary)]"
-        : "border-[var(--pb-card-border)] bg-white text-gray-700 hover:border-[color-mix(in_srgb,var(--pb-brand-primary)_35%,var(--pb-card-border))]",
-    ].join(" ");
-    tab.textContent = label;
-    tab.addEventListener("click", () => actions.switchPaymentMethodTab(value));
-    wrap.append(tab);
-  });
-
-  return wrap;
 }
 
 function releaseMidtransPanel(state) {

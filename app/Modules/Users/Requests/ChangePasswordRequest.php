@@ -12,8 +12,8 @@ class ChangePasswordRequest extends FormRequest
     {
         return [
             'current_password' => 'required|string',
-            'new_password' => 'required|string|min:8',
-            'new_password_confirmation' => 'required|string|min:8',
+            'new_password' => 'required|string|min:6',
+            'new_password_confirmation' => 'required|string|min:6',
         ];
     }
 

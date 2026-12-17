@@ -13,7 +13,7 @@ class CreateAffiliateRequest extends FormRequest
         return [
             'user_id' => 'required|integer',
             'seller_user_id' => 'nullable|integer',
-            'referral_code' => 'nullable|string|min:3|max:50',
+            'referral_code' => 'nullable|string|min:1|max:50',
             'commission_type' => 'required|string|in:percent,flat',
             'commission_percent' => 'nullable',
             'commission_flat' => 'nullable',

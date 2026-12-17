@@ -813,7 +813,7 @@ function openChangePasswordModal() {
     openModal(form, {
       key: PASSWORD_MODAL_KEY,
       title: "Ubah Password",
-      description: "Gunakan password baru minimal 8 karakter.",
+      description: "Gunakan password baru minimal 6 karakter.",
       size: "lg",
       footer: null,
       panelId: "profile_password_modal",
@@ -964,8 +964,8 @@ function validatePassword(draft) {
   }
   if (!draft.new_password) {
     errors.new_password = "Password baru wajib diisi.";
-  } else if (draft.new_password.length < 8) {
-    errors.new_password = "Password baru minimal 8 karakter.";
+  } else if (draft.new_password.length < 6) {
+    errors.new_password = "Password baru minimal 6 karakter.";
   }
   if (draft.new_password !== draft.new_password_confirmation) {
     errors.new_password_confirmation = "Konfirmasi password baru tidak sama.";

@@ -27,6 +27,7 @@ import { billingCycleMonths } from "../../../utils/billingCycle.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
+import { PaymentMethodSwitch, VA_LOCKED_REASON } from "../../../ui/composites/paymentMethodSwitch.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
 
@@ -1767,16 +1768,22 @@ function paymentPanel(state, actions, context) {
   }
 
   const paymentMode = adminMasterService.normalizeSubscriptionPaymentMode(state.subscriptionDestination?.payment_mode);
-  const activePaymentTab = paymentMode === "manual" ? "manual" : paymentMode === "midtrans" ? "midtrans" : state.paymentMethodTab;
+  // Metode hanya bisa diganti sebelum mulai bayar: selama Virtual Account
+  // tagihan ini masih bisa dibayar (atau sedang dikonfirmasi), tetap di VA.
+  const vaState = subscriptionVaState(confirmedShowroom(state));
+  const vaStarted = paymentMode !== "manual" && (vaState === "waiting" || vaState === "confirming");
+  const activePaymentTab = vaStarted ? "midtrans" : paymentMode === "manual" ? "manual" : paymentMode === "midtrans" ? "midtrans" : state.paymentMethodTab;
   if (state.paymentMethodTab !== activePaymentTab) {
     state.paymentMethodTab = activePaymentTab;
   }
 
-  section.append(title, body, recap);
-  const methodTabs = paymentMethodTabs(state, actions, context, paymentMode);
-  if (methodTabs) {
-    section.append(methodTabs);
-  }
+  section.append(title, body, recap, PaymentMethodSwitch({
+    idPrefix: "shr_register",
+    method: activePaymentTab,
+    paymentMode,
+    lockedReason: vaStarted ? (vaState === "confirming" ? "Pembayaran Virtual Account sedang dikonfirmasi." : VA_LOCKED_REASON) : "",
+    onSwitch: (method) => actions.switchPaymentMethodTab(context, method),
+  }));
 
   if (activePaymentTab === "midtrans") {
     // Satu panel selama langkah ini tampil, supaya jadwal pemeriksaan
@@ -1846,41 +1853,6 @@ function paymentPanel(state, actions, context) {
   section.append(submit);
 
   return section;
-}
-
-function paymentMethodTabs(state, actions, context, paymentMode = "both") {
-  const wrap = document.createElement("div");
-  wrap.id = "shr_register_payment_method_tabs";
-  const options = [
-    { value: "midtrans", label: "Virtual Account (Instan)" },
-    { value: "manual", label: "Transfer Manual" },
-  ].filter(({ value }) => paymentMode === "both" || paymentMode === value);
-
-  if (options.length === 1) {
-    wrap.className = "rounded-xl border border-[var(--pb-card-border)] bg-gray-50 px-3 py-2 text-xs font-bold text-gray-700";
-    wrap.textContent = `Metode pembayaran: ${options[0].label}`;
-    return wrap;
-  }
-
-  wrap.className = "grid grid-cols-2 gap-2";
-
-  options.forEach(({ value, label }) => {
-    const tab = document.createElement("button");
-    tab.type = "button";
-    tab.dataset.paymentMethodTab = value;
-    const isActive = state.paymentMethodTab === value;
-    tab.className = [
-      "rounded-xl border px-3 py-2 text-xs font-bold transition",
-      isActive
-        ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] text-[var(--pb-brand-secondary)]"
-        : "border-[var(--pb-card-border)] bg-white text-gray-700 hover:border-[color-mix(in_srgb,var(--pb-brand-primary)_35%,var(--pb-card-border))]",
-    ].join(" ");
-    tab.textContent = label;
-    tab.addEventListener("click", () => actions.switchPaymentMethodTab(context, value));
-    wrap.append(tab);
-  });
-
-  return wrap;
 }
 
 /**

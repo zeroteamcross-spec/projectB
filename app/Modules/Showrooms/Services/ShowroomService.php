@@ -739,6 +739,15 @@ class ShowroomService
             ]);
         }
 
+        // Metode pembayaran hanya bisa diganti sebelum mulai bayar: selama
+        // Virtual Account tagihan ini masih bisa dibayar, transfer manual
+        // ditolak supaya tagihan yang sama tidak dibayar dua kali.
+        if ($this->hasWaitingSubscriptionVa($showroom)) {
+            throw new ValidationException([
+                'payment_method' => 'Virtual Account untuk tagihan ini sudah dibuat. Bayar ke Virtual Account itu, atau tunggu sampai kedaluwarsa untuk beralih ke transfer manual.',
+            ]);
+        }
+
         $showroomId = (int) $showroom['id'];
         $stored = $this->storage->storeUploadedFile($data['proof'], 'showrooms/' . $showroomId . '/subscription');
         $now = date('Y-m-d H:i:s');
@@ -1122,6 +1131,14 @@ class ShowroomService
         if (($showroom['subscription_payment_status'] ?? 'unpaid') === 'paid' && ! $this->isSubscriptionDue($showroom)) {
             throw new ValidationException([
                 'subscription_payment_status' => 'Pembayaran paket ini sudah dikonfirmasi.',
+            ]);
+        }
+
+        // Bukti transfer yang sudah dikirim sedang ditinjau Admin: metode
+        // pembayaran tidak bisa diganti lagi untuk tagihan ini.
+        if (($showroom['subscription_payment_status'] ?? 'unpaid') === 'pending_verification') {
+            throw new ValidationException([
+                'payment_method' => 'Pembayaran tagihan ini sedang diperiksa. Tunggu hasilnya sebelum membayar dengan cara lain.',
             ]);
         }
 
@@ -1591,6 +1608,24 @@ class ShowroomService
      * status), supaya tidak ada proses terjadwal yang perlu dijaga -- setiap
      * kali data showroom ini dibaca, "jatuh tempo atau tidak" selalu akurat.
      */
+    /**
+     * Virtual Account tagihan ini sudah dibuat dan masih bisa dibayar (belum
+     * lunas, belum kedaluwarsa). Sama dengan status "waiting" di
+     * utils/subscriptionPaymentState.js.
+     */
+    private function hasWaitingSubscriptionVa(array $showroom): bool
+    {
+        if (($showroom['subscription_payment_method'] ?? null) !== 'midtrans'
+            || trim((string) ($showroom['subscription_midtrans_order_id'] ?? '')) === ''
+            || ! empty($showroom['subscription_midtrans_paid_at'])) {
+            return false;
+        }
+
+        $expiresAt = $showroom['subscription_midtrans_expires_at'] ?? null;
+
+        return $expiresAt !== null && $expiresAt !== '' && strtotime((string) $expiresAt) > time();
+    }
+
     private function isSubscriptionDue(array $showroom): bool
     {
         $dueAt = $showroom['subscription_next_due_at'] ?? null;

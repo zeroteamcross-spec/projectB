@@ -24,7 +24,7 @@ export function SellerOfflineBookingForm({ car, onSubmit, onCancel } = {}) {
     offlineField({ label: "Nomor telepon buyer", name: "buyer_phone_number", type: "tel", autocomplete: "tel", maxLength: 25 }),
     offlineField({ label: "Email buyer", name: "buyer_email", type: "email", autocomplete: "email", maxLength: 100 }),
     offlineField({ label: "Username buyer", name: "buyer_username", required: true, autocomplete: "off", minLength: 3, maxLength: 50 }),
-    offlineField({ label: "Password buyer", name: "buyer_password", type: "password", required: true, autocomplete: "new-password", minLength: 8, maxLength: 72 }),
+    offlineField({ label: "Password buyer", name: "buyer_password", type: "password", required: true, autocomplete: "new-password", minLength: 6, maxLength: 72 }),
   );
   const contactHint = document.createElement("p");
   contactHint.className = "text-xs leading-5 text-gray-600 sm:col-span-2";

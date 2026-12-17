@@ -11,7 +11,7 @@ class UpdateAffiliateSettingRequest extends FormRequest
     protected function rules(): array
     {
         return [
-            'referral_code' => 'nullable|string|min:3|max:50',
+            'referral_code' => 'nullable|string|min:1|max:50',
             'commission_type' => 'nullable|string|in:percent,flat',
             'commission_percent' => 'nullable',
             'commission_flat' => 'nullable',

@@ -16,7 +16,7 @@ class CreateOfflineBookingRequest extends FormRequest
             'buyer_phone_number' => 'nullable|string|max:25',
             'buyer_email' => 'nullable|email|max:100',
             'buyer_username' => 'required|string|min:3|max:50',
-            'buyer_password' => 'required|string|min:8|max:72',
+            'buyer_password' => 'required|string|min:6|max:72',
             'payment_amount' => 'required|integer|min_value:1',
             'paid_at' => 'required|string',
             'note' => 'nullable|string|max:500',

@@ -35,6 +35,7 @@ const ICONS = {
   bank: "fa-solid fa-building-columns",
   database: "fa-solid fa-database",
   creditCard: "fa-solid fa-credit-card",
+  swap: "fa-solid fa-right-left",
   file: "fa-solid fa-file-lines",
   folder: "fa-solid fa-folder",
   clipboard: "fa-solid fa-clipboard-list",
