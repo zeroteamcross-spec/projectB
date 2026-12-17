@@ -78,6 +78,7 @@ $tests = [
     Tests\Unit\MarketingLimitTest::class,
     Tests\Unit\PlanCustomDomainTest::class,
     Tests\Unit\SubscriptionPaymentMethodSwitchTest::class,
+    Tests\Unit\SubscriptionQrisPaymentTest::class,
     Tests\Unit\ShortCodeAndPasswordRulesTest::class,
     Tests\Unit\SellerRegistrationGateTest::class,
 ];

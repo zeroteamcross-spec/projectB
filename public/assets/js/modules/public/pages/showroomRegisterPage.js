@@ -19,7 +19,7 @@ import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessD
 import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
 import { closeRegistrationEmailCodeDialog, isRegistrationEmailCodeDialogOpen, openRegistrationEmailCodeDialog } from "../../../ui/composites/registrationEmailCodeDialog.js";
 import { registrationEmailService } from "../../auth/services/registrationEmailService.js";
-import { subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { subscriptionMidtransMethod, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/subscriptionPricing.js";
 import { billingOptionLabel, findPlanBillingOption, monthlyEquivalent, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
@@ -29,7 +29,7 @@ import { billingCycleMonths } from "../../../utils/billingCycle.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
-import { PaymentMethodSwitch, VA_LOCKED_REASON } from "../../../ui/composites/paymentMethodSwitch.js";
+import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
 import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
@@ -374,11 +374,13 @@ export function ShowroomRegisterPage() {
         || billingCycleMonths(previous.selected_plan_billing_period) !== billingCycleMonths(option?.billing_period ?? plan.billing_period)
       );
       if (changesPlan && subscriptionVaState(previous) === "waiting") {
-        const bank = String(previous.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+        const method = subscriptionMidtransMethod(previous);
         const choiceName = planBillingOptions(plan).length > 1 && option ? `${plan.name} (${billingOptionLabel(option)})` : plan.name;
         const confirmed = await confirmDialog({
           title: `Ganti ke paket ${choiceName}?`,
-          message: `Virtual Account${bank ? ` ${bank}` : ""} untuk paket ${previous.selected_plan_name} akan dibatalkan. Jangan transfer ke nomor itu. Setelah ini, buat Virtual Account baru untuk paket ${choiceName}.`,
+          message: method.kind === "qris"
+            ? `Kode QRIS untuk paket ${previous.selected_plan_name} akan dibatalkan. Jangan bayar dengan kode itu. Setelah ini, pilih metode pembayaran lagi untuk paket ${choiceName}.`
+            : `${method.label} untuk paket ${previous.selected_plan_name} akan dibatalkan. Jangan transfer ke nomor itu. Setelah ini, pilih metode pembayaran lagi untuk paket ${choiceName}.`,
           confirmLabel: "Ya, ganti paket",
           cancelLabel: "Batal",
           tone: "danger",
@@ -530,12 +532,13 @@ export function ShowroomRegisterPage() {
       rerender(context);
     },
     handlePaymentSuccess(showroom) {
-      const bank = String(showroom?.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+      const method = subscriptionMidtransMethod(showroom);
+      const paidWith = method.kind === "qris" ? "QRIS" : method.bank ? `VA ${method.bank}` : "";
       void showPaymentSuccessDialog({
-        message: "Pembayaran Virtual Account sudah kami terima. Akun showroom Anda sudah aktif dan bisa langsung dipakai.",
+        message: `Pembayaran ${method.name} sudah kami terima. Akun showroom Anda sudah aktif dan bisa langsung dipakai.`,
         details: [
           ["Paket", showroom?.selected_plan_name || ""],
-          ["Dibayar", subscriptionVaPaidAmount(showroom) > 0 ? `${formatCurrency(subscriptionVaPaidAmount(showroom))}${bank ? ` · VA ${bank}` : ""}` : ""],
+          ["Dibayar", subscriptionVaPaidAmount(showroom) > 0 ? `${formatCurrency(subscriptionVaPaidAmount(showroom))}${paidWith ? ` · ${paidWith}` : ""}` : ""],
         ],
       });
     },
@@ -2004,7 +2007,9 @@ function otherPlansBlock(state, actions, context) {
   // Jarak cukup untuk pita "Paling diminati" yang menonjol di atas kartu.
   list.className = "grid gap-5";
   if (subscriptionVaState(showroom) === "waiting") {
-    list.append(hintParagraph("Virtual Account yang sudah dibuat akan dibatalkan kalau Anda pindah paket atau durasi."));
+    list.append(hintParagraph(subscriptionMidtransMethod(showroom).kind === "qris"
+      ? "Kode QRIS yang sudah dibuat akan dibatalkan kalau Anda pindah paket atau durasi."
+      : "Virtual Account yang sudah dibuat akan dibatalkan kalau Anda pindah paket atau durasi."));
   }
   const grid = document.createElement("div");
   grid.className = "grid gap-4 sm:grid-cols-2";
@@ -2041,7 +2046,7 @@ function paymentPanel(state, actions, context) {
 
   const body = document.createElement("p");
   body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = "Bayar lewat Virtual Account untuk konfirmasi otomatis, atau transfer manual dan unggah bukti untuk ditinjau Admin.";
+  body.textContent = "Bayar lewat Virtual Account atau QRIS untuk konfirmasi otomatis, atau transfer manual dan unggah bukti untuk ditinjau Admin.";
 
   const recap = document.createElement("div");
   recap.className = "grid gap-2 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
@@ -2075,7 +2080,7 @@ function paymentPanel(state, actions, context) {
     idPrefix: "shr_register",
     method: activePaymentTab,
     paymentMode,
-    lockedReason: vaStarted ? (vaState === "confirming" ? "Pembayaran Virtual Account sedang dikonfirmasi." : VA_LOCKED_REASON) : "",
+    lockedReason: vaStarted ? automaticPaymentLockedReason(confirmedShowroom(state), vaState) : "",
     onSwitch: (method) => actions.switchPaymentMethodTab(context, method),
   }));
 
@@ -2090,6 +2095,7 @@ function paymentPanel(state, actions, context) {
         getShowroom: () => state.midtransShowroom,
         onPaid: (showroom) => actions.handleMidtransPaid(state.midtransPanelContext, showroom),
         onPaymentSuccess: (showroom) => actions.handlePaymentSuccess(showroom),
+        purpose: "registration",
       });
     }
     section.append(state.midtransPanelWidget.element);
@@ -2232,7 +2238,7 @@ function successPanel(state, actions, context) {
   // Dasbor baru terbuka setelah pembayaran dikonfirmasi (lihat
   // utils/sellerRegistration.js), jadi teks menunggu tidak menjanjikannya.
   body.textContent = automaticPaymentConfirmed
-    ? "Pembayaran Virtual Account berhasil dikonfirmasi otomatis. Showroom Anda sudah aktif, buka dasbor untuk mulai mengelolanya."
+    ? `Pembayaran ${subscriptionMidtransMethod(confirmedShowroom(state)).name} berhasil dikonfirmasi otomatis. Showroom Anda sudah aktif, buka dasbor untuk mulai mengelolanya.`
     : isPaid
       ? "Pembayaran Anda sudah dikonfirmasi. Showroom Anda sudah aktif, buka dasbor untuk mulai mengelolanya."
       : state.plans.length

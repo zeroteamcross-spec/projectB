@@ -17,11 +17,11 @@ import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
-import { PaymentMethodSwitch, VA_LOCKED_REASON } from "../../../ui/composites/paymentMethodSwitch.js";
+import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
-import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionMidtransMethod, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 
@@ -95,15 +95,16 @@ export function SellerBillingPage() {
       }, "seller-billing:payment-success");
 
       const planName = showroom?.selected_plan_name || "";
-      const bank = String(showroom?.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+      const method = subscriptionMidtransMethod(showroom);
+      const paidWith = method.kind === "qris" ? "QRIS" : method.bank ? `VA ${method.bank}` : "";
       const activeUntil = activeUntilLabel(showroom?.subscription_next_due_at);
       void showPaymentSuccessDialog({
         message: planName
-          ? `Pembayaran Virtual Account sudah kami terima. Paket ${planName} sudah aktif.`
-          : "Pembayaran Virtual Account sudah kami terima. Paket Anda sudah aktif.",
+          ? `Pembayaran ${method.name} sudah kami terima. Paket ${planName} sudah aktif.`
+          : `Pembayaran ${method.name} sudah kami terima. Paket Anda sudah aktif.`,
         details: [
           ["Paket", planName],
-          ["Dibayar", subscriptionVaPaidAmount(showroom) > 0 ? `${formatCurrency(subscriptionVaPaidAmount(showroom))}${bank ? ` · VA ${bank}` : ""}` : ""],
+          ["Dibayar", subscriptionVaPaidAmount(showroom) > 0 ? `${formatCurrency(subscriptionVaPaidAmount(showroom))}${paidWith ? ` · ${paidWith}` : ""}` : ""],
           ["Aktif sampai", activeUntil],
         ],
       });
@@ -358,7 +359,7 @@ function paymentForm(showroom, state, actions, destinationMaster) {
       idPrefix: "slrbil",
       method: activePaymentTab,
       paymentMode,
-      lockedReason: vaStarted ? (vaState === "confirming" ? "Pembayaran Virtual Account sedang dikonfirmasi." : VA_LOCKED_REASON) : "",
+      lockedReason: vaStarted ? automaticPaymentLockedReason(showroom, vaState) : "",
       onSwitch: (method) => actions.switchPaymentMethodTab(method),
     }),
   );
@@ -804,7 +805,7 @@ function historyRow(entry) {
   );
   row.append(top);
 
-  row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? "Virtual Account" : "Transfer manual"}`));
+  row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual"}`));
   row.append(textNode("p", "text-gray-600", `Diputuskan: ${formatDate(entry.decided_at)}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
 
   if (entry.status === "rejected" && entry.rejected_reason) {

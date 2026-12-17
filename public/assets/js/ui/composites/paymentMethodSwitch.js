@@ -1,20 +1,21 @@
 import { createIcon } from "../../theme/iconRegistry.js";
+import { subscriptionMidtransMethod } from "../../utils/subscriptionPaymentState.js";
 
 /**
  * Metode pembayaran paket showroom yang sedang dipakai, dengan tombol khusus
- * "Ganti Metode Pembayaran" (Virtual Account <-> Transfer Manual). Dipakai di
- * langkah bayar Daftar Showroom dan di Langganan.
+ * "Ganti Metode Pembayaran" (Virtual Account/QRIS <-> Transfer Manual).
+ * Dipakai di langkah bayar Daftar Showroom dan di Langganan.
  *
- * Metode hanya bisa diganti sebelum mulai bayar: selama Virtual Account
- * tagihan masih bisa dibayar, tombolnya diganti catatan `lockedReason`.
+ * Metode hanya bisa diganti sebelum mulai bayar: selama Virtual Account atau
+ * kode QRIS tagihan masih bisa dibayar, tombolnya diganti catatan `lockedReason`.
  * Server menegakkan aturan yang sama (ShowroomService::hasWaitingSubscriptionVa()).
  * Kalau Master Pembayaran hanya membuka satu metode, tombolnya tidak tampil.
  */
 export const PAYMENT_METHODS = {
   midtrans: {
-    label: "Virtual Account (Instan)",
+    label: "Virtual Account & QRIS (Instan)",
     icon: "bolt",
-    description: "Bayar ke nomor Virtual Account bank pilihan Anda. Pembayaran dikonfirmasi otomatis.",
+    description: "Bayar ke nomor Virtual Account bank pilihan Anda atau scan QRIS. Pembayaran dikonfirmasi otomatis.",
   },
   manual: {
     label: "Transfer Manual",
@@ -94,3 +95,14 @@ export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lo
 
 /** Catatan pengganti tombol selama Virtual Account tagihan masih bisa dibayar. */
 export const VA_LOCKED_REASON = "Metode tidak bisa diganti karena Virtual Account untuk tagihan ini sudah dibuat. Bayar ke Virtual Account itu, atau tunggu sampai kedaluwarsa untuk beralih ke transfer manual.";
+
+/** Catatan pengganti tombol selama VA atau kode QRIS tagihan masih bisa dibayar ("waiting") atau sedang dikonfirmasi. */
+export function automaticPaymentLockedReason(showroom, vaState) {
+  const isQris = subscriptionMidtransMethod(showroom).kind === "qris";
+  if (vaState === "confirming") {
+    return isQris ? "Pembayaran QRIS sedang dikonfirmasi." : "Pembayaran Virtual Account sedang dikonfirmasi.";
+  }
+  return isQris
+    ? "Metode tidak bisa diganti karena kode QRIS untuk tagihan ini sudah dibuat. Bayar dengan kode QRIS itu, atau tunggu sampai kedaluwarsa untuk beralih ke transfer manual."
+    : VA_LOCKED_REASON;
+}

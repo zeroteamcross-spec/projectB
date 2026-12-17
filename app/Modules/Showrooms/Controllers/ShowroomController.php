@@ -284,7 +284,7 @@ class ShowroomController extends Controller
 
         return JsonResponse::success([
             'showroom' => $this->service->createSubscriptionMidtransPayment($user, $bank),
-        ], 'Pembayaran Virtual Account berhasil dibuat.');
+        ], strtolower(trim($bank)) === 'qris' ? 'Kode QRIS berhasil dibuat.' : 'Pembayaran Virtual Account berhasil dibuat.');
     }
 
     public function createSubscriptionMidtransPaymentFor(Request $request): JsonResponse
@@ -294,7 +294,7 @@ class ShowroomController extends Controller
 
         return JsonResponse::success([
             'showroom' => $this->service->createSubscriptionMidtransPaymentFor($user, (int) $request->routeParam('id'), $bank),
-        ], 'Pembayaran Virtual Account berhasil dibuat.');
+        ], strtolower(trim($bank)) === 'qris' ? 'Kode QRIS berhasil dibuat.' : 'Pembayaran Virtual Account berhasil dibuat.');
     }
 
     /**

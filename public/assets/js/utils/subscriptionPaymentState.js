@@ -67,3 +67,20 @@ export function parseServerDateTime(value) {
   const date = new Date(text.includes("T") ? text : text.replace(" ", "T"));
   return Number.isNaN(date.getTime()) ? null : date;
 }
+
+/**
+ * Metode pembayaran otomatis yang tercatat untuk tagihan ini, dari data
+ * pembayaran Midtrans: QRIS (method "qris") atau Virtual Account bank.
+ * Data lama sebelum QRIS tidak punya `method` dan selalu Virtual Account.
+ * `name` nama metodenya ("QRIS" / "Virtual Account"), `label` dengan bank
+ * kalau ada, mis. "Virtual Account BNI".
+ */
+export function subscriptionMidtransMethod(showroomOrPaymentData) {
+  const source = showroomOrPaymentData ?? {};
+  const data = ("subscription_midtrans_payment_data" in source ? source.subscription_midtrans_payment_data : source) ?? {};
+  if (String(data?.method || "").toLowerCase() === "qris") {
+    return { kind: "qris", bank: "", name: "QRIS", label: "QRIS" };
+  }
+  const bank = String(data?.bank || "").trim().toUpperCase();
+  return { kind: "va", bank, name: "Virtual Account", label: bank ? `Virtual Account ${bank}` : "Virtual Account" };
+}

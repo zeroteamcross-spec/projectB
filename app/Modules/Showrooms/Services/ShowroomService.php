@@ -27,10 +27,17 @@ class ShowroomService
 {
     /**
      * Sama seperti bank yang didukung untuk pembayaran transaksi mobil (lihat
-     * MidtransPaymentAdapter::applyPaymentMethod()) -- Virtual Account saja,
-     * sesuai cakupan yang disepakati untuk pembayaran paket SaaS ini.
+     * MidtransPaymentAdapter::applyPaymentMethod()).
      */
     private const MIDTRANS_VA_BANKS = ['bca', 'bni', 'bri', 'mandiri'];
+
+    /**
+     * Selain Virtual Account, tagihan paket bisa dibayar lewat QRIS Midtrans
+     * (field "bank" berisi "qris"). Kode QR-nya berlaku singkat karena
+     * dibayar saat itu juga dari HP; VA tetap 24 jam.
+     */
+    private const SUBSCRIPTION_QRIS = 'qris';
+    private const SUBSCRIPTION_QRIS_EXPIRY_MINUTES = 15;
 
     /**
      * Mode pembayaran paket showroom disimpan sebagai bagian dari master
@@ -744,7 +751,9 @@ class ShowroomService
         // ditolak supaya tagihan yang sama tidak dibayar dua kali.
         if ($this->hasWaitingSubscriptionVa($showroom)) {
             throw new ValidationException([
-                'payment_method' => 'Virtual Account untuk tagihan ini sudah dibuat. Bayar ke Virtual Account itu, atau tunggu sampai kedaluwarsa untuk beralih ke transfer manual.',
+                'payment_method' => $this->waitingSubscriptionIsQris($showroom)
+                    ? 'Kode QRIS untuk tagihan ini sudah dibuat. Bayar dengan kode QRIS itu, atau tunggu sampai kedaluwarsa untuk beralih ke transfer manual.'
+                    : 'Virtual Account untuk tagihan ini sudah dibuat. Bayar ke Virtual Account itu, atau tunggu sampai kedaluwarsa untuk beralih ke transfer manual.',
             ]);
         }
 
@@ -1143,9 +1152,10 @@ class ShowroomService
         }
 
         $bank = strtolower(trim($bank));
-        if (! in_array($bank, self::MIDTRANS_VA_BANKS, true)) {
+        $isQris = $bank === self::SUBSCRIPTION_QRIS;
+        if (! $isQris && ! in_array($bank, self::MIDTRANS_VA_BANKS, true)) {
             throw new ValidationException([
-                'bank' => 'Bank Virtual Account tidak didukung.',
+                'bank' => 'Metode pembayaran tidak didukung.',
             ]);
         }
 
@@ -1154,25 +1164,14 @@ class ShowroomService
         $orderId = self::SUBSCRIPTION_ORDER_PREFIX . $showroomId . '-' . time() . '-' . strtoupper(bin2hex(random_bytes(2)));
 
         $payload = [
-            'payment_type' => 'bank_transfer',
             'transaction_details' => [
                 'order_id' => $orderId,
                 'gross_amount' => $amount,
-            ],
-            'bank_transfer' => [
-                'bank' => $bank,
             ],
             'customer_details' => [
                 'first_name' => $user['name'] ?? $showroom['name'] ?? 'Showroom',
                 'email' => $user['email'] ?? null,
                 'phone' => $showroom['phone_number'] ?? null,
-            ],
-            // Tagihan paket, bukan transaksi mobil yang perlu "sekarang juga" --
-            // 24 jam supaya showroom sempat transfer tanpa terburu-buru,
-            // konsisten dengan cara orang membayar tagihan bulanan.
-            'custom_expiry' => [
-                'expiry_duration' => 24,
-                'unit' => 'hour',
             ],
             'item_details' => [[
                 'id' => 'SUBSCRIPTION-' . $showroomId,
@@ -1187,14 +1186,42 @@ class ShowroomService
             ],
         ];
 
+        if ($isQris) {
+            $payload['payment_type'] = 'qris';
+            $payload['custom_expiry'] = [
+                'expiry_duration' => self::SUBSCRIPTION_QRIS_EXPIRY_MINUTES,
+                'unit' => 'minute',
+            ];
+            $expiresAt = date('Y-m-d H:i:s', strtotime('+' . self::SUBSCRIPTION_QRIS_EXPIRY_MINUTES . ' minutes'));
+        } else {
+            $payload['payment_type'] = 'bank_transfer';
+            $payload['bank_transfer'] = [
+                'bank' => $bank,
+            ];
+            // Tagihan paket, bukan transaksi mobil yang perlu "sekarang juga" --
+            // 24 jam supaya showroom sempat transfer tanpa terburu-buru,
+            // konsisten dengan cara orang membayar tagihan bulanan.
+            $payload['custom_expiry'] = [
+                'expiry_duration' => 24,
+                'unit' => 'hour',
+            ];
+            $expiresAt = date('Y-m-d H:i:s', strtotime('+24 hours'));
+        }
+
         $response = $this->midtransHttp->post('/v2/charge', $payload);
-        $paymentData = $this->extractVaPaymentData($response);
-        // Jumlah tagihan VA ini. Setelah lunas, selected_plan_price bisa sudah
+        $paymentData = $isQris ? $this->extractQrisPaymentData($response) : $this->extractVaPaymentData($response);
+        // Tanpa gambar kode QR (yang ditampilkan halaman), tidak ada yang bisa
+        // dibayar: jangan catat order-nya.
+        if ($isQris && $paymentData['qr_code_url'] === null) {
+            throw new ValidationException([
+                'bank' => 'Kode QRIS gagal dibuat. Coba lagi beberapa saat lagi.',
+            ]);
+        }
+        // Jumlah tagihan ini. Setelah lunas, selected_plan_price bisa sudah
         // pindah ke harga perpanjangan (promo "Pembayaran pertama"), jadi
         // bukti bayar di layar membaca jumlah yang dibayar dari sini.
         $paymentData['amount'] = $amount;
         $now = date('Y-m-d H:i:s');
-        $expiresAt = date('Y-m-d H:i:s', strtotime('+24 hours'));
 
         $this->showrooms->updateSubscriptionMidtransCharge($showroomId, [
             'subscription_midtrans_order_id' => $orderId,
@@ -1204,7 +1231,9 @@ class ShowroomService
             'updated_at' => $now,
         ]);
 
-        if ($this->subscriptionEmails !== null) {
+        // Email nomor VA hanya untuk Virtual Account: kode QRIS dibayar saat
+        // itu juga dan habis dalam hitungan menit.
+        if (! $isQris && $this->subscriptionEmails !== null) {
             $this->subscriptionEmails->queueVirtualAccountCreated($showroomId);
         }
 
@@ -1233,8 +1262,8 @@ class ShowroomService
 
         throw new ValidationException([
             'payment_method' => $mode === 'manual'
-                ? 'Pembayaran Virtual Account sedang tidak tersedia. Gunakan transfer manual.'
-                : 'Transfer manual sedang tidak tersedia. Gunakan Virtual Account.',
+                ? 'Pembayaran Virtual Account dan QRIS sedang tidak tersedia. Gunakan transfer manual.'
+                : 'Transfer manual sedang tidak tersedia. Gunakan Virtual Account atau QRIS.',
         ]);
     }
 
@@ -1423,7 +1452,32 @@ class ShowroomService
             $data['va_number'] = $response['permata_va_number'];
         }
 
-        return $data;
+        return ['method' => 'va'] + $data;
+    }
+
+    /**
+     * Kode QRIS dari respons charge Midtrans: gambar QR (aksi
+     * generate-qr-code) dan isi QR mentahnya. bank/va_number tetap ada
+     * (null) supaya bentuk datanya sama dengan Virtual Account.
+     */
+    private function extractQrisPaymentData(array $response): array
+    {
+        $qrCodeUrl = null;
+        foreach (($response['actions'] ?? []) as $action) {
+            if (($action['name'] ?? null) === 'generate-qr-code' && is_string($action['url'] ?? null) && trim($action['url']) !== '') {
+                $qrCodeUrl = trim($action['url']);
+                break;
+            }
+        }
+        $qrString = is_string($response['qr_string'] ?? null) && trim($response['qr_string']) !== '' ? trim($response['qr_string']) : null;
+
+        return [
+            'method' => self::SUBSCRIPTION_QRIS,
+            'bank' => null,
+            'va_number' => null,
+            'qr_code_url' => $qrCodeUrl,
+            'qr_string' => $qrString,
+        ];
     }
 
     private function decodeMidtransPaymentData($raw): array
@@ -1624,6 +1678,13 @@ class ShowroomService
         $expiresAt = $showroom['subscription_midtrans_expires_at'] ?? null;
 
         return $expiresAt !== null && $expiresAt !== '' && strtotime((string) $expiresAt) > time();
+    }
+
+    private function waitingSubscriptionIsQris(array $showroom): bool
+    {
+        $paymentData = $this->decodeMidtransPaymentData($showroom['subscription_midtrans_payment_data'] ?? null);
+
+        return ($paymentData['method'] ?? null) === self::SUBSCRIPTION_QRIS;
     }
 
     private function isSubscriptionDue(array $showroom): bool

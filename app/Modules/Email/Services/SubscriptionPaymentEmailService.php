@@ -83,7 +83,7 @@ class SubscriptionPaymentEmailService
                     )],
                     'rows' => $this->planRows($showroom),
                     'action' => ['label' => 'Bayar tagihan', 'url' => EmailLayout::url('/seller/billing')],
-                    'after' => ['Anda bisa membayar lewat Virtual Account atau transfer manual (unggah bukti transfer) di halaman Tagihan.'],
+                    'after' => ['Anda bisa membayar lewat Virtual Account, QRIS, atau transfer manual (unggah bukti transfer) di halaman Tagihan.'],
                 ],
                 self::INVOICE,
                 $showroomId . ':plan:' . (string) ($showroom['selected_plan_selected_at'] ?? '')
@@ -194,7 +194,7 @@ class SubscriptionPaymentEmailService
                     )],
                     'rows' => $rows,
                     'action' => ['label' => 'Unggah ulang bukti', 'url' => EmailLayout::url('/seller/billing')],
-                    'after' => ['Periksa alasan di atas, lalu unggah bukti transfer yang benar atau bayar lewat Virtual Account.'],
+                    'after' => ['Periksa alasan di atas, lalu unggah bukti transfer yang benar atau bayar lewat Virtual Account atau QRIS.'],
                 ],
                 self::REJECTED,
                 $showroomId . ':' . $rejectedAt

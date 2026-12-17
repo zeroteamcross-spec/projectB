@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../public/assets/js/utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionMidtransMethod, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../public/assets/js/utils/subscriptionPaymentState.js";
 import { subscriptionPollDelay } from "../public/assets/js/ui/composites/subscriptionMidtransPanel.js";
 
 const NOW = new Date("2026-12-15T09:20:00").getTime();
@@ -81,4 +81,21 @@ test("server date-times are read as local time", () => {
   assert.equal(date.getHours(), 9);
   assert.equal(parseServerDateTime(""), null);
   assert.equal(parseServerDateTime("bukan tanggal"), null);
+});
+
+test("the recorded automatic method reads QRIS, a VA bank, or an old VA without method", () => {
+  assert.deepEqual(
+    subscriptionMidtransMethod(va({ subscription_midtrans_payment_data: { method: "qris", bank: null, qr_code_url: "https://x/qr" } })),
+    { kind: "qris", bank: "", name: "QRIS", label: "QRIS" },
+  );
+  assert.deepEqual(
+    subscriptionMidtransMethod(va({ subscription_midtrans_payment_data: { method: "va", bank: "bni", va_number: "988" } })),
+    { kind: "va", bank: "BNI", name: "Virtual Account", label: "Virtual Account BNI" },
+  );
+  // Data VA sebelum QRIS ada tidak menyimpan method.
+  assert.equal(subscriptionMidtransMethod(va({ subscription_midtrans_payment_data: { bank: "bca" } })).label, "Virtual Account BCA");
+  // Riwayat memberi data pembayarannya langsung, bukan showroom.
+  assert.equal(subscriptionMidtransMethod({ method: "qris" }).kind, "qris");
+  assert.equal(subscriptionMidtransMethod(va({ subscription_midtrans_payment_data: null })).label, "Virtual Account");
+  assert.equal(subscriptionMidtransMethod(null).name, "Virtual Account");
 });

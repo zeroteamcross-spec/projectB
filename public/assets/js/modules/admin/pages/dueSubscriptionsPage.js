@@ -7,6 +7,7 @@ import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { subscriptionMidtransMethod } from "../../../utils/subscriptionPaymentState.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 
 const STATUS_LABEL = {
@@ -423,7 +424,7 @@ function historyRow(entry) {
   );
   row.append(top);
 
-  row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? "Virtual Account" : "Transfer manual"}`));
+  row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual"}`));
   row.append(textNode("p", "text-gray-600", `Diputuskan: ${formatDate(entry.decided_at)}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
 
   if (entry.status === "rejected" && entry.rejected_reason) {

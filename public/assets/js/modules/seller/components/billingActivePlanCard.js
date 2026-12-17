@@ -1,6 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { parseServerDateTime, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionMidtransMethod, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { billingCycleMonths, billingCycleText } from "../../../utils/billingCycle.js";
 import { marketingLimitText, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import { customDomainText } from "../../../utils/planCustomDomain.js";
@@ -121,11 +121,11 @@ function unpaidNotice(showroom, { status, isDue, vaState }) {
   if (!showroom.selected_plan_name) {
     detail = "Pilih paket dulu, lalu lakukan pembayaran agar showroom aktif.";
   } else if (vaState === "waiting") {
-    const bank = String(showroom.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+    const method = subscriptionMidtransMethod(showroom);
     const expiresAt = parseServerDateTime(showroom.subscription_midtrans_expires_at);
-    detail = `Virtual Account${bank ? ` ${bank}` : ""} sudah dibuat dan menunggu pembayaran${amountText ? ` ${amountText}` : ""}${expiresAt ? ` sampai ${dayLabel(expiresAt)} ${timeLabel(expiresAt)}` : ""}. ${result} setelah pembayaran diterima.`;
+    detail = `${method.kind === "qris" ? "Kode QRIS" : method.label} sudah dibuat dan menunggu pembayaran${amountText ? ` ${amountText}` : ""}${expiresAt ? ` sampai ${dayLabel(expiresAt)} ${timeLabel(expiresAt)}` : ""}. ${result} setelah pembayaran diterima.`;
   } else if (vaState === "expired") {
-    detail = "Virtual Account sebelumnya kedaluwarsa sebelum dibayar. Buat Virtual Account baru di bagian pembayaran di bawah.";
+    detail = `${subscriptionMidtransMethod(showroom).kind === "qris" ? "Kode QRIS" : "Virtual Account"} sebelumnya kedaluwarsa sebelum dibayar. Pilih metode pembayaran lagi di bagian pembayaran di bawah.`;
   } else {
     detail = `${amountText ? `Bayar ${amountText}` : "Lakukan pembayaran"} di bagian pembayaran di bawah. ${result} setelah pembayaran dikonfirmasi.`;
   }
@@ -207,7 +207,7 @@ function notes(showroom, status) {
   }
   if (status === "pending_verification") {
     list.push(note("warn", "clock", showroom.subscription_payment_method === "midtrans"
-      ? "Pembayaran Virtual Account sedang dikonfirmasi otomatis."
+      ? `Pembayaran ${subscriptionMidtransMethod(showroom).name} sedang dikonfirmasi otomatis.`
       : "Bukti transfer Anda sedang ditinjau Admin."));
   }
   return list;
@@ -237,7 +237,7 @@ function facts(showroom, vaState) {
     // VA baru untuk siklus ini mengganti subscription_payment_method, jadi
     // saat itu cara bayar terakhir tidak bisa dibaca dari sini.
     const newVa = vaState === "waiting" || vaState === "expired";
-    const method = showroom.subscription_payment_method === "midtrans" ? "Virtual Account" : "Transfer manual";
+    const method = showroom.subscription_payment_method === "midtrans" ? subscriptionMidtransMethod(showroom).name : "Transfer manual";
     rows.push(["circleCheck", "Pembayaran terakhir", newVa ? dayLabel(paidAt) : `${dayLabel(paidAt)} · ${method}`]);
   }
   rows.forEach(([icon, label, value]) => {
