@@ -11,6 +11,7 @@ import { pasangKorsel } from "./carousel.js";
 export function pasangInteraksi(akar) {
   const pembersih = [
     pasangReveal(akar),
+    pasangGambarHero(akar),
     pasangNavMenyusut(akar),
     pasangKorsel(akar),
     pasangTautanAnkor(akar),
@@ -53,6 +54,48 @@ function pasangReveal(akar) {
   simpul.forEach((n) => io.observe(n));
 
   return () => io.disconnect();
+}
+
+/**
+ * Gambar hero berlapis: ponsel diam dan mobil-mobil yang melayang.
+ *
+ * Wadahnya baru ditampilkan setelah semua lapisannya siap. Ponsel yang muncul
+ * duluan tanpa mobilnya memperlihatkan bekas tambalan di layar, tempat mobil
+ * itu semula menutupinya. Kalau ada gambar yang lambat sekali, wadahnya tetap
+ * dimunculkan setelah beberapa detik -- hero yang kosong lebih buruk.
+ *
+ * Selama hero tidak terlihat di layar, gerakannya dihentikan.
+ */
+function pasangGambarHero(akar) {
+  const wadah = akar.querySelector("[data-hero-gambar]");
+
+  if (!wadah) {
+    return () => {};
+  }
+
+  let aktif = true;
+  const tampilkan = () => {
+    if (aktif) {
+      wadah.classList.add("ck-hero__gambar--siap");
+    }
+  };
+  const lapisan = Array.from(wadah.querySelectorAll("img"));
+  Promise.all(lapisan.map((g) => g.decode?.().catch(() => {}))).then(tampilkan);
+  const cadangan = setTimeout(tampilkan, 5000);
+
+  let io = null;
+  if (typeof IntersectionObserver === "function") {
+    io = new IntersectionObserver(([e]) => {
+      wadah.classList.toggle("ck-hero__gambar--diam", !e.isIntersecting);
+    });
+    io.observe(wadah);
+  }
+
+  return () => {
+    aktif = false;
+    clearTimeout(cadangan);
+    io?.disconnect();
+  };
 }
 
 function urutanDalamInduk(simpul) {

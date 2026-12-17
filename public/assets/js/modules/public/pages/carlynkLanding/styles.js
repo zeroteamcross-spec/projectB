@@ -144,7 +144,49 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-hero__teks{display:grid;gap:22px;justify-items:start}
 #carlynk_landing_root .ck-hero__deskripsi{font-size:clamp(15px,1.25vw,18px);color:var(--ck-tinta);max-width:30em}
 #carlynk_landing_root .ck-hero__aksi{display:flex;flex-wrap:wrap;gap:14px}
-#carlynk_landing_root .ck-hero__gambar{width:100%;height:auto;filter:drop-shadow(0 30px 60px rgba(0,73,80,.16))}
+/* Gambar hero: ponsel diam, mobil melayang. Wadahnya baru tampil setelah
+   semua lapisan termuat (interactions.js) -- ponsel yang muncul duluan tanpa
+   mobil memperlihatkan bekas tambalan di layarnya. Bayangan dipasang per
+   lapisan, bukan pada wadah: filter pada wadah harus dihitung ulang setiap
+   frame selama isinya bergerak. */
+#carlynk_landing_root .ck-hero__gambar{
+  position:relative;width:100%;opacity:0;transform:translateY(18px);
+  transition:opacity .9s cubic-bezier(.22,.9,.28,1),transform .9s cubic-bezier(.22,.9,.28,1);
+}
+#carlynk_landing_root .ck-hero__gambar--siap{opacity:1;transform:none}
+#carlynk_landing_root .ck-hero__ponsel{display:block;width:100%;height:auto;filter:drop-shadow(0 30px 60px rgba(0,73,80,.16))}
+#carlynk_landing_root .ck-hero__mobil{
+  position:absolute;left:var(--ck-kiri);top:var(--ck-atas);width:var(--ck-lebar);will-change:transform;
+}
+#carlynk_landing_root .ck-hero__mobil img{display:block;width:100%;height:auto;filter:drop-shadow(0 16px 20px rgba(0,73,80,.14))}
+/* Kilap yang menyapu bodi mobil. Dibatasi bentuk mobilnya sendiri lewat
+   mask, jadi tidak pernah keluar ke latar. */
+#carlynk_landing_root .ck-hero__kilap{
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;
+  -webkit-mask:var(--ck-masker) center/100% 100% no-repeat;mask:var(--ck-masker) center/100% 100% no-repeat;
+}
+#carlynk_landing_root .ck-hero__kilap::before{
+  content:"";position:absolute;top:-10%;bottom:-10%;left:0;width:42%;transform:translateX(-110%);
+  background:linear-gradient(100deg,rgba(255,255,255,0) 22%,rgba(255,255,255,.42) 50%,rgba(255,255,255,0) 78%);
+}
+/* Tiap mobil punya irama sendiri: naik-turun dan miring berjalan dengan
+   lama yang berbeda, jadi gabungannya tidak terasa berulang. Geseran dalam
+   persen ukuran mobilnya sendiri, jadi ikut mengecil di layar kecil. */
+#carlynk_landing_root .ck-hero__mobil--suv{--ck-geser-x:-1.2%;--ck-geser-y:-6%;--ck-putar:-1deg;--ck-naik:6s;--ck-miring:7.4s;--ck-jeda:-.6s;--ck-jeda-kilap:1.4s}
+#carlynk_landing_root .ck-hero__mobil--sedan{--ck-geser-x:1%;--ck-geser-y:-6%;--ck-putar:.9deg;--ck-naik:7s;--ck-miring:8.2s;--ck-jeda:-3.1s;--ck-jeda-kilap:4.4s}
+#carlynk_landing_root .ck-hero__mobil--hatchback{--ck-geser-x:-1.4%;--ck-geser-y:-8%;--ck-putar:-1.2deg;--ck-naik:5.4s;--ck-miring:6.6s;--ck-jeda:-1.8s;--ck-jeda-kilap:7.4s}
+#carlynk_landing_root .ck-hero__gambar--siap .ck-hero__mobil{
+  animation:ck-mobil-naik var(--ck-naik) ease-in-out var(--ck-jeda) infinite,ck-mobil-miring var(--ck-miring) ease-in-out var(--ck-jeda) infinite;
+}
+#carlynk_landing_root .ck-hero__gambar--siap .ck-hero__kilap::before{
+  animation:ck-mobil-kilap 9s cubic-bezier(.45,0,.25,1) var(--ck-jeda-kilap) infinite;
+}
+/* Hero di luar layar: geraknya dihentikan, tidak perlu menghabiskan baterai. */
+#carlynk_landing_root .ck-hero__gambar--diam .ck-hero__mobil,
+#carlynk_landing_root .ck-hero__gambar--diam .ck-hero__kilap::before{animation-play-state:paused}
+@keyframes ck-mobil-naik{0%,100%{translate:0 0}50%{translate:var(--ck-geser-x) var(--ck-geser-y)}}
+@keyframes ck-mobil-miring{0%,100%{rotate:0deg}50%{rotate:var(--ck-putar)}}
+@keyframes ck-mobil-kilap{0%{transform:translateX(-110%)}13%,100%{transform:translateX(250%)}}
 
 /* --- Bagian masalah --------------------------------------------------- */
 #carlynk_landing_root .ck-masalah{
@@ -374,6 +416,11 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
     animation-duration:.01ms !important;transition-duration:.01ms !important;
   }
   #carlynk_landing_root [data-reveal]{opacity:1;transform:none}
+  /* Animasi tanpa akhir tidak bisa sekadar dipercepat seperti di atas --
+     durasi .01ms yang diulang terus membuat mobilnya bergetar. Dimatikan. */
+  #carlynk_landing_root .ck-hero__gambar{transform:none}
+  #carlynk_landing_root .ck-hero__mobil,
+  #carlynk_landing_root .ck-hero__kilap::before{animation:none !important}
 }
 
 @media (max-width:1024px){

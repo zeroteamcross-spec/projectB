@@ -6,10 +6,10 @@
  * landing sebelumnya mencampur kopi, warna, dan struktur di dalam satu string
  * 30 KB, dan mengubah satu kata berarti menyisir tag.
  *
- * Satu-satunya atribut style di sini menitipkan alamat gambar latar sebagai
- * variabel --ck-latar, bukan sebagai background-image langsung. Deklarasi
- * inline mengalahkan stylesheet, jadi background-image inline membuat media
- * query tidak bisa mematikannya.
+ * Atribut style di sini hanya menitipkan variabel: alamat gambar latar
+ * sebagai --ck-latar (bukan background-image langsung) dan posisi lapisan
+ * mobil di hero. Deklarasi inline mengalahkan stylesheet, jadi properti
+ * inline membuat media query tidak bisa mematikannya; variabel tidak.
  */
 
 import { KONTEN } from "./content.js";
@@ -73,9 +73,31 @@ function hero({ daftar, demo }) {
         <a class="ck-tombol ck-tombol--abu" href="${demo}">${teks(h.tombolKedua)}</a>
       </div>
     </div>
-    <img class="ck-hero__gambar" src="${h.gambar}" alt="${teks(h.alt)}" width="894" height="745" fetchpriority="high">
+    ${gambarHero(h)}
   </div>
 </section>`;
+}
+
+/**
+ * Ponsel dan tiga mobil yang melayang (KONTEN.hero.gambar).
+ *
+ * Lapisannya disusun tepat di atas satu sama lain, jadi gambar diamnya sama
+ * dengan gambar utuh. Gerakannya seluruhnya di styles.js; kapan mulai dan
+ * kapan berhenti diatur interactions.js.
+ */
+function gambarHero(h) {
+  const g = h.gambar;
+  const persen = (nilai, total) => `${+((nilai / total) * 100).toFixed(3)}%`;
+  const mobil = g.mobil.map((m) => `
+      <span class="ck-hero__mobil ck-hero__mobil--${m.kunci}" style="--ck-kiri:${persen(m.x, g.lebar)};--ck-atas:${persen(m.y, g.tinggi)};--ck-lebar:${persen(m.lebar, g.lebar)};--ck-masker:url('${m.gambar}')">
+        <img src="${m.gambar}" alt="" width="${m.lebar}" height="${m.tinggi}">
+        <span class="ck-hero__kilap"></span>
+      </span>`).join("");
+
+  return `
+    <div class="ck-hero__gambar" role="img" aria-label="${teks(h.alt)}" data-hero-gambar>
+      <img class="ck-hero__ponsel" src="${g.ponsel}" alt="" width="${g.lebar}" height="${g.tinggi}" fetchpriority="high">${mobil}
+    </div>`;
 }
 
 function masalah() {

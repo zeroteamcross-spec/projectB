@@ -49,7 +49,21 @@ export const KONTEN = Object.freeze({
   hero: {
     judul: "Satu Platform untuk *Manajemen Showroom Mobil*",
     deskripsi: "Solusi terintegrasi untuk pengelolaan katalog mobil, jangkauan pembeli nasional, penerimaan booking fee dan sistem affiliate profesional, praktis dan hemat biaya.",
-    gambar: `${ASET}hero-showroom-digital.webp`,
+    // Gambar hero berlapis: ponsel diam, tiga mobil melayang sendiri-sendiri.
+    // Semuanya dipotong dari hero-showroom-digital.webp (894 x 745). x, y,
+    // lebar, dan tinggi tiap mobil adalah kotaknya di gambar utuh itu, jadi
+    // saat diam lapisan-lapisannya kembali menyusun gambar aslinya. Urutan
+    // daftar = urutan tumpukan: yang terakhir paling depan.
+    gambar: {
+      lebar: 894,
+      tinggi: 745,
+      ponsel: `${ASET}hero-ponsel.webp`,
+      mobil: [
+        { kunci: "suv", gambar: `${ASET}hero-mobil-suv.webp`, x: 251, y: 127, lebar: 390, tinggi: 194 },
+        { kunci: "sedan", gambar: `${ASET}hero-mobil-sedan.webp`, x: 0, y: 255, lebar: 456, tinggi: 164 },
+        { kunci: "hatchback", gambar: `${ASET}hero-mobil-hatchback.webp`, x: 202, y: 414, lebar: 399, tinggi: 170 },
+      ],
+    },
     alt: "Katalog mobil showroom tampil di layar ponsel",
     tombolUtama: "Buat Showroom Sekarang",
     tombolKedua: "Contoh Katalog",
