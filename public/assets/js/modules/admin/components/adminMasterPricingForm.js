@@ -89,10 +89,13 @@ export function AdminMasterPricingForm({
   const recommendedLabelHint = textNode("span", "text-[11px] font-medium leading-5 text-gray-500", "Tampil di kartu paket. Kosongkan untuk memakai label bawaan.");
   recommendedLabelHint.id = "admstpr_plan_recommended_label_hint";
   recommendedLabelField.input.setAttribute("aria-describedby", recommendedLabelHint.id);
-  recommendedLabelField.wrap.append(recommendedLabelHint);
-  recommendedLabelField.wrap.id = "admstpr_plan_recommended_label_field";
+  // Keterangan di luar <label>, supaya tidak ikut terbaca sebagai nama kolom.
+  const recommendedLabelBox = document.createElement("div");
+  recommendedLabelBox.id = "admstpr_plan_recommended_label_field";
+  recommendedLabelBox.className = "grid gap-1";
+  recommendedLabelBox.append(recommendedLabelField.wrap, recommendedLabelHint);
   const syncRecommendedLabel = () => {
-    recommendedLabelField.wrap.classList.toggle("hidden", !recommended.checked);
+    recommendedLabelBox.classList.toggle("hidden", !recommended.checked);
   };
   recommended.addEventListener("change", () => {
     syncRecommendedLabel();
@@ -103,7 +106,7 @@ export function AdminMasterPricingForm({
   syncRecommendedLabel();
   // Baris sendiri di bawah Status & centang, supaya centangnya tetap sejajar
   // dengan kolom Status.
-  recommendedLabelField.wrap.classList.add("md:col-span-2");
+  recommendedLabelBox.classList.add("md:col-span-2");
 
   // Pilihan "Boleh multi-cabang" disembunyikan dari form; nilai paket yang
   // sudah ada tetap disimpan apa adanya (lihat onSubmit di bawah).
@@ -158,7 +161,7 @@ export function AdminMasterPricingForm({
   column.id = "admstpr_form_fields_section";
   column.className = "grid min-w-0 gap-4";
   column.append(
-    bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap, recommendedLabelField.wrap)),
+    bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap, recommendedLabelBox)),
     bagian("admstpr_form_price_section", "money", "Harga & durasi", "Harga yang dibayar showroom untuk setiap periode langganan.", kisi(prices.originalWrap, prices.discountWrap, billingPeriod.wrap), billingOptions.wrap),
     bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
