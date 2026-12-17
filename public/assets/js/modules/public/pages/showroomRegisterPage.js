@@ -17,7 +17,7 @@ import { brandConfig } from "../../../theme/brandConfig.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
 import { EmailVerificationPanel } from "../../../ui/composites/emailVerificationPanel.js";
-import { openRegistrationEmailCodeDialog } from "../../../ui/composites/registrationEmailCodeDialog.js";
+import { closeRegistrationEmailCodeDialog, isRegistrationEmailCodeDialogOpen, openRegistrationEmailCodeDialog } from "../../../ui/composites/registrationEmailCodeDialog.js";
 import { registrationEmailService } from "../../auth/services/registrationEmailService.js";
 import { subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
@@ -148,9 +148,18 @@ export function ShowroomRegisterPage() {
     // emailVerification = { email, token, expiresAt } setelah kode dari email
     // cocok (tokennya ikut dikirim saat mendaftar dan hanya berlaku untuk
     // email itu), emailCode = { email, sent, resendAt, ttlMinutes } untuk kode
-    // terakhir yang diminta. Keduanya hanya di memori.
+    // terakhir yang diminta, emailDialogEmail = email yang popup kodenya
+    // masih terbuka (belum ditutup pengguna). Ketiganya, bersama isian
+    // formulir tanpa password, disimpan di tab ini (REGISTER_SESSION_KEY)
+    // supaya bertahan saat halaman dimuat ulang.
     emailVerification: null,
     emailCode: null,
+    emailDialogEmail: null,
+    // Pengecat kolom Email milik formulir yang sedang tampil, dipanggil
+    // popup kode setelah emailnya terverifikasi.
+    emailHooks: null,
+    // Isian formulir dipulihkan dari tab ini setelah dimuat ulang.
+    draftRestored: false,
     // Hasil cek email dan alamat halaman yang sudah didapat, supaya render
     // ulang tidak memeriksa nilai yang sama lagi.
     emailChecks: new Map(),
@@ -186,6 +195,8 @@ export function ShowroomRegisterPage() {
         delete state.draft.password_confirmation;
         state.emailVerification = null;
         state.emailCode = null;
+        state.emailDialogEmail = null;
+        forgetRegisterSession();
         // Email yang sudah diverifikasi lewat tombol "Verifikasi" langsung
         // mendapat sesi. Tanpa token itu (mis. halaman lama yang masih
         // terbuka), sesi baru ada setelah kode dari email dimasukkan (lihat
@@ -209,6 +220,7 @@ export function ShowroomRegisterPage() {
         // lagi, dan pesannya tampil di bawah kolom Email.
         if (error?.response?.meta?.email_verification_token_invalid) {
           state.emailVerification = null;
+          saveRegisterSession(state);
         }
         // "Validation failed" is the transport-level message; when the server
         // pinpointed fields, point the reader at those instead.
@@ -234,6 +246,7 @@ export function ShowroomRegisterPage() {
     },
     updateDraft(patch) {
       Object.assign(state.draft, patch);
+      saveRegisterSession(state);
     },
     async handleEmailConfirmed(context, user) {
       // Cookie sesi sudah dipasang server dan authStore sudah diisi, jadi
@@ -279,6 +292,7 @@ export function ShowroomRegisterPage() {
       state.planError = "";
       if (!state.registered) {
         replacePackageQuery(plan.name);
+        saveRegisterSession(state);
       }
       rerender(context);
       scrollToPageTop();
@@ -294,6 +308,7 @@ export function ShowroomRegisterPage() {
     },
     selectBillingOption(billingPeriod) {
       state.selectedBillingPeriod = billingPeriod;
+      saveRegisterSession(state);
     },
     toggleOtherPlans(context) {
       state.showOtherPlans = !state.showOtherPlans;
@@ -547,7 +562,13 @@ export function ShowroomRegisterPage() {
 
       state.cities = showroomCityOptions(locationMaster?.data?.cities ?? locationMaster?.cities ?? []);
 
+      // Isian yang belum dikirim kembali setelah halaman dimuat ulang.
+      restoreRegisterSession(state, matchingPlan);
+
       await resumeExistingRegistration(state);
+      if (state.registered) {
+        forgetRegisterSession();
+      }
     },
     mount(context) {
       root = document.createElement("div");
@@ -563,6 +584,10 @@ export function ShowroomRegisterPage() {
       state.midtransPanelWidget?.dispose?.();
       state.midtransPanelWidget = null;
       releaseVerificationPanel(state);
+      // Popup kode ikut ditutup, tetapi tidak dianggap ditutup pengguna:
+      // muncul lagi saat halaman ini dibuka lagi di tab yang sama.
+      closeRegistrationEmailCodeDialog();
+      state.emailHooks = null;
       root = null;
     },
   });
@@ -1326,20 +1351,36 @@ function registerPanel(state, actions, context) {
     },
   });
 
+  // Popup bisa hidup lebih lama dari formulir ini (render ulang), jadi ia
+  // mengubah state lalu memanggil pengecat formulir yang sedang tampil.
+  state.emailHooks = {
+    verified() {
+      clearFieldError(form, state, emailField);
+      paintEmail();
+      emailField.focus({ preventScroll: true });
+    },
+  };
   const openCodeDialog = (email, notice = "") => {
+    state.emailDialogEmail = email;
+    saveRegisterSession(state);
     openRegistrationEmailCodeDialog({
       email,
-      code: state.emailCode,
+      code: state.emailCode?.email === email ? state.emailCode : null,
       notice,
       onCodeSent: (code) => {
         state.emailCode = { email, ...code };
+        saveRegisterSession(state);
       },
       onVerified: ({ token, expiresAt }) => {
         state.emailVerification = { email, token, expiresAt };
         state.emailCode = null;
-        clearFieldError(form, state, emailField);
-        paintEmail();
-        emailField.focus({ preventScroll: true });
+        state.emailDialogEmail = null;
+        saveRegisterSession(state);
+        state.emailHooks?.verified();
+      },
+      onDismiss: () => {
+        state.emailDialogEmail = null;
+        saveRegisterSession(state);
       },
     });
   };
@@ -1369,6 +1410,7 @@ function registerPanel(state, actions, context) {
         resendAt: Date.now() + Math.max(0, Number(result.state?.resend_after_seconds) || 0) * 1000,
         ttlMinutes: Number(result.state?.code_ttl_minutes) || 30,
       };
+      saveRegisterSession(state);
       opened = true;
       if (normalizeEmail(emailField.value) === email) {
         openCodeDialog(email, result.state?.sent === false ? result.message : "");
@@ -1380,6 +1422,7 @@ function registerPanel(state, actions, context) {
       if (meta.code_sent && wait > 0) {
         // Kode sebelumnya (mis. sebelum halaman dimuat ulang) masih berlaku.
         state.emailCode = { email, sent: true, resendAt: Date.now() + wait * 1000, ttlMinutes: state.emailCode?.ttlMinutes || 30 };
+        saveRegisterSession(state);
         opened = normalizeEmail(emailField.value) === email;
         if (opened) {
           openCodeDialog(email);
@@ -1458,6 +1501,7 @@ function registerPanel(state, actions, context) {
       nameInput,
       withStatus(emailBlock, emailStatus),
       passwordRow,
+      ...passwordRestoreHint(state, passwordRow),
     ]),
     fieldGroup("Data showroom", [
       showroomNameInput,
@@ -1614,10 +1658,27 @@ function registerPanel(state, actions, context) {
   section.append(form);
 
   // Hasil pemeriksaan yang sudah ada tetap terlihat setelah render ulang.
-  emailCheck.restore();
-  slugCheck.restore();
-  if (!emailOutcome) {
+  // Isian yang dipulihkan setelah halaman dimuat ulang diperiksa lagi tanpa
+  // menunggu diketik ulang, supaya tombol "Verifikasi" langsung siap.
+  if (!emailCheck.restore()) {
     paintEmail();
+    if (normalizeEmail(emailField.value) && !emailVerifiedFor(state, emailField.value)) {
+      void emailCheck.recheck();
+    }
+  }
+  if (!slugCheck.restore() && normalizeSlug(slugField?.value)) {
+    void slugCheck.recheck();
+  }
+
+  // Popup kode yang belum ditutup pengguna muncul lagi (mis. setelah halaman
+  // dimuat ulang), selama emailnya masih sama dan belum terverifikasi.
+  if (state.emailDialogEmail && !isRegistrationEmailCodeDialogOpen()) {
+    if (normalizeEmail(emailField.value) === state.emailDialogEmail && !emailVerifiedFor(state, state.emailDialogEmail)) {
+      openCodeDialog(state.emailDialogEmail);
+    } else {
+      state.emailDialogEmail = null;
+      saveRegisterSession(state);
+    }
   }
   return section;
 
@@ -2761,6 +2822,118 @@ function rememberPendingPlan(state) {
   }
 }
 
+const REGISTER_SESSION_KEY = "pb.showroomRegister.form";
+const REGISTER_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+// Kolom yang disimpan saat halaman dimuat ulang. Password sengaja tidak
+// (keputusan pemilik produk 2026-12-17): diketik ulang setelah dimuat ulang.
+const REGISTER_SESSION_FIELDS = ["name", "email", "showroom_name", "showroom_slug", "city_name", "showroom_address", "showroom_phone_number", "terms"];
+const VERIFICATION_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+
+/**
+ * Isian Daftar Showroom yang belum dikirim, disimpan di sessionStorage: hanya
+ * tab ini, hilang saat tab ditutup, dan dihapus begitu pendaftaran berhasil.
+ * Isinya kolom REGISTER_SESSION_FIELDS, durasi paket, kode terakhir yang
+ * diminta (jeda kirim ulang), popup yang masih terbuka, dan token verifikasi
+ * email (berlaku 1 jam, hanya untuk email itu, sekali pakai).
+ */
+function saveRegisterSession(state) {
+  if (state.registered) {
+    return;
+  }
+  try {
+    window.sessionStorage?.setItem(REGISTER_SESSION_KEY, JSON.stringify({
+      v: 1,
+      saved_at: Date.now(),
+      draft: registerSessionDraft(state.draft),
+      plan_name: selectedPlan(state)?.name ?? null,
+      billing_period: state.selectedBillingPeriod ?? null,
+      email_code: state.emailCode ?? null,
+      email_dialog: state.emailDialogEmail ?? null,
+      email_verification: state.emailVerification ?? null,
+    }));
+  } catch {
+    // Penyimpanan browser tidak tersedia: isian hanya bertahan sampai dimuat ulang.
+  }
+}
+
+function restoreRegisterSession(state, plan) {
+  let saved = null;
+  try {
+    saved = JSON.parse(window.sessionStorage?.getItem(REGISTER_SESSION_KEY) ?? "null");
+  } catch {
+    saved = null;
+  }
+  if (!saved || saved.v !== 1 || !(Date.now() - Number(saved.saved_at) < REGISTER_SESSION_MAX_AGE_MS)) {
+    forgetRegisterSession();
+    return;
+  }
+
+  const draft = registerSessionDraft(saved.draft);
+  if (Object.values(draft).some(Boolean)) {
+    state.draft = { ...state.draft, ...draft };
+    state.draftRestored = true;
+  }
+  if (plan && saved.plan_name === plan.name && typeof saved.billing_period === "string") {
+    state.selectedBillingPeriod = findPlanBillingOption(plan, saved.billing_period)?.billing_period ?? null;
+  }
+
+  const code = saved.email_code;
+  if (code && typeof code.email === "string" && Number.isFinite(Number(code.resendAt))) {
+    state.emailCode = {
+      email: normalizeEmail(code.email),
+      sent: code.sent !== false,
+      resendAt: Number(code.resendAt),
+      ttlMinutes: Number(code.ttlMinutes) || 30,
+    };
+  }
+  const verification = saved.email_verification;
+  if (verification && typeof verification.email === "string"
+    && VERIFICATION_TOKEN_PATTERN.test(String(verification.token ?? ""))
+    && Number(verification.expiresAt) > Date.now()) {
+    state.emailVerification = {
+      email: normalizeEmail(verification.email),
+      token: verification.token,
+      expiresAt: Number(verification.expiresAt),
+    };
+  }
+  state.emailDialogEmail = typeof saved.email_dialog === "string" ? normalizeEmail(saved.email_dialog) : null;
+}
+
+function forgetRegisterSession() {
+  try {
+    window.sessionStorage?.removeItem(REGISTER_SESSION_KEY);
+  } catch {
+    // Tidak ada yang perlu dibersihkan.
+  }
+}
+
+function registerSessionDraft(draft) {
+  const source = draft && typeof draft === "object" ? draft : {};
+  return Object.fromEntries(REGISTER_SESSION_FIELDS
+    .filter((key) => typeof source[key] === "string")
+    .map((key) => [key, source[key].slice(0, 500)]));
+}
+
+/** Setelah dimuat ulang: password memang tidak disimpan, jadi minta diketik ulang. */
+function passwordRestoreHint(state, passwordRow) {
+  if (!state.draftRestored || state.draft.password) {
+    return [];
+  }
+  const hint = document.createElement("p");
+  hint.id = "shr_register_password_restore_hint";
+  hint.className = "flex items-center gap-1.5 text-[11px] font-semibold leading-5 text-amber-700";
+  hint.append(
+    createIcon("info", { className: "block h-3.5 w-3.5 shrink-0 leading-none" }),
+    document.createTextNode("Demi keamanan, password tidak ikut disimpan. Ketik ulang password Anda."),
+  );
+  passwordRow.addEventListener("input", () => {
+    if (passwordRow.querySelector("input")?.value) {
+      hint.remove();
+    }
+  });
+  return [hint];
+}
+
 function readPendingPlan() {
   try {
     const saved = JSON.parse(window.localStorage?.getItem(PENDING_PLAN_KEY) ?? "null");
@@ -2881,11 +3054,16 @@ function createLiveCheck({ input, cache, normalize, validate, request, interpret
 
   return {
     check: () => evaluate({ typing: false }),
+    // Seperti saat diketik: isian yang belum lengkap tidak diberi pesan salah.
+    recheck: () => evaluate({ typing: true }),
+    /** Menggambar hasil yang sudah ada; false bila belum pernah diperiksa. */
     restore() {
       const value = normalize(input?.value);
       if (value && cache.has(value) && !validate(value, { typing: false })) {
         paint(cache.get(value));
+        return true;
       }
+      return false;
     },
   };
 }

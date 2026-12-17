@@ -1,5 +1,6 @@
 import { Button } from "../primitives/button.js";
 import { closeModal, openModal } from "../primitives/modal.js";
+import { appStore } from "../../state/store.js";
 import { ensureEmailVerificationStyles } from "./emailVerificationPanel.js";
 import { registrationEmailService } from "../../modules/auth/services/registrationEmailService.js";
 
@@ -11,8 +12,12 @@ const MODAL_KEY = "registration-email-code";
  * angka yang baru dikirim ke email, atau meminta kode baru setelah jedanya.
  *
  * Kodenya tidak pernah ada di halaman; yang kembali dari server hanya token
- * verifikasi, dan token itu diserahkan ke onVerified (disimpan di memori
- * halaman, tidak di localStorage).
+ * verifikasi, dan token itu diserahkan ke onVerified.
+ *
+ * Popup ini hanya tertutup oleh pengguna (tombol Tutup, Escape, klik di luar)
+ * -- itu yang memanggil onDismiss -- atau setelah kodenya cocok. Halaman
+ * pendaftaran membukanya lagi setelah dimuat ulang selama onDismiss belum
+ * terpanggil.
  *
  * @param {{
  *   email: string,
@@ -20,9 +25,10 @@ const MODAL_KEY = "registration-email-code";
  *   notice?: string,
  *   onVerified(result: { email: string, token: string, expiresAt: number }): void,
  *   onCodeSent?(code: { sent: boolean, resendAt: number, ttlMinutes: number }): void,
+ *   onDismiss?(): void,
  * }} options
  */
-export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVerified, onCodeSent = null }) {
+export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVerified, onCodeSent = null, onDismiss = null }) {
   ensureEmailVerificationStyles();
 
   const local = {
@@ -92,13 +98,12 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
   const status = note("shr_register_email_code_status", "ok");
   status.setAttribute("role", "status");
 
-  const resendButton = document.createElement("button");
+  // Kirim ulang: tombol biasa, mati selama jeda 1 menit dengan hitung mundur.
+  const resendButton = Button({ label: "Kirim ulang kode", variant: "netral", onClick: () => void resend() });
   resendButton.id = "shr_register_email_code_resend_button";
-  resendButton.type = "button";
-  resendButton.className = "pbev-link";
-  resendButton.addEventListener("click", () => void resend());
+  resendButton.classList.add("w-full");
 
-  section.append(intro, warning, form, status, hint, resendButton);
+  section.append(intro, warning, form, resendButton, status, hint);
 
   openModal(section, {
     key: MODAL_KEY,
@@ -107,7 +112,10 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     size: "md",
     panelId: "shr_register_email_code_modal",
     closeButtonId: "shr_register_email_code_close_button",
-    onClose: () => dispose(),
+    onClose: () => {
+      dispose();
+      onDismiss?.();
+    },
   });
 
   paint();
@@ -149,8 +157,13 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     const wait = Math.ceil((local.resendAt - Date.now()) / 1000);
     if (wait > 0) {
       resendButton.disabled = true;
-      resendButton.textContent = `Kirim ulang dalam ${waitLabel(wait)}`;
-      timer = window.setTimeout(paintResend, 1000);
+      resendButton.textContent = `Kirim ulang kode (${waitLabel(wait)})`;
+      // Berhenti sendiri bila popupnya sudah dilepas dari halaman.
+      timer = window.setTimeout(() => {
+        if (section.isConnected) {
+          paintResend();
+        }
+      }, 1000);
       return;
     }
     resendButton.disabled = local.busy !== "";
@@ -238,6 +251,21 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     closed = true;
     window.clearTimeout(timer);
     timer = 0;
+  }
+}
+
+/** Popup kode verifikasi email pendaftaran sedang terbuka. */
+export function isRegistrationEmailCodeDialogOpen() {
+  return appStore.get("ui.modal", null)?.key === MODAL_KEY;
+}
+
+/**
+ * Menutup popup tanpa menganggapnya ditutup pengguna (mis. halaman
+ * pendaftaran ditinggalkan), jadi popupnya muncul lagi saat halaman dibuka.
+ */
+export function closeRegistrationEmailCodeDialog() {
+  if (isRegistrationEmailCodeDialogOpen()) {
+    closeModal({ notify: false });
   }
 }
 
