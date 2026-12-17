@@ -52,7 +52,8 @@ export class AppShell {
       this.mobileBackdropNode = this.mobileBackdrop();
       this.mobileSidebarNode = this.mobileDrawer();
       this.mobileToggleNode = this.mobileToggle();
-      this.root.append(this.backgroundVideoNode, this.sidebarNode, this.main(), this.mobileBackdropNode, this.mobileSidebarNode, this.mobileToggleNode);
+      // Tombol menu mobile ada di header (pojok kiri atas), lihat main().
+      this.root.append(this.backgroundVideoNode, this.sidebarNode, this.main(), this.mobileBackdropNode, this.mobileSidebarNode);
       this.disposeSellerHeaderColor = createSellerHeaderColorSync(this.store);
       this.unsubscribe = this.store?.subscribe?.(() => {
         this.syncBuyerShell();
@@ -73,7 +74,7 @@ export class AppShell {
     const main = document.createElement("main");
     main.className = `${tw.layout.main} ${tw.layout.contentBackdrop}`;
     this.mainNode = main;
-    this.headerNode = header(this.store);
+    this.headerNode = header(this.store, { leading: this.mobileToggleNode });
     main.append(this.headerNode, this.bannerHost, this.alertHost, this.content);
     this.observeHeaderHeight();
     return main;
@@ -201,6 +202,9 @@ export class AppShell {
     const backdrop = document.createElement("div");
     backdrop.className = "pointer-events-none fixed inset-0 z-[70] hidden bg-[var(--pb-overlay)] backdrop-blur-sm md:hidden";
     backdrop.setAttribute("aria-hidden", "true");
+    // Ketuk area gelap di luar menu untuk menutupnya, seperti menu mobile
+    // pada umumnya. Selagi menu tertutup lapisan ini pointer-events-none.
+    backdrop.addEventListener("click", () => uiStore.closeSidebar());
     return backdrop;
   }
 
@@ -218,11 +222,17 @@ export class AppShell {
     return drawer;
   }
 
+  /**
+   * Tombol menu (☰) di pojok kiri atas header, hanya di bawah md -- mulai md
+   * sidebar selalu tampil. Warnanya mengikuti teks header (text-current),
+   * jadi tetap terbaca di atas warna header showroom yang gelap.
+   */
   mobileToggle() {
     const button = document.createElement("button");
     button.id = "global_mobile_sidebar_toggle_button";
     button.type = "button";
-    button.className = "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-[90] hidden h-14 w-14 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--pb-brand-primary)_36%,white)] bg-[linear-gradient(135deg,var(--pb-btn-primary-from),var(--pb-btn-primary-to))] text-white shadow-[var(--pb-shadow-elevated)] transition hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] md:hidden";
+    button.className = "-ml-2 hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl text-current transition hover:bg-black/5 focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] md:hidden";
+    button.setAttribute("aria-controls", "global_mobile_sidebar_drawer");
     button.setAttribute("aria-label", "Buka sidebar");
     button.title = "Buka sidebar";
     button.addEventListener("click", () => uiStore.toggleSidebar());
@@ -245,23 +255,24 @@ export class AppShell {
     const role = routeRole && routeRole !== "public" ? routeRole : activeRole;
     const hasSidebarShell = this.hasSidebarShell(role, path);
     const open = hasSidebarShell && Boolean(this.store?.get("ui.sidebarOpen", false));
-    // FAB ini z-[90], lebih tinggi dari overlay modal (z-[80] -- lihat
-    // tw.modal.root), jadi kalau tetap tampil saat modal terbuka dia
-    // menutupi (dan mencuri klik dari) tombol apa pun di modal yang
-    // kebetulan jatuh di pojok kanan bawah layar, mis. "Approve user" di
-    // Approval Queue. Modal juga sudah punya tombol close sendiri, jadi
-    // tidak ada gunanya FAB ini tetap terlihat selagi modal terbuka.
-    const modalOpen = Boolean(this.store?.get("ui.modal", null));
-    const showToggle = hasSidebarShell && !modalOpen;
+    // Tombolnya di header (z-[79]), di bawah overlay modal (z-[80]), jadi
+    // tidak perlu disembunyikan saat modal terbuka -- menyembunyikannya
+    // malah menggeser logo.
+    const showToggle = hasSidebarShell;
 
     this.mobileToggleNode.classList.toggle("hidden", !showToggle);
     this.mobileToggleNode.classList.toggle("flex", showToggle);
     this.mobileToggleNode.setAttribute("aria-expanded", open ? "true" : "false");
     this.mobileToggleNode.setAttribute("aria-label", open ? "Tutup sidebar" : "Buka sidebar");
     this.mobileToggleNode.title = open ? "Tutup sidebar" : "Buka sidebar";
-    this.mobileToggleNode.replaceChildren(createIcon(open ? "circleXmark" : "bars", { className: "block h-5 w-5 leading-none" }));
+    // Selagi menu terbuka, drawer menutupi tombol ini; menu ditutup lewat
+    // tombol X di drawer atau dengan mengetuk area gelap di luarnya.
+    if (!this.mobileToggleNode.firstChild) {
+      this.mobileToggleNode.append(createIcon("bars", { className: "block h-5 w-5 leading-none" }));
+    }
 
     this.mobileBackdropNode.classList.toggle("hidden", !open);
+    this.mobileBackdropNode.classList.toggle("pointer-events-none", !open);
     this.mobileSidebarNode.classList.toggle("hidden", !open);
     this.mobileSidebarNode.setAttribute("aria-hidden", open ? "false" : "true");
   }

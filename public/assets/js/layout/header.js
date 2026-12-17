@@ -11,7 +11,12 @@ import { navigateTo } from "../core/router.js";
 import { sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
 import { attachProfileMenu } from "./profileMenu.js";
 
-export function header(store) {
+/**
+ * @param {object} [options]
+ * @param {HTMLElement|null} [options.leading] Tombol yang ditaruh paling kiri,
+ *   sebelum logo -- tombol menu (☰) versi mobile dari appShell.
+ */
+export function header(store, { leading = null } = {}) {
   const node = document.createElement("header");
   node.className = `${tw.layout.header} relative z-[79] overflow-visible shrink-0`;
   applyDesignHook(node, "shell.app.header");
@@ -78,7 +83,7 @@ export function header(store) {
 
   const unsubscribe = store?.subscribe?.(sync) ?? null;
 
-  topRow.append(titleWrap, actions);
+  topRow.append(...(leading ? [leading] : []), titleWrap, actions);
   node.append(topRow, bannerHost);
   node.dispose = () => {
     notificationBell.dispose?.();
