@@ -130,24 +130,78 @@ function kenapa() {
 
   return `
 <section class="ck-kenapa">
-  <div class="ck-kenapa__hias" aria-hidden="true">
-    <div class="ck-kenapa__busur"></div>
-    <div class="ck-kenapa__kotak"></div>
-  </div>
-  <div class="ck-lajur ck-kenapa__kisi">
-    <div class="ck-kenapa__kiri">
-      <h2 data-reveal>${teks(k.judul)}</h2>
-      <img class="ck-kenapa__foto" src="${k.gambar}" alt="${teks(k.alt)}" loading="lazy" width="1000" height="1568">
-    </div>
-    <ul class="ck-kenapa__poin">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="ck_kenapa_emas" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f1ddb1"/>
+        <stop offset="1" stop-color="#a6875a"/>
+      </linearGradient>
+      <linearGradient id="ck_kenapa_teal" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#8fe1e6"/>
+        <stop offset="1" stop-color="#21808a"/>
+      </linearGradient>
+    </defs>
+  </svg>
+  <div class="ck-lajur">
+    <h2 data-reveal>${judul(k.judul)}</h2>
+    <span class="ck-kenapa__garis" aria-hidden="true" data-reveal></span>
+    <ul class="ck-kenapa__kisi">
       ${k.poin.map((poin) => `
-      <li data-reveal>
-        <h3>${teks(poin.judul)}</h3>
-        <p>${teks(poin.deskripsi)}</p>
+      <li class="ck-kenapa__kartu" data-reveal>
+        <span class="ck-kenapa__ikon" aria-hidden="true">${ikonKenapa(poin.ikon)}</span>
+        <div>
+          <h3>${teks(poin.judul)}</h3>
+          <p>${teks(poin.deskripsi)}</p>
+        </div>
       </li>`).join("")}
     </ul>
   </div>
 </section>`;
+}
+
+/**
+ * Ikon dua warna (emas + teal) untuk kartu "Kenapa Harus Carlynk.id?".
+ * Gradiennya didefinisikan sekali di awal bagian itu.
+ */
+const IKON_KENAPA = {
+  kilat: `
+    <circle cx="24" cy="24" r="16.5" fill="url(#ck_kenapa_teal)"/>
+    <path d="M27 8.5L14.5 27h9.2l-2.6 12.5L34 20.6h-9.6z" fill="url(#ck_kenapa_emas)" stroke="#6f5530" stroke-width=".9" stroke-linejoin="round"/>`,
+  palet: `
+    <path d="M24 7C14.3 7 7 14.4 7 23.6 7 32.7 14.1 40 23.2 40c2.9 0 3.9-2 2.9-4.2-1.1-2.4.6-4.5 3.1-4.5h3.9c4.4 0 7.9-3.4 7.9-7.8C41 14.3 33.4 7 24 7z" fill="url(#ck_kenapa_emas)" stroke="#6f5530" stroke-width=".9"/>
+    <circle cx="15.5" cy="23.5" r="3.2" fill="url(#ck_kenapa_teal)"/>
+    <circle cx="19.8" cy="15.4" r="3.2" fill="#f8f4ea"/>
+    <circle cx="28.6" cy="14.6" r="3.2" fill="#1d5f66"/>
+    <circle cx="34" cy="21.8" r="3.2" fill="url(#ck_kenapa_teal)"/>`,
+  bookingFee: `
+    <rect x="5" y="11" width="31" height="22" rx="4" fill="url(#ck_kenapa_emas)" stroke="#6f5530" stroke-width=".9"/>
+    <rect x="5" y="16.5" width="31" height="4.2" fill="#6f5530" opacity=".55"/>
+    <rect x="9.5" y="25" width="10" height="3.2" rx="1.6" fill="#fff" opacity=".75"/>
+    <circle cx="34.5" cy="32.5" r="9" fill="url(#ck_kenapa_teal)" stroke="#0f3033" stroke-width="1.6"/>
+    <path d="M30.4 32.7l2.8 2.8 5.3-5.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  tim: `
+    <circle cx="11.5" cy="18.5" r="4.6" fill="url(#ck_kenapa_teal)"/>
+    <path d="M3.5 35c0-5.4 3.6-9 8-9s8 3.6 8 9z" fill="url(#ck_kenapa_teal)"/>
+    <circle cx="36.5" cy="18.5" r="4.6" fill="url(#ck_kenapa_teal)"/>
+    <path d="M28.5 35c0-5.4 3.6-9 8-9s8 3.6 8 9z" fill="url(#ck_kenapa_teal)"/>
+    <circle cx="24" cy="15" r="6.2" fill="url(#ck_kenapa_emas)" stroke="#0f3033" stroke-width="1.4"/>
+    <path d="M12.5 39c0-7.2 5.1-12 11.5-12s11.5 4.8 11.5 12z" fill="url(#ck_kenapa_emas)" stroke="#0f3033" stroke-width="1.4" stroke-linejoin="round"/>`,
+  ponsel: `
+    <rect x="12.5" y="4.5" width="23" height="39" rx="5.5" fill="url(#ck_kenapa_emas)" stroke="#6f5530" stroke-width=".9"/>
+    <rect x="15.5" y="9.5" width="17" height="27" rx="2.6" fill="url(#ck_kenapa_teal)"/>
+    <rect x="21" y="6.4" width="6" height="1.5" rx=".75" fill="#6f5530"/>
+    <circle cx="24" cy="40" r="1.5" fill="#6f5530"/>
+    <circle cx="20.6" cy="20" r="1.7" fill="#0f3033"/>
+    <circle cx="27.4" cy="20" r="1.7" fill="#0f3033"/>
+    <path d="M19.4 25.4c2.9 3.2 6.3 3.2 9.2 0" fill="none" stroke="#0f3033" stroke-width="2" stroke-linecap="round"/>`,
+  lapisan: `
+    <path d="M5.5 32L24 24.5 42.5 32 24 39.5z" fill="url(#ck_kenapa_emas)" opacity=".8" stroke="#0f3033" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M5.5 24L24 16.5 42.5 24 24 31.5z" fill="url(#ck_kenapa_teal)" stroke="#0f3033" stroke-width="1.2" stroke-linejoin="round"/>
+    <path d="M5.5 16L24 8.5 42.5 16 24 23.5z" fill="url(#ck_kenapa_emas)" stroke="#0f3033" stroke-width="1.2" stroke-linejoin="round"/>`,
+};
+
+function ikonKenapa(nama) {
+  return `<svg viewBox="3 3 42 42" focusable="false">${IKON_KENAPA[nama] ?? ""}</svg>`;
 }
 
 function testimoni() {

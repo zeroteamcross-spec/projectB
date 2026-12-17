@@ -26,6 +26,9 @@ const ID_PRAKONEKSI = "carlynk_landing_font_preconnect";
 const URL_FONT = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap";
 const HOST_FONT = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
 
+// Motif bintang samar di latar "Kenapa Harus Carlynk.id?" (satu ubin 74 px).
+const POLA_BINTANG = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="74" height="74" viewBox="0 0 74 74"><g fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="1.2"><rect x="24" y="24" width="26" height="26"/><rect x="24" y="24" width="26" height="26" transform="rotate(45 37 37)"/><circle cx="37" cy="37" r="7"/></g></svg>')}")`;
+
 const CSS = `
 #carlynk_landing_root{
   --ck-teal:#004950;
@@ -187,36 +190,42 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-fitur__kartu p{margin-top:6px;font-size:clamp(14.5px,1.15vw,17px);color:var(--ck-tinta)}
 
 /* --- Kenapa Carlynk ----------------------------------------------------
-   Blob dan kotak teal di sisi kiri digambar di sini, bukan diambil dari
-   desain: di PDF bentuk-bentuk itu menempel jadi satu bitmap dengan orangnya. */
-#carlynk_landing_root .ck-kenapa{position:relative;overflow:hidden;background:var(--ck-langit-1);padding:clamp(40px,5vw,64px) 0 0}
+   Latar teal gelap bermotif bintang samar yang memudar ke bawah, judul di
+   tengah dengan garis emas pendek, lalu enam kartu gelap dua lajur. */
+#carlynk_landing_root .ck-kenapa{
+  position:relative;overflow:hidden;isolation:isolate;color:#fff;
+  background:linear-gradient(180deg,#22646a 0%,#174a4f 48%,#0e2e32 100%);
+  padding:clamp(56px,7vw,96px) 0 clamp(64px,8vw,112px);
+}
+#carlynk_landing_root .ck-kenapa::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:${POLA_BINTANG} center top/74px 74px repeat;
+  -webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 45%,transparent 85%);
+  mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 45%,transparent 85%);
+}
+#carlynk_landing_root .ck-kenapa h2{color:#fff;text-align:center}
+#carlynk_landing_root .ck-kenapa__garis{
+  display:block;width:48px;height:3px;border-radius:3px;margin:18px auto 0;
+  background:linear-gradient(90deg,#b08c55,#e2c48e,#b08c55);
+}
 #carlynk_landing_root .ck-kenapa__kisi{
-  position:relative;z-index:2;display:grid;
-  grid-template-columns:minmax(0,.46fr) minmax(0,.54fr);
-  gap:clamp(20px,3vw,44px);align-items:end;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;
+  max-width:900px;margin:clamp(36px,4.5vw,58px) auto 0;padding:0;
 }
-/* Judulnya duduk di pojok kiri-atas lajur dan orangnya di sebelah kanannya,
-   persis seperti desain. Ditumpuk lewat position:absolute, bukan didorong
-   dengan margin, supaya tinggi lajur tetap ditentukan fotonya saja. */
-#carlynk_landing_root .ck-kenapa__kiri{position:relative}
-#carlynk_landing_root .ck-kenapa__kiri h2{position:absolute;top:0;left:0;z-index:2;max-width:5.4em}
-#carlynk_landing_root .ck-kenapa__foto{width:100%;height:auto;display:block}
-#carlynk_landing_root .ck-kenapa__poin{display:grid;gap:16px;padding-bottom:clamp(28px,4vw,56px)}
-#carlynk_landing_root .ck-kenapa__poin li{
-  list-style:none;background:var(--ck-kartu);border:1px solid var(--ck-garis);
-  border-radius:14px;padding:18px 22px;box-shadow:0 10px 26px rgba(0,73,80,.04);
+#carlynk_landing_root .ck-kenapa__kartu{
+  list-style:none;display:flex;gap:18px;align-items:flex-start;
+  padding:26px 26px 28px;border-radius:16px;
+  background:rgba(6,26,29,.42);border:1px solid rgba(255,255,255,.09);
+  box-shadow:0 14px 34px rgba(0,0,0,.12);
 }
-#carlynk_landing_root .ck-kenapa__poin p{margin-top:5px;font-size:clamp(14px,1.1vw,16.5px);color:var(--ck-tinta)}
-#carlynk_landing_root .ck-kenapa__hias{position:absolute;left:0;bottom:0;z-index:1;pointer-events:none}
-#carlynk_landing_root .ck-kenapa__busur{
-  width:clamp(220px,26vw,420px);aspect-ratio:1;border-radius:50%;
-  border:clamp(30px,3.4vw,54px) solid var(--ck-teal);
-  transform:translate(-42%,34%);
+#carlynk_landing_root .ck-kenapa__ikon{
+  flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:14px;
+  background:linear-gradient(150deg,rgba(255,255,255,.1),rgba(255,255,255,.02));
+  border:1px solid rgba(214,188,138,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
 }
-#carlynk_landing_root .ck-kenapa__kotak{
-  position:absolute;left:clamp(96px,11vw,176px);bottom:0;
-  width:clamp(52px,6vw,96px);aspect-ratio:1;background:var(--ck-teal);
-}
+#carlynk_landing_root .ck-kenapa__ikon svg{display:block;width:44px;height:44px}
+#carlynk_landing_root .ck-kenapa__kartu h3{color:#fff;font-size:clamp(17px,1.45vw,20px);font-weight:800;line-height:1.25}
+#carlynk_landing_root .ck-kenapa__kartu p{margin-top:7px;font-size:clamp(13.5px,1.05vw,15px);line-height:1.55;color:rgba(255,255,255,.74)}
 
 /* --- Testimoni -------------------------------------------------------- */
 #carlynk_landing_root .ck-testimoni{position:relative;overflow:hidden;background:var(--ck-langit-1);padding:clamp(48px,6vw,80px) 0}
@@ -371,13 +380,6 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root{--ck-nav:88px;--ck-nav-kecil:70px}
   #carlynk_landing_root .ck-hero__kisi{grid-template-columns:1fr;gap:28px}
   #carlynk_landing_root .ck-hero__gambar{max-width:540px;margin:0 auto}
-  #carlynk_landing_root .ck-kenapa__kisi{grid-template-columns:1fr;align-items:start}
-  /* Di layar sempit tidak ada ruang kosong di samping orangnya, jadi judulnya
-     kembali mengalir di atas foto. */
-  #carlynk_landing_root .ck-kenapa__kiri{display:grid;gap:16px}
-  #carlynk_landing_root .ck-kenapa__kiri h2{position:static;max-width:none}
-  #carlynk_landing_root .ck-kenapa__foto{max-width:420px;margin:0 auto}
-  #carlynk_landing_root .ck-kenapa__poin{padding-bottom:36px}
   #carlynk_landing_root .ck-footer__kisi{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 }
 
@@ -399,6 +401,10 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-masalah__kartu{min-height:190px}
   #carlynk_landing_root .ck-masalah__kartu p{max-width:58%;padding:22px 20px}
   #carlynk_landing_root .ck-fitur__kartu{gap:16px;padding:18px}
+  #carlynk_landing_root .ck-kenapa__kisi{grid-template-columns:1fr;gap:14px}
+  #carlynk_landing_root .ck-kenapa__kartu{gap:14px;padding:18px}
+  #carlynk_landing_root .ck-kenapa__ikon{width:50px;height:50px;border-radius:12px}
+  #carlynk_landing_root .ck-kenapa__ikon svg{width:39px;height:39px}
   #carlynk_landing_root .ck-hero__aksi .ck-tombol{flex:1 1 auto}
   #carlynk_landing_root .ck-footer__kisi{grid-template-columns:1fr;text-align:left}
   #carlynk_landing_root .ck-korsel__panah{display:none}

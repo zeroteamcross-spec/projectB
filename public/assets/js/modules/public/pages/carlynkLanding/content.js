@@ -94,22 +94,39 @@ export const KONTEN = Object.freeze({
     ],
   },
 
+  // Kunci "ikon" menunjuk gambar di IKON_KENAPA (markup.js).
   kenapa: {
-    judul: "Kenapa Harus Carlynk?",
-    gambar: `${ASET}kenapa-carlynk-orang.webp`,
-    alt: "Pemilik showroom menunjukkan halaman Carlynk di ponsel",
+    judul: "Kenapa Harus Carlynk.id?",
     poin: [
       {
-        judul: "Tanpa Perlu Coding / Keahlian IT",
-        deskripsi: "Siapa pun bisa mengoperasikannya, upload unit semudah bikin status di media sosial.",
+        ikon: "kilat",
+        judul: "Instan Setup",
+        deskripsi: "Bangun showroom digital profesional dan tampilkan katalog unit dalam hitungan menit.",
       },
       {
-        judul: "Website Mobile-Friendly",
-        deskripsi: "Didesain khusus agar nyaman dibuka di HP pembeli dengan koneksi apa saja.",
+        ikon: "palet",
+        judul: "Custom Branding",
+        deskripsi: "Tampilkan logo, warna dan tautan khusus agar showroom digital sepenuhnya mencerminkan identitas bisnis Anda.",
       },
       {
-        judul: "Transaksi Transparan",
-        deskripsi: "Meningkatkan kepercayaan (trust rate) pembeli luar kota untuk bertransaksi.",
+        ikon: "bookingFee",
+        judul: "Auto Booking Fee",
+        deskripsi: "Terima tanda jadi (booking fee) secara otomatis, aman dan langsung tercatat di sistem.",
+      },
+      {
+        ikon: "tim",
+        judul: "Marketing & Affiliate",
+        deskripsi: "Kelola tim marketing dan jaringan affiliate untuk memperluas jangkauan serta mempercepat penjualan unit.",
+      },
+      {
+        ikon: "ponsel",
+        judul: "User Friendly",
+        deskripsi: "Interface modern dan praktis, mudah digunakan oleh admin showroom maupun calon pembeli.",
+      },
+      {
+        ikon: "lapisan",
+        judul: "All-in-One Solution",
+        deskripsi: "Menyediakan seluruh kebutuhan showroom mobil dalam satu platform terintegrasi.",
       },
     ],
   },
