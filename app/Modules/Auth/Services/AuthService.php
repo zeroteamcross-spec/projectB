@@ -12,6 +12,7 @@ use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Email\Services\ShowroomRegistrationEmailService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
+use App\Modules\Showrooms\Support\SellerRegistration;
 use App\Modules\Showrooms\Services\SystemRouteSlugRegistry;
 use DateInterval;
 use DateTimeImmutable;
@@ -764,7 +765,7 @@ class AuthService
             return [];
         }
 
-        return [
+        $serialized = [
             'id' => (int) $user['id'],
             'role' => $user['role'],
             'name' => $user['name'] ?? null,
@@ -783,6 +784,15 @@ class AuthService
                 ? (int) $user['staff_showroom_id']
                 : null,
         ];
+
+        // Hanya pemilik showroom: pendaftaran selesai = disetujui dan sudah
+        // pernah membayar paket. Belum selesai = hanya Daftar Showroom.
+        if (($user['role'] ?? null) === 'seller') {
+            $serialized['registration_complete'] = (int) ($user['is_approved'] ?? 0) === 1
+                && SellerRegistration::isComplete($user, $this->showrooms->ownerHasPaidOnce((int) $user['id']));
+        }
+
+        return $serialized;
     }
 
     /**

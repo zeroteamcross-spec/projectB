@@ -4,6 +4,7 @@ import { defaultLoginPath } from "../../../config/authUxConfig.js";
 import { googleLoginService } from "../services/googleLoginService.js";
 import { apiClient } from "../../../core/apiClient.js";
 import { authStore } from "../../../state/authStore.js";
+import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { roleForCurrentHost } from "../../../core/roleHosts.js";
 import { AuthSplitLayout, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
@@ -31,7 +32,7 @@ export function GoogleLoginCompletePage() {
             actor: response.data?.actor ?? null,
             impersonation: response.data?.impersonation ?? null,
           });
-          if (user.is_approved) {
+          if (sellerRegistrationComplete(user)) {
             clearInterval(pollInterval);
             pollInterval = null;
             showToast("Akun Anda telah disetujui! Membuka Showroom...", { type: "success" });
@@ -93,7 +94,7 @@ function render(root, context, state, startPolling) {
   }
 
   const isPendingApproval = context.query?.status === "pending_approval" || 
-                            (authStore.isAuthenticated() && !authStore.user()?.is_approved && authStore.role() === "seller");
+                            (authStore.isAuthenticated() && !sellerRegistrationComplete(authStore.user()) && authStore.role() === "seller");
 
   // Isi halaman ini berada di kartu login yang sama dengan halaman login
   // lain (AuthSplitLayout), tanpa kartu sendiri.
@@ -350,7 +351,7 @@ function pendingApprovalPanel(context, state, root, startPolling) {
             actor: response.data?.actor ?? null,
             impersonation: response.data?.impersonation ?? null,
           });
-          if (updatedUser.is_approved) {
+          if (sellerRegistrationComplete(updatedUser)) {
             showToast("Akun Anda telah disetujui! Membuka Showroom...", { type: "success" });
             context.router.navigate("/seller");
             return;

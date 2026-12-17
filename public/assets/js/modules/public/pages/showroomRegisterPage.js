@@ -1,4 +1,4 @@
-import { apiErrorMessage } from "../../../core/apiClient.js";
+import { apiClient, apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { phoneNumberError } from "../../../utils/contactNumber.js";
 import { proofFileError } from "../../../utils/proofFile.js";
@@ -28,6 +28,7 @@ import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { PaymentMethodSwitch, VA_LOCKED_REASON } from "../../../ui/composites/paymentMethodSwitch.js";
+import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
 
@@ -129,6 +130,9 @@ export function ShowroomRegisterPage() {
     // Sama seperti planConfirmed -- kalau memang tidak ada paket untuk
     // dipilih, tidak ada juga yang perlu dibayar, jadi langkah ini dilewati.
     paymentSubmitted: false,
+    // Tombol "Periksa status" / "Buka dasbor" di langkah terakhir.
+    isCheckingStatus: false,
+    statusMessage: "",
     // "midtrans" (Virtual Account, instan -- ditampilkan lebih dulu) atau
     // "manual" (transfer + upload bukti, alur lama, tetap tersedia).
     paymentMethodTab: "midtrans",
@@ -410,6 +414,55 @@ export function ShowroomRegisterPage() {
     },
     openSellerDashboard(context) {
       context?.router?.navigate("/seller");
+    },
+    /**
+     * Dasbor baru terbuka setelah pendaftaran selesai (disetujui dan sudah
+     * membayar). Muat ulang status akun dari server dulu: kalau sudah
+     * selesai, buka dasbor; kalau belum, tetap di sini dengan pesannya.
+     */
+    async checkRegistrationStatus(context) {
+      if (state.isCheckingStatus) {
+        return;
+      }
+      state.isCheckingStatus = true;
+      state.statusMessage = "";
+      rerender(context);
+      try {
+        const response = await apiClient.get("/auth/autologin");
+        const user = response.data?.user ?? null;
+        authStore.setContext({
+          user,
+          actor: response.data?.actor ?? null,
+          impersonation: response.data?.impersonation ?? null,
+        });
+        if (sellerRegistrationComplete(user)) {
+          state.isCheckingStatus = false;
+          context?.router?.navigate("/seller");
+          return;
+        }
+        state.statusMessage = "Pembayaran masih diperiksa Admin. Dasbor showroom terbuka setelah pembayaran dikonfirmasi.";
+      } catch (error) {
+        state.statusMessage = apiErrorMessage(error, "Status belum bisa diperiksa. Coba lagi.");
+      }
+      state.isCheckingStatus = false;
+      rerender(context);
+    },
+    async leaveUnfinishedRegistration(context) {
+      if (state.isLeavingSession) {
+        return;
+      }
+      state.isLeavingSession = true;
+      rerender(context);
+      try {
+        await authService.logout();
+        state.isLeavingSession = false;
+        context?.router?.navigate("/login/seller");
+        return;
+      } catch (error) {
+        state.statusMessage = apiErrorMessage(error, "Gagal keluar. Coba lagi.");
+      }
+      state.isLeavingSession = false;
+      rerender(context);
     },
     async leaveSessionForNewRegistration(context) {
       if (state.isLeavingSession) {
@@ -1732,7 +1785,17 @@ function paymentPanel(state, actions, context) {
     state.paymentMethodTab = activePaymentTab;
   }
 
-  section.append(title, body, recap, PaymentMethodSwitch({
+  // Pembayaran yang ditolak dibayar ulang di sini; tampilkan alasannya.
+  const rejected = confirmedShowroom(state);
+  const rejectedNote = [];
+  if (rejected?.subscription_payment_status === "rejected") {
+    const reason = String(rejected.subscription_rejected_reason ?? "").trim();
+    const note = hintParagraph(`Pembayaran sebelumnya ditolak Admin${reason ? `: ${reason}` : ""}. Silakan bayar lagi dengan cara di bawah.`);
+    note.id = "shr_register_payment_rejected_note";
+    rejectedNote.push(note);
+  }
+
+  section.append(title, body, ...rejectedNote, recap, PaymentMethodSwitch({
     idPrefix: "shr_register",
     method: activePaymentTab,
     paymentMode,
@@ -1818,7 +1881,7 @@ function paymentPanel(state, actions, context) {
  * langkah bayarnya).
  */
 function hasApprovedShowroomSession() {
-  return authStore.isAuthenticated() && authStore.role() === "seller" && Boolean(authStore.user()?.is_approved);
+  return authStore.isAuthenticated() && authStore.role() === "seller" && sellerRegistrationComplete(authStore.user());
 }
 
 function existingShowroomPanel(state, actions, context) {
@@ -1888,13 +1951,17 @@ function successPanel(state, actions, context) {
 
   const body = document.createElement("p");
   body.className = "text-xs leading-6 text-gray-600";
-  const automaticPaymentConfirmed = state.paymentMethodTab === "midtrans"
-    && state.midtransShowroom?.subscription_payment_status === "paid";
+  const isPaid = confirmedShowroom(state)?.subscription_payment_status === "paid";
+  const automaticPaymentConfirmed = isPaid && state.paymentMethodTab === "midtrans";
+  // Dasbor baru terbuka setelah pembayaran dikonfirmasi (lihat
+  // utils/sellerRegistration.js), jadi teks menunggu tidak menjanjikannya.
   body.textContent = automaticPaymentConfirmed
-    ? "Pembayaran Virtual Account berhasil dikonfirmasi otomatis. Akun showroom Anda sudah aktif dan dapat digunakan."
-    : state.plans.length
-      ? "Bukti transfer manual sudah dikirim dan menunggu verifikasi Admin. Anda sudah bisa masuk dan menyiapkan showroom, tetapi sebagian fitur baru terbuka penuh setelah disetujui."
-      : "Akun Anda menunggu persetujuan admin. Anda sudah bisa masuk dan menyiapkan showroom, tetapi sebagian fitur baru terbuka penuh setelah disetujui.";
+    ? "Pembayaran Virtual Account berhasil dikonfirmasi otomatis. Showroom Anda sudah aktif, buka dasbor untuk mulai mengelolanya."
+    : isPaid
+      ? "Pembayaran Anda sudah dikonfirmasi. Showroom Anda sudah aktif, buka dasbor untuk mulai mengelolanya."
+      : state.plans.length
+        ? "Bukti transfer sudah dikirim dan sedang diperiksa Admin. Dasbor showroom terbuka setelah pembayaran dikonfirmasi. Buka halaman ini lagi kapan saja untuk melihat statusnya."
+        : "Akun Anda menunggu persetujuan Admin. Dasbor showroom terbuka setelah disetujui.";
 
   const detail = document.createElement("div");
   detail.className = "grid gap-2 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
@@ -1903,12 +1970,43 @@ function successPanel(state, actions, context) {
     detailRow("Halaman showroom", `${window.location.origin}/${registered.slug}`),
   );
 
-  const login = Button({ label: "Masuk sekarang", variant: "primary" });
+  // Pendaftar sudah masuk sejak email dikonfirmasi. Tombolnya memeriksa
+  // status ke server lalu membuka dasbor bila pendaftaran sudah selesai.
+  const isLoggedIn = authStore.isAuthenticated() && authStore.role() === "seller";
+  const primaryLabel = !isLoggedIn ? "Masuk sekarang" : isPaid ? "Buka dasbor showroom" : "Periksa status";
+  const login = Button({
+    label: state.isCheckingStatus ? "Memeriksa..." : primaryLabel,
+    variant: "primary",
+    disabled: state.isCheckingStatus || state.isLeavingSession,
+  });
   login.id = "shr_register_success_login_button";
   login.classList.add("w-full");
-  login.addEventListener("click", () => actions.goToLogin(context));
+  login.addEventListener("click", () => (isLoggedIn ? actions.checkRegistrationStatus(context) : actions.goToLogin(context)));
 
   section.append(badge, title, body, detail, login);
+
+  if (state.statusMessage) {
+    const message = document.createElement("p");
+    message.id = "shr_register_status_message";
+    message.setAttribute("role", "status");
+    message.className = "rounded-xl border border-[var(--pb-card-border)] bg-gray-50 px-3 py-2 text-xs font-medium leading-5 text-gray-700";
+    message.textContent = state.statusMessage;
+    section.append(message);
+  }
+
+  if (isLoggedIn && !isPaid) {
+    const leave = Button({
+      label: state.isLeavingSession ? "Keluar..." : "Keluar",
+      // Pilihan sampingan: jangan semenonjol tombol utama.
+      variant: "ghost",
+      disabled: state.isLeavingSession,
+      onClick: () => actions.leaveUnfinishedRegistration(context),
+    });
+    leave.id = "shr_register_success_logout_button";
+    leave.classList.add("w-full");
+    section.append(leave);
+  }
+
   return section;
 }
 
@@ -2382,7 +2480,7 @@ async function resumeExistingRegistration(state) {
   }
 
   const user = authStore.user() ?? {};
-  if (user.is_approved) {
+  if (sellerRegistrationComplete(user)) {
     // Sudah punya showroom aktif: halaman ini menampilkan pesan, bukan
     // formulir baru. Nama showroom hanya untuk kalimatnya.
     try {
@@ -2436,7 +2534,8 @@ async function resumeExistingRegistration(state) {
   state.planConfirmed = true;
   state.savedShowroom = showroom;
   state.midtransShowroom = showroom;
-  state.paymentSubmitted = showroom.subscription_payment_status !== "unpaid";
+  // Bukti yang ditolak harus dibayar ulang, jadi kembali ke langkah bayar.
+  state.paymentSubmitted = ["pending_verification", "paid"].includes(showroom.subscription_payment_status);
   forgetPendingPlan();
 }
 

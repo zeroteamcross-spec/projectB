@@ -1,6 +1,7 @@
 import { appStore } from "../../../state/store.js";
 import { notificationsResource } from "../../../resources/notificationsResource.js";
 import { notificationState } from "../state/notificationState.js";
+import { isIncompleteSellerSession } from "../../../utils/sellerRegistration.js";
 
 const DEFAULT_SNAPSHOT_TTL_MS = 45000;
 const DEFAULT_POLL_INTERVAL_MS = 45000;
@@ -241,6 +242,12 @@ function authKey(auth = null) {
 function isAuthenticatedNotificationUser(auth = null) {
   const role = auth?.role ?? auth?.user?.role ?? "public";
   const userId = auth?.user?.id ?? auth?.user?.user_id ?? null;
+
+  // Pendaftaran showroom yang belum selesai tidak punya dasbor (dan server
+  // menolak notifikasinya) -- lihat utils/sellerRegistration.js.
+  if (isIncompleteSellerSession({ isAuthenticated: auth?.isAuthenticated, role, user: auth?.user })) {
+    return false;
+  }
 
   return Boolean(auth?.isAuthenticated && userId && role !== "public");
 }

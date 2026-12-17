@@ -1,6 +1,7 @@
 import { defaultLoginPath, googleLoginPathForRole } from "../config/authUxConfig.js";
 import { roleForCurrentHost } from "./roleHosts.js";
 import { roleLabel } from "./roleLabels.js";
+import { isIncompleteSellerSession } from "../utils/sellerRegistration.js";
 
 const PUBLIC_ROLE = "public";
 const SUPER_VIEWER_ROLE = "admin";
@@ -25,18 +26,17 @@ export function createRoleGuard({ auth } = {}) {
     const user = auth?.user?.() ?? {};
     const currentRole = auth?.role?.() ?? PUBLIC_ROLE;
 
-    if (isAuthenticated && !user.is_approved && currentRole === "seller") {
-      // "/daftar-showroom" dikecualikan supaya seller yang akunnya sudah
-      // dibuat tapi belum bayar paket (mis. sesi terputus sebelum sempat
-      // unggah bukti transfer) tetap bisa kembali ke langkah pembayaran --
-      // tanpa ini mereka terjebak permanen di panel "Menunggu Persetujuan
-      // Admin" tanpa cara membayar sama sekali.
-      if (location.path !== "/google-login/complete" && location.path !== "/daftar-showroom") {
+    if (isIncompleteSellerSession({ isAuthenticated, role: currentRole, user })) {
+      // Pendaftaran showroom belum selesai (belum disetujui atau belum pernah
+      // membayar paket): dasbor tertutup, semua halaman membawa pemilik ke
+      // langkah yang tersisa di Daftar Showroom -- pilih paket, bayar, atau
+      // menunggu bukti transfer diperiksa. Server menolak data dasbor juga.
+      if (location.path !== "/daftar-showroom") {
         return {
           type: "redirect",
-          path: "/google-login/complete?status=pending_approval&role=seller",
+          path: "/daftar-showroom",
           meta: {
-            reason: "unapproved-seller-redirect",
+            reason: "incomplete-seller-registration",
           },
         };
       }

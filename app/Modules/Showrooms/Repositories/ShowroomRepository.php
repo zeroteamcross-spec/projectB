@@ -194,6 +194,34 @@ class ShowroomRepository
     }
 
     /**
+     * Pemilik ini sudah pernah membayar paket untuk salah satu showroomnya:
+     * status siklus sekarang lunas, pernah dikonfirmasi Admin, atau punya
+     * riwayat pembayaran lunas. Riwayat dibutuhkan karena ganti paket
+     * mengembalikan status siklus ke "belum bayar". Lihat SellerRegistration.
+     */
+    public function ownerHasPaidOnce(int $userId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1
+             FROM showrooms s
+             WHERE s.user_id = :user_id
+             AND s.deleted_at IS NULL
+             AND (
+                 s.subscription_payment_status = \'paid\'
+                 OR s.subscription_confirmed_at IS NOT NULL
+                 OR EXISTS (
+                     SELECT 1 FROM showroom_subscription_payments p
+                     WHERE p.showroom_id = s.id AND p.status = \'paid\'
+                 )
+             )
+             LIMIT 1'
+        );
+        $stmt->execute(['user_id' => $userId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
      * Domain yang sudah aktif, tapi paket showroomnya tidak termasuk Domain
      * Custom. Pengunjung domain itu diarahkan ke halaman showroom di
      * carlynk.id (public/index.php), bukan dilayani lewat domainnya.

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Auth\Middleware;
 
+use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\UnauthorizedException;
 use App\Core\Middleware\MiddlewareInterface;
 use App\Core\Request;
 use App\Core\Response;
 use App\Modules\Auth\Services\AuthSessionService;
+use App\Modules\Showrooms\Support\SellerRegistration;
 
 class AuthenticatedUserMiddleware implements MiddlewareInterface
 {
@@ -35,6 +37,15 @@ class AuthenticatedUserMiddleware implements MiddlewareInterface
 
         if ($authContext) {
             $authContext->setSession($auth['user'], $auth['actor'] ?? $auth['user'], $auth['impersonation'] ?? null);
+        }
+
+        // Pemilik showroom yang pendaftarannya belum selesai (belum pernah
+        // membayar paket) hanya boleh menyelesaikan pendaftaran.
+        $user = $auth['user'] ?? [];
+        if (($user['role'] ?? null) === 'seller'
+            && ($user['registration_complete'] ?? true) === false
+            && ! SellerRegistration::allowsIncompleteRequest($request->method(), $request->path())) {
+            throw new ForbiddenException(SellerRegistration::INCOMPLETE_MESSAGE, [], ['registration_complete' => false]);
         }
 
         return Response::from($next($request->withAttribute('auth_user', $auth['user'])));

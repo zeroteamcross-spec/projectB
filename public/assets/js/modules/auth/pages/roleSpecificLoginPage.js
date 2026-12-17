@@ -9,6 +9,7 @@ import { emailVerificationFromError } from "../services/emailVerificationService
 import { buyerLoginCredentials } from "../services/buyerLoginCredentials.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
 import { returnPathWithin } from "../../../utils/returnPath.js";
+import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
 import { AuthSplitLayout, authDivider, authField, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
 import { PasswordResetPanel, forgotPasswordLink } from "../components/passwordResetPanel.js";
 
@@ -160,7 +161,7 @@ function verificationPanel(context, config, state, root) {
         });
         // Pendaftaran yang baru dikonfirmasi belum memilih paket dan belum
         // membayar: /daftar-showroom melanjutkannya di langkah pilih paket.
-        context.router.navigate(user?.is_approved ? config.home : "/daftar-showroom");
+        context.router.navigate(sellerRegistrationComplete(user) ? config.home : "/daftar-showroom");
       },
       onEmailChanged: (email) => {
         state.identifier = email;

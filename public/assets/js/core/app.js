@@ -5,6 +5,7 @@ import { ReleaseManager } from "./releaseManager.js";
 import { VersionManager } from "./versionManager.js";
 import { appStore } from "../state/store.js";
 import { authStore } from "../state/authStore.js";
+import { isIncompleteSellerSession } from "../utils/sellerRegistration.js";
 import { uiStore } from "../state/uiStore.js";
 import { CacheManager } from "../preload/cacheManager.js";
 import { PreloadManager } from "../preload/preloadManager.js";
@@ -284,9 +285,16 @@ export class ProjectBApp {
     // anonim (kasus paling umum di halaman depan), baris ini tidak melakukan
     // apa-apa karena preloadAwal sudah memuat plan yang tepat sejak awal.
     const roleSetelahAuth = authStore.role();
+    // Pemilik showroom yang pendaftarannya belum selesai hanya bisa membuka
+    // Daftar Showroom, dan server menolak data dasbornya: jangan dimuat.
+    const pendaftaranBelumSelesai = isIncompleteSellerSession({
+      isAuthenticated: authStore.isAuthenticated(),
+      role: roleSetelahAuth,
+      user: authStore.user(),
+    });
     await Promise.all([
       preloadAwal,
-      roleSetelahAuth === "public" ? null : this.preloadManager.boot(roleSetelahAuth),
+      roleSetelahAuth === "public" || pendaftaranBelumSelesai ? null : this.preloadManager.boot(roleSetelahAuth),
     ]);
 
     this.cleanup.push(this.router.start());
