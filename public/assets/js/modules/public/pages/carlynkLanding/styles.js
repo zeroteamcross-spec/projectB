@@ -147,6 +147,24 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-hero__teks{display:grid;gap:22px;justify-items:start}
 #carlynk_landing_root .ck-hero__deskripsi{font-size:clamp(15px,1.25vw,18px);color:var(--ck-tinta);max-width:30em}
 #carlynk_landing_root .ck-hero__aksi{display:flex;flex-wrap:wrap;gap:14px}
+/* Kilau emas di judul hero (seperti mymasjeed.id): gradasi emas selebar 250%
+   digeser pelan, jadi pita terang menyapu "Manajemen Showroom Mobil" dari
+   kiri ke kanan lalu diam beberapa detik. Pitanya berada di luar teks di
+   awal dan akhir gerakan, jadi lompatan balik tiap putaran tidak terlihat.
+   Tanpa dukungan background-clip:text atau dengan "kurangi gerakan",
+   teksnya tetap emas polos (.ck-emas). */
+@media (prefers-reduced-motion:no-preference){
+  @supports ((-webkit-background-clip:text) or (background-clip:text)){
+    #carlynk_landing_root .ck-hero h1 .ck-emas{
+      background:linear-gradient(105deg,var(--ck-emas) 43%,#d3bb88 47%,#f3e0b2,#d3bb88 53%,var(--ck-emas) 57%) 100% 0/250% 100% no-repeat;
+      -webkit-background-clip:text;background-clip:text;
+      color:transparent;-webkit-text-fill-color:transparent;
+      animation:ck-kilau-emas 5.5s ease-in-out 1.4s infinite;
+    }
+    #carlynk_landing_root .ck-hero h1 .ck-emas::selection{-webkit-text-fill-color:#fff}
+  }
+}
+@keyframes ck-kilau-emas{35%,100%{background-position:0 0}}
 /* Gambar hero: ponsel diam, mobil melayang. Wadahnya baru tampil setelah
    semua lapisan termuat (interactions.js) -- ponsel yang muncul duluan tanpa
    mobil memperlihatkan bekas tambalan di layarnya. Bayangan dipasang per
