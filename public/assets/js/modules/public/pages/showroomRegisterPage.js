@@ -24,6 +24,7 @@ import { billingOptionLabel, findPlanBillingOption, monthlyEquivalent, planBilli
 import { planPriceView } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { billingCycleMonths } from "../../../utils/billingCycle.js";
+import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
@@ -754,7 +755,7 @@ function planOfferCard(plan, state, actions, context, { onChoose = null, chooseL
   if (plan.is_recommended) {
     const ribbon = document.createElement("span");
     ribbon.className = "absolute -top-2.5 left-4 rounded-full bg-[#c1a372] px-3 py-1 text-[11px] font-extrabold text-[#092d32] shadow-sm";
-    ribbon.textContent = "Paling diminati";
+    ribbon.textContent = recommendedLabel(plan, "Paling diminati");
     card.append(ribbon);
   }
 
@@ -965,7 +966,7 @@ function planSummaryCard(state, actions, context) {
   if (plan.is_recommended) {
     const pill = document.createElement("span");
     pill.className = "rounded-full bg-[#c1a372] px-2.5 py-0.5 text-[10px] font-extrabold text-[#092d32]";
-    pill.textContent = "Paling diminati";
+    pill.textContent = recommendedLabel(plan, "Paling diminati");
     nameRow.append(pill);
   }
   const change = document.createElement("button");
@@ -1621,7 +1622,7 @@ function chosenPlanCard(state) {
   if (plan?.is_recommended) {
     const pill = document.createElement("span");
     pill.className = "rounded-full bg-[#c1a372] px-2.5 py-0.5 text-[10px] font-extrabold text-[#092d32]";
-    pill.textContent = "Paling diminati";
+    pill.textContent = recommendedLabel(plan, "Paling diminati");
     nameRow.append(pill);
   }
   head.append(eyebrow, nameRow);

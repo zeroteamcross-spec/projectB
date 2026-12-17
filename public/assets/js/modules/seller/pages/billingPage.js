@@ -21,6 +21,7 @@ import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
 import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount } from "../../../utils/subscriptionPaymentState.js";
+import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
@@ -487,7 +488,7 @@ function planChangeCard(plan, showroom, state, actions) {
   nameRow.className = "flex flex-wrap items-center gap-2";
   nameRow.append(textNode("p", "font-black text-gray-950", plan.name));
   if (plan.is_recommended) {
-    nameRow.append(Badge({ label: "Rekomendasi", variant: "info" }));
+    nameRow.append(Badge({ label: recommendedLabel(plan, "Rekomendasi"), variant: "info" }));
   }
   card.append(nameRow);
 

@@ -3,6 +3,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { marketingLimitText } from "../../../utils/marketingLimit.js";
 import { billingOptionLabel, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
+import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 
 /**
  * Kartu satu paket di Master Harga. Susunannya mengikuti kartu yang dilihat
@@ -39,7 +40,7 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, id = "", des
   const tags = document.createElement("div");
   tags.className = "flex shrink-0 flex-wrap justify-end gap-1.5";
   if (recommended) {
-    tags.append(pill("Rekomendasi", "star", "bg-[#fbf1dc] text-[#8a6418]"));
+    tags.append(pill(recommendedLabel(plan, "Rekomendasi"), "star", "bg-[#fbf1dc] text-[#8a6418]"));
   }
   tags.append(active
     ? pill("Aktif", "circleCheck", "bg-emerald-50 text-emerald-700")

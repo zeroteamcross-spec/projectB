@@ -13,6 +13,7 @@ import {
   billingPeriodLabel,
   MAX_BILLING_CYCLE_MONTHS,
 } from "../../../utils/billingCycle.js";
+import { MAX_RECOMMENDED_LABEL_LENGTH, normalizeRecommendedLabel } from "../../../utils/planRecommendedLabel.js";
 
 // Periode disimpan sebagai teks ("/bulan", "/6 bulan", "/tahun") karena teks
 // yang sama tampil di belakang harga ("Rp 600.000 /6 bulan"). Server membaca
@@ -73,6 +74,37 @@ export function AdminMasterPricingForm({
   recommended.className = "h-4 w-4 rounded border-[var(--pb-form-border)]";
   recommendedWrap.append(recommended, document.createTextNode("Tandai sebagai \"Rekomendasi\""));
 
+  // Teks label rekomendasi, muncul hanya saat dicentang. Kosong = label
+  // bawaan ("Rekomendasi" / "Paling diminati"), lihat utils/planRecommendedLabel.js.
+  // Kolomnya hanya disembunyikan, tidak dinonaktifkan, supaya teks yang sudah
+  // diisi tidak hilang kalau centangnya dilepas sebentar.
+  const recommendedLabelField = inputField(
+    "admstpr_plan_recommended_label_input",
+    "recommended_label",
+    "Teks label rekomendasi",
+    normalizeRecommendedLabel(draft.recommended_label),
+    "rekomendasi",
+  );
+  recommendedLabelField.input.maxLength = MAX_RECOMMENDED_LABEL_LENGTH;
+  const recommendedLabelHint = textNode("span", "text-[11px] font-medium leading-5 text-gray-500", "Tampil di kartu paket. Kosongkan untuk memakai label bawaan.");
+  recommendedLabelHint.id = "admstpr_plan_recommended_label_hint";
+  recommendedLabelField.input.setAttribute("aria-describedby", recommendedLabelHint.id);
+  recommendedLabelField.wrap.append(recommendedLabelHint);
+  recommendedLabelField.wrap.id = "admstpr_plan_recommended_label_field";
+  const syncRecommendedLabel = () => {
+    recommendedLabelField.wrap.classList.toggle("hidden", !recommended.checked);
+  };
+  recommended.addEventListener("change", () => {
+    syncRecommendedLabel();
+    if (recommended.checked) {
+      recommendedLabelField.input.focus();
+    }
+  });
+  syncRecommendedLabel();
+  // Baris sendiri di bawah Status & centang, supaya centangnya tetap sejajar
+  // dengan kolom Status.
+  recommendedLabelField.wrap.classList.add("md:col-span-2");
+
   // Pilihan "Boleh multi-cabang" disembunyikan dari form; nilai paket yang
   // sudah ada tetap disimpan apa adanya (lihat onSubmit di bawah).
   const marketingLimit = marketingLimitField(draft.marketing_limit);
@@ -126,7 +158,7 @@ export function AdminMasterPricingForm({
   column.id = "admstpr_form_fields_section";
   column.className = "grid min-w-0 gap-4";
   column.append(
-    bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap)),
+    bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap, recommendedLabelField.wrap)),
     bagian("admstpr_form_price_section", "money", "Harga & durasi", "Harga yang dibayar showroom untuk setiap periode langganan.", kisi(prices.originalWrap, prices.discountWrap, billingPeriod.wrap), billingOptions.wrap),
     bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
@@ -174,6 +206,7 @@ export function AdminMasterPricingForm({
       additional_billing_options: billingOptions.value(),
       features: String(formData.get("features") ?? "").split("\n").map((line) => line.trim()).filter(Boolean),
       is_recommended: formData.get("is_recommended") === "on",
+      recommended_label: normalizeRecommendedLabel(formData.get("recommended_label")),
       allows_multi_branch: Boolean(draft.allows_multi_branch),
       marketing_limit: marketingLimit.value(),
       listing_limit: (() => {

@@ -1,3 +1,4 @@
+import { normalizeRecommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { normalizeCarBodyType } from "../../../core/carBodyTypes.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { iconRegistry } from "../../../theme/iconRegistry.js";
@@ -620,6 +621,8 @@ function normalizePlans(plans = []) {
       additional_billing_options: normalizeAdditionalBillingOptions(plan.additional_billing_options, plan.billing_period),
       features: normalizePlanFeatures(plan.features),
       is_recommended: Boolean(plan.is_recommended),
+      // Teks label rekomendasi (utils/planRecommendedLabel.js); kosong = bawaan.
+      recommended_label: normalizeRecommendedLabel(plan.recommended_label),
       listing_limit: normalizeListingLimit(plan.listing_limit),
       allows_multi_branch: Boolean(plan.allows_multi_branch),
       staff_limit: normalizeStaffLimit(plan.staff_limit),
@@ -781,6 +784,7 @@ function createEmptyPlan() {
     additional_billing_options: [],
     features: [],
     is_recommended: false,
+    recommended_label: "",
     listing_limit: null,
     allows_multi_branch: false,
     staff_limit: 0,
@@ -880,6 +884,7 @@ function pricingSeed(id, name, price, billingPeriod, features = [], isRecommende
     additional_billing_options: [],
     features,
     is_recommended: isRecommended,
+    recommended_label: "",
     listing_limit: listingLimit,
     allows_multi_branch: allowsMultiBranch,
     staff_limit: staffLimit,

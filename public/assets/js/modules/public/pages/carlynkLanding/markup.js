@@ -17,6 +17,7 @@ import { formatCurrency } from "../../../../utils/formatCurrency.js";
 import { firstPaymentNote, planPriceView } from "../../../../utils/planPrice.js";
 import { registrationPackageUrl } from "../../services/subscriptionPricing.js";
 import { billingOptionLabel, planBillingOptions } from "../../../../utils/planBillingOptions.js";
+import { recommendedLabel } from "../../../../utils/planRecommendedLabel.js";
 
 export function landingMarkup({ rute, plans = [], pricingLoading = false, pricingError = false }) {
   return [
@@ -223,7 +224,7 @@ export function landingPricingCardsMarkup(plans, rute, { loading = false, error 
         const recommended = Boolean(plan.is_recommended);
         const signupUrl = registrationPackageUrl(rute.daftar, plan);
         return `<article class="ck-harga__kartu${recommended ? " ck-harga__kartu--utama" : ""}">
-          ${recommended ? '<span class="ck-harga__rekomendasi">Paling diminati</span>' : ""}
+          ${recommended ? `<span class="ck-harga__rekomendasi">${teks(recommendedLabel(plan, "Paling diminati"))}</span>` : ""}
           <h3>${teks(plan.name)}</h3>
           ${originalPriceMarkup(plan)}
           <p class="ck-harga__nominal">${teks(formatCurrency(plan.price))}</p>
