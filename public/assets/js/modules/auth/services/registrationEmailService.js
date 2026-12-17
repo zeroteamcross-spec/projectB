@@ -7,8 +7,14 @@ import { apiClient } from "../../../core/apiClient.js";
  * saat mendaftar. Token itu hanya disimpan di memori halaman.
  */
 export const registrationEmailService = {
-  async send(email) {
-    const response = await apiClient.post("/auth/register/email-verification/send", { email });
+  /**
+   * reuseValidCode (tombol "Verifikasi"): bila kode terakhir untuk email ini
+   * masih berlaku, server tidak mengirim email baru dan menjawab keadaan kode
+   * itu (state.reused). "Kirim ulang kode" di popup memanggil tanpa opsi ini.
+   */
+  async send(email, { reuseValidCode = false } = {}) {
+    const body = reuseValidCode ? { email, reuse_valid_code: true } : { email };
+    const response = await apiClient.post("/auth/register/email-verification/send", body);
 
     return { state: response.data?.email_verification ?? null, message: response.message ?? "" };
   },

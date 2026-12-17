@@ -147,9 +147,10 @@ export function ShowroomRegisterPage() {
     // Tombol "Verifikasi" di kolom Email, sebelum akunnya dibuat:
     // emailVerification = { email, token, expiresAt } setelah kode dari email
     // cocok (tokennya ikut dikirim saat mendaftar dan hanya berlaku untuk
-    // email itu), emailCode = { email, sent, resendAt, expiresAt, ttlMinutes }
-    // untuk kode terakhir yang diminta (expiresAt: akhir masa berlakunya,
-    // selama itu tombol "Verifikasi" hanya membuka popupnya),
+    // email itu), emailCode = { email, sent, resendAt, expiresAt, ttlMinutes,
+    // limitMessage } untuk kode terakhir yang diminta (expiresAt: akhir masa
+    // berlakunya, selama itu tombol "Verifikasi" hanya membuka popupnya;
+    // limitMessage: batas kirim harian sudah tercapai),
     // emailDialogEmail = email yang popup kodenya masih terbuka (belum
     // ditutup pengguna). Ketiganya, bersama isian
     // formulir tanpa password, disimpan di tab ini (REGISTER_SESSION_KEY)
@@ -1424,6 +1425,14 @@ function registerPanel(state, actions, context) {
         saveRegisterSession(state);
         state.emailHooks?.codeChanged();
       },
+      // "Kirim ulang kode" kena batas harian: popup berikutnya langsung
+      // mematikan tombol kirim ulangnya.
+      onLimitReached: (message) => {
+        if (state.emailCode?.email === email) {
+          state.emailCode = { ...state.emailCode, limitMessage: message };
+          saveRegisterSession(state);
+        }
+      },
       onVerified: ({ token, expiresAt }) => {
         state.emailVerification = { email, token, expiresAt };
         state.emailCode = null;
@@ -1459,7 +1468,9 @@ function registerPanel(state, actions, context) {
     let opened = false;
     let failureOutcome = null;
     try {
-      const result = await registrationEmailService.send(email);
+      // Kode yang masih berlaku (mis. dikirim dari tab lain atau sebelum
+      // halaman diperbarui) dipakai lagi oleh server tanpa email baru.
+      const result = await registrationEmailService.send(email, { reuseValidCode: true });
       const ttlMinutes = Number(result.state?.code_ttl_minutes) || 30;
       state.emailCode = {
         email,
@@ -1477,15 +1488,17 @@ function registerPanel(state, actions, context) {
       const meta = failure?.response?.meta ?? {};
       const wait = Number(meta.resend_after_seconds);
       const message = (failure?.errors && !Array.isArray(failure.errors) && failure.errors.email) || failure?.message || "Kode belum bisa dikirim. Coba lagi.";
-      if (meta.code_sent && wait > 0) {
-        // Kode sebelumnya (mis. dari tab lain) masih berlaku; server
-        // memberi tahu sisa umurnya untuk hitung mundur di bawah tombol.
+      if (meta.code_sent && (wait > 0 || Number(meta.code_expires_in_seconds) > 0)) {
+        // Kode sebelumnya masih berlaku (jeda kirim ulang, atau batas harian
+        // sudah tercapai): popupnya dibuka untuk kode itu, dengan sisa
+        // umurnya untuk hitung mundur di bawah tombol.
         state.emailCode = {
           email,
           sent: true,
-          resendAt: Date.now() + wait * 1000,
+          resendAt: wait > 0 ? Date.now() + wait * 1000 : 0,
           expiresAt: Date.now() + Math.max(0, Number(meta.code_expires_in_seconds) || 0) * 1000,
           ttlMinutes: state.emailCode?.ttlMinutes || 30,
+          limitMessage: meta.resend_limit_reached ? message : "",
         };
         saveRegisterSession(state);
         opened = normalizeEmail(emailField.value) === email;
@@ -2950,6 +2963,7 @@ function restoreRegisterSession(state, plan) {
       resendAt: Number(code.resendAt),
       expiresAt: Number(code.expiresAt) || 0,
       ttlMinutes: Number(code.ttlMinutes) || 30,
+      limitMessage: typeof code.limitMessage === "string" ? code.limitMessage : "",
     };
   }
   const verification = saved.email_verification;

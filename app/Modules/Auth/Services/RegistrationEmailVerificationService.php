@@ -62,11 +62,34 @@ class RegistrationEmailVerificationService
      * Membuat dan mengirim kode baru. Kode lama yang belum dipakai dicabut.
      * Kegagalan kirim tidak melempar exception: hasilnya dilaporkan lewat
      * 'sent', dan pendaftar bisa meminta kode lagi setelah jedanya.
+     *
+     * $reuseValidCode (tombol "Verifikasi" di kolom Email): selama kode
+     * terakhir masih bisa dipakai, tidak ada email baru; jawabannya keadaan
+     * kode itu ('reused' => true), supaya halaman cukup membuka popup kodenya
+     * -- juga di tab atau perangkat lain, dan juga saat batas harian sudah
+     * tercapai. Kode baru hanya lewat "Kirim ulang kode" (tanpa flag ini).
      */
-    public function send(string $email): array
+    public function send(string $email, bool $reuseValidCode = false): array
     {
         $email = self::normalizeEmail($email);
         $now = time();
+
+        $valid = $this->usableCode($email, $now);
+        if ($reuseValidCode && $valid !== null) {
+            return [
+                'email' => $email,
+                // Status kirim email aslinya tidak disimpan; bila emailnya
+                // tidak sampai, "Kirim ulang kode" di popup tetap tersedia.
+                'sent' => true,
+                'reused' => true,
+                'code_length' => self::CODE_LENGTH,
+                'code_ttl_minutes' => intdiv(self::CODE_TTL_SECONDS, 60),
+                'code_expires_at' => (string) $valid['expires_at'],
+                'code_expires_in_seconds' => $this->secondsLeft($valid, $now),
+                'resend_after_seconds' => $this->secondsUntilResend($email, $now),
+            ];
+        }
+
         $wait = $this->secondsUntilResend($email, $now);
 
         if ($wait > 0) {
@@ -84,12 +107,23 @@ class RegistrationEmailVerificationService
         }
 
         if ($this->codes->countSince($email, date('Y-m-d H:i:s', $now - self::CODE_LIMIT_WINDOW_SECONDS)) >= self::MAX_CODES_PER_DAY) {
-            $message = sprintf(
-                'Kode verifikasi sudah %d kali dikirim ke email ini dalam 24 jam. Gunakan kode terakhir di email Anda, atau coba lagi besok.',
-                self::MAX_CODES_PER_DAY
-            );
+            // "Gunakan kode terakhir" hanya bila kode itu memang masih bisa
+            // dipakai; sisa umurnya ikut dikirim untuk popup dan hitung mundur.
+            $message = $valid !== null
+                ? sprintf(
+                    'Kode verifikasi sudah %d kali dikirim ke email ini dalam 24 jam. Gunakan kode terakhir di email Anda, atau coba lagi besok.',
+                    self::MAX_CODES_PER_DAY
+                )
+                : sprintf(
+                    'Kode verifikasi sudah %d kali dikirim ke email ini dalam 24 jam. Coba lagi besok.',
+                    self::MAX_CODES_PER_DAY
+                );
 
-            throw new ValidationException(['email' => $message], $message, ['resend_limit_reached' => true]);
+            throw new ValidationException(['email' => $message], $message, [
+                'resend_limit_reached' => true,
+                'code_sent' => $valid !== null,
+                'code_expires_in_seconds' => $valid !== null ? $this->secondsLeft($valid, $now) : 0,
+            ]);
         }
 
         $nowText = date('Y-m-d H:i:s', $now);
@@ -219,6 +253,32 @@ class RegistrationEmailVerificationService
         } catch (Throwable $exception) {
             error_log('[auth] pembersihan registration_email_codes gagal: ' . $exception->getMessage());
         }
+    }
+
+    /**
+     * Kode terakhir yang masih bisa dicocokkan: belum cocok, belum dicabut,
+     * belum kedaluwarsa, dan belum habis jatah salahnya.
+     */
+    private function usableCode(string $email, int $now): ?array
+    {
+        $row = $this->codes->latestOpen($email);
+        if ($row === null) {
+            return null;
+        }
+
+        $expiresAt = strtotime((string) $row['expires_at']);
+        if ($expiresAt === false || $expiresAt <= $now) {
+            return null;
+        }
+
+        return (int) $row['attempt_count'] < self::MAX_ATTEMPTS_PER_CODE ? $row : null;
+    }
+
+    private function secondsLeft(array $row, int $now): int
+    {
+        $expiresAt = strtotime((string) $row['expires_at']);
+
+        return $expiresAt === false ? 0 : max(0, $expiresAt - $now);
     }
 
     private function secondsUntilResend(string $email, int $now): int

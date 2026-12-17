@@ -21,14 +21,15 @@ const MODAL_KEY = "registration-email-code";
  *
  * @param {{
  *   email: string,
- *   code: { sent: boolean, resendAt: number, expiresAt?: number, ttlMinutes: number },
+ *   code: { sent: boolean, resendAt: number, expiresAt?: number, ttlMinutes: number, limitMessage?: string },
  *   notice?: string,
  *   onVerified(result: { email: string, token: string, expiresAt: number }): void,
  *   onCodeSent?(code: { sent: boolean, resendAt: number, expiresAt: number, ttlMinutes: number }): void,
+ *   onLimitReached?(message: string): void,
  *   onDismiss?(): void,
  * }} options
  */
-export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVerified, onCodeSent = null, onDismiss = null }) {
+export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVerified, onCodeSent = null, onLimitReached = null, onDismiss = null }) {
   ensureEmailVerificationStyles();
 
   const local = {
@@ -37,6 +38,9 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     ttlMinutes: Number(code?.ttlMinutes) || 30,
     busy: "",
     warning: code?.sent === false ? (notice || "") : "",
+    // Batas kirim harian sudah tercapai: "Kirim ulang kode" mati dan
+    // pesannya tampil di bawahnya; kode terakhir tetap bisa dimasukkan.
+    limitMessage: String(code?.limitMessage ?? ""),
   };
   let timer = 0;
   let closed = false;
@@ -103,7 +107,10 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
   resendButton.id = "shr_register_email_code_resend_button";
   resendButton.classList.add("w-full");
 
-  section.append(intro, warning, form, resendButton, status, hint);
+  const limitNote = note("shr_register_email_code_limit", "warn");
+  limitNote.setAttribute("role", "status");
+
+  section.append(intro, warning, form, resendButton, limitNote, status, hint);
 
   openModal(section, {
     key: MODAL_KEY,
@@ -137,6 +144,7 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     warning.hidden = local.sent;
     warning.textContent = local.warning || "Email berisi kode belum berhasil terkirim. Tekan \"Kirim ulang kode\" untuk mencoba lagi.";
     hint.textContent = `Kode berlaku ${local.ttlMinutes} menit. Tidak ada di kotak masuk? Periksa folder Spam atau Promosi.`;
+    setNote(limitNote, local.limitMessage);
 
     confirmButton.disabled = local.busy !== "";
     confirmButton.textContent = local.busy === "confirm" ? "Memeriksa kode..." : "Verifikasi email";
@@ -152,6 +160,11 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     if (local.busy === "resend") {
       resendButton.disabled = true;
       resendButton.textContent = "Mengirim kode...";
+      return;
+    }
+    if (local.limitMessage) {
+      resendButton.disabled = true;
+      resendButton.textContent = "Kirim ulang kode";
       return;
     }
     const wait = Math.ceil((local.resendAt - Date.now()) / 1000);
@@ -222,7 +235,13 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
       }
       input.value = "";
     } catch (failure) {
-      setNote(error, failureMessage(failure));
+      const message = failureMessage(failure);
+      if (failure?.response?.meta?.resend_limit_reached) {
+        local.limitMessage = message;
+        onLimitReached?.(message);
+      } else {
+        setNote(error, message);
+      }
     } finally {
       local.busy = "";
       paint();

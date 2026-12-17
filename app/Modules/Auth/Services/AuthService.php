@@ -190,9 +190,10 @@ class AuthService
     /**
      * Tombol "Verifikasi" di formulir Daftar Showroom: kode hanya dikirim ke
      * email yang bisa dipakai mendaftar, dengan jawaban yang sama seperti
-     * registrationEmailAvailability().
+     * registrationEmailAvailability(). $reuseValidCode: lihat
+     * RegistrationEmailVerificationService::send().
      */
-    public function sendRegistrationEmailCode(string $email): array
+    public function sendRegistrationEmailCode(string $email, bool $reuseValidCode = false): array
     {
         $email = trim($email);
         $availability = $this->registrationEmailAvailability($email);
@@ -206,7 +207,7 @@ class AuthService
             ]);
         }
 
-        return $this->registrationEmailService()->send($email);
+        return $this->registrationEmailService()->send($email, $reuseValidCode);
     }
 
     public function confirmRegistrationEmailCode(string $email, string $code): array

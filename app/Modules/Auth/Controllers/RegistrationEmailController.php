@@ -47,14 +47,18 @@ class RegistrationEmailController extends Controller
             $this->sendThrottle->hit('registration-email-code-send|' . $this->remoteAddr($request));
         }
 
-        $result = $this->service->sendRegistrationEmailCode((string) $payload['email']);
+        $reuse = in_array($payload['reuse_valid_code'] ?? false, [true, 1, '1'], true);
+        $result = $this->service->sendRegistrationEmailCode((string) $payload['email'], $reuse);
 
-        return JsonResponse::success(
-            ['email_verification' => $result],
-            ($result['sent'] ?? false) === true
-                ? 'Kode verifikasi sudah dikirim ke email Anda.'
-                : 'Kode sudah dibuat, tetapi emailnya belum berhasil dikirim. Coba kirim ulang sebentar lagi.'
-        );
+        if (($result['reused'] ?? false) === true) {
+            $message = 'Kode verifikasi sebelumnya masih berlaku. Masukkan kode dari email Anda.';
+        } elseif (($result['sent'] ?? false) === true) {
+            $message = 'Kode verifikasi sudah dikirim ke email Anda.';
+        } else {
+            $message = 'Kode sudah dibuat, tetapi emailnya belum berhasil dikirim. Coba kirim ulang sebentar lagi.';
+        }
+
+        return JsonResponse::success(['email_verification' => $result], $message);
     }
 
     public function confirm(Request $request): JsonResponse

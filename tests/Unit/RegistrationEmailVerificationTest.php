@@ -41,6 +41,8 @@ class RegistrationEmailVerificationTest extends TestCase
         $this->codeEmailCarriesNothingTypedInTheForm();
         $this->resendWaitsForTheCooldownAndRevokesTheOldCode();
         $this->oneEmailGetsAtMostFiveCodesADay();
+        $this->verifyButtonReusesAValidCodeWithoutANewEmail();
+        $this->dailyLimitStillOpensTheLastValidCode();
         $this->wrongCodeCountsDownThenLocksTheCode();
         $this->expiredCodeIsRejected();
         $this->rightCodeIssuesATokenForAVerifiedRegistrationWithASession();
@@ -147,6 +149,84 @@ class RegistrationEmailVerificationTest extends TestCase
         // Another address is not held back by this one.
         $auth->sendRegistrationEmailCode('lain@contoh.id');
         $this->assertSame(RegistrationEmailVerificationService::MAX_CODES_PER_DAY + 1, count($mailer->sent));
+    }
+
+    /**
+     * Tombol "Verifikasi" (reuse_valid_code): selama kode terakhir masih bisa
+     * dipakai, tidak ada email baru -- juga dari tab atau perangkat lain.
+     */
+    private function verifyButtonReusesAValidCodeWithoutANewEmail(): void
+    {
+        [$pdo, $auth, $mailer] = $this->make();
+
+        $first = $auth->sendRegistrationEmailCode('pemilik@contoh.id', true);
+        $this->assertSame(true, $first['sent'] ?? null);
+        $this->assertSame(false, $first['reused'] ?? false, 'With no code yet the button sends the first one.');
+        $this->assertSame(1, count($mailer->sent));
+        $code = $this->codeFrom($mailer->sent[0]);
+
+        $this->age($pdo, 120);
+        $again = $auth->sendRegistrationEmailCode('pemilik@contoh.id', true);
+        $this->assertSame(true, $again['reused'] ?? null);
+        $this->assertSame(1, count($mailer->sent), 'No new email while the last code is still valid.');
+        $left = (int) ($again['code_expires_in_seconds'] ?? 0);
+        $this->assertTrue($left > 1700 && $left <= 1800, 'The page learns how long the code still lasts.');
+        $this->assertSame(0, $again['resend_after_seconds'] ?? null);
+        $this->assertTrue(! array_key_exists('code', $again) && strpos((string) json_encode($again), $code) === false, 'The response never carries the code.');
+
+        // "Kirim ulang kode" (without the flag) still makes a new code.
+        $auth->sendRegistrationEmailCode('pemilik@contoh.id');
+        $this->assertSame(2, count($mailer->sent));
+
+        // An expired code is not reused.
+        $pdo->exec("UPDATE registration_email_codes SET expires_at = '2000-01-01 00:00:00'");
+        $this->age($pdo, 120);
+        $afterExpiry = $auth->sendRegistrationEmailCode('pemilik@contoh.id', true);
+        $this->assertSame(false, $afterExpiry['reused'] ?? false);
+        $this->assertSame(3, count($mailer->sent));
+
+        // Nor is a code locked by wrong tries.
+        $pdo->exec('UPDATE registration_email_codes SET attempt_count = ' . RegistrationEmailVerificationService::MAX_ATTEMPTS_PER_CODE);
+        $this->age($pdo, 120);
+        $afterLock = $auth->sendRegistrationEmailCode('pemilik@contoh.id', true);
+        $this->assertSame(false, $afterLock['reused'] ?? false);
+        $this->assertSame(4, count($mailer->sent));
+    }
+
+    /**
+     * Batas 5 kode sehari tidak menahan kode terakhir yang masih berlaku:
+     * tombol "Verifikasi" tetap membuka popupnya.
+     */
+    private function dailyLimitStillOpensTheLastValidCode(): void
+    {
+        [$pdo, $auth, $mailer] = $this->make();
+        for ($i = 0; $i < RegistrationEmailVerificationService::MAX_CODES_PER_DAY; $i++) {
+            $auth->sendRegistrationEmailCode('pemilik@contoh.id');
+            $this->age($pdo, 61);
+        }
+
+        $state = $auth->sendRegistrationEmailCode('pemilik@contoh.id', true);
+        $this->assertSame(true, $state['reused'] ?? null, 'The button reuses the last code instead of being refused.');
+        $this->assertSame(RegistrationEmailVerificationService::MAX_CODES_PER_DAY, count($mailer->sent));
+
+        $refused = $this->catchException(function () use ($auth): void {
+            $auth->sendRegistrationEmailCode('pemilik@contoh.id');
+        });
+        $this->assertTrue($refused instanceof ValidationException, '"Kirim ulang kode" is refused past the limit.');
+        $this->assertSame(true, $refused->meta()['resend_limit_reached'] ?? null);
+        $this->assertSame(true, $refused->meta()['code_sent'] ?? null);
+        $this->assertTrue((int) ($refused->meta()['code_expires_in_seconds'] ?? 0) > 0);
+        $this->assertTrue(strpos($refused->getMessage(), 'Gunakan kode terakhir') !== false);
+
+        $pdo->exec("UPDATE registration_email_codes SET expires_at = '2000-01-01 00:00:00'");
+        $expired = $this->catchException(function () use ($auth): void {
+            $auth->sendRegistrationEmailCode('pemilik@contoh.id', true);
+        });
+        $this->assertTrue($expired instanceof ValidationException);
+        $this->assertSame(false, $expired->meta()['code_sent'] ?? null);
+        $this->assertTrue(strpos($expired->getMessage(), 'Gunakan kode terakhir') === false, 'No promise of a code that no longer works.');
+        $this->assertTrue(strpos($expired->getMessage(), 'Coba lagi besok') !== false);
+        $this->assertSame(RegistrationEmailVerificationService::MAX_CODES_PER_DAY, count($mailer->sent));
     }
 
     private function wrongCodeCountsDownThenLocksTheCode(): void
