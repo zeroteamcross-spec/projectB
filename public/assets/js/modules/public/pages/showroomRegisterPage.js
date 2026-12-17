@@ -23,6 +23,8 @@ import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/s
 import { billingOptionLabel, findPlanBillingOption, monthlyEquivalent, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
 import { planPriceView } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
+import { billingCycleMonths } from "../../../utils/billingCycle.js";
+import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
 
@@ -113,6 +115,8 @@ export function ShowroomRegisterPage() {
     // dipilih -- showroom yang mendaftar sebelum Admin sempat membuat satu
     // pun paket tidak boleh terjebak tanpa jalan keluar.
     planConfirmed: false,
+    // Langkah bayar: daftar "Tampilkan paket lain" sedang terbuka.
+    showOtherPlans: false,
     // Showroom dari server setelah paket disimpan: harga yang benar-benar
     // ditagihkan (selected_plan_price).
     savedShowroom: null,
@@ -268,6 +272,49 @@ export function ShowroomRegisterPage() {
     selectBillingOption(billingPeriod) {
       state.selectedBillingPeriod = billingPeriod;
     },
+    toggleOtherPlans(context) {
+      state.showOtherPlans = !state.showOtherPlans;
+      rerender(context);
+      if (state.showOtherPlans) {
+        root?.querySelector("#shr_register_other_plans_list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    },
+    /**
+     * Dari langkah bayar: pindah ke paket lain (atau durasi lain dari paket
+     * yang sama) sebelum membayar. Paket baru baru disimpan saat pendaftar
+     * menekan "Lanjutkan ke pembayaran" di langkah berikutnya.
+     */
+    switchPlan(context, planId) {
+      const plan = state.plans.find((item) => item.id === planId);
+      if (!plan) {
+        return;
+      }
+      if (state.selectedPlanId !== planId) {
+        state.selectedBillingPeriod = null;
+      }
+      state.selectedPlanId = planId;
+      state.planChosen = true;
+      state.planConfirmed = false;
+      state.showOtherPlans = false;
+      state.planError = "";
+      rerender(context);
+      scrollToPageTop();
+    },
+    /** Batal pindah paket: kembali ke langkah bayar dengan paket yang tersimpan. */
+    cancelPlanSwitch(context) {
+      const showroom = confirmedShowroom(state);
+      const plan = state.plans.find((item) => item.name === showroom?.selected_plan_name);
+      if (!plan) {
+        return;
+      }
+      state.selectedPlanId = plan.id;
+      state.selectedBillingPeriod = findPlanBillingOption(plan, showroom.selected_plan_billing_period)?.billing_period ?? null;
+      state.planChosen = true;
+      state.planConfirmed = true;
+      state.planError = "";
+      rerender(context);
+      scrollToPageTop();
+    },
     async savePlan(context) {
       const plan = selectedPlan(state);
       if (!plan) {
@@ -276,6 +323,30 @@ export function ShowroomRegisterPage() {
         return;
       }
       const option = selectedBillingOption(state);
+
+      // Server memutus Virtual Account paket lama begitu paket atau durasinya
+      // berganti, jadi transfer ke nomor lama tidak akan tercatat. Pendaftar
+      // diingatkan dulu selama VA itu masih bisa dibayar.
+      const previous = confirmedShowroom(state);
+      const changesPlan = Boolean(previous?.selected_plan_name) && (
+        previous.selected_plan_name !== plan.name
+        || billingCycleMonths(previous.selected_plan_billing_period) !== billingCycleMonths(option?.billing_period ?? plan.billing_period)
+      );
+      if (changesPlan && subscriptionVaState(previous) === "waiting") {
+        const bank = String(previous.subscription_midtrans_payment_data?.bank || "").toUpperCase();
+        const choiceName = planBillingOptions(plan).length > 1 && option ? `${plan.name} (${billingOptionLabel(option)})` : plan.name;
+        const confirmed = await confirmDialog({
+          title: `Ganti ke paket ${choiceName}?`,
+          message: `Virtual Account${bank ? ` ${bank}` : ""} untuk paket ${previous.selected_plan_name} akan dibatalkan. Jangan transfer ke nomor itu. Setelah ini, buat Virtual Account baru untuk paket ${choiceName}.`,
+          confirmLabel: "Ya, ganti paket",
+          cancelLabel: "Batal",
+          tone: "danger",
+          key: "shr-register-switch-plan-confirm",
+        });
+        if (!confirmed) {
+          return;
+        }
+      }
 
       state.isSelectingPlan = true;
       state.planError = "";
@@ -291,6 +362,9 @@ export function ShowroomRegisterPage() {
           payload.selected_plan_billing_period = option.billing_period;
         }
         state.savedShowroom = await showroomsResource.updateMine(payload);
+        // Panel VA membaca showroom ini: setelah ganti paket, VA lama sudah
+        // tidak ada dan panel harus menawarkan VA baru.
+        state.midtransShowroom = state.savedShowroom;
         state.planConfirmed = true;
         forgetPendingPlan();
       } catch (error) {
@@ -479,7 +553,7 @@ export function ShowroomRegisterPage() {
     } else if (view === "confirm-plan") {
       frame.append(confirmPlanStep(pageState, actions, context));
     } else if (view === "payment") {
-      frame.append(paymentPanel(pageState, actions, context));
+      frame.append(...paymentStep(pageState, actions, context));
     } else {
       frame.append(successPanel(pageState, actions, context));
     }
@@ -617,7 +691,8 @@ function plansStep(state, actions, context) {
   section.id = "shr_register_plans_section";
   section.className = PANEL_CLASS;
 
-  if (state.registered) {
+  const switching = isSwitchingPlan(state);
+  if (state.registered && !switching) {
     section.append(successBadge("Akun berhasil dibuat"));
   }
 
@@ -627,9 +702,11 @@ function plansStep(state, actions, context) {
 
   const body = document.createElement("p");
   body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = state.registered
-    ? "Akun Anda sudah dibuat. Pilih paket untuk melanjutkan ke pembayaran."
-    : "Bandingkan harga, durasi, dan isi tiap paket. Paket bisa diganti nanti dari halaman Langganan.";
+  body.textContent = switching
+    ? "Pilih paket lain untuk dibayar, atau batalkan untuk kembali ke pembayaran."
+    : state.registered
+      ? "Akun Anda sudah dibuat. Pilih paket untuk melanjutkan ke pembayaran."
+      : "Bandingkan harga, durasi, dan isi tiap paket. Paket bisa diganti nanti dari halaman Langganan.";
 
   const grid = document.createElement("div");
   grid.id = "shr_register_plan_cards_section";
@@ -642,6 +719,10 @@ function plansStep(state, actions, context) {
     section.append(errorMessage("shr_register_plan_error_message", state.planError));
   }
 
+  if (switching) {
+    section.append(cancelPlanSwitchButton(state, actions, context));
+  }
+
   const help = planHelpBox();
   if (help) {
     section.append(help);
@@ -650,7 +731,11 @@ function plansStep(state, actions, context) {
   return section;
 }
 
-function planOfferCard(plan, state, actions, context) {
+/**
+ * Kartu satu paket di daftar paket. Dari langkah bayar ("Tampilkan paket
+ * lain") tombolnya pindah paket, dan paket yang sedang dipakai ditandai.
+ */
+function planOfferCard(plan, state, actions, context, { onChoose = null, chooseLabel = "", isCurrent = false } = {}) {
   const options = planBillingOptions(plan);
   const main = options[0];
   const mainPlan = planWithBillingOption(plan, main);
@@ -676,7 +761,17 @@ function planOfferCard(plan, state, actions, context) {
   const name = document.createElement("h3");
   name.className = "text-base font-black text-gray-950";
   name.textContent = plan.name;
-  card.append(name, ...priceBlock(mainPlan, main));
+  if (isCurrent) {
+    const nameRow = document.createElement("div");
+    nameRow.className = "flex flex-wrap items-center gap-2";
+    const pill = document.createElement("span");
+    pill.className = "rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--pb-brand-secondary)]";
+    pill.textContent = "Paket Anda sekarang";
+    nameRow.append(name, pill);
+    card.append(nameRow, ...priceBlock(mainPlan, main));
+  } else {
+    card.append(name, ...priceBlock(mainPlan, main));
+  }
 
   if (options.length > 1) {
     const others = document.createElement("div");
@@ -721,11 +816,11 @@ function planOfferCard(plan, state, actions, context) {
   }
 
   const choose = Button({
-    label: state.registered ? "Pilih paket ini" : "Pilih Paket",
-    onClick: () => actions.choosePlan(context, plan.id),
+    label: chooseLabel || (state.registered ? "Pilih paket ini" : "Pilih Paket"),
+    onClick: onChoose ?? (() => actions.choosePlan(context, plan.id)),
   });
   choose.id = `shr_register_plan_choose_button_${plan.id}`;
-  choose.setAttribute("aria-label", `Pilih paket ${plan.name}`);
+  choose.setAttribute("aria-label", isCurrent ? `Ganti durasi paket ${plan.name}` : `Pilih paket ${plan.name}`);
   choose.classList.add("mt-auto", "w-full");
   card.append(choose);
 
@@ -1389,15 +1484,21 @@ function confirmPlanStep(state, actions, context) {
   panel.id = "shr_register_confirm_plan_section";
   panel.className = PANEL_CLASS;
 
+  const switching = isSwitchingPlan(state);
   const title = document.createElement("h2");
   title.className = "text-lg font-black tracking-normal text-gray-950";
-  title.textContent = "Lanjutkan ke pembayaran";
+  title.textContent = switching ? "Ganti paket" : "Lanjutkan ke pembayaran";
 
   const body = document.createElement("p");
   body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = "Akun Anda sudah dibuat. Periksa paket dan durasinya, lalu lanjutkan untuk membayar.";
+  body.textContent = switching
+    ? "Periksa paket dan durasi barunya, lalu lanjutkan ke pembayaran. Tagihan mengikuti paket yang baru."
+    : "Akun Anda sudah dibuat. Periksa paket dan durasinya, lalu lanjutkan untuk membayar.";
 
-  panel.append(successBadge("Akun berhasil dibuat"), title, body);
+  if (!switching) {
+    panel.append(successBadge("Akun berhasil dibuat"));
+  }
+  panel.append(title, body);
 
   if (state.planError) {
     panel.append(errorMessage("shr_register_plan_error_message", state.planError));
@@ -1411,6 +1512,9 @@ function confirmPlanStep(state, actions, context) {
   submit.id = "shr_register_plan_confirm_button";
   submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
   panel.append(submit);
+  if (switching) {
+    panel.append(cancelPlanSwitchButton(state, actions, context));
+  }
 
   const layout = document.createElement("div");
   layout.id = "shr_register_layout";
@@ -1446,16 +1550,201 @@ function errorMessage(id, text) {
   return message;
 }
 
+/**
+ * Showroom yang sudah tersimpan di server untuk langkah bayar: versi panel VA
+ * lebih baru (diperbarui setiap VA dibuat), selain itu hasil simpan paket.
+ */
+function confirmedShowroom(state) {
+  return state.midtransShowroom ?? state.savedShowroom ?? null;
+}
+
+/** Pendaftar sedang memilih ulang paket dari langkah bayar (paket lama masih tersimpan). */
+function isSwitchingPlan(state) {
+  return Boolean(state.registered) && !state.planConfirmed && Boolean(confirmedShowroom(state)?.selected_plan_name);
+}
+
+function cancelPlanSwitchButton(state, actions, context) {
+  const name = confirmedShowroom(state)?.selected_plan_name ?? "";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "shr_register_cancel_plan_switch_button";
+  button.className = "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-4 text-xs font-bold text-[var(--pb-brand-secondary)] underline-offset-4 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-brand-primary)]";
+  button.append(createIcon("arrowLeft", { className: "block h-3.5 w-3.5 leading-none" }), document.createTextNode(name ? `Batal, tetap pakai paket ${name}` : "Batal, kembali ke pembayaran"));
+  button.addEventListener("click", () => actions.cancelPlanSwitch(context));
+  return button;
+}
+
+/**
+ * Langkah bayar: paket yang dipilih di paling atas, di bawahnya tombol
+ * "Tampilkan paket lain" (pindah paket atau durasi sebelum membayar), lalu
+ * cara pembayarannya.
+ */
+function paymentStep(state, actions, context) {
+  const nodes = [];
+  const chosen = chosenPlanCard(state);
+  if (chosen) {
+    nodes.push(chosen);
+  }
+  const others = otherPlansBlock(state, actions, context);
+  if (others) {
+    nodes.push(others);
+  }
+  nodes.push(paymentPanel(state, actions, context));
+  return nodes;
+}
+
+function chosenPlanCard(state) {
+  const view = paymentPlanView(state);
+  if (!view) {
+    return null;
+  }
+  const plan = selectedPlan(state);
+  const option = plan ? selectedBillingOption(state) : null;
+
+  const card = document.createElement("section");
+  card.id = "shr_register_payment_plan_card";
+  card.className = "grid overflow-hidden rounded-[2rem] border border-[var(--pb-card-border)] bg-white/90 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl";
+  card.setAttribute("aria-labelledby", "shr_register_payment_plan_name");
+
+  const head = document.createElement("div");
+  head.className = "grid gap-1 bg-[var(--pb-brand-secondary)] px-5 py-4 text-white";
+  const eyebrow = document.createElement("p");
+  eyebrow.className = "text-[10px] font-black uppercase tracking-[0.16em] text-white/70";
+  eyebrow.textContent = "Paket dipilih";
+  const nameRow = document.createElement("div");
+  nameRow.className = "flex flex-wrap items-center gap-2";
+  const name = document.createElement("h2");
+  name.id = "shr_register_payment_plan_name";
+  name.className = "text-lg font-black";
+  name.textContent = view.name;
+  nameRow.append(name);
+  if (plan?.is_recommended) {
+    const pill = document.createElement("span");
+    pill.className = "rounded-full bg-[#c1a372] px-2.5 py-0.5 text-[10px] font-extrabold text-[#092d32]";
+    pill.textContent = "Paling diminati";
+    nameRow.append(pill);
+  }
+  head.append(eyebrow, nameRow);
+
+  const body = document.createElement("div");
+  body.className = "grid gap-3 px-5 py-4";
+  if (option && plan && planBillingOptions(plan).length > 1) {
+    const duration = document.createElement("p");
+    duration.className = "text-xs font-semibold text-gray-600";
+    duration.append(document.createTextNode("Durasi: "));
+    const value = document.createElement("span");
+    value.className = "font-black text-gray-900";
+    value.textContent = billingOptionLabel(option);
+    duration.append(value);
+    body.append(duration);
+  }
+  // Harga dari Master Harga hanya dipakai kalau sama dengan yang ditagihkan
+  // server; kalau berbeda (mis. harga diubah Admin), tampilkan tagihannya.
+  if (plan && option && Number(option.price) === view.price) {
+    body.append(...priceBlock(planWithBillingOption(plan, option), option));
+  } else {
+    const price = document.createElement("p");
+    price.className = "flex flex-wrap items-baseline gap-1";
+    const amount = document.createElement("span");
+    amount.className = "text-2xl font-black text-[var(--pb-brand-secondary)]";
+    amount.textContent = formatCurrency(view.price);
+    price.append(amount);
+    if (view.billing_period) {
+      const period = document.createElement("span");
+      period.className = "text-xs font-bold text-gray-500";
+      period.textContent = view.billing_period;
+      price.append(period);
+    }
+    body.append(price);
+  }
+  if (plan) {
+    const limits = document.createElement("ul");
+    limits.className = "grid gap-1 text-xs font-semibold text-gray-700";
+    planLimitLines(plan).forEach((line) => {
+      const item = document.createElement("li");
+      item.className = "flex items-start gap-1.5";
+      item.append(createIcon("car", { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none text-[var(--pb-brand-secondary)]" }), document.createTextNode(line));
+      limits.append(item);
+    });
+    body.append(limits);
+  }
+
+  card.append(head, body);
+  return card;
+}
+
+/**
+ * Tombol "Tampilkan paket lain" dan daftarnya. Paket yang sedang dipakai ikut
+ * tampil hanya kalau punya durasi lain untuk dipilih. Tidak tampil selama
+ * pembayaran VA sedang dikonfirmasi.
+ */
+function otherPlansBlock(state, actions, context) {
+  const current = selectedPlan(state);
+  const showroom = confirmedShowroom(state);
+  if (subscriptionVaState(showroom) === "confirming") {
+    return null;
+  }
+  const choices = state.plans.filter((plan) => plan.id !== current?.id || planBillingOptions(plan).length > 1);
+  if (!choices.length) {
+    return null;
+  }
+
+  const wrap = document.createElement("section");
+  wrap.id = "shr_register_other_plans";
+  wrap.className = "grid gap-4";
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.id = "shr_register_other_plans_toggle";
+  toggle.className = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-[color-mix(in_srgb,var(--pb-brand-primary)_45%,white)] bg-white/90 px-5 text-sm font-black text-[var(--pb-brand-secondary)] shadow-[0_10px_24px_rgba(0,63,70,0.10)] transition hover:bg-[color-mix(in_srgb,var(--pb-brand-primary)_6%,white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-brand-primary)]";
+  toggle.setAttribute("aria-expanded", String(state.showOtherPlans));
+  toggle.setAttribute("aria-controls", "shr_register_other_plans_list");
+  toggle.append(
+    document.createTextNode(state.showOtherPlans ? "Sembunyikan paket lain" : "Tampilkan paket lain"),
+    createIcon("chevronRight", { className: `block h-3.5 w-3.5 leading-none transition ${state.showOtherPlans ? "-rotate-90" : "rotate-90"}` }),
+  );
+  toggle.addEventListener("click", () => actions.toggleOtherPlans(context));
+  wrap.append(toggle);
+
+  if (!state.showOtherPlans) {
+    return wrap;
+  }
+
+  const list = document.createElement("div");
+  list.id = "shr_register_other_plans_list";
+  // Jarak cukup untuk pita "Paling diminati" yang menonjol di atas kartu.
+  list.className = "grid gap-5";
+  if (subscriptionVaState(showroom) === "waiting") {
+    list.append(hintParagraph("Virtual Account yang sudah dibuat akan dibatalkan kalau Anda pindah paket atau durasi."));
+  }
+  const grid = document.createElement("div");
+  grid.className = "grid gap-4 sm:grid-cols-2";
+  choices.forEach((plan) => {
+    const isCurrent = plan.id === current?.id;
+    grid.append(planOfferCard(plan, state, actions, context, {
+      isCurrent,
+      chooseLabel: isCurrent ? "Ganti durasi" : "Pilih paket ini",
+      onChoose: () => actions.switchPlan(context, plan.id),
+    }));
+  });
+  list.append(grid);
+  wrap.append(list);
+  return wrap;
+}
+
+function hintParagraph(text) {
+  const node = document.createElement("p");
+  node.className = "rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium leading-5 text-amber-900";
+  node.textContent = text;
+  return node;
+}
+
 function paymentPanel(state, actions, context) {
   const section = document.createElement("section");
   section.id = "shr_register_payment_section";
   section.className = PANEL_CLASS;
 
   const plan = paymentPlanView(state);
-
-  const badge = document.createElement("span");
-  badge.className = "inline-flex w-fit items-center gap-2 rounded-full bg-[color-mix(in_srgb,var(--pb-success)_16%,white)] px-3 py-1.5 text-xs font-bold text-[var(--pb-success)]";
-  badge.append(createIcon("shield", { className: "block h-4 w-4 leading-none" }), document.createTextNode("Paket dipilih"));
 
   const title = document.createElement("h2");
   title.className = "text-lg font-black tracking-normal text-gray-950";
@@ -1469,7 +1758,6 @@ function paymentPanel(state, actions, context) {
   recap.className = "grid gap-2 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
   if (plan) {
     recap.append(
-      detailRow("Paket", plan.name),
       detailRow("Jumlah transfer", `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`, { copyValue: String(plan.price ?? ""), copyLabel: "Salin jumlah transfer" }),
     );
   }
@@ -1480,7 +1768,7 @@ function paymentPanel(state, actions, context) {
     state.paymentMethodTab = activePaymentTab;
   }
 
-  section.append(badge, title, body, recap);
+  section.append(title, body, recap);
   const methodTabs = paymentMethodTabs(state, actions, context, paymentMode);
   if (methodTabs) {
     section.append(methodTabs);

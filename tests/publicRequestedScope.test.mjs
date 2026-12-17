@@ -114,6 +114,17 @@ test("Virtual Account bank icons are sourced only from active master records", (
   assert.equal(icons.has("bri"), false);
 });
 
+test("payment step shows the chosen plan, then Tampilkan paket lain, and a switch drops the old VA", async () => {
+  const registerSource = await read("../public/assets/js/modules/public/pages/showroomRegisterPage.js");
+  // Urutan langkah bayar: paket dipilih, tombol paket lain, lalu cara bayar.
+  assert.match(registerSource, /function paymentStep[\s\S]*?chosenPlanCard\(state\)[\s\S]*?otherPlansBlock\(state, actions, context\)[\s\S]*?paymentPanel\(state, actions, context\)/);
+  assert.match(registerSource, /"Tampilkan paket lain"/);
+  // Pindah paket saat VA masih bisa dibayar harus diperingatkan dulu, dan
+  // panel VA harus membaca showroom baru (VA lama sudah diputus server).
+  assert.match(registerSource, /changesPlan && subscriptionVaState\(previous\) === "waiting"/);
+  assert.match(registerSource, /state\.midtransShowroom = state\.savedShowroom;/);
+});
+
 test("transfer amount and account copy use the requested exact values with clipboard fallback", async () => {
   const registerSource = await read("../public/assets/js/modules/public/pages/showroomRegisterPage.js");
   assert.match(registerSource, /detailRow\("Jumlah transfer"[\s\S]*copyValue: String\(plan\.price \?\? ""\)/);
