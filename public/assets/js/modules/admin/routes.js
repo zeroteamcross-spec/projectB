@@ -406,6 +406,14 @@ export const adminRoutes = [
           loader: ({ signal }) => adminMasterService.getPricingMaster({ signal }).catch(() => adminMasterService.normalizePricingMaster(null)),
         },
         {
+          // Belum pernah disimpan (404) = belum ada pilihan. Gagal lain
+          // ditandai, supaya halaman tidak menimpa pilihan yang sudah ada.
+          key: "pricingAddons",
+          loader: ({ signal }) => adminMasterService.getPricingAddonsMaster({ signal }).catch((error) => (error?.status === 404
+            ? adminMasterService.normalizePricingAddonsMaster(null)
+            : { ...adminMasterService.normalizePricingAddonsMaster(null), load_failed: true })),
+        },
+        {
           key: "subscriptionDestination",
           loader: ({ signal }) => adminMasterService.getSubscriptionDestinationMaster({ signal }).catch(() => adminMasterService.normalizeSubscriptionDestinationMaster(null)),
         },

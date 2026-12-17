@@ -18,9 +18,11 @@ use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Support\BillingCycle;
+use App\Modules\Showrooms\Support\MidtransChargeData;
 use App\Modules\Showrooms\Support\PlanBillingOptions;
 use App\Modules\Showrooms\Support\PlanCustomDomain;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
+use App\Modules\Showrooms\Support\SubscriptionPaymentMode;
 use Throwable;
 
 class ShowroomService
@@ -38,13 +40,6 @@ class ShowroomService
      */
     private const SUBSCRIPTION_QRIS = 'qris';
     private const SUBSCRIPTION_QRIS_EXPIRY_MINUTES = 15;
-
-    /**
-     * Mode pembayaran paket showroom disimpan sebagai bagian dari master
-     * payments.subscription_destination agar pengaturan rekening lama tetap
-     * kompatibel. Nilai lama/tidak dikenal sengaja jatuh ke both.
-     */
-    private const SUBSCRIPTION_PAYMENT_MODES = ['manual', 'midtrans', 'both'];
 
     /**
      * Toleransi hari sejak subscription_next_due_at sebelum showroom
@@ -68,6 +63,9 @@ class ShowroomService
 
     private ?SubscriptionPaymentEmailService $subscriptionEmails;
 
+    /** Add-on paket (Add-on Listing/Marketing); null = tanpa add-on (dipakai tes lama). */
+    private ?ShowroomAddonService $addons;
+
     private const SUBSCRIPTION_ORDER_PREFIX = 'SUBSCR-';
 
     /** Membedakan order paket langganan dari order transaksi mobil di Midtrans. */
@@ -84,7 +82,8 @@ class ShowroomService
         AuthUserRepository $users,
         ?NotificationService $notificationService = null,
         ?CustomDomainRdapService $customDomainRdap = null,
-        ?SubscriptionPaymentEmailService $subscriptionEmails = null
+        ?SubscriptionPaymentEmailService $subscriptionEmails = null,
+        ?ShowroomAddonService $addons = null
     ) {
         $this->showrooms = $showrooms;
         $this->masterData = $masterData;
@@ -94,6 +93,7 @@ class ShowroomService
         $this->notificationService = $notificationService;
         $this->customDomainRdap = $customDomainRdap ?? new CustomDomainRdapService();
         $this->subscriptionEmails = $subscriptionEmails;
+        $this->addons = $addons;
     }
 
     public function mine(array $user): array
@@ -608,6 +608,14 @@ class ShowroomService
             || ($plan['name'] !== null && ! $this->sameBillingCycle($plan['billing_period'], $existing['selected_plan_billing_period'] ?? null))
         );
 
+        // Pembayaran add-on dihitung dari masa paket yang sekarang; selama
+        // masih berjalan, paket tidak bisa diganti.
+        if ($planChanged && $this->addons !== null && $this->addons->hasOpenPayment((int) $existing['id'])) {
+            throw new ValidationException([
+                'selected_plan_name' => 'Pembayaran add-on Anda masih diproses. Ganti paket setelah pembayaran add-on selesai.',
+            ]);
+        }
+
         $payload = [
             'slug' => $existing['slug'] ?: $this->generateSlug((string) ($data['name'] ?? $existing['name']), (int) $existing['id']),
             'name' => $data['name'] ?? $existing['name'],
@@ -682,6 +690,12 @@ class ShowroomService
         ];
 
         $this->showrooms->update((int) $existing['id'], $payload);
+
+        // Add-on tetap aktif dan ikut tagihan paket baru (sisa masanya
+        // diperhitungkan); baris tagihan paket lama tidak berlaku lagi.
+        if ($planChanged && $this->addons !== null) {
+            $this->addons->billing()->clear((int) $existing['id']);
+        }
 
         if ($planChanged && $this->subscriptionEmails !== null) {
             $this->subscriptionEmails->queuePlanSelected((int) $existing['id']);
@@ -758,6 +772,9 @@ class ShowroomService
         }
 
         $showroomId = (int) $showroom['id'];
+        // Add-on yang ikut tagihan ini, dihitung sebelum bukti disimpan
+        // (setelahnya tagihan dianggap sedang dibayar).
+        $addonLines = $this->addons !== null ? $this->addons->billing()->cycleLines($showroom) : [];
         $stored = $this->storage->storeUploadedFile($data['proof'], 'showrooms/' . $showroomId . '/subscription');
         $now = date('Y-m-d H:i:s');
 
@@ -771,6 +788,10 @@ class ShowroomService
         } catch (Throwable $exception) {
             $this->storage->delete($stored['file_path']);
             throw $exception;
+        }
+
+        if ($this->addons !== null) {
+            $this->addons->billing()->freeze($showroomId, $addonLines);
         }
 
         $updated = $this->showrooms->findById($showroomId) ?? $showroom;
@@ -831,6 +852,10 @@ class ShowroomService
             'updated_at' => $now,
         ]);
 
+        if ($this->addons !== null) {
+            $this->addons->billing()->applyConfirmedCycle($showroomId, $nextDueAt);
+        }
+
         // Approval akun hanya relevan untuk pendaftaran pertama. Cabang
         // berikutnya memakai akun owner yang sama, sehingga pembayaran
         // cabang tersebut tidak boleh mengubah status approval lagi.
@@ -870,7 +895,7 @@ class ShowroomService
             throw new NotFoundException('Showroom belum tersedia.');
         }
 
-        return $this->serializeSubscriptionHistory($this->showrooms->findSubscriptionPaymentHistory((int) $showroom['id']));
+        return $this->subscriptionHistoryRows((int) $showroom['id']);
     }
 
     /**
@@ -890,7 +915,7 @@ class ShowroomService
 
         ShowroomPolicy::ensureOwnedByUser($showroom, $user);
 
-        return $this->serializeSubscriptionHistory($this->showrooms->findSubscriptionPaymentHistory($showroomId));
+        return $this->subscriptionHistoryRows($showroomId);
     }
 
     /**
@@ -932,12 +957,12 @@ class ShowroomService
             throw new NotFoundException('Showroom tidak ditemukan.');
         }
 
-        return $this->serializeSubscriptionHistory($this->showrooms->findSubscriptionPaymentHistory($showroomId));
+        return $this->subscriptionHistoryRows($showroomId);
     }
 
     private function recordSubscriptionPaymentHistory(array $showroom, string $status, string $decidedAt, ?int $decidedBy, ?string $rejectedReason): void
     {
-        $this->showrooms->insertSubscriptionPaymentHistory([
+        $historyId = $this->showrooms->insertSubscriptionPaymentHistory([
             'showroom_id' => (int) $showroom['id'],
             'plan_name' => $showroom['selected_plan_name'] ?? null,
             'plan_price' => $showroom['selected_plan_price'] ?? null,
@@ -956,6 +981,29 @@ class ShowroomService
             'rejected_reason' => $rejectedReason,
             'created_at' => $decidedAt,
         ]);
+
+        // Add-on yang dibekukan di tagihan ini (bukti diunggah / VA dibuat).
+        if ($this->addons !== null) {
+            $billing = $this->addons->billing();
+            $billing->attachToHistory($historyId, $billing->frozenLines((int) $showroom['id']));
+        }
+    }
+
+    /**
+     * Riwayat pembayaran paket, digabung dengan pembayaran add-on di tengah
+     * masa paket (record_type "addon"), terbaru dulu.
+     */
+    private function subscriptionHistoryRows(int $showroomId): array
+    {
+        $rows = $this->serializeSubscriptionHistory($this->showrooms->findSubscriptionPaymentHistory($showroomId));
+        if ($this->addons === null) {
+            return $rows;
+        }
+
+        $rows = array_merge($rows, $this->addons->decidedPayments($showroomId));
+        usort($rows, static fn (array $a, array $b): int => strcmp((string) ($b['decided_at'] ?? ''), (string) ($a['decided_at'] ?? '')));
+
+        return $rows;
     }
 
     private function serializeSubscriptionHistory(array $rows): array
@@ -964,11 +1012,19 @@ class ShowroomService
             $paymentData = is_string($row['midtrans_payment_data'] ?? null)
                 ? (json_decode((string) $row['midtrans_payment_data'], true) ?: [])
                 : [];
+            $addonLines = ShowroomAddonBilling::historyLines($row['addons_data'] ?? null);
+            $addonsAmount = isset($row['addons_amount']) ? (float) $row['addons_amount'] : 0.0;
+            $planPrice = isset($row['plan_price']) ? (float) $row['plan_price'] : null;
 
             return [
+                'record_type' => 'plan',
                 'id' => (int) $row['id'],
                 'plan_name' => $row['plan_name'] ?? null,
-                'plan_price' => isset($row['plan_price']) ? (float) $row['plan_price'] : null,
+                'plan_price' => $planPrice,
+                // Add-on yang ikut dibayar bersama paket di tagihan ini.
+                'addons' => $addonLines,
+                'addons_amount' => $addonsAmount,
+                'total_amount' => $planPrice !== null ? $planPrice + $addonsAmount : null,
                 'plan_billing_period' => $row['plan_billing_period'] ?? null,
                 'payment_method' => $row['payment_method'] ?? 'manual',
                 'proof_path' => trim((string) ($row['proof_path'] ?? '')) !== ''
@@ -1160,7 +1216,11 @@ class ShowroomService
         }
 
         $showroomId = (int) $showroom['id'];
-        $amount = (int) round((float) $showroom['selected_plan_price']);
+        $planAmount = (int) round((float) $showroom['selected_plan_price']);
+        // Add-on ikut tagihan paket ini (perpanjangan, atau tagihan pertama
+        // setelah ganti paket), satu baris item per add-on.
+        $addonLines = $this->addons !== null ? $this->addons->billing()->cycleLines($showroom) : [];
+        $amount = $planAmount + ShowroomAddonBilling::total($addonLines);
         $orderId = self::SUBSCRIPTION_ORDER_PREFIX . $showroomId . '-' . time() . '-' . strtoupper(bin2hex(random_bytes(2)));
 
         $payload = [
@@ -1173,12 +1233,7 @@ class ShowroomService
                 'email' => $user['email'] ?? null,
                 'phone' => $showroom['phone_number'] ?? null,
             ],
-            'item_details' => [[
-                'id' => 'SUBSCRIPTION-' . $showroomId,
-                'price' => $amount,
-                'quantity' => 1,
-                'name' => 'Paket ' . $showroom['selected_plan_name'],
-            ]],
+            'item_details' => $this->subscriptionItemDetails($showroom, $planAmount, $addonLines),
             'metadata' => [
                 'purpose' => 'showroom_subscription',
                 'showroom_id' => $showroomId,
@@ -1231,6 +1286,10 @@ class ShowroomService
             'updated_at' => $now,
         ]);
 
+        if ($this->addons !== null) {
+            $this->addons->billing()->freeze($showroomId, $addonLines);
+        }
+
         // Email nomor VA hanya untuk Virtual Account: kode QRIS dibayar saat
         // itu juga dan habis dalam hitungan menit.
         if (! $isQris && $this->subscriptionEmails !== null) {
@@ -1240,31 +1299,41 @@ class ShowroomService
         return $this->serializeShowroom($this->showrooms->findById($showroomId));
     }
 
+    /**
+     * Baris item tagihan paket di Midtrans: paket, lalu add-on yang ikut
+     * ditagih. Jumlah semua baris sama dengan gross_amount.
+     */
+    private function subscriptionItemDetails(array $showroom, int $planAmount, array $addonLines): array
+    {
+        $showroomId = (int) $showroom['id'];
+        $items = [[
+            'id' => 'SUBSCRIPTION-' . $showroomId,
+            'price' => $planAmount,
+            'quantity' => 1,
+            'name' => 'Paket ' . $showroom['selected_plan_name'],
+        ]];
+
+        foreach ($addonLines as $line) {
+            if ((int) $line['amount'] <= 0) {
+                continue;
+            }
+
+            $items[] = [
+                'id' => 'ADDON-' . strtoupper((string) $line['addon_type']) . '-' . $showroomId,
+                'price' => (int) $line['amount'],
+                'quantity' => 1,
+                // Midtrans membatasi nama item 50 karakter.
+                'name' => substr($line['type_label'] . ' ' . $line['label'] . ' (' . $line['months'] . ' bulan)', 0, 50),
+            ];
+        }
+
+        return $items;
+    }
+
+    /** Aturannya dipakai bersama pembayaran add-on, lihat SubscriptionPaymentMode. */
     private function ensureSubscriptionPaymentMethodAllowed(string $method): void
     {
-        $mode = 'both';
-
-        try {
-            $master = $this->masterData->get('payments.subscription_destination');
-            $candidate = strtolower(trim((string) ($master['data']['payment_mode'] ?? 'both')));
-            if (in_array($candidate, self::SUBSCRIPTION_PAYMENT_MODES, true)) {
-                $mode = $candidate;
-            }
-        } catch (Throwable $exception) {
-            // Master belum pernah disimpan: pertahankan perilaku lama, yaitu
-            // kedua metode pembayaran tetap tersedia.
-        }
-
-        $allowed = $mode === 'both' || $mode === $method;
-        if ($allowed) {
-            return;
-        }
-
-        throw new ValidationException([
-            'payment_method' => $mode === 'manual'
-                ? 'Pembayaran Virtual Account dan QRIS sedang tidak tersedia. Gunakan transfer manual.'
-                : 'Transfer manual sedang tidak tersedia. Gunakan Virtual Account atau QRIS.',
-        ]);
+        SubscriptionPaymentMode::ensureAllowed($this->masterData, $method);
     }
 
     /**
@@ -1286,6 +1355,12 @@ class ShowroomService
     public function handleSubscriptionMidtransCallback(array $payload): array
     {
         $orderId = (string) ($payload['order_id'] ?? '');
+
+        // Order add-on (SUBSCR-ADDON-...) punya tabelnya sendiri.
+        if ($this->addons !== null && ShowroomAddonService::isAddonOrderId($orderId)) {
+            return $this->addons->handleMidtransCallback($payload);
+        }
+
         $showroom = $orderId !== '' ? $this->showrooms->findBySubscriptionMidtransOrderId($orderId) : null;
 
         if (! $showroom) {
@@ -1365,6 +1440,10 @@ class ShowroomService
             'updated_at' => $now,
         ]);
 
+        if ($this->addons !== null) {
+            $this->addons->billing()->applyConfirmedCycle($showroomId, $nextDueAt);
+        }
+
         if ($this->notificationService !== null) {
             $this->notificationService->createSubscriptionPaymentConfirmedNotification(
                 $this->showrooms->findById($showroomId) ?? $showroom
@@ -1435,56 +1514,21 @@ class ShowroomService
         return (string) $paidAt;
     }
 
+    /** Dipakai bersama pembayaran add-on, lihat MidtransChargeData. */
     private function extractVaPaymentData(array $response): array
     {
-        $data = [
-            'va_number' => null,
-            'bank' => null,
-        ];
-
-        if (isset($response['va_numbers'][0])) {
-            $data['bank'] = $response['va_numbers'][0]['bank'] ?? null;
-            $data['va_number'] = $response['va_numbers'][0]['va_number'] ?? null;
-        }
-
-        if (isset($response['permata_va_number'])) {
-            $data['bank'] = 'permata';
-            $data['va_number'] = $response['permata_va_number'];
-        }
-
-        return ['method' => 'va'] + $data;
+        return MidtransChargeData::virtualAccount($response);
     }
 
-    /**
-     * Kode QRIS dari respons charge Midtrans: gambar QR (aksi
-     * generate-qr-code) dan isi QR mentahnya. bank/va_number tetap ada
-     * (null) supaya bentuk datanya sama dengan Virtual Account.
-     */
+    /** Kode QRIS dari respons charge Midtrans, lihat MidtransChargeData::qris(). */
     private function extractQrisPaymentData(array $response): array
     {
-        $qrCodeUrl = null;
-        foreach (($response['actions'] ?? []) as $action) {
-            if (($action['name'] ?? null) === 'generate-qr-code' && is_string($action['url'] ?? null) && trim($action['url']) !== '') {
-                $qrCodeUrl = trim($action['url']);
-                break;
-            }
-        }
-        $qrString = is_string($response['qr_string'] ?? null) && trim($response['qr_string']) !== '' ? trim($response['qr_string']) : null;
-
-        return [
-            'method' => self::SUBSCRIPTION_QRIS,
-            'bank' => null,
-            'va_number' => null,
-            'qr_code_url' => $qrCodeUrl,
-            'qr_string' => $qrString,
-        ];
+        return MidtransChargeData::qris($response);
     }
 
     private function decodeMidtransPaymentData($raw): array
     {
-        $decoded = is_string($raw) ? json_decode($raw, true) : null;
-
-        return is_array($decoded) ? $decoded : [];
+        return MidtransChargeData::decode($raw);
     }
 
     public function validateSlug(string $slug): array
@@ -1732,6 +1776,9 @@ class ShowroomService
 
     private function serializeShowroom(array $showroom): array
     {
+        $isDue = $this->isSubscriptionDue($showroom);
+        $addons = $this->addons !== null ? $this->addons->billing()->forShowroom($showroom, $isDue) : null;
+
         return [
             'id' => (int) $showroom['id'],
             'user_id' => (int) $showroom['user_id'],
@@ -1775,7 +1822,12 @@ class ShowroomService
             'subscription_rejected_at' => $showroom['subscription_rejected_at'] ?? null,
             'subscription_rejected_reason' => $showroom['subscription_rejected_reason'] ?? null,
             'subscription_next_due_at' => $showroom['subscription_next_due_at'] ?? null,
-            'subscription_is_due' => $this->isSubscriptionDue($showroom),
+            'subscription_is_due' => $isDue,
+            // Rincian tagihan paket: harga paket + add-on yang ikut ditagih
+            // (ShowroomAddonBilling::bill()). null = tanpa modul add-on.
+            'subscription_bill' => $addons['bill'] ?? null,
+            // Add-on yang aktif sekarang; batas listing/marketing = paket + ini.
+            'subscription_addons' => $addons['active'] ?? [],
             'subscription_payment_method' => $showroom['subscription_payment_method'] ?? 'manual',
             'subscription_midtrans_order_id' => $showroom['subscription_midtrans_order_id'] ?? null,
             'subscription_midtrans_payment_data' => $this->decodeMidtransPaymentData($showroom['subscription_midtrans_payment_data'] ?? null),

@@ -116,6 +116,8 @@ Daftar tabel inti untuk `projectB`:
 31. `customer_contacts`
 32. `password_reset_codes`
 33. `registration_email_codes`
+34. `showroom_addons`
+35. `showroom_addon_payments`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1248,6 +1250,81 @@ Catatan:
 - endpoint: `POST /api/auth/register/email-verification/send` (email) dan `POST /api/auth/register/email-verification/confirm` (email, code; berhasil = `verification_token`). Keduanya publik dan dibatasi per alamat IP (`REMOTE_ADDR`): 10 permintaan kode dan 20 percobaan kode per 15 menit.
 - baris yang lebih tua dari 30 hari dihapus setiap kali kode baru dibuat, supaya email orang yang tidak jadi mendaftar tidak tersimpan lama. Tidak memakai `deleted_at`.
 - patch: `scripts/sql/20261217_registration_email_codes.sql`.
+
+## 4.32 `showroom_addons`
+
+Tujuan:
+Add-on paket milik showroom (keputusan pemilik produk 2026-12-17, `docs/TUGAS_ADDON_MASTER_HARGA.md`): **Add-on Listing** menambah batas listing mobil, **Add-on Marketing** menambah batas marketing aktif. Paling banyak satu baris per showroom per jenis; baris yang sudah berhenti dipakai lagi saat jenis yang sama dibeli lagi.
+
+Pilihan add-on (jumlah 1–20 dan harga per bulan) diatur Admin di Master Harga, disimpan di `master_data` kunci `pricing.addons` (`{schema: "admin.master.pricing_addons.v1", type: "pricing_addons", addons: [{id, type: listing|marketing, quantity, monthly_price, status: active|inactive}]}`). Paket yang boleh membeli ditandai di `pricing.plans` dengan `allows_listing_addon` dan `allows_marketing_addon`.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned not null, FK ke `showrooms.id` (cascade)
+- `addon_type` varchar(20) not null — `listing` | `marketing`
+- `addon_option_id` varchar(64) not null — id pilihan di `pricing.addons`
+- `quantity` smallint unsigned not null — tambahan batas (1–20)
+- `monthly_price` decimal(14,2) not null — harga per bulan yang dibayar untuk masa sekarang
+- `status` varchar(20) not null default `active` — `active` | `stopped`
+- `period_ends_at` datetime null — akhir masa yang sudah dibayar (sama dengan `showrooms.subscription_next_due_at` saat dibayar)
+- `renewal_action` varchar(20) not null default `keep` — rencana perpanjangan berikutnya: `keep` | `change` (turun) | `stop`
+- `renewal_option_id` varchar(64) null — pilihan yang lebih kecil untuk `change`
+- `billed_option_id`, `billed_quantity`, `billed_monthly_price`, `billed_months`, `billed_amount`, `billed_at` null — baris add-on yang dibekukan di tagihan paket yang sedang dibayar
+- `started_at` datetime not null
+- `stopped_at` datetime null
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- unique on (`showroom_id`, `addon_type`)
+- index on `status`
+
+Catatan:
+- batas yang berlaku = batas paket + `quantity` add-on aktif. Paket tanpa batas (`selected_plan_listing_limit` / `selected_plan_marketing_limit` NULL) tidak terpengaruh add-on dan tidak bisa membelinya. Add-on marketing dihitung dari showroom utama akun, sama seperti batas marketing paket.
+- tagihan perpanjangan paket (dan tagihan pertama setelah ganti paket) ikut menagih setiap add-on aktif yang tidak dijadwalkan berhenti: harga terbaru di Master Harga × (bulan durasi paket − sisa bulan penuh `period_ends_at`). Saat bukti transfer paket diunggah atau Virtual Account/QRIS paket dibuat, baris itu dibekukan ke kolom `billed_*`; saat tagihan lunas, baris `billed_*` menjadi add-on aktif sampai `subscription_next_due_at` yang baru dan add-on aktif lain berhenti (dihapus Admin, dinonaktifkan, tidak dibolehkan paket, atau dijadwalkan berhenti).
+- total tagihan paket = `showrooms.selected_plan_price` + jumlah `billed_amount`. Riwayatnya dicatat di `showroom_subscription_payments.addons_amount` dan `addons_data` (JSON baris add-on).
+- tidak memakai `deleted_at`: add-on yang berhenti tetap tercatat dengan `status = stopped`.
+- patch: `scripts/sql/20261218_showroom_addons.sql`.
+
+## 4.33 `showroom_addon_payments`
+
+Tujuan:
+Pembayaran add-on di tengah masa paket (beli baru atau naik ke pilihan yang lebih besar), termasuk yang ditolak atau dibatalkan, sebagai riwayat. Beli baru = harga per bulan × sisa bulan penuh paket (dibulatkan ke bawah, paling sedikit 1); naik = selisih harga per bulan × sisa bulan.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned not null, FK ke `showrooms.id` (cascade)
+- `addon_type` varchar(20) not null — `listing` | `marketing`
+- `addon_option_id` varchar(64) not null
+- `quantity` smallint unsigned not null
+- `monthly_price` decimal(14,2) not null
+- `previous_quantity`, `previous_monthly_price` null — terisi untuk naik
+- `months` smallint unsigned not null — bulan yang dibayar
+- `amount` decimal(14,2) not null — dihitung server
+- `period_ends_at` datetime not null — akhir masa yang dibayar
+- `payment_method` varchar(20) not null — `manual` | `midtrans` | `free` (pilihan Rp 0)
+- `status` varchar(30) not null — `pending_payment` (VA/QRIS belum dibayar) | `pending_verification` (bukti menunggu Admin) | `paid` | `rejected` | `cancelled` (diganti VA/QRIS baru) | `expired`
+- `proof_path`, `proof_note`, `proof_submitted_at` null — transfer manual
+- `midtrans_order_id` varchar(100) null, unique — diawali `SUBSCR-ADDON-`, jadi callback Midtrans masuk ke jalur tagihan paket lalu diteruskan ke add-on
+- `midtrans_transaction_id`, `midtrans_payment_data` (JSON, termasuk `amount`), `midtrans_expires_at`, `midtrans_paid_at` null
+- `decided_at` datetime null
+- `decided_by` bigint unsigned null, FK ke `users.id` (set null) — NULL untuk pembayaran otomatis Midtrans
+- `rejected_reason` varchar(255) null
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- unique on `midtrans_order_id`
+- index on (`showroom_id`, `created_at`)
+- index on `status`
+
+Catatan:
+- add-on hanya bisa dibeli saat paket lunas dan belum jatuh tempo. Selama ada pembayaran add-on yang berjalan, paket tidak bisa diganti.
+- satu pembayaran yang berjalan per showroom. VA/QRIS baru membatalkan VA/QRIS add-on yang belum dibayar; bukti transfer ditolak selama VA/QRIS masih bisa dibayar, dan sebaliknya.
+- perubahan status memakai satu UPDATE bersyarat status lama, jadi konfirmasi Admin dan callback Midtrans yang bersamaan tidak sama-sama berhasil. Callback lunas juga diterima untuk `expired`/`cancelled` (uangnya sudah masuk) tetapi tidak menurunkan add-on yang sudah lebih besar.
+- notifikasi: `addon_proof_submitted` (ke Admin), `addon_payment_confirmed` dan `addon_payment_rejected` (ke pemilik), `source_type = showroom_addon_payment`.
+- endpoint pemilik: `GET /api/showrooms/me/addons`, `POST /api/showrooms/me/addons/payments/proof` (addon_option_id, proof, note), `POST /api/showrooms/me/addons/payments/midtrans/charge` (addon_option_id, bank: bca|bni|bri|mandiri|qris), `PATCH /api/showrooms/me/addons/{type}/renewal` (action keep|change|stop, addon_option_id). Endpoint Admin: `GET /api/showrooms/addon-payments/pending`, `POST /api/showrooms/addon-payments/{payment_id}/confirm`, `POST /api/showrooms/addon-payments/{payment_id}/reject` (reason). Bukti: `GET /api/showrooms/addon-payments/{payment_id}/proof` (pemilik atau Admin).
+- patch: `scripts/sql/20261218_showroom_addons.sql`.
 
 ---
 

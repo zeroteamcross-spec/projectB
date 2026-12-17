@@ -58,6 +58,22 @@ export function subscriptionVaPaidAmount(showroom) {
   return Number.isFinite(amount) && amount > 0 ? amount : Number(showroom?.selected_plan_price ?? 0);
 }
 
+/**
+ * Total tagihan paket siklus ini: harga paket ditambah add-on yang ikut
+ * ditagih (subscription_bill dari ShowroomAddonBilling::bill()). Data lama
+ * tanpa subscription_bill: harga paket saja.
+ */
+export function subscriptionBillTotal(showroom) {
+  const total = Number(showroom?.subscription_bill?.total_amount);
+  return Number.isFinite(total) && total > 0 ? total : Number(showroom?.selected_plan_price ?? 0);
+}
+
+/** Baris add-on yang ikut ditagih di siklus ini (bisa kosong). */
+export function subscriptionBillAddons(showroom) {
+  const lines = showroom?.subscription_bill?.addons;
+  return Array.isArray(lines) ? lines : [];
+}
+
 /** "2027-01-07 17:10:52" dari server dibaca sebagai waktu lokal (Safari menolak spasi). */
 export function parseServerDateTime(value) {
   const text = String(value ?? "").trim();

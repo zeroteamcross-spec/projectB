@@ -17,6 +17,8 @@ import { AdminMasterSidebarList } from "../components/adminMasterSidebarList.js"
 import { AdminMasterSidebarForm } from "../components/adminMasterSidebarForm.js";
 import { AdminMasterPricingList } from "../components/adminMasterPricingList.js";
 import { AdminMasterPricingForm } from "../components/adminMasterPricingForm.js";
+import { AdminMasterAddonForm, AdminMasterAddonSection } from "../components/adminMasterAddonSection.js";
+import { addonLabel, addonTypeLabel } from "../../../utils/planAddons.js";
 import { adminMasterService } from "../services/adminMasterService.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 
@@ -428,6 +430,78 @@ function createAdminMasterPage(pageType = "brand") {
         status: plan.status === "active" ? "inactive" : "active",
       }, plans);
     },
+    openCreateAddon(type, addons) {
+      openAddonModal({ mode: "create", addon: adminMasterService.createEmptyAddonOption(type), addons, actions, state });
+    },
+    openEditAddon(addon, addons) {
+      openAddonModal({ mode: "edit", addon, addons, actions, state });
+    },
+    async saveAddon(nextAddon, addons, { message = "Add-on berhasil disimpan." } = {}) {
+      state.saving = true;
+      state.error = "";
+      rerender();
+      try {
+        const exists = addons.some((item) => item.id === nextAddon.id);
+        const stamped = { ...nextAddon, updated_at: new Date().toISOString() };
+        const nextAddons = exists
+          ? addons.map((item) => (item.id === nextAddon.id ? stamped : item))
+          : [...addons, stamped];
+        const master = await adminMasterService.savePricingAddonsMaster(nextAddons);
+        patchPricingAddonsMaster(master);
+        closeModal({ notify: false });
+        showToast(message, { type: "success" });
+      } catch (error) {
+        state.error = error.message || "Gagal menyimpan add-on.";
+        showToast(state.error, { type: "error" });
+      } finally {
+        state.saving = false;
+        rerender();
+      }
+    },
+    async deleteAddon(addon, addons) {
+      const confirmed = await confirmDialog({
+        title: `Hapus ${addonTypeLabel(addon.type)}`,
+        message: `Yakin mau hapus pilihan ${addonLabel(addon.type, addon.quantity)}?`,
+        description: "Showroom yang sudah membeli tetap memakainya sampai perpanjangan berikutnya, lalu add-on berhenti. Untuk menyembunyikan sementara, pilih Nonaktifkan saja.",
+        confirmLabel: "Hapus",
+        key: `admstpr-delete-addon-${addon.id}`,
+      });
+      if (!confirmed) {
+        return;
+      }
+      state.saving = true;
+      state.error = "";
+      rerender();
+      try {
+        const master = await adminMasterService.savePricingAddonsMaster(addons.filter((item) => item.id !== addon.id));
+        patchPricingAddonsMaster(master);
+        showToast("Add-on berhasil dihapus.", { type: "success" });
+      } catch (error) {
+        state.error = error.message || "Gagal menghapus add-on.";
+        showToast(state.error, { type: "error" });
+      } finally {
+        state.saving = false;
+        rerender();
+      }
+    },
+    async toggleAddonStatus(addon, addons) {
+      const active = addon.status !== "inactive";
+      if (active) {
+        const confirmed = await confirmDialog({
+          title: `Nonaktifkan ${addonTypeLabel(addon.type)}`,
+          message: `Nonaktifkan pilihan ${addonLabel(addon.type, addon.quantity)}?`,
+          description: "Pilihan ini tidak bisa dibeli lagi. Showroom yang sudah membeli tetap memakainya sampai perpanjangan berikutnya, lalu add-on berhenti.",
+          confirmLabel: "Nonaktifkan",
+          key: `admstpr-toggle-addon-${addon.id}`,
+        });
+        if (!confirmed) {
+          return;
+        }
+      }
+      await actions.saveAddon({ ...addon, status: active ? "inactive" : "active" }, addons, {
+        message: active ? "Add-on dinonaktifkan." : "Add-on diaktifkan.",
+      });
+    },
     async saveSubscriptionDestination(destination) {
       state.saving = true;
       state.error = "";
@@ -522,6 +596,10 @@ function render(root, context, state, actions, activePage = "brand") {
   const pricingHydratedAt = appStore.get("working.adminMaster.pricing.hydratedAt", 0) ?? 0;
   const hasPricingSource = Boolean(snapshotPricingMaster || workingPricingMaster);
   const plans = pricingMaster.data.plans ?? [];
+  const workingAddonsMaster = appStore.get("working.adminMaster.pricingAddons.data", null);
+  const addonsMaster = adminMasterService.normalizePricingAddonsMaster(workingAddonsMaster);
+  const addonsHydratedAt = appStore.get("working.adminMaster.pricingAddons.hydratedAt", 0) ?? 0;
+  const addonsLoadFailed = Boolean(workingAddonsMaster?.load_failed);
 
   const snapshotDestinationMaster = appStore.get("snapshot.admin.masterSubscriptionDestination.data", null);
   const workingDestinationMaster = appStore.get("working.adminMaster.subscriptionDestination.data", null);
@@ -577,6 +655,9 @@ function render(root, context, state, actions, activePage = "brand") {
       plans,
       destination,
       loading: !pricingHydratedAt && !hasPricingSource,
+      addons: addonsMaster.data.addons ?? [],
+      addonsLoading: !addonsHydratedAt && !workingAddonsMaster,
+      addonsLoadFailed,
     }));
   } else if (isLocation) {
     layout.append(...renderLocationPage({
@@ -615,7 +696,7 @@ function renderPaymentPage({ destination, saving, onSave }) {
   return [subscriptionPaymentModeCard({ destination, saving, onSave })];
 }
 
-function renderPricingPage({ state, actions, plans, destination, loading }) {
+function renderPricingPage({ state, actions, plans, destination, loading, addons = [], addonsLoading = false, addonsLoadFailed = false }) {
   const filters = { ...state.query };
   const filteredPlans = adminMasterService.filterPlans(plans, filters);
   const pagination = paginate(filteredPlans, filters);
@@ -635,8 +716,35 @@ function renderPricingPage({ state, actions, plans, destination, loading }) {
       onPageChange: actions.changePage,
       onPerPageChange: actions.changePerPage,
     }), "admin.master.pricing.table"),
+    addonsLoadFailed
+      ? addonsLoadFailedNotice()
+      : AdminMasterAddonSection({
+        loading: addonsLoading,
+        addons,
+        plans,
+        saving: state.saving,
+        onCreate: (type) => actions.openCreateAddon(type, addons),
+        onEdit: (addon) => actions.openEditAddon(addon, addons),
+        onToggleStatus: (addon) => actions.toggleAddonStatus(addon, addons),
+        onDelete: (addon) => actions.deleteAddon(addon, addons),
+      }),
     subscriptionDestinationCard({ destination, saving: state.saving, onSave: actions.saveSubscriptionDestination }),
   ];
+}
+
+// Pilihan add-on gagal dimuat (bukan karena belum pernah dibuat): bagian
+// Add-on tidak ditampilkan, supaya menyimpan dari daftar kosong tidak
+// menghapus pilihan yang sebenarnya sudah ada.
+function addonsLoadFailedNotice() {
+  const notice = document.createElement("section");
+  notice.id = "admstpr_addon_load_failed_section";
+  notice.className = "flex flex-wrap items-center justify-between gap-3 rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white px-4 py-3 text-xs text-gray-600";
+  notice.append(textNode("p", "min-w-0 flex-1 font-semibold", "Pilihan Add-on gagal dimuat. Muat ulang halaman untuk mengatur Add-on."));
+  const reload = Button({ label: "Muat ulang", variant: "secondary", onClick: () => window.location.reload() });
+  reload.id = "admstpr_addon_reload_button";
+  reload.type = "button";
+  notice.append(reload);
+  return notice;
 }
 
 function renderBankPage({ state, actions, banks, loading }) {
@@ -1201,6 +1309,28 @@ function openPricingModal({ mode, plan, plans, actions, state }) {
   });
 }
 
+function openAddonModal({ mode, addon, addons, actions, state }) {
+  const isi = applyDesignHook(AdminMasterAddonForm({
+    addon,
+    mode,
+    addons,
+    saving: state.saving,
+    onSubmit: (nextAddon) => actions.saveAddon(nextAddon, addons),
+    onCancel: () => closeModal(),
+  }), "admin.master.pricing.addon_form");
+
+  openModal(isi, {
+    key: `admstpr-addon-${mode}-${addon?.id ?? "new"}`,
+    title: mode === "edit" ? "Edit Add-on" : "Tambah Add-on",
+    description: "Showroom melihat pilihan aktif di halaman Langganan.",
+    size: "lg",
+    panelId: "admstpr_addon_modal_section",
+    headerId: "admstpr_addon_modal_header_section",
+    bodyId: "admstpr_addon_modal_body_section",
+    footerNode: () => aksiModalDari(isi),
+  });
+}
+
 function openBankModal({ mode, bank, banks, actions, state }) {
   const isi = applyDesignHook(AdminMasterBankForm({
     bank,
@@ -1399,6 +1529,13 @@ function patchPricingMaster(master) {
     data: master,
     hydratedAt: Date.now(),
   }, "admin-master:pricing-snapshot-synced");
+}
+
+function patchPricingAddonsMaster(master) {
+  appStore.patchState("working.adminMaster.pricingAddons", {
+    data: master,
+    hydratedAt: Date.now(),
+  }, "admin-master:pricing-addons-saved");
 }
 
 function patchSubscriptionDestinationMaster(master) {

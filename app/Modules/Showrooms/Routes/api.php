@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Core\Router;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
+use App\Modules\Showrooms\Controllers\ShowroomAddonController;
 use App\Modules\Showrooms\Controllers\ShowroomController;
 use App\Modules\Showrooms\Controllers\ShowroomCronController;
 
@@ -42,6 +43,18 @@ return static function (Router $router): void {
         $router->post('/me/subscription/proof', [ShowroomController::class, 'submitSubscriptionProof']);
         $router->post('/me/subscription/midtrans/charge', [ShowroomController::class, 'createSubscriptionMidtransPayment']);
         $router->get('/me/subscription/history', [ShowroomController::class, 'subscriptionHistory']);
+
+        // Add-on paket (Add-on Listing/Marketing) untuk showroom utama --
+        // lihat ShowroomAddonService. Admin memeriksa bukti transfer add-on
+        // lewat /addon-payments/... (didaftarkan sebelum rute "/{id}/...").
+        $router->get('/me/addons', [ShowroomAddonController::class, 'overview']);
+        $router->post('/me/addons/payments/proof', [ShowroomAddonController::class, 'purchaseWithProof']);
+        $router->post('/me/addons/payments/midtrans/charge', [ShowroomAddonController::class, 'purchaseWithMidtrans']);
+        $router->patch('/me/addons/{type}/renewal', [ShowroomAddonController::class, 'setRenewal']);
+        $router->get('/addon-payments/pending', [ShowroomAddonController::class, 'pending']);
+        $router->post('/addon-payments/{payment_id}/confirm', [ShowroomAddonController::class, 'confirm']);
+        $router->post('/addon-payments/{payment_id}/reject', [ShowroomAddonController::class, 'reject']);
+        $router->get('/addon-payments/{payment_id}/proof', [ShowroomAddonController::class, 'proof']);
 
         // Fitur multi-cabang: daftar & tambah cabang, lalu satu set endpoint
         // per cabang tertentu (".../{id}/mine/...", bukan "/{id}/..." polos)

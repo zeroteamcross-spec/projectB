@@ -20,6 +20,7 @@ import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMi
 import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
+import { createBillingAddons } from "../components/billingAddons.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
 import { parseServerDateTime, subscriptionMidtransMethod, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
@@ -65,6 +66,8 @@ export function SellerBillingPage() {
     // saat halaman digambar ulang.
     openPlanOptions: new Map(),
     planCardHeight: null,
+    // Bagian Add-on (components/billingAddons.js), dibuat saat halaman dipasang.
+    addons: null,
   };
 
   const rerender = () => render(root, currentContext, state, actions);
@@ -93,6 +96,9 @@ export function SellerBillingPage() {
         data: appStore.get("working.sellerBilling.history.data", null),
         hydratedAt: 0,
       }, "seller-billing:payment-success");
+
+      // Tagihan paket lunas: add-on boleh dibeli lagi dan masa aktifnya ikut maju.
+      state.addons?.reload();
 
       const planName = showroom?.selected_plan_name || "";
       const method = subscriptionMidtransMethod(showroom);
@@ -144,6 +150,7 @@ export function SellerBillingPage() {
         }, "seller-billing:snapshot-synced");
         state.proofFile = null;
         state.note = "";
+        state.addons?.reload();
         showToast("Bukti transfer berhasil diunggah.", { type: "success" });
       } catch (error) {
         state.error = apiErrorMessage(error, "Gagal mengunggah bukti transfer.");
@@ -193,6 +200,7 @@ export function SellerBillingPage() {
           ...(appStore.get("snapshot.seller.showroom", {}) ?? {}),
           data: showroom,
         }, "seller-billing:snapshot-synced");
+        state.addons?.reload();
         showToast(`Paket berhasil diganti ke ${choiceName}. Silakan lanjutkan pembayaran.`, { type: "success" });
       } catch (error) {
         showToast(error.message || "Gagal mengganti paket.", { type: "error" });
@@ -200,6 +208,22 @@ export function SellerBillingPage() {
         state.changingPlanName = null;
         state.changingPlanKey = null;
         rerender();
+      }
+    },
+    /** Add-on baru aktif: batas paket dan riwayat pembayaran ikut berubah. */
+    async handleAddonPurchased() {
+      appStore.patchState("working.sellerBilling.history", {
+        data: appStore.get("working.sellerBilling.history.data", null),
+        hydratedAt: 0,
+      }, "seller-billing:addon-purchased");
+      try {
+        const showroomId = currentShowroomId();
+        const showroom = showroomId ? await showroomsResource.mineById(showroomId) : await showroomsResource.mine();
+        if (showroom) {
+          actions.handleMidtransPaid(showroom);
+        }
+      } catch {
+        // Batas baru tetap berlaku di server; halaman menyusul saat dibuka lagi.
       }
     },
   };
@@ -214,6 +238,11 @@ export function SellerBillingPage() {
     },
     mount(context) {
       currentContext = context;
+      state.addons?.dispose();
+      state.addons = createBillingAddons({
+        requestRender: () => rerender(),
+        onPurchased: () => void actions.handleAddonPurchased(),
+      });
       root = document.createElement("div");
       rerender();
       return root;
@@ -231,6 +260,8 @@ export function SellerBillingPage() {
       unsubscribe = null;
       state.midtransPanelWidget?.dispose?.();
       state.midtransPanelWidget = null;
+      state.addons?.dispose();
+      state.addons = null;
       root = null;
     },
   });
@@ -266,6 +297,11 @@ function render(root, context, state, actions) {
     layout.append(paymentForm(showroom, state, actions, destinationMaster));
   } else {
     releaseMidtransPanel(state);
+  }
+
+  const addonSection = state.addons?.element(showroom, destinationMaster);
+  if (addonSection) {
+    layout.append(addonSection);
   }
 
   layout.append(plansSection(showroom, pricingMaster, state, actions));
@@ -748,7 +784,7 @@ function planChoiceAction(plan, option, showroom, state, actions, isCurrent, { r
 function hasPaidSubscriptionBefore(showroom) {
   const history = appStore.get("working.sellerBilling.history.data", null);
   return Boolean(showroom?.subscription_confirmed_at)
-    || (Array.isArray(history) && history.some((row) => row?.status === "paid"));
+    || (Array.isArray(history) && history.some((row) => row?.record_type !== "addon" && row?.status === "paid"));
 }
 
 const HISTORY_STATUS_LABEL = {
@@ -794,6 +830,9 @@ function historySection(history) {
 }
 
 function historyRow(entry) {
+  if (entry?.record_type === "addon") {
+    return addonHistoryRow(entry);
+  }
   const row = document.createElement("div");
   row.className = "grid gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
 
@@ -806,6 +845,14 @@ function historyRow(entry) {
   row.append(top);
 
   row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual"}`));
+  // Add-on yang ikut ditagih bersama paket di siklus ini.
+  const addonLines = Array.isArray(entry.addons) ? entry.addons : [];
+  if (addonLines.length) {
+    addonLines.forEach((line) => {
+      row.append(textNode("p", "text-gray-600", `+ ${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
+    });
+    row.append(textNode("p", "font-bold text-gray-900", `Total tagihan: ${formatCurrency(entry.total_amount || 0)}`));
+  }
   row.append(textNode("p", "text-gray-600", `Diputuskan: ${formatDate(entry.decided_at)}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
 
   if (entry.status === "rejected" && entry.rejected_reason) {
@@ -826,6 +873,44 @@ function historyRow(entry) {
     row.append(link);
   }
 
+  return row;
+}
+
+/** Pembelian add-on di luar tagihan paket (lihat ShowroomAddonService::decidedPayments). */
+function addonHistoryRow(entry) {
+  const row = document.createElement("div");
+  row.className = "grid gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
+
+  const top = document.createElement("div");
+  top.className = "flex flex-wrap items-center gap-2";
+  top.append(
+    textNode("p", "font-black text-gray-900", `${entry.type_label} ${entry.label}`),
+    Badge({ label: HISTORY_STATUS_LABEL[entry.status] || entry.status, variant: HISTORY_STATUS_VARIANT[entry.status] || "default" }),
+  );
+  row.append(top);
+
+  const what = entry.kind === "upgrade" && entry.previous_label ? `Naik dari ${entry.previous_label}` : "Beli add-on";
+  const method = entry.payment_method === "free"
+    ? "Gratis"
+    : entry.payment_method === "midtrans"
+    ? subscriptionMidtransMethod(entry.midtrans_payment_data).name
+    : "Transfer manual";
+  row.append(textNode("p", "text-gray-600", `${what} · ${formatCurrency(entry.amount || 0)} untuk ${entry.months} bulan · ${method}`));
+  if (entry.decided_at) {
+    row.append(textNode("p", "text-gray-600", `Diputuskan: ${formatDate(String(entry.decided_at).replace(" ", "T"))}`));
+  }
+  if (entry.status === "rejected" && entry.rejected_reason) {
+    row.append(textNode("p", "text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]", `Alasan ditolak: ${entry.rejected_reason}`));
+  }
+  if (entry.proof_url) {
+    const link = document.createElement("a");
+    link.href = entry.proof_url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.className = "w-fit text-xs font-semibold text-[var(--pb-brand-secondary)] underline underline-offset-2";
+    link.textContent = "Lihat bukti transfer";
+    row.append(link);
+  }
   return row;
 }
 

@@ -1,6 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { parseServerDateTime, subscriptionMidtransMethod, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionBillAddons, subscriptionBillTotal, subscriptionMidtransMethod, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { activeAddonQuantity } from "../../../utils/planAddons.js";
 import { billingCycleMonths, billingCycleText } from "../../../utils/billingCycle.js";
 import { marketingLimitText, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import { customDomainText } from "../../../utils/planCustomDomain.js";
@@ -67,6 +68,10 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
 
   notes(showroom, status).forEach((note) => body.append(note));
   body.append(facts(showroom, vaState));
+  const bill = billBreakdown(showroom);
+  if (bill) {
+    body.append(bill);
+  }
 
   const features = currentPlanFeatures(showroom, pricingMaster);
   if (features.length) {
@@ -114,7 +119,10 @@ function unpaidNotice(showroom, { status, isDue, vaState }) {
     return null;
   }
 
-  const amount = Number(showroom.selected_plan_price ?? 0);
+  // VA/QRIS yang sudah dibuat: jumlah yang tercatat padanya. Lainnya: total
+  // tagihan paket ditambah add-on yang ikut ditagih.
+  const recorded = Number(showroom.subscription_midtrans_payment_data?.amount);
+  const amount = vaState === "waiting" && recorded > 0 ? recorded : subscriptionBillTotal(showroom);
   const amountText = amount > 0 ? formatCurrency(amount) : "";
   const result = renewal ? "Masa aktif diperpanjang" : "Paket aktif";
   let detail;
@@ -224,11 +232,20 @@ function facts(showroom, vaState) {
   if (renewalPrice > 0) {
     rows.push(["history", "Harga perpanjangan", `${formatCurrency(renewalPrice)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`]);
   }
-  rows.push(["car", "Batas listing", limit > 0 ? `Maks ${limit} mobil` : "Tanpa batas"]);
+  // Batas dengan add-on aktif: batas paket + jumlah add-on (server
+  // menghitung yang sama, lihat CarService::enforceListingLimit()).
+  const listingAddon = activeAddonQuantity(showroom, "listing");
+  rows.push(["car", "Batas listing", limit > 0
+    ? listingAddon > 0 ? `Maks ${limit + listingAddon} mobil (${limit} paket + ${listingAddon} add-on)` : `Maks ${limit} mobil`
+    : "Tanpa batas"]);
   // Hanya untuk paket yang membatasi marketing (Master Harga "Batasi jumlah
   // marketing"); paket lain tidak menyebut marketing sama sekali.
-  if (normalizeMarketingLimit(showroom.selected_plan_marketing_limit) !== null) {
-    rows.push(["affiliate", "Batas marketing", marketingLimitText(showroom.selected_plan_marketing_limit)]);
+  const marketingLimit = normalizeMarketingLimit(showroom.selected_plan_marketing_limit);
+  if (marketingLimit !== null) {
+    const marketingAddon = activeAddonQuantity(showroom, "marketing");
+    rows.push(["affiliate", "Batas marketing", marketingAddon > 0
+      ? `Maks ${marketingLimit + marketingAddon} aktif (${marketingLimit} paket + ${marketingAddon} add-on)`
+      : marketingLimitText(showroom.selected_plan_marketing_limit)]);
   }
   rows.push(["showroom", "Cabang", showroom.selected_plan_allows_multi_branch ? "Bisa tambah cabang" : "1 showroom"]);
   rows.push(["globe", "Domain Custom", customDomainText(showroom.custom_domain_allowed)]);
@@ -248,6 +265,49 @@ function facts(showroom, vaState) {
     item.append(iconTile(icon), copy);
     wrap.append(item);
   });
+  return wrap;
+}
+
+/**
+ * Rincian tagihan paket + add-on (subscription_bill), hanya kalau ada add-on
+ * yang ikut ditagih: tagihan yang harus dibayar sekarang, atau tagihan
+ * perpanjangan berikutnya selama paket masih aktif.
+ */
+function billBreakdown(showroom) {
+  const lines = subscriptionBillAddons(showroom);
+  const bill = showroom.subscription_bill;
+  if (!bill || !lines.length) {
+    return null;
+  }
+  const wrap = document.createElement("div");
+  wrap.id = "slrbil_bill_breakdown";
+  wrap.className = "slrbil-bill";
+  wrap.append(text("p", "slrbil-label", bill.is_upcoming ? "Rincian tagihan perpanjangan berikutnya" : "Rincian tagihan"));
+  const list = document.createElement("dl");
+  list.className = "slrbil-bill-rows";
+  const row = (label, value, hint = "", total = false) => {
+    const item = document.createElement("div");
+    item.className = total ? "slrbil-bill-row is-total" : "slrbil-bill-row";
+    const term = text("dt", "", label);
+    if (hint) {
+      term.append(text("span", "slrbil-bill-hint", hint));
+    }
+    item.append(term, text("dd", "", value));
+    list.append(item);
+  };
+  row(`Paket ${showroom.selected_plan_name || ""}`.trim(), formatCurrency(bill.plan_amount ?? 0), showroom.selected_plan_billing_period || "");
+  lines.forEach((line) => {
+    const credited = Number(line.credited_months ?? 0);
+    row(
+      `${line.type_label} ${line.label}`,
+      formatCurrency(line.amount ?? 0),
+      credited > 0
+        ? `${line.months} bulan, ${credited} bulan sudah dibayar`
+        : `${formatCurrency(line.monthly_price ?? 0)} x ${line.months} bulan`,
+    );
+  });
+  row("Total", formatCurrency(bill.total_amount ?? 0), "", true);
+  wrap.append(list);
   return wrap;
 }
 
@@ -401,6 +461,14 @@ function ensureStyle() {
     }
     .slrbil-period.is-empty .slrbil-icon { background: #ffffff; }
 
+    .slrbil-bill { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; border-radius: 1rem; border: 1px solid var(--slrbil-line); }
+    .slrbil-bill-rows { display: grid; gap: 0.375rem; margin: 0; }
+    .slrbil-bill-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.125rem 0.75rem; font-size: 0.75rem; }
+    .slrbil-bill-row dt { display: grid; font-weight: 700; }
+    .slrbil-bill-row dd { margin: 0; font-weight: 800; }
+    .slrbil-bill-hint { font-size: 0.6875rem; font-weight: 600; color: var(--slrbil-muted); }
+    .slrbil-bill-row.is-total { padding-top: 0.5rem; border-top: 1px dashed var(--slrbil-line); font-size: 0.875rem; }
+    .slrbil-bill-row.is-total dd { font-weight: 900; color: var(--slrbil-ink); }
     .slrbil-plan-features { display: grid; gap: 0.5rem; padding-top: 0.875rem; border-top: 1px solid var(--slrbil-line); }
     .slrbil-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; margin: 0; padding: 0; list-style: none; }
     .slrbil-chips li {

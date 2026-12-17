@@ -8,6 +8,7 @@ use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Modules\Notifications\Mappers\NotificationMapper;
 use App\Modules\Notifications\Repositories\NotificationRepository;
+use App\Modules\Showrooms\Support\AddonCatalog;
 use PDOException;
 
 class NotificationService
@@ -40,6 +41,9 @@ class NotificationService
         'subscription_payment_rejected',
         'subscription_suspended',
         'custom_domain_verified',
+        'addon_proof_submitted',
+        'addon_payment_confirmed',
+        'addon_payment_rejected',
     ];
 
     private const ICON_KEYS = [
@@ -442,6 +446,107 @@ class NotificationService
             'icon_key' => 'payment',
             'priority' => 'high',
         ]);
+    }
+
+    /**
+     * Bukti transfer add-on paket masuk (ShowroomAddonService): Admin perlu
+     * memeriksanya di Tagihan Berulang. $payment = baris
+     * ShowroomAddonRepository::findPayment().
+     */
+    public function createAddonProofSubmittedNotification(array $payment): array
+    {
+        $paymentId = (int) ($payment['id'] ?? 0);
+        if ($paymentId <= 0) {
+            return [];
+        }
+
+        $name = trim((string) ($payment['showroom_name'] ?? '')) ?: ('Showroom #' . (int) ($payment['showroom_id'] ?? 0));
+        $created = [];
+
+        foreach ($this->notifications->listActiveAdmins() as $admin) {
+            $created[] = $this->createOnce([
+                'user_id' => (int) $admin['id'],
+                'role' => 'admin',
+                'type' => 'addon_proof_submitted',
+                'title' => 'Bukti Pembayaran Add-on Masuk',
+                'body' => sprintf('%s mengunggah bukti pembayaran %s. Segera tinjau.', $name, $this->addonName($payment)),
+                'data' => $this->addonPaymentNotificationData($payment),
+                'link_url' => '/admin/subscriptions-due',
+                'icon_key' => 'payment',
+                'priority' => 'normal',
+                'source_type' => 'showroom_addon_payment',
+                'source_id' => (string) $paymentId,
+            ]);
+        }
+
+        return $created;
+    }
+
+    /** Pembayaran add-on lunas, dikonfirmasi Admin atau otomatis lewat Midtrans. */
+    public function createAddonPaymentConfirmedNotification(array $payment): ?array
+    {
+        $sellerUserId = (int) ($payment['showroom_user_id'] ?? 0);
+        if ($sellerUserId <= 0) {
+            return null;
+        }
+
+        return $this->createOnce([
+            'user_id' => $sellerUserId,
+            'role' => 'seller',
+            'type' => 'addon_payment_confirmed',
+            'title' => 'Add-on Aktif',
+            'body' => sprintf('Pembayaran %s sudah dikonfirmasi. Add-on Anda sudah aktif.', $this->addonName($payment)),
+            'data' => $this->addonPaymentNotificationData($payment),
+            'link_url' => '/seller/billing',
+            'icon_key' => 'payment',
+            'priority' => 'high',
+            'source_type' => 'showroom_addon_payment',
+            'source_id' => (string) (int) ($payment['id'] ?? 0),
+        ]);
+    }
+
+    public function createAddonPaymentRejectedNotification(array $payment): ?array
+    {
+        $sellerUserId = (int) ($payment['showroom_user_id'] ?? 0);
+        if ($sellerUserId <= 0) {
+            return null;
+        }
+
+        $reason = trim((string) ($payment['rejected_reason'] ?? ''));
+
+        return $this->createOnce([
+            'user_id' => $sellerUserId,
+            'role' => 'seller',
+            'type' => 'addon_payment_rejected',
+            'title' => 'Bukti Pembayaran Add-on Ditolak',
+            'body' => $reason !== ''
+                ? sprintf('Bukti pembayaran %s ditolak: %s.', $this->addonName($payment), $reason)
+                : sprintf('Bukti pembayaran %s ditolak Admin.', $this->addonName($payment)),
+            'data' => $this->addonPaymentNotificationData($payment),
+            'link_url' => '/seller/billing',
+            'icon_key' => 'payment',
+            'priority' => 'high',
+            'source_type' => 'showroom_addon_payment',
+            'source_id' => (string) (int) ($payment['id'] ?? 0),
+        ]);
+    }
+
+    /** "Add-on Listing +20 listing". */
+    private function addonName(array $payment): string
+    {
+        $type = (string) ($payment['addon_type'] ?? '');
+
+        return AddonCatalog::typeLabel($type) . ' ' . AddonCatalog::label($type, (int) ($payment['quantity'] ?? 0));
+    }
+
+    private function addonPaymentNotificationData(array $payment): array
+    {
+        return [
+            'showroom_id' => isset($payment['showroom_id']) ? (int) $payment['showroom_id'] : null,
+            'addon_payment_id' => isset($payment['id']) ? (int) $payment['id'] : null,
+            'addon_type' => $payment['addon_type'] ?? null,
+            'status' => $payment['status'] ?? null,
+        ];
     }
 
     /**

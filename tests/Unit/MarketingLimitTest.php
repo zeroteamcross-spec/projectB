@@ -17,6 +17,7 @@ use App\Modules\MasterData\Services\MasterDataService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Services\ShowroomService;
 use PDO;
+use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use ReflectionClass;
 use Tests\TestCase;
 
@@ -37,6 +38,25 @@ class MarketingLimitTest extends TestCase
         $this->noLimitAndZeroLimit();
         $this->mainBranchPlanDecidesAndAdminIsExempt();
         $this->choosingAPlanCopiesItsMarketingLimit();
+        $this->activeMarketingAddonRaisesTheLimit();
+    }
+
+    private function activeMarketingAddonRaisesTheLimit(): void
+    {
+        [$pdo, $service] = $this->affiliateFixture([100 => 2], true);
+        $pdo->exec("INSERT INTO showroom_addons (showroom_id, addon_type, addon_option_id, quantity, monthly_price, status, renewal_action, started_at, created_at)
+            VALUES (100, 'marketing', 'm1', 1, 30000, 'active', 'keep', '2026-12-17 09:00:00', '2026-12-17 09:00:00')");
+
+        $service->createManaged(self::SELLER, $this->payload('andi'));
+        $service->createManaged(self::SELLER, $this->payload('budi'));
+        $service->createManaged(self::SELLER, $this->payload('cici'));
+        $this->expectException(ValidationException::class, function () use ($service): void {
+            $service->createManaged(self::SELLER, $this->payload('dedi'));
+        }, 'marketing_limit');
+        $this->assertSame(3, $service->listBySeller(self::SELLER, 1, [])['meta']['marketing_limit'], 'Plan limit 2 + add-on 1.');
+
+        $pdo->exec("UPDATE showroom_addons SET status = 'stopped'");
+        $this->assertSame(2, $service->listBySeller(self::SELLER, 1, [])['meta']['marketing_limit'], 'A stopped add-on adds nothing.');
     }
 
     private function activeMarketingStopsAtThePlanLimit(): void
@@ -152,7 +172,7 @@ class MarketingLimitTest extends TestCase
      * @param array<int, int|null> $branchLimits showroom id => batas marketing; id kecil = cabang lebih dulu.
      * @return array{0: PDO, 1: AffiliateService}
      */
-    private function affiliateFixture(array $branchLimits): array
+    private function affiliateFixture(array $branchLimits, bool $withAddons = false): array
     {
         $pdo = $this->sqlite();
         $pdo->exec('CREATE TABLE users (
@@ -175,13 +195,25 @@ class MarketingLimitTest extends TestCase
             status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT
         )');
 
+        if ($withAddons) {
+            $pdo->exec('CREATE TABLE showroom_addons (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER, addon_type TEXT, addon_option_id TEXT, quantity INTEGER,
+                monthly_price REAL, status TEXT, period_ends_at TEXT NULL, renewal_action TEXT, renewal_option_id TEXT NULL,
+                billed_at TEXT NULL, started_at TEXT, stopped_at TEXT NULL, created_at TEXT, updated_at TEXT NULL
+            )');
+        }
+
         $service = new AffiliateService(
             $pdo,
             new AffiliateRepository($pdo),
             new AffiliateClickLogRepository($pdo),
             new AffiliateCommissionLedgerRepository($pdo),
             new AffiliateCommissionRuleRepository($pdo),
-            new AffiliateSettlementRepository($pdo)
+            new AffiliateSettlementRepository($pdo),
+            null,
+            null,
+            null,
+            $withAddons ? new ShowroomAddonRepository($pdo) : null
         );
 
         return [$pdo, $service];

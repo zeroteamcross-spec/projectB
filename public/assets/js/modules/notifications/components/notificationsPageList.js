@@ -120,6 +120,9 @@ const TYPE_LABELS = {
   subscription_payment_rejected: "Langganan",
   subscription_suspended: "Langganan",
   custom_domain_verified: "Domain",
+  addon_proof_submitted: "Add-on",
+  addon_payment_confirmed: "Add-on",
+  addon_payment_rejected: "Add-on",
 };
 
 function typeBadge(item) {

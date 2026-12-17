@@ -548,7 +548,8 @@ class ShowroomRepository
     public function findLatestPaidSubscriptionPayment(int $showroomId): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT plan_name, plan_price, plan_billing_period, decided_at
+            // *: termasuk addons_amount/addons_data (add-on yang ikut dibayar).
+            'SELECT *
              FROM showroom_subscription_payments
              WHERE showroom_id = :showroom_id
              AND status = \'paid\'
@@ -754,7 +755,7 @@ class ShowroomRepository
      * ShowroomService::confirmSubscriptionPayment()/rejectSubscriptionPayment()),
      * supaya data siklus yang baru diputuskan tidak hilang.
      */
-    public function insertSubscriptionPaymentHistory(array $data): void
+    public function insertSubscriptionPaymentHistory(array $data): int
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO showroom_subscription_payments
@@ -788,6 +789,8 @@ class ShowroomRepository
             'rejected_reason' => $data['rejected_reason'] ?? null,
             'created_at' => $data['created_at'],
         ]);
+
+        return (int) $this->pdo->lastInsertId();
     }
 
     /**
@@ -835,10 +838,9 @@ class ShowroomRepository
     public function findSubscriptionPaymentHistory(int $showroomId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT sp.id, sp.showroom_id, sp.plan_name, sp.plan_price, sp.plan_billing_period, sp.payment_method,
-                    sp.proof_path, sp.proof_note, sp.proof_submitted_at,
-                    sp.midtrans_order_id, sp.midtrans_transaction_id, sp.midtrans_payment_data, sp.midtrans_paid_at,
-                    sp.status, sp.decided_at, sp.decided_by, sp.rejected_reason, sp.created_at,
+            // sp.*: termasuk addons_amount/addons_data (add-on yang ikut
+            // dibayar bersama paket, scripts/sql/20261218_showroom_addons.sql).
+            'SELECT sp.*,
                     u.name AS decided_by_name
              FROM showroom_subscription_payments AS sp
              LEFT JOIN users AS u ON u.id = sp.decided_by

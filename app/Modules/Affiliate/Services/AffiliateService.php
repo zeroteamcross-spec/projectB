@@ -17,6 +17,8 @@ use App\Modules\Affiliate\Repositories\AffiliateRepository;
 use App\Modules\Affiliate\Repositories\AffiliateSettlementRepository;
 use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Notifications\Services\NotificationService;
+use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
+use App\Modules\Showrooms\Support\AddonCatalog;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use PDO;
 use Throwable;
@@ -41,6 +43,9 @@ class AffiliateService
 
     private ?AuthTokenRepository $tokens;
 
+    /** Add-on Marketing menambah batas marketing paket; null = tanpa add-on (tes lama). */
+    private ?ShowroomAddonRepository $addons;
+
     public function __construct(
         PDO $pdo,
         AffiliateRepository $repository,
@@ -50,7 +55,8 @@ class AffiliateService
         AffiliateSettlementRepository $settlements,
         ?NotificationService $notificationService = null,
         ?StorageServiceInterface $storage = null,
-        ?AuthTokenRepository $tokens = null
+        ?AuthTokenRepository $tokens = null,
+        ?ShowroomAddonRepository $addons = null
     ) {
         $this->pdo = $pdo;
         $this->repository = $repository;
@@ -61,6 +67,7 @@ class AffiliateService
         $this->notificationService = $notificationService;
         $this->storage = $storage;
         $this->tokens = $tokens;
+        $this->addons = $addons;
     }
 
     public function create(array $user, array $data): array
@@ -117,7 +124,7 @@ class AffiliateService
                 'limit' => $limit,
                 'total' => $this->repository->countBySeller($sellerUserId),
                 // Batas marketing aktif dari paket showroom; null = tanpa batas.
-                'marketing_limit' => $this->repository->marketingLimitForSeller($sellerUserId),
+                'marketing_limit' => $this->marketingLimit($sellerUserId),
             ],
         ];
     }
@@ -1139,7 +1146,7 @@ class AffiliateService
             return;
         }
 
-        $limit = $this->repository->marketingLimitForSeller($sellerUserId);
+        $limit = $this->marketingLimit($sellerUserId);
         if ($limit === null) {
             return;
         }
@@ -1155,6 +1162,21 @@ class AffiliateService
                 'marketing_limit' => "Paket showroom Anda membolehkan maksimal {$limit} marketing aktif, dan batas itu sudah tercapai. Nonaktifkan marketing lain atau ganti paket untuk menambah.",
             ]);
         }
+    }
+
+    /**
+     * Batas marketing aktif: batas paket showroom utama + Add-on Marketing
+     * yang aktif. null = tanpa batas (paket tanpa batas tidak terpengaruh
+     * add-on).
+     */
+    private function marketingLimit(int $sellerUserId): ?int
+    {
+        $limit = $this->repository->marketingLimitForSeller($sellerUserId);
+        if ($limit === null || $this->addons === null) {
+            return $limit;
+        }
+
+        return $limit + $this->addons->activeQuantityForSeller($sellerUserId, AddonCatalog::TYPE_MARKETING);
     }
 
     private function ensureValidUsers(int $affiliateUserId, int $sellerUserId): void

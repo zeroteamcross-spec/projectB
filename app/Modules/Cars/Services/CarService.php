@@ -13,7 +13,9 @@ use App\Modules\Cars\Policies\CarPolicy;
 use App\Modules\Cars\Repositories\CarRepository;
 use App\Modules\Cars\Support\CarBodyTypes;
 use App\Modules\Notifications\Services\NotificationService;
+use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
+use App\Modules\Showrooms\Support\AddonCatalog;
 
 class CarService
 {
@@ -25,16 +27,21 @@ class CarService
 
     private ?CarBodyTypeService $bodyTypes;
 
+    /** Add-on Listing menambah batas listing paket; null = tanpa add-on (tes lama). */
+    private ?ShowroomAddonRepository $addons;
+
     public function __construct(
         CarRepository $cars,
         ShowroomRepository $showrooms,
         ?NotificationService $notificationService = null,
-        ?CarBodyTypeService $bodyTypes = null
+        ?CarBodyTypeService $bodyTypes = null,
+        ?ShowroomAddonRepository $addons = null
     ) {
         $this->cars = $cars;
         $this->showrooms = $showrooms;
         $this->notificationService = $notificationService;
         $this->bodyTypes = $bodyTypes;
+        $this->addons = $addons;
     }
 
     public function catalog(array $filters): array
@@ -398,7 +405,11 @@ class CarService
             return;
         }
 
-        $limit = (int) $limit;
+        // Batas paket + Add-on Listing yang aktif (paket tanpa batas tidak
+        // terpengaruh add-on).
+        $limit = (int) $limit + ($this->addons !== null
+            ? $this->addons->activeQuantity((int) $showroomId, AddonCatalog::TYPE_LISTING)
+            : 0);
 
         if ($this->cars->countActiveByShowroom((int) $showroomId) >= $limit) {
             throw new ValidationException([

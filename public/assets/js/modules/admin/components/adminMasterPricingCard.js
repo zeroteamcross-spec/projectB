@@ -90,6 +90,14 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, id = "", des
   const domainBox = limitBox("globe", "Domain Custom", customDomainText(planAllowsCustomDomain(plan)));
   domainBox.classList.add("col-span-2");
   limits.append(domainBox);
+  const addonTypes = [
+    plan.allows_listing_addon ? "Listing" : "",
+    plan.allows_marketing_addon ? "Marketing" : "",
+  ].filter(Boolean);
+  const addonBox = limitBox("plus", "Add-on", addonTypes.length ? `Bisa beli: ${addonTypes.join(", ")}` : "Tidak ada");
+  addonBox.id = `${id || "admstpr_plan_card"}_addon_box`;
+  addonBox.classList.add("col-span-2");
+  limits.append(addonBox);
   body.append(limits);
 
   // Isi paket

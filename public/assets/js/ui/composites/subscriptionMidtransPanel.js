@@ -5,6 +5,8 @@ import { adminMasterService } from "../../modules/admin/services/adminMasterServ
 import { formatCurrency } from "../../utils/formatCurrency.js";
 import {
   parseServerDateTime,
+  subscriptionBillAddons,
+  subscriptionBillTotal,
   subscriptionMidtransMethod,
   subscriptionNeedsPayment,
   subscriptionVaState,
@@ -73,8 +75,23 @@ export function subscriptionPollDelay(elapsedMs) {
  * metode yang dipilih (langkah 1-3, "Proses transaksi") -> nomor VA atau
  * kode QR yang menunggu dibayar. `purpose` "registration" untuk Daftar
  * Showroom: langkah terakhirnya "Akun langsung aktif".
+ *
+ * `purpose` "addon" untuk membeli add-on di Langganan: `getShowroom`
+ * mengembalikan data pembayaran add-on dengan bentuk kolom subscription_*
+ * yang sama, `charge(method)` membuat VA/QRIS-nya, `reload()` membaca ulang
+ * datanya, dan `totalLabel(data)` teks baris total. Tanpa ketiganya panel
+ * memakai jalur paket showroom seperti biasa.
  */
-export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, onPaid = null, onPaymentSuccess = null, purpose = "billing" } = {}) {
+export function SubscriptionMidtransPanel({
+  getShowroom,
+  getShowroomId = null,
+  onPaid = null,
+  onPaymentSuccess = null,
+  purpose = "billing",
+  charge = null,
+  reload = null,
+  totalLabel = null,
+} = {}) {
   ensureStyle();
 
   const root = document.createElement("div");
@@ -125,8 +142,15 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
     root.append(pickedMethod ? methodDetailCard(showroom, vaState, pickedMethod) : methodChooserCard(showroom, vaState));
   }
 
-  /** Teks hasil pembayaran: pendaftaran, perpanjangan, atau paket biasa. */
+  /** Teks hasil pembayaran: add-on, pendaftaran, perpanjangan, atau paket biasa. */
   function outcome(showroom) {
+    if (purpose === "addon") {
+      return {
+        short: "add-on langsung aktif",
+        title: "Add-on langsung aktif",
+        text: "Begitu pembayaran masuk, halaman ini berubah dan batas paket Anda langsung bertambah.",
+      };
+    }
     if (showroom?.subscription_payment_status === "paid" && showroom?.subscription_is_due) {
       return {
         short: "masa aktif langsung diperpanjang",
@@ -173,13 +197,19 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
       card.append(expired);
     }
 
-    const amount = Number(showroom?.selected_plan_price ?? 0);
+    // Tagihan paket ikut menghitung add-on yang ditagih bersama paket.
+    const amount = subscriptionBillTotal(showroom);
     if (amount > 0) {
       const total = document.createElement("div");
       total.id = "sub_midtrans_amount_row";
       total.className = "pbva-total";
       const label = document.createElement("span");
-      label.textContent = showroom?.selected_plan_name ? `Total tagihan paket ${showroom.selected_plan_name}` : "Total tagihan";
+      const withAddons = subscriptionBillAddons(showroom).length > 0;
+      label.textContent = totalLabel
+        ? totalLabel(showroom)
+        : showroom?.selected_plan_name
+        ? `Total tagihan paket ${showroom.selected_plan_name}${withAddons ? " + add-on" : ""}`
+        : "Total tagihan";
       const value = document.createElement("strong");
       value.textContent = formatCurrency(amount);
       total.append(label, value);
@@ -421,7 +451,7 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
     if (/^https:\/\//i.test(qrUrl)) {
       const image = document.createElement("img");
       image.src = qrUrl;
-      image.alt = "Kode QRIS untuk membayar paket";
+      image.alt = purpose === "addon" ? "Kode QRIS untuk membayar add-on" : "Kode QRIS untuk membayar paket";
       image.addEventListener("error", missing, { once: true });
       qr.append(image);
     } else {
@@ -432,7 +462,7 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
     const rows = document.createElement("div");
     rows.className = "grid gap-2";
     rows.append(row("Metode", "QRIS"));
-    const amount = Number(showroom.selected_plan_price ?? 0);
+    const amount = waitingAmount(showroom);
     if (amount > 0) {
       rows.append(row("Total bayar", formatCurrency(amount), "sub_midtrans_amount_value"));
     }
@@ -461,7 +491,9 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
     const headText = document.createElement("p");
     headText.className = "pbva-head-text";
     const renewal = showroom.subscription_payment_status === "paid" && Boolean(showroom.subscription_is_due);
-    headText.textContent = renewal
+    headText.textContent = purpose === "addon"
+      ? "Menunggu pembayaran Anda. Add-on aktif setelah pembayaran diterima."
+      : renewal
       ? "Menunggu pembayaran Anda. Masa aktif diperpanjang setelah pembayaran diterima."
       : "Menunggu pembayaran Anda. Paket baru aktif setelah pembayaran diterima.";
     head.append(badge, headText);
@@ -521,7 +553,7 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
       row("Bank", bankLabel || "-"),
       copyableRow("Nomor Virtual Account", vaNumber),
     );
-    const amount = Number(showroom.selected_plan_price ?? 0);
+    const amount = waitingAmount(showroom);
     if (amount > 0) {
       rows.append(row("Total bayar", formatCurrency(amount), "sub_midtrans_amount_value"));
     }
@@ -549,7 +581,9 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
 
     try {
       const showroomId = getShowroomId?.();
-      const showroom = showroomId
+      const showroom = charge
+        ? await charge(method)
+        : showroomId
         ? await showroomsResource.createSubscriptionMidtransChargeFor(showroomId, method)
         : await showroomsResource.createSubscriptionMidtransCharge(method);
       forceChooser = false;
@@ -577,10 +611,7 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
 
     let showroom = null;
     try {
-      const showroomId = getShowroomId?.();
-      showroom = showroomId
-        ? await showroomsResource.mineById(showroomId)
-        : await showroomsResource.mine();
+      showroom = await readPayment();
     } catch {
       statusNote = "Status pembayaran belum bisa diperiksa. Coba lagi sebentar lagi.";
     }
@@ -665,10 +696,7 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
     current.busy = true;
     let showroom = null;
     try {
-      const showroomId = getShowroomId?.();
-      showroom = showroomId
-        ? await showroomsResource.mineById(showroomId)
-        : await showroomsResource.mine();
+      showroom = await readPayment();
     } catch {
       // Diam -- coba lagi di jadwal berikutnya, jangan menutup panel karena
       // satu request gagal (mis. koneksi sempat putus).
@@ -709,6 +737,15 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
     if (poll === current) {
       scheduleTick();
     }
+  }
+
+  /** Data pembayaran terbaru: dari `reload` (add-on) atau data showroom. */
+  function readPayment() {
+    if (reload) {
+      return reload();
+    }
+    const showroomId = getShowroomId?.();
+    return showroomId ? showroomsResource.mineById(showroomId) : showroomsResource.mine();
   }
 
   function stopPolling() {
@@ -806,6 +843,12 @@ export function SubscriptionMidtransPanel({ getShowroom, getShowroomId = null, o
     }
 
     fallbackCopy();
+  }
+
+  /** Jumlah VA/QRIS yang menunggu dibayar, seperti yang dicatat saat dibuat. */
+  function waitingAmount(showroom) {
+    const recorded = Number(showroom?.subscription_midtrans_payment_data?.amount);
+    return Number.isFinite(recorded) && recorded > 0 ? recorded : subscriptionBillTotal(showroom);
   }
 
   function formatDateTime(value) {

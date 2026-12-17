@@ -114,6 +114,7 @@ export function AdminMasterPricingForm({
   // sudah ada tetap disimpan apa adanya (lihat onSubmit di bawah).
   const marketingLimit = marketingLimitField(draft.marketing_limit);
   const customDomain = customDomainField(draft);
+  const addons = addonField(draft);
 
   const featuresWrap = document.createElement("label");
   featuresWrap.className = "grid gap-1 text-xs font-semibold text-gray-700";
@@ -166,7 +167,7 @@ export function AdminMasterPricingForm({
   column.append(
     bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap, recommendedLabelBox)),
     bagian("admstpr_form_price_section", "money", "Harga & durasi", "Harga yang dibayar showroom untuk setiap periode langganan.", kisi(prices.originalWrap, prices.discountWrap, billingPeriod.wrap), billingOptions.wrap),
-    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain),
+    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain, addons),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
   );
   recommendedWrap.classList.add("md:min-h-10", "md:self-end");
@@ -216,6 +217,8 @@ export function AdminMasterPricingForm({
       allows_multi_branch: Boolean(draft.allows_multi_branch),
       marketing_limit: marketingLimit.value(),
       allows_custom_domain: formData.get("allows_custom_domain") === "on",
+      allows_listing_addon: formData.get("allows_listing_addon") === "on",
+      allows_marketing_addon: formData.get("allows_marketing_addon") === "on",
       listing_limit: (() => {
         const raw = rawNumericValue(formData.get("listing_limit"));
         if (raw === "") {
@@ -403,6 +406,39 @@ function customDomainField(plan) {
   hint.textContent = "Showroom bisa memakai domain sendiri. Tanpa centang, domainnya tidak bisa didaftarkan dan domain yang sudah aktif berhenti. Perubahan berlaku untuk showroom yang memilih paket ini setelahnya.";
   input.setAttribute("aria-describedby", hint.id);
   wrap.append(label, hint);
+  return wrap;
+}
+
+/**
+ * Paket ini boleh membeli add-on di halaman Langganan. Pilihan add-on dan
+ * harganya diatur di bagian "Add-on" Master Harga (utils/planAddons.js).
+ */
+function addonField(plan) {
+  const wrap = document.createElement("div");
+  wrap.id = "admstpr_plan_addon_field";
+  wrap.className = "grid gap-2 rounded-2xl bg-[#f5f8fa] p-3";
+  wrap.append(textNode("p", "text-xs font-bold text-gray-800", "Add-on yang bisa dibeli"));
+  [
+    ["listing", "Bisa beli Add-on Listing", "Hanya untuk paket dengan batas listing."],
+    ["marketing", "Bisa beli Add-on Marketing", "Hanya untuk paket yang membatasi jumlah marketing."],
+  ].forEach(([type, text, note]) => {
+    const label = document.createElement("label");
+    label.className = "flex items-start gap-2 text-xs font-semibold text-gray-700";
+    const input = document.createElement("input");
+    input.id = `admstpr_plan_${type}_addon_input`;
+    input.name = `allows_${type}_addon`;
+    input.type = "checkbox";
+    input.checked = Boolean(plan?.[`allows_${type}_addon`]);
+    input.className = "mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--pb-form-border)]";
+    const copy = document.createElement("span");
+    copy.className = "grid gap-0.5";
+    copy.append(document.createTextNode(text), textNode("span", "text-[11px] font-medium leading-5 text-gray-500", note));
+    label.append(input, copy);
+    wrap.append(label);
+  });
+  const hint = textNode("p", "text-[11px] font-medium leading-5 text-gray-500", "Pilihan jumlah dan harga add-on diatur di bagian Add-on, di bawah daftar paket.");
+  hint.id = "admstpr_plan_addon_hint";
+  wrap.append(hint);
   return wrap;
 }
 

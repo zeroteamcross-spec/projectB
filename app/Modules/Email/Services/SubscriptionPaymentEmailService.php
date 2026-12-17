@@ -9,7 +9,10 @@ use App\Modules\Admin\Services\WebConfigService;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Email\Support\EmailLayout;
 use App\Modules\Notifications\Repositories\NotificationRepository;
+use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
+use App\Modules\Showrooms\Services\ShowroomAddonBilling;
+use App\Modules\Showrooms\Support\AddonCatalog;
 use Throwable;
 
 /**
@@ -42,13 +45,17 @@ class SubscriptionPaymentEmailService
 
     private ?WebConfigService $webConfig;
 
+    /** Add-on yang ikut tagihan paket; null = tanpa add-on (tes lama). */
+    private ?ShowroomAddonRepository $addons;
+
     public function __construct(
         ShowroomRepository $showrooms,
         AuthUserRepository $users,
         NotificationRepository $admins,
         EmailDispatchService $dispatcher,
         DeferredEmailQueue $queue,
-        ?WebConfigService $webConfig = null
+        ?WebConfigService $webConfig = null,
+        ?ShowroomAddonRepository $addons = null
     ) {
         $this->showrooms = $showrooms;
         $this->users = $users;
@@ -56,6 +63,7 @@ class SubscriptionPaymentEmailService
         $this->dispatcher = $dispatcher;
         $this->queue = $queue;
         $this->webConfig = $webConfig;
+        $this->addons = $addons;
     }
 
     /**
@@ -106,7 +114,7 @@ class SubscriptionPaymentEmailService
             $paymentData = json_decode((string) ($showroom['subscription_midtrans_payment_data'] ?? ''), true);
             $paymentData = is_array($paymentData) ? $paymentData : [];
 
-            $rows = $this->planRows($showroom);
+            $rows = $this->planRows($showroom) + $this->addonRows($this->billedAddonLines($showroomId), (float) ($showroom['selected_plan_price'] ?? 0));
             $rows['Bank'] = strtoupper(trim((string) ($paymentData['bank'] ?? ''))) ?: '-';
             $rows['Nomor Virtual Account'] = trim((string) ($paymentData['va_number'] ?? '')) ?: 'lihat di halaman Tagihan';
             $rows['Bayar sebelum'] = EmailLayout::dateTime($showroom['subscription_midtrans_expires_at'] ?? null);
@@ -149,6 +157,12 @@ class SubscriptionPaymentEmailService
             $paid = $this->showrooms->findLatestPaidSubscriptionPayment($showroomId);
             $paidPrice = $paid !== null && $paid['plan_price'] !== null ? (float) $paid['plan_price'] : null;
             $rows = $this->planRows($showroom, $paidPrice);
+            if ($paid !== null) {
+                $rows += $this->addonRows(
+                    ShowroomAddonBilling::historyLines($paid['addons_data'] ?? null),
+                    $paidPrice ?? (float) ($showroom['selected_plan_price'] ?? 0)
+                );
+            }
             $rows['Dikonfirmasi'] = EmailLayout::dateTime($showroom['subscription_confirmed_at'] ?? null);
             if (! empty($showroom['subscription_next_due_at'])) {
                 $rows['Berlaku sampai'] = EmailLayout::dateTime($showroom['subscription_next_due_at']);
@@ -181,7 +195,8 @@ class SubscriptionPaymentEmailService
                 return;
             }
 
-            $rows = $this->planRows($showroom);
+            $rows = $this->planRows($showroom)
+                + $this->addonRows($this->billedAddonLines($showroomId), (float) ($showroom['selected_plan_price'] ?? 0));
             $rows['Alasan penolakan'] = trim((string) ($showroom['subscription_rejected_reason'] ?? '')) ?: '-';
 
             $this->sendToOwner(
@@ -217,7 +232,8 @@ class SubscriptionPaymentEmailService
                 return;
             }
 
-            $rows = ['Showroom' => $this->showroomName($showroom)] + $this->planRows($showroom);
+            $rows = ['Showroom' => $this->showroomName($showroom)] + $this->planRows($showroom)
+                + $this->addonRows($this->billedAddonLines($showroomId), (float) ($showroom['selected_plan_price'] ?? 0));
             $rows['Bukti diunggah'] = EmailLayout::dateTime($submittedAt);
             $note = trim((string) ($showroom['subscription_proof_note'] ?? ''));
             if ($note !== '') {
@@ -309,6 +325,58 @@ class SubscriptionPaymentEmailService
         if ($renewalPrice !== null) {
             $rows['Harga perpanjangan'] = EmailLayout::rupiah($renewalPrice);
         }
+
+        return $rows;
+    }
+
+    /**
+     * Add-on yang dibekukan di tagihan paket yang sedang dibayar
+     * (ShowroomAddonBilling::freeze()).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function billedAddonLines(int $showroomId): array
+    {
+        if ($this->addons === null) {
+            return [];
+        }
+
+        $lines = [];
+        foreach ($this->addons->findByShowroom($showroomId) as $row) {
+            if (($row['billed_at'] ?? null) === null) {
+                continue;
+            }
+            $lines[] = [
+                'addon_type' => (string) $row['addon_type'],
+                'quantity' => (int) $row['billed_quantity'],
+                'months' => (int) $row['billed_months'],
+                'amount' => (float) $row['billed_amount'],
+            ];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Satu baris per add-on ("Add-on Listing +20 listing" => "Rp 700.000
+     * (7 bulan)") dan total tagihan (harga paket + add-on). Kosong bila
+     * tagihan tanpa add-on.
+     */
+    private function addonRows(array $lines, float $planAmount): array
+    {
+        if ($lines === []) {
+            return [];
+        }
+
+        $rows = [];
+        $total = $planAmount;
+        foreach ($lines as $line) {
+            $type = (string) $line['addon_type'];
+            $label = AddonCatalog::typeLabel($type) . ' ' . AddonCatalog::label($type, (int) $line['quantity']);
+            $rows[$label] = EmailLayout::rupiah($line['amount']) . ' (' . (int) $line['months'] . ' bulan)';
+            $total += (float) $line['amount'];
+        }
+        $rows['Total tagihan'] = EmailLayout::rupiah($total);
 
         return $rows;
     }

@@ -164,4 +164,50 @@ export const showroomsResource = {
     const response = await apiClient.get(`/showrooms/${encodeURIComponent(showroomId)}/mine/subscription/history`, options);
     return response.data?.history ?? [];
   },
+
+  // --- Add-on paket (Add-on Listing / Add-on Marketing), lihat
+  // ShowroomAddonController. Semua jalur /me memakai showroom pertama akun.
+
+  async addons(options = {}) {
+    const response = await apiClient.get("/showrooms/me/addons", options);
+    return response.data?.addons ?? null;
+  },
+
+  async purchaseAddonWithProof(addonOptionId, file, note = "", options = {}) {
+    const formData = new FormData();
+    formData.append("addon_option_id", addonOptionId);
+    formData.append("proof", file);
+    if (note) {
+      formData.append("note", note);
+    }
+    const response = await apiClient.post("/showrooms/me/addons/payments/proof", formData, options);
+    return response.data?.addons ?? null;
+  },
+
+  /** bank: bca | bni | bri | mandiri | qris. Pilihan Rp 0 langsung aktif tanpa pembayaran. */
+  async purchaseAddonWithMidtrans(addonOptionId, bank, options = {}) {
+    const response = await apiClient.post("/showrooms/me/addons/payments/midtrans/charge", { addon_option_id: addonOptionId, bank }, options);
+    return response.data?.addons ?? null;
+  },
+
+  /** payload: { action: keep | change | stop, addon_option_id (untuk change) }. */
+  async setAddonRenewal(type, payload = {}, options = {}) {
+    const response = await apiClient.patch(`/showrooms/me/addons/${encodeURIComponent(type)}/renewal`, payload, options);
+    return response.data?.addons ?? null;
+  },
+
+  async pendingAddonPayments(options = {}) {
+    const response = await apiClient.get("/showrooms/addon-payments/pending", options);
+    return response.data?.payments ?? [];
+  },
+
+  async confirmAddonPayment(paymentId, options = {}) {
+    const response = await apiClient.post(`/showrooms/addon-payments/${encodeURIComponent(paymentId)}/confirm`, {}, options);
+    return response.data?.payment ?? null;
+  },
+
+  async rejectAddonPayment(paymentId, reason, options = {}) {
+    const response = await apiClient.post(`/showrooms/addon-payments/${encodeURIComponent(paymentId)}/reject`, { reason }, options);
+    return response.data?.payment ?? null;
+  },
 };

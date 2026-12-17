@@ -6,12 +6,16 @@ import { iconRegistry } from "../../../theme/iconRegistry.js";
 import { normalizeOriginalPrice } from "../../../utils/planPrice.js";
 import { normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import { billingCycleMonths } from "../../../utils/billingCycle.js";
+import { normalizeAddonOptions } from "../../../utils/planAddons.js";
 
 export const MASTER_BRANDS_KEY = "cars.brands";
 export const MASTER_SIDEBAR_KEY = "app.sidebar";
 export const MASTER_BANKS_KEY = "payments.banks";
 export const MASTER_LOCATIONS_KEY = "locations.cities";
 export const MASTER_PRICING_KEY = "pricing.plans";
+// Pilihan add-on paket (Add-on Listing/Marketing), kunci terpisah dari
+// pricing.plans karena savePricingMaster() menulis ulang seluruh isinya.
+export const MASTER_PRICING_ADDONS_KEY = "pricing.addons";
 export const MASTER_SUBSCRIPTION_DESTINATION_KEY = "payments.subscription_destination";
 
 const DEFAULT_SUBSCRIPTION_DESTINATION_SEED = {
@@ -230,6 +234,24 @@ export const adminMasterService = {
     return normalizePricingMaster(master);
   },
 
+  async getPricingAddonsMaster(options = {}) {
+    const master = await masterDataResource.get(MASTER_PRICING_ADDONS_KEY, options);
+    return normalizePricingAddonsMaster(master);
+  },
+
+  async savePricingAddonsMaster(addons = [], options = {}) {
+    const master = await masterDataResource.save(MASTER_PRICING_ADDONS_KEY, {
+      schema: "admin.master.pricing_addons.v1",
+      type: "pricing_addons",
+      addons: normalizeAddonOptions(addons),
+    }, {
+      displayName: "Add-on Paket",
+      bumpVersion: true,
+      ...options,
+    });
+    return normalizePricingAddonsMaster(master);
+  },
+
   async getSubscriptionDestinationMaster(options = {}) {
     const master = await masterDataResource.get(MASTER_SUBSCRIPTION_DESTINATION_KEY, options);
     return normalizeSubscriptionDestinationMaster(master);
@@ -256,6 +278,7 @@ export const adminMasterService = {
   normalizeBankMaster,
   normalizeLocationMaster,
   normalizePricingMaster,
+  normalizePricingAddonsMaster,
   normalizeSubscriptionDestinationMaster,
   normalizeBrands,
   normalizeSidebarItems,
@@ -272,6 +295,7 @@ export const adminMasterService = {
   createEmptyBank,
   createEmptyCity,
   createEmptyPlan,
+  createEmptyAddonOption,
 
   filterBrands(brands = [], filters = {}) {
     const keyword = String(filters.keyword ?? "").trim().toLowerCase();
@@ -495,6 +519,21 @@ function normalizePricingMaster(master = null) {
   };
 }
 
+function normalizePricingAddonsMaster(master = null) {
+  const data = master?.data ?? {};
+  return {
+    id: master?.id ?? null,
+    master_key: master?.master_key ?? MASTER_PRICING_ADDONS_KEY,
+    data: {
+      schema: data.schema ?? "admin.master.pricing_addons.v1",
+      type: data.type ?? "pricing_addons",
+      addons: normalizeAddonOptions(data.addons),
+    },
+    version: master?.version ?? null,
+    updated_at: master?.updated_at ?? null,
+  };
+}
+
 function normalizeSubscriptionDestinationMaster(master = null) {
   const data = master?.data ?? {};
   const hasPersisted = String(data.account_number ?? "").trim() !== "";
@@ -631,6 +670,10 @@ function normalizePlans(plans = []) {
       staff_limit: normalizeStaffLimit(plan.staff_limit),
       // "Batasi jumlah marketing": null = tanpa batas (utils/marketingLimit.js).
       marketing_limit: normalizeMarketingLimit(plan.marketing_limit),
+      // Showroom paket ini boleh membeli add-on di halaman Langganan
+      // (utils/planAddons.js); paket lama tanpa kolom ini tidak boleh.
+      allows_listing_addon: Boolean(plan.allows_listing_addon),
+      allows_marketing_addon: Boolean(plan.allows_marketing_addon),
       status: ["active", "inactive"].includes(plan.status) ? plan.status : "active",
       updated_at: plan.updated_at ?? null,
     };
@@ -791,7 +834,19 @@ function createEmptyPlan() {
     listing_limit: null,
     allows_multi_branch: false,
     allows_custom_domain: true,
+    allows_listing_addon: false,
+    allows_marketing_addon: false,
     staff_limit: 0,
+    status: "active",
+  };
+}
+
+function createEmptyAddonOption(type = "listing") {
+  return {
+    id: `addon_${Date.now()}`,
+    type: type === "marketing" ? "marketing" : "listing",
+    quantity: 5,
+    monthly_price: 0,
     status: "active",
   };
 }
