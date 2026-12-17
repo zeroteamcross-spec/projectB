@@ -58,6 +58,12 @@ export function SellerBillingPage() {
     changingPlanName: null,
     // "<nama paket>|<jumlah bulan>": durasi yang sedang disimpan.
     changingPlanKey: null,
+    // Paket yang daftar pilihan harganya sedang dibuka di "Ganti Paket"
+    // (id paket -> tambahan tinggi kartunya), dan tinggi kartu yang dibekukan
+    // selama ada yang terbuka. Disimpan di sini supaya tidak tertutup sendiri
+    // saat halaman digambar ulang.
+    openPlanOptions: new Map(),
+    planCardHeight: null,
   };
 
   const rerender = () => render(root, currentContext, state, actions);
@@ -463,9 +469,18 @@ function plansSection(showroom, pricingMaster, state, actions) {
 
   const grid = document.createElement("div");
   grid.id = "slrbil_plan_cards_section";
-  // pt-2: pita "Rekomendasi" menonjol sedikit di atas kartu.
-  grid.className = "grid gap-4 pt-2 sm:grid-cols-2 xl:grid-cols-3";
-  grid.append(...plans.map((plan) => planChangeCard(plan, showroom, state, actions)));
+  // pt-2: pita "Rekomendasi" menonjol sedikit di atas kartu. auto-rows-fr
+  // membuat semua kartu sama tinggi; selama ada daftar harga yang terbuka,
+  // tingginya dibekukan lewat min-height (lihat togglePlanOptions).
+  const frozen = Boolean(state.planCardHeight) && plans.some((plan) => state.openPlanOptions.has(plan.id));
+  grid.className = `grid gap-4 pt-2 sm:grid-cols-2 xl:grid-cols-3 ${frozen ? "items-start" : "auto-rows-fr"}`;
+  const cards = plans.map((plan) => planChangeCard(plan, showroom, state, actions));
+  if (frozen) {
+    cards.forEach((card, index) => {
+      card.style.minHeight = `${state.planCardHeight + (state.openPlanOptions.get(plans[index].id) ?? 0)}px`;
+    });
+  }
+  grid.append(...cards);
   section.append(grid);
 
   return section;
@@ -474,9 +489,10 @@ function plansSection(showroom, pricingMaster, state, actions) {
 /**
  * Satu kartu per paket, sama susunannya dengan kartu di Daftar Showroom:
  * nama, harga, batas, isi paket, lalu pilihan di dasar kartu. Paket dengan
- * beberapa durasi (Bulanan, 6 bulan, ...) menampilkan tiap durasi sebagai
- * baris dengan tombolnya sendiri; "Paket Anda saat ini" berarti nama paket
- * dan durasinya sama dengan yang dipakai showroom.
+ * beberapa durasi (Bulanan, 6 bulan, ...) menyimpan tiap durasi sebagai
+ * baris dengan tombolnya sendiri di balik tombol "Tampilkan pilihan harga",
+ * jadi kartunya tetap seukuran kartu lain; "Paket Anda saat ini" berarti
+ * nama paket dan durasinya sama dengan yang dipakai showroom.
  */
 function planChangeCard(plan, showroom, state, actions) {
   const isCurrentPlan = (showroom.selected_plan_name || "") === plan.name;
@@ -554,9 +570,12 @@ function planChangeCard(plan, showroom, state, actions) {
     choose.append(textNode("p", "rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900", `Durasi Anda saat ini (${currentPeriod}) sudah tidak ditawarkan. Pilih durasi lain untuk siklus berikutnya.`));
   }
 
+  const isOpen = state.openPlanOptions.has(plan.id);
   const list = document.createElement("div");
   list.id = `slrbil_plan_options_${plan.id}`;
-  list.className = "grid gap-1.5 rounded-2xl bg-gray-50 p-2";
+  // Kelas "hidden" ikut dipasang: atribut hidden saja kalah oleh kelas grid.
+  list.className = `grid gap-1.5 rounded-2xl bg-gray-50 p-2${isOpen ? "" : " hidden"}`;
+  list.hidden = !isOpen;
   list.append(textNode("p", "px-1 pt-1 text-[10px] font-black uppercase tracking-wide text-gray-500", "Pilih durasi"));
   options.forEach((option) => {
     const isCurrent = Boolean(currentOption) && currentOption.months === option.months;
@@ -574,9 +593,71 @@ function planChangeCard(plan, showroom, state, actions) {
     row.append(copy, planChoiceAction(plan, option, showroom, state, actions, isCurrent, { ringkas: true }));
     list.append(row);
   });
-  choose.append(list);
+
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.id = `slrbil_plan_options_toggle_${plan.id}`;
+  toggle.dataset.planOptionsToggle = "";
+  toggle.className = "inline-flex w-full items-center justify-center gap-2 rounded-[var(--pb-radius-xl)] border border-[color-mix(in_srgb,var(--pb-brand-primary)_45%,white)] bg-white px-4 py-2 text-xs font-bold text-[var(--pb-brand-secondary)] transition hover:bg-[color-mix(in_srgb,var(--pb-brand-primary)_6%,white)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)]";
+  toggle.setAttribute("aria-controls", list.id);
+  setPlanOptionsToggle(toggle, isOpen, options.length);
+  toggle.addEventListener("click", () => togglePlanOptions(plan, card, toggle, list, options.length, state));
+
+  choose.append(toggle, list);
   card.append(choose);
   return card;
+}
+
+function setPlanOptionsToggle(toggle, isOpen, count) {
+  toggle.setAttribute("aria-expanded", String(isOpen));
+  toggle.replaceChildren(
+    document.createTextNode(isOpen ? "Sembunyikan pilihan harga" : `Tampilkan ${count} pilihan harga`),
+    createIcon("chevron-down", { className: `block h-3 w-3 leading-none transition ${isOpen ? "rotate-180" : ""}` }),
+  );
+}
+
+/**
+ * Buka/tutup daftar pilihan harga satu kartu tanpa menggambar ulang halaman.
+ *
+ * Saat daftar pertama dibuka, tinggi kartu yang sama rata dibekukan sebagai
+ * min-height, auto-rows-fr dilepas, dan kartu tidak lagi ditarik setinggi
+ * barisnya (items-start): kartu lain tetap ukurannya. Kartu yang dibuka
+ * memanjang persis setinggi daftarnya, jadi tombol buka/tutup tetap di
+ * tempatnya dan daftar muncul di bawahnya.
+ */
+function togglePlanOptions(plan, card, toggle, list, count, state) {
+  const grid = card.parentElement;
+  const cards = grid ? [...grid.children] : [card];
+  const isOpen = !state.openPlanOptions.has(plan.id);
+  const anyOtherOpen = () => Boolean(grid?.querySelector('[data-plan-options-toggle][aria-expanded="true"]'));
+
+  if (isOpen) {
+    if (!anyOtherOpen() || !state.planCardHeight) {
+      const height = Math.ceil(Math.max(...cards.map((item) => item.getBoundingClientRect().height)));
+      state.planCardHeight = height;
+      cards.forEach((item) => { item.style.minHeight = `${height}px`; });
+      grid?.classList.replace("auto-rows-fr", "items-start");
+    }
+    const holder = list.parentElement;
+    const before = holder.getBoundingClientRect().height;
+    list.hidden = false;
+    list.classList.remove("hidden");
+    const extra = Math.ceil(holder.getBoundingClientRect().height - before);
+    state.openPlanOptions.set(plan.id, extra);
+    card.style.minHeight = `${state.planCardHeight + extra}px`;
+  } else {
+    state.openPlanOptions.delete(plan.id);
+    list.hidden = true;
+    list.classList.add("hidden");
+    card.style.minHeight = `${state.planCardHeight}px`;
+  }
+  setPlanOptionsToggle(toggle, isOpen, count);
+
+  if (!isOpen && !anyOtherOpen()) {
+    state.planCardHeight = null;
+    cards.forEach((item) => { item.style.minHeight = ""; });
+    grid?.classList.replace("items-start", "auto-rows-fr");
+  }
 }
 
 function featureLine(icon, text, iconClassName) {
