@@ -1,0 +1,167 @@
+import { createIcon } from "../../../theme/iconRegistry.js";
+import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
+import { marketingLimitText } from "../../../utils/marketingLimit.js";
+import { billingOptionLabel, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
+
+/**
+ * Kartu satu paket di Master Harga. Susunannya mengikuti kartu yang dilihat
+ * showroom saat mendaftar (nama, harga, durasi lain, batas, isi paket),
+ * supaya Admin langsung tahu tampilan paketnya di sisi showroom.
+ *
+ * Dipakai di daftar paket (dengan `actions`) dan sebagai pratinjau langsung
+ * di formulir paket (tanpa `actions`).
+ */
+export function AdminMasterPricingCard({ plan = {}, actions = null, id = "", designHook = "" } = {}) {
+  const active = plan.status !== "inactive";
+  const recommended = Boolean(plan.is_recommended);
+
+  const card = document.createElement("article");
+  if (id) {
+    card.id = id;
+  }
+  if (designHook) {
+    card.dataset.ds = designHook;
+  }
+  card.className = [
+    "relative flex h-full min-w-0 flex-col overflow-hidden rounded-[1.5rem] border bg-white shadow-[0_18px_48px_rgba(15,23,42,0.08)] transition-shadow duration-150 hover:shadow-[0_22px_56px_rgba(15,23,42,0.12)]",
+    recommended && active ? "border-[#d8b46a] ring-1 ring-[#ecd9ae]" : "border-[var(--pb-card-border)]",
+    active ? "" : "bg-[#f8f7f5]",
+  ].filter(Boolean).join(" ");
+
+  const body = document.createElement("div");
+  body.className = "grid flex-1 content-start gap-4 p-4 sm:p-5";
+
+  // Nama + penanda
+  const head = document.createElement("header");
+  head.className = "flex min-w-0 items-start justify-between gap-3";
+  const name = textNode("h3", `min-w-0 break-words text-base font-black leading-snug ${active ? "text-gray-950" : "text-gray-500"}`, plan.name || "Paket tanpa nama");
+  const tags = document.createElement("div");
+  tags.className = "flex shrink-0 flex-wrap justify-end gap-1.5";
+  if (recommended) {
+    tags.append(pill("Rekomendasi", "star", "bg-[#fbf1dc] text-[#8a6418]"));
+  }
+  tags.append(active
+    ? pill("Aktif", "circleCheck", "bg-emerald-50 text-emerald-700")
+    : pill("Nonaktif", "eyeSlash", "bg-gray-200/70 text-gray-600"));
+  head.append(name, tags);
+
+  // Harga utama
+  const price = document.createElement("div");
+  price.className = "grid gap-1";
+  price.append(priceLine(plan, { besar: true, active }));
+  [PlanOriginalPrice(plan), PlanFirstPaymentNote(plan)].filter(Boolean).forEach((node) => price.append(node));
+
+  body.append(head, price);
+
+  // Durasi lain, masing-masing dengan harganya sendiri
+  const others = planBillingOptions(plan).filter((option) => !option.is_main);
+  if (others.length) {
+    const list = document.createElement("div");
+    list.className = "grid gap-1.5 rounded-2xl bg-[#f5f8fa] p-3";
+    list.append(textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", "Pilihan durasi lain"));
+    others.forEach((option) => {
+      const optionPlan = planWithBillingOption(plan, option);
+      const row = document.createElement("div");
+      row.className = "flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5";
+      row.append(
+        textNode("span", "text-xs font-semibold text-gray-600", billingOptionLabel(option)),
+        priceLine(optionPlan, { besar: false, active }),
+      );
+      list.append(row);
+      const original = PlanOriginalPrice(optionPlan);
+      if (original) {
+        original.classList.add("justify-end");
+        list.append(original);
+      }
+    });
+    body.append(list);
+  }
+
+  // Batas paket
+  const limits = document.createElement("div");
+  limits.className = "grid grid-cols-2 gap-2";
+  limits.append(
+    limitBox("car", "Listing mobil", plan.listing_limit ? `Maks ${plan.listing_limit}` : "Tanpa batas"),
+    limitBox("users", "Marketing", marketingLimitText(plan.marketing_limit)),
+  );
+  body.append(limits);
+
+  // Isi paket
+  const features = (plan.features ?? []).filter(Boolean);
+  const featureList = document.createElement("ul");
+  featureList.className = "grid gap-2";
+  if (features.length) {
+    features.forEach((feature) => {
+      const item = document.createElement("li");
+      item.className = "flex min-w-0 items-start gap-2 text-xs leading-5 text-gray-700";
+      const check = document.createElement("span");
+      check.className = "mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-600";
+      check.append(createIcon("circleCheck", { className: "text-[10px]" }));
+      item.append(check, textNode("span", "min-w-0 break-words", feature));
+      featureList.append(item);
+    });
+  } else {
+    featureList.append(textNode("li", "text-xs italic text-gray-400", "Isi paket belum ditulis."));
+  }
+  body.append(featureList);
+
+  if (!active) {
+    const note = document.createElement("p");
+    note.className = "flex items-center gap-2 rounded-xl bg-gray-100 px-3 py-2 text-[11px] font-semibold text-gray-500";
+    note.append(createIcon("eyeSlash", { className: "text-[11px]" }), document.createTextNode("Tidak tampil untuk showroom selama nonaktif."));
+    body.append(note);
+  }
+
+  card.append(body);
+
+  if (actions) {
+    const foot = document.createElement("footer");
+    foot.className = "flex flex-wrap items-center gap-2 border-t border-[var(--pb-border)] bg-[#fbfaf8] px-4 py-3 sm:px-5";
+    foot.append(actions);
+    card.append(foot);
+  }
+
+  return card;
+}
+
+function priceLine(plan, { besar, active }) {
+  const line = document.createElement("p");
+  line.className = "flex min-w-0 flex-wrap items-baseline gap-x-1";
+  const amount = textNode(
+    "span",
+    besar
+      ? `text-2xl font-black tracking-tight ${active ? "text-[#0b5c68]" : "text-gray-500"}`
+      : `text-sm font-black ${active ? "text-gray-900" : "text-gray-500"}`,
+    formatCurrency(plan.price),
+  );
+  line.append(amount);
+  if (plan.billing_period) {
+    line.append(textNode("span", besar ? "text-xs font-semibold text-gray-500" : "text-[11px] font-semibold text-gray-500", plan.billing_period));
+  }
+  return line;
+}
+
+function limitBox(icon, label, value) {
+  const box = document.createElement("div");
+  box.className = "flex min-w-0 flex-col justify-between gap-0.5 rounded-2xl border border-[var(--pb-border)] bg-white px-3 py-2";
+  const top = document.createElement("span");
+  top.className = "flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-gray-500";
+  top.append(createIcon(icon, { className: "text-[11px]" }), document.createTextNode(label));
+  box.append(top, textNode("span", "break-words text-xs font-black text-gray-900", value));
+  return box;
+}
+
+function pill(label, icon, className) {
+  const node = document.createElement("span");
+  node.className = `inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${className}`;
+  node.append(createIcon(icon, { className: "text-[10px]" }), document.createTextNode(label));
+  return node;
+}
+
+function textNode(tagName, className, text) {
+  const node = document.createElement(tagName);
+  node.className = className;
+  node.textContent = text ?? "";
+  return node;
+}

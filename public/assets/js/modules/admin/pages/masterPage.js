@@ -621,20 +621,21 @@ function renderPricingPage({ state, actions, plans, destination, loading }) {
   const pagination = paginate(filteredPlans, filters);
 
   return [
-    subscriptionDestinationCard({ destination, saving: state.saving, onSave: actions.saveSubscriptionDestination }),
-    masterPricingFilterBar({ filters, plans, onSubmit: actions.applyFilters }),
     applyDesignHook(AdminMasterPricingList({
       loading,
       plans: pagination.items,
       page: pagination.page,
       perPage: pagination.pageSize,
       totalItems: filteredPlans.length,
+      totalPlans: plans.length,
+      toolbar: masterPricingFilterBar({ filters, onSubmit: actions.applyFilters }),
       onEdit: (plan) => actions.openEditPricing(plan, plans),
       onToggleStatus: (plan) => actions.togglePricingStatus(plan, plans),
       onDelete: (plan) => actions.deletePricing(plan, plans),
       onPageChange: actions.changePage,
       onPerPageChange: actions.changePerPage,
     }), "admin.master.pricing.table"),
+    subscriptionDestinationCard({ destination, saving: state.saving, onSave: actions.saveSubscriptionDestination }),
   ];
 }
 
@@ -755,12 +756,12 @@ function masterHero({ action, pageType, brands = [], sidebarItems = [], banks = 
     icon,
     textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
     textNode("h1", "text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", isPayment ? "Master Pembayaran" : isPricing ? "Master Harga" : isLocation ? "Master Lokasi" : isBank ? "Master Bank" : isSidebar ? "Master Sidebar" : "Master Brand"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", isPayment ? "Atur metode pembayaran yang tersedia saat showroom memilih dan membayar paket pendaftaran." : isPricing ? "Paket harga yang tampil sebagai kartu pilihan saat showroom mendaftar." : ""),
+    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", isPayment ? "Atur metode pembayaran yang tersedia saat showroom memilih dan membayar paket pendaftaran." : isPricing ? "Atur paket langganan yang bisa dipilih showroom saat mendaftar atau mengganti paket. Hanya paket aktif yang tampil untuk showroom." : ""),
   );
 
   const stats = document.createElement("section");
   stats.id = isPayment ? "admstpm_hero_stats_section" : isPricing ? "admstpr_hero_stats_section" : isLocation ? "admstloc_hero_stats_section" : isBank ? "admstbk_hero_stats_section" : "admst_hero_stats_section";
-  stats.className = "grid gap-2 sm:grid-cols-3 lg:min-w-[380px]";
+  stats.className = isPricing ? "grid grid-cols-3 gap-2 lg:min-w-[380px]" : "grid gap-2 sm:grid-cols-3 lg:min-w-[380px]";
   const provinceCount = new Set(cities.map((city) => city.province_slug || city.province_name).filter(Boolean)).size;
   const statItems = isPayment
     ? [["Mode", adminMasterService.normalizeSubscriptionPaymentMode(master?.data?.payment_mode ?? master?.payment_mode) === "both" ? "2 opsi" : "1 opsi"], ["Manual", adminMasterService.normalizeSubscriptionPaymentMode(master?.data?.payment_mode ?? master?.payment_mode) !== "midtrans" ? "Aktif" : "Off"], ["Otomatis", adminMasterService.normalizeSubscriptionPaymentMode(master?.data?.payment_mode ?? master?.payment_mode) !== "manual" ? "Aktif" : "Off"]]
@@ -796,9 +797,9 @@ function masterHero({ action, pageType, brands = [], sidebarItems = [], banks = 
   statItems.forEach(([label, value]) => {
     const card = document.createElement("section");
     card.id = `${isPayment ? "admstpm" : isPricing ? "admstpr" : isLocation ? "admstloc" : isBank ? "admstbk" : "admst"}_hero_stat_${String(label).toLowerCase()}_section`;
-    card.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm";
+    card.className = `min-w-0 rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 shadow-sm ${isPricing ? "px-2 py-2.5 sm:p-3" : "p-3"}`;
     card.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
+      textNode("p", isPricing ? "truncate text-[9px] font-black uppercase tracking-[0.02em] text-gray-500 sm:text-[10px] sm:tracking-[0.14em]" : "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
       textNode("p", "text-xl font-black text-gray-950", String(value)),
     );
     stats.append(card);
@@ -811,7 +812,7 @@ function masterHero({ action, pageType, brands = [], sidebarItems = [], banks = 
   if (action) {
     side.append(action);
   }
-  if (!isBrand) {
+  if (!isBrand && !isPricing) {
     side.append(textNode("p", "text-[10px] font-semibold text-gray-500", `master_key: ${master.master_key ?? "-"}`));
   }
   grid.append(copy, side);
@@ -820,24 +821,37 @@ function masterHero({ action, pageType, brands = [], sidebarItems = [], banks = 
 }
 
 function subscriptionDestinationCard({ destination, saving, onSave }) {
-  const section = baseFilterSection("admstpr_destination_section", "admin.master.pricing.destination");
+  const section = document.createElement("section");
+  section.id = "admstpr_destination_section";
+  section.dataset.ds = "admin.master.pricing.destination";
+  section.className = "grid gap-4 rounded-[1.75rem] border border-[var(--pb-card-border)] bg-white/86 p-4 shadow-[0_22px_70px_rgba(15,23,42,0.07)] backdrop-blur-xl sm:p-5";
 
-  section.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-[var(--pb-brand-secondary)]", "Rekening tujuan pembayaran"),
-    textNode("p", "text-xs leading-6 text-gray-600", "Ditampilkan ke showroom saat mengunggah bukti transfer paket, sebelum akunnya di-approve."),
+  const head = document.createElement("header");
+  head.className = "flex min-w-0 items-start gap-3";
+  const icon = document.createElement("span");
+  icon.className = "grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#e7f3f8] text-[#1e81b0]";
+  icon.append(createIcon("bank", { className: "h-4 w-4" }));
+  const copy = document.createElement("div");
+  copy.className = "grid min-w-0 gap-0.5";
+  copy.append(
+    textNode("h2", "text-base font-black text-gray-950", "Rekening tujuan pembayaran paket"),
+    textNode("p", "text-xs leading-5 text-gray-500", "Rekening ini ditampilkan ke showroom yang membayar paket lewat transfer manual."),
   );
+  head.append(icon, copy);
 
   const form = document.createElement("form");
   form.id = "admstpr_destination_form_section";
-  form.className = "grid gap-3 sm:grid-cols-3 sm:items-end";
+  form.className = "grid gap-3 md:grid-cols-3 md:items-end";
 
   const bankName = inputField("admstpr_destination_bank_name_input", destination.bank_name ?? "", "Nama bank, mis. BCA");
   const accountNumber = inputField("admstpr_destination_account_number_input", destination.account_number ?? "", "Nomor rekening");
+  accountNumber.inputMode = "numeric";
   const accountHolder = inputField("admstpr_destination_account_holder_input", destination.account_holder ?? "", "Nama pemilik rekening");
 
   const submit = Button({ label: saving ? "Menyimpan..." : "Simpan rekening", variant: "primary", disabled: saving });
   submit.id = "admstpr_destination_save_button";
   submit.type = "submit";
+  submit.prepend(createIcon("circleCheck", { className: "h-4 w-4" }));
 
   form.append(
     labelWrap("Bank", bankName),
@@ -845,9 +859,23 @@ function subscriptionDestinationCard({ destination, saving, onSave }) {
     labelWrap("Atas nama", accountHolder),
   );
 
+  // Contoh baris yang dibaca showroom, ikut berubah saat Admin mengetik.
+  const preview = document.createElement("p");
+  preview.id = "admstpr_destination_preview";
+  preview.className = "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-[#f5f8fa] px-3 py-2 text-[11px] text-gray-600";
+  const renderPreview = () => {
+    const parts = [bankName.value.trim(), accountNumber.value.trim(), accountHolder.value.trim() ? `a.n. ${accountHolder.value.trim()}` : ""].filter(Boolean);
+    preview.replaceChildren(
+      textNode("span", "font-bold text-gray-500", "Dilihat showroom:"),
+      textNode("span", parts.length ? "font-semibold text-gray-900" : "italic text-gray-400", parts.length ? parts.join(" · ") : "Rekening belum diisi"),
+    );
+  };
+  [bankName, accountNumber, accountHolder].forEach((input) => input.addEventListener("input", renderPreview));
+  renderPreview();
+
   const actionsRow = document.createElement("div");
-  actionsRow.className = "sm:col-span-3";
-  actionsRow.append(submit);
+  actionsRow.className = "flex flex-col gap-3 md:col-span-3 md:flex-row md:items-center md:justify-between";
+  actionsRow.append(preview, submit);
   form.append(actionsRow);
 
   form.addEventListener("submit", (event) => {
@@ -860,7 +888,7 @@ function subscriptionDestinationCard({ destination, saving, onSave }) {
     });
   });
 
-  section.append(form);
+  section.append(head, form);
   return section;
 }
 
@@ -921,34 +949,39 @@ function subscriptionPaymentModeCard({ destination, saving, onSave }) {
   return section;
 }
 
-function masterPricingFilterBar({ filters, plans, onSubmit }) {
-  const section = baseFilterSection("admstpr_filter_section", "admin.master.pricing.filters");
+function masterPricingFilterBar({ filters, onSubmit }) {
   const form = document.createElement("form");
   form.id = "admstpr_filter_form_section";
-  form.className = "grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px_auto]";
+  form.dataset.ds = "admin.master.pricing.filters";
+  form.className = "grid w-full grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_150px_auto_auto] xl:w-auto xl:min-w-[600px]";
+  form.setAttribute("role", "search");
 
-  const keyword = inputField("admstpr_keyword_input", filters.keyword ?? "", "Cari nama paket atau fitur");
+  const keyword = inputField("admstpr_keyword_input", filters.keyword ?? "", "Cari nama paket atau isi paket");
+  keyword.type = "search";
+  keyword.setAttribute("aria-label", "Cari paket");
+  keyword.classList.add("col-span-2", "sm:col-span-1");
   const status = selectField("admstpr_status_input", filters.status ?? "", [
     ["", "Semua status"],
     ["active", "Aktif"],
     ["inactive", "Nonaktif"],
   ]);
-  const actions = filterActions({
-    idPrefix: "admstpr",
-    onReset: () => onSubmit?.({ keyword: "", status: "" }),
-  });
-  form.append(labelWrap("Keyword", keyword), labelWrap("Status", status), actions.wrap);
+  status.setAttribute("aria-label", "Status paket");
+  status.classList.add("col-span-2", "sm:col-span-1");
+
+  const submit = Button({ label: "Terapkan", variant: "primary" });
+  submit.id = "admstpr_apply_filter_button";
+  submit.type = "submit";
+  submit.prepend(createIcon("search", { className: "h-4 w-4" }));
+  const reset = Button({ label: "Reset", variant: "secondary", onClick: () => onSubmit?.({ keyword: "", status: "" }) });
+  reset.id = "admstpr_reset_filter_button";
+  reset.type = "button";
+
+  form.append(keyword, status, submit, reset);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     onSubmit?.({ keyword: keyword.value.trim(), status: status.value });
   });
-
-  section.append(form, filterChips("admstpr_filter_chips_section", [
-    `${plans.length} paket`,
-    `${plans.filter((plan) => plan.status === "active").length} aktif`,
-    `${plans.filter((plan) => plan.is_recommended).length} rekomendasi`,
-  ]));
-  return section;
+  return form;
 }
 
 function masterBankFilterBar({ filters, banks, onSubmit }) {
@@ -1158,8 +1191,9 @@ function openPricingModal({ mode, plan, plans, actions, state }) {
   openModal(isi, {
     key: `admstpr-plan-${mode}-${plan?.id ?? "new"}`,
     title: mode === "edit" ? "Edit Paket Harga" : "Tambah Paket Harga",
-    description: "Data paket disimpan dalam payload JSON master pricing.plans.",
+    description: "Isi data paket. Pratinjau kartu menunjukkan tampilannya untuk showroom.",
     size: "xl",
+    panelClassName: "md:max-w-5xl",
     panelId: "admstpr_plan_modal_section",
     headerId: "admstpr_plan_modal_header_section",
     bodyId: "admstpr_plan_modal_body_section",

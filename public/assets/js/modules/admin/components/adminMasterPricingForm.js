@@ -2,6 +2,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../services/adminMasterService.js";
+import { AdminMasterPricingCard } from "./adminMasterPricingCard.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { planPriceView } from "../../../utils/planPrice.js";
 import { MAX_MARKETING_LIMIT, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
@@ -42,20 +43,6 @@ export function AdminMasterPricingForm({
   form.className = "grid gap-5";
   form.dataset.ds = "admin.master.pricing.form";
 
-  const intro = document.createElement("section");
-  intro.id = "admstpr_form_intro_section";
-  intro.className = "rounded-[1.5rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(250,244,237,0.94),rgba(234,244,249,0.82))] p-4";
-  intro.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", mode === "edit" ? "Edit paket harga" : "Buat paket harga"),
-    textNode("p", "mt-1 text-xs font-semibold leading-6 text-gray-600", "Paket ini tampil sebagai kartu pilihan harga saat showroom mendaftar."),
-  );
-
-  const fields = document.createElement("section");
-  fields.id = "admstpr_form_fields_section";
-  // items-start: kolom Periode bisa lebih tinggi (jumlah bulan + keterangan);
-  // kolom di sebelahnya tidak ikut memanjang.
-  fields.className = "grid items-start gap-4 md:grid-cols-2";
-
   const name = inputField("admstpr_plan_name_input", "name", "Nama paket", draft.name, "Contoh: Pro");
   name.wrap.classList.add("md:col-span-2");
   const prices = priceFields(draft);
@@ -67,12 +54,14 @@ export function AdminMasterPricingForm({
   staffLimit.input.min = "0";
   // Fitur staf disembunyikan sampai fiturnya siap dipakai. Kolomnya tetap
   // dikirim (tersembunyi) supaya nilai staff_limit yang sudah ada tidak hilang.
+  // Atribut hidden saja kalah oleh kelas "grid" pada pembungkusnya, jadi
+  // kelas "hidden" ikut dipasang.
   staffLimit.wrap.hidden = true;
+  staffLimit.wrap.classList.add("hidden");
   const status = selectField("admstpr_plan_status_input", "status", "Status", draft.status, [
     ["active", "Aktif"],
     ["inactive", "Nonaktif"],
   ]);
-  fields.append(name.wrap, prices.originalWrap, prices.discountWrap, billingPeriod.wrap, listingLimit.wrap, staffLimit.wrap, status.wrap);
 
   const recommendedWrap = document.createElement("label");
   recommendedWrap.className = "flex items-center gap-2 text-xs font-semibold text-gray-700";
@@ -102,12 +91,12 @@ export function AdminMasterPricingForm({
 
   const actions = document.createElement("section");
   actions.id = "admstpr_form_actions_section";
-  actions.className = "flex shrink-0 flex-wrap items-center justify-end gap-2";
+  actions.className = "flex w-full shrink-0 flex-wrap items-center justify-between gap-2";
   const left = document.createElement("section");
   left.id = "admstpr_form_destructive_actions_section";
   const right = document.createElement("section");
   right.id = "admstpr_form_primary_actions_section";
-  right.className = "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end";
+  right.className = "ml-auto flex flex-wrap justify-end gap-2";
 
   if (mode === "edit") {
     const remove = Button({ label: "Hapus", variant: "secondary", disabled: saving, onClick: () => onDelete?.(draft) });
@@ -126,14 +115,57 @@ export function AdminMasterPricingForm({
   submit.setAttribute("form", form.id);
   submit.prepend(createIcon("circleCheck", { className: "h-4 w-4" }));
   right.append(cancel, submit);
+  // HP sempit: Hapus, Batal, dan Simpan tetap muat sebaris.
+  [...left.querySelectorAll("button"), cancel, submit].forEach((button) => button.classList.add("max-sm:!px-3"));
   actions.append(left, right);
 
-  form.append(intro, fields, billingOptions.wrap, recommendedWrap, marketingLimit.wrap, featuresWrap);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
+  // Bidang dikelompokkan per pokok. items-start di tiap kisi: kolom Periode
+  // bisa lebih tinggi (jumlah bulan + keterangan), kolom sebelahnya tidak
+  // ikut memanjang.
+  const column = document.createElement("div");
+  column.id = "admstpr_form_fields_section";
+  column.className = "grid min-w-0 gap-4";
+  column.append(
+    bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap)),
+    bagian("admstpr_form_price_section", "money", "Harga & durasi", "Harga yang dibayar showroom untuk setiap periode langganan.", kisi(prices.originalWrap, prices.discountWrap, billingPeriod.wrap), billingOptions.wrap),
+    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap),
+    bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
+  );
+  recommendedWrap.classList.add("md:min-h-10", "md:self-end");
+
+  const previewHolder = document.createElement("div");
+  const aside = document.createElement("aside");
+  aside.id = "admstpr_form_preview_section";
+  aside.className = "grid min-w-0 content-start gap-2 lg:sticky lg:top-0";
+  aside.append(
+    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-gray-500", "Pratinjau kartu"),
+    previewHolder,
+    textNode("p", "text-[11px] leading-5 text-gray-500", "Berubah mengikuti isian. Tersimpan setelah menekan Simpan Paket."),
+  );
+
+  const layout = document.createElement("div");
+  layout.className = "grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start";
+  layout.append(column, aside);
+  form.append(layout);
+
+  // Pratinjau dirakit dari pembaca yang sama dengan yang dikirim saat simpan.
+  let antre = 0;
+  const segarkanPratinjau = () => {
+    antre = 0;
+    previewHolder.replaceChildren(AdminMasterPricingCard({ plan: bacaPaket(), id: "admstpr_form_preview_card" }));
+  };
+  const jadwalkanPratinjau = () => {
+    if (!antre) {
+      antre = requestAnimationFrame(segarkanPratinjau);
+    }
+  };
+  // "Tambah durasi"/"Hapus durasi" mengubah isian tanpa event input.
+  ["input", "change", "click"].forEach((jenis) => form.addEventListener(jenis, jadwalkanPratinjau));
+
+  function bacaPaket() {
     const formData = new FormData(form);
     const nameValue = String(formData.get("name") ?? "").trim();
-    onSubmit?.({
+    return {
       ...draft,
       name: nameValue,
       slug: slugify(nameValue),
@@ -157,10 +189,43 @@ export function AdminMasterPricingForm({
         return Number.isFinite(n) && n > 0 ? n : 0;
       })(),
       status: String(formData.get("status") ?? "active"),
-    });
+    };
+  }
+
+  segarkanPratinjau();
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    onSubmit?.(bacaPaket());
   });
 
   return titipkanAksiModal(form, actions);
+}
+
+function bagian(id, icon, judul, keterangan, ...isi) {
+  const section = document.createElement("section");
+  section.id = id;
+  section.className = "grid min-w-0 gap-4 rounded-[1.25rem] border border-[var(--pb-border)] bg-white p-4";
+  const head = document.createElement("header");
+  head.className = "flex min-w-0 items-start gap-3";
+  const chip = document.createElement("span");
+  chip.className = "grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#e7f3f8] text-[#1e81b0]";
+  chip.append(createIcon(icon, { className: "text-xs" }));
+  const copy = document.createElement("div");
+  copy.className = "grid min-w-0 gap-0.5";
+  copy.append(
+    textNode("h3", "text-sm font-black text-gray-950", judul),
+    textNode("p", "text-[11px] leading-5 text-gray-500", keterangan),
+  );
+  head.append(chip, copy);
+  section.append(head, ...isi);
+  return section;
+}
+
+function kisi(...isi) {
+  const grid = document.createElement("div");
+  grid.className = "grid items-start gap-4 md:grid-cols-2";
+  grid.append(...isi);
+  return grid;
 }
 
 /**

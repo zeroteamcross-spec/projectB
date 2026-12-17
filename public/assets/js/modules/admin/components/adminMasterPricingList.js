@@ -1,123 +1,125 @@
-import { Badge } from "../../../ui/primitives/badge.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { DataTable, DataTablePagination } from "../../../ui/composites/dataTable.js";
+import { EmptyState } from "../../../ui/primitives/emptyState.js";
+import { Skeleton } from "../../../ui/primitives/skeleton.js";
+import { DataTablePagination } from "../../../ui/composites/dataTable.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
-import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { planPriceView } from "../../../utils/planPrice.js";
-import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
-import { marketingLimitText } from "../../../utils/marketingLimit.js";
-import { billingOptionLabel, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
+import { AdminMasterPricingCard } from "./adminMasterPricingCard.js";
 
+/**
+ * Daftar paket Master Harga sebagai kisi kartu, bukan tabel: paket jarang
+ * lebih dari belasan, dan kartu memperlihatkan paket seperti yang dilihat
+ * showroom. Pencarian/status (`toolbar`) duduk di kepala daftar. Navigasi
+ * halaman baru muncul kalau paketnya memang lebih dari satu halaman.
+ */
 export function AdminMasterPricingList({
   loading = false,
   plans = [],
   page = 1,
   perPage = 10,
   totalItems = 0,
+  totalPlans = totalItems,
+  toolbar = null,
   onEdit = null,
   onToggleStatus = null,
   onDelete = null,
   onPageChange = null,
   onPerPageChange = null,
 } = {}) {
+  const section = document.createElement("section");
+  section.id = "admstpr_pricing_table_section";
+  section.className = "grid min-w-0 gap-5 rounded-[1.75rem] border border-[var(--pb-card-border)] bg-white/86 p-3 shadow-[0_22px_70px_rgba(15,23,42,0.09)] backdrop-blur-xl sm:p-5";
+
+  const head = document.createElement("header");
+  head.className = "flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between";
+  const title = document.createElement("div");
+  title.className = "flex min-w-0 items-center gap-3";
   const icon = document.createElement("span");
-  icon.className = "grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_14px_34px_rgba(30,129,176,0.20)]";
-  icon.append(createIcon("tag", { className: "h-4 w-4" }));
-
-  const pagination = DataTablePagination({
-    page,
-    totalPages: Math.max(1, Math.ceil(totalItems / Math.max(1, perPage))),
-    totalItems,
-    perPage,
-    pageSizeOptions: [10, 20, 50, 100],
-    itemLabel: "paket",
-    onChange: onPageChange,
-    onPerPageChange,
-    onJump: onPageChange,
-    buttonIds: {
-      previous: "admstpr_pagination_previous_button",
-      next: "admstpr_pagination_next_button",
-      jump: "admstpr_pagination_jump_button",
-      page: (targetPage, isCurrent) => isCurrent
-        ? `admstpr_pagination_page_current_${targetPage}`
-        : `admstpr_pagination_page_button_${targetPage}`,
-    },
-    inputIds: {
-      perPage: "admstpr_rows_per_page_input",
-      jump: "admstpr_jump_page_input",
-    },
-  });
-
-  return DataTable({
-    shellId: "admstpr_pricing_table_section",
-    title: "Master Harga",
-    subtitle: `${totalItems} paket cocok dengan filter aktif`,
-    icon,
-    columns: [
-      { label: "Paket", render: (plan) => planCell(plan) },
-      { label: "Harga", render: (plan) => priceCell(plan) },
-      { label: "Batas Listing", render: (plan) => textBlock("text-xs text-gray-600", listingLimitLabel(plan)) },
-      { label: "Batas Marketing", render: (plan) => textBlock("text-xs text-gray-600", marketingLimitText(plan.marketing_limit)) },
-      { label: "Fitur", render: (plan) => textBlock("text-xs text-gray-600", plan.features?.length ? plan.features.join(", ") : "-") },
-      { label: "Status", render: (plan) => statusBadge(plan.status) },
-      { label: "Aksi", render: (plan) => actionGroup({ plan, onEdit, onToggleStatus, onDelete, idScope: "desktop" }) },
-    ],
-    loading,
-    rows: plans,
-    mobileMode: "disclosure",
-    emptyTitle: "Paket harga belum tersedia",
-    emptyDescription: "Tambahkan paket pertama supaya showroom bisa memilihnya saat mendaftar.",
-    mobileCardTitle: (plan) => plan.name,
-    mobileCardSubtitle: (plan) => priceText(plan),
-    mobileCardBadges: (plan) => [
-      statusBadge(plan.status),
-      ...(plan.is_recommended ? [Badge({ label: "Rekomendasi", variant: "info" })] : []),
-    ],
-    mobilePrimaryFields: (plan) => [
-      { label: "Harga", value: priceText(plan) },
-      ...(otherBillingOptions(plan).length
-        ? [{ label: "Durasi lain", value: otherBillingOptions(plan).map((option) => priceText(planWithBillingOption(plan, option))).join("; ") }]
-        : []),
-      { label: "Status", value: plan.status === "active" ? "Aktif" : "Nonaktif" },
-    ],
-    mobileDisclosureFields: (plan) => [
-      { label: "Batas Listing", value: listingLimitLabel(plan) },
-      { label: "Batas Marketing", value: marketingLimitText(plan.marketing_limit) },
-      { label: "Fitur", value: plan.features?.length ? plan.features.join(", ") : "-" },
-      { label: "Slug", value: plan.slug || "-" },
-    ],
-    mobileCardActions: (plan) => actionGroup({ plan, onEdit, onToggleStatus, onDelete, idScope: "mobile" }),
-    mobileCardId: (plan) => `admstpr_mobile_plan_row_section_${plan.id}`,
-    mobileDisclosureButtonLabel: "Lihat detail paket",
-    mobileDisclosureCloseLabel: "Tutup detail paket",
-    tableMinWidth: "min-w-[960px]",
-    getRowKey: (plan) => plan.id,
-    pagination,
-  });
-}
-
-function planCell(plan) {
-  const wrap = document.createElement("div");
-  wrap.className = "flex min-w-0 items-start gap-3";
+  icon.className = "grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#1e81b0] text-white shadow-[0_14px_34px_rgba(30,129,176,0.20)]";
+  icon.append(createIcon("tags", { className: "h-4 w-4" }));
   const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-1";
-  const nameRow = document.createElement("div");
-  nameRow.className = "flex flex-wrap items-center gap-2";
-  nameRow.append(textBlock("font-black text-gray-950", plan.name));
-  if (plan.is_recommended) {
-    nameRow.append(Badge({ label: "Rekomendasi", variant: "info" }));
+  copy.className = "grid min-w-0 gap-0.5";
+  copy.append(
+    textNode("h2", "text-base font-black text-gray-950", "Daftar paket"),
+    textNode("p", "text-xs text-gray-500", loading
+      ? "Memuat paket..."
+      : totalItems === totalPlans
+      ? `${totalPlans} paket`
+      : `${totalItems} dari ${totalPlans} paket cocok dengan pencarian`),
+  );
+  title.append(icon, copy);
+  head.append(title);
+  if (toolbar) {
+    head.append(toolbar);
   }
-  copy.append(nameRow, textBlock("text-xs text-gray-500", plan.slug || "-"));
-  wrap.append(copy);
-  return wrap;
+  section.append(head);
+
+  const grid = document.createElement("div");
+  grid.id = "admstpr_plan_cards_section";
+  grid.className = "grid gap-4 md:grid-cols-2 2xl:grid-cols-3";
+
+  if (loading) {
+    for (let index = 0; index < 3; index += 1) {
+      grid.append(Skeleton({ lines: 6 }));
+    }
+    section.append(grid);
+    return section;
+  }
+
+  if (!plans.length) {
+    section.append(EmptyState(totalPlans
+      ? { title: "Tidak ada paket yang cocok", description: "Ubah kata pencarian atau status untuk melihat paket lain." }
+      : { title: "Paket harga belum tersedia", description: "Tambahkan paket pertama supaya showroom bisa memilihnya saat mendaftar." }));
+    return section;
+  }
+
+  plans.forEach((plan) => {
+    grid.append(AdminMasterPricingCard({
+      plan,
+      id: `admstpr_plan_card_section_${plan.id}`,
+      actions: actionGroup({ plan, onEdit, onToggleStatus, onDelete }),
+    }));
+  });
+  section.append(grid);
+
+  const totalPages = Math.max(1, Math.ceil(totalItems / Math.max(1, perPage)));
+  if (totalPages > 1 || page > 1) {
+    const pagination = DataTablePagination({
+      page,
+      totalPages,
+      totalItems,
+      perPage,
+      pageSizeOptions: [10, 20, 50, 100],
+      itemLabel: "paket",
+      onChange: onPageChange,
+      onPerPageChange,
+      onJump: onPageChange,
+      buttonIds: {
+        previous: "admstpr_pagination_previous_button",
+        next: "admstpr_pagination_next_button",
+        jump: "admstpr_pagination_jump_button",
+        page: (targetPage, isCurrent) => isCurrent
+          ? `admstpr_pagination_page_current_${targetPage}`
+          : `admstpr_pagination_page_button_${targetPage}`,
+      },
+      inputIds: {
+        perPage: "admstpr_rows_per_page_input",
+        jump: "admstpr_jump_page_input",
+      },
+    });
+    if (pagination) {
+      section.append(pagination);
+    }
+  }
+
+  return section;
 }
 
-function actionGroup({ plan, onEdit, onToggleStatus, onDelete, idScope }) {
+function actionGroup({ plan, onEdit, onToggleStatus, onDelete }) {
   const actions = document.createElement("div");
-  actions.className = "flex flex-wrap gap-2";
+  actions.className = "flex w-full flex-wrap items-center gap-1.5 sm:gap-2";
 
   const edit = Button({ label: "Edit", variant: "secondary", onClick: () => onEdit?.(plan) });
-  edit.id = `admstpr_edit_plan_button_${idScope}_${plan.id}`;
+  edit.id = `admstpr_edit_plan_button_card_${plan.id}`;
   edit.prepend(createIcon("edit", { className: "h-4 w-4" }));
 
   const toggle = Button({
@@ -125,79 +127,25 @@ function actionGroup({ plan, onEdit, onToggleStatus, onDelete, idScope }) {
     variant: plan.status === "active" ? "secondary" : "primary",
     onClick: () => onToggleStatus?.(plan),
   });
-  toggle.id = `admstpr_toggle_plan_button_${idScope}_${plan.id}`;
+  toggle.id = `admstpr_toggle_plan_button_card_${plan.id}`;
   toggle.prepend(createIcon(plan.status === "active" ? "eyeSlash" : "eye", { className: "h-4 w-4" }));
 
   const remove = Button({ label: "Hapus", variant: "secondary", onClick: () => onDelete?.(plan) });
-  remove.id = `admstpr_delete_plan_button_${idScope}_${plan.id}`;
+  remove.id = `admstpr_delete_plan_button_card_${plan.id}`;
   remove.prepend(createIcon("trash", { className: "h-4 w-4" }));
 
-  actions.append(edit, toggle, remove);
+  [edit, toggle, remove].forEach((button) => button.classList.add("!min-h-8", "!gap-1.5", "!px-2.5", "sm:!px-3", "!text-[11px]"));
+  const side = document.createElement("div");
+  side.className = "ml-auto flex flex-wrap items-center gap-1.5 sm:gap-2";
+  side.append(toggle, remove);
+
+  actions.append(edit, side);
   return actions;
 }
 
-function statusBadge(status) {
-  return Badge({
-    label: status === "active" ? "Aktif" : "Nonaktif",
-    variant: status === "active" ? "success" : "default",
-  });
-}
-
-function listingLimitLabel(plan) {
-  return plan.listing_limit ? `Maks ${plan.listing_limit} listing` : "Tanpa batas";
-}
-
-function priceLabel(plan) {
-  return `${formatCurrency(plan.price)}${plan.billing_period ? ` ${plan.billing_period}` : ""}`;
-}
-
-/**
- * Teks satu baris untuk kartu mobile: harga dibayar, plus harga asli bila
- * diskon (atau harga perpanjangan bila diskonnya hanya pembayaran pertama).
- */
-function priceText(plan) {
-  const view = planPriceView(plan);
-  if (view.firstPaymentOnly) {
-    return `${priceLabel(plan)} (pembayaran pertama, perpanjangan ${formatCurrency(view.originalPrice)})`;
-  }
-  return view.hasDiscount ? `${priceLabel(plan)} (harga asli ${formatCurrency(view.originalPrice)})` : priceLabel(plan);
-}
-
-function priceCell(plan) {
-  const cell = document.createElement("div");
-  cell.className = "grid gap-1";
-  appendPriceLines(cell, plan);
-  // Durasi tambahan (mis. Tahunan) di bawah harga utama, dengan harga masing-masing.
-  otherBillingOptions(plan).forEach((option) => {
-    const optionPlan = planWithBillingOption(plan, option);
-    const block = document.createElement("div");
-    block.className = "mt-1 grid gap-1 border-t border-[var(--pb-border)] pt-1";
-    block.append(textBlock("text-[10px] font-bold uppercase tracking-wide text-gray-500", billingOptionLabel(option)));
-    appendPriceLines(block, optionPlan);
-    cell.append(block);
-  });
-  return cell;
-}
-
-function appendPriceLines(target, plan) {
-  target.append(textBlock("text-xs font-black text-gray-900", priceLabel(plan)));
-  const original = PlanOriginalPrice(plan);
-  if (original) {
-    target.append(original);
-  }
-  const firstPayment = PlanFirstPaymentNote(plan);
-  if (firstPayment) {
-    target.append(firstPayment);
-  }
-}
-
-function otherBillingOptions(plan) {
-  return planBillingOptions(plan).filter((option) => !option.is_main);
-}
-
-function textBlock(className, text) {
-  const node = document.createElement("p");
-  node.className = `${className} break-words`;
+function textNode(tagName, className, text) {
+  const node = document.createElement(tagName);
+  node.className = className;
   node.textContent = text ?? "";
   return node;
 }

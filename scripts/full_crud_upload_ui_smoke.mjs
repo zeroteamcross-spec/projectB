@@ -133,10 +133,10 @@ async function confirmModal(page) {
   await page.waitForTimeout(700);
 }
 
-async function filterTable(page, inputId, applyId, tableId, keyword) {
+async function filterTable(page, inputId, applyId, tableId, keyword, rowSelector = "table tr") {
   await fill(page, inputId, keyword);
   await page.locator(`#${applyId}`).click();
-  const row = page.locator(`#${tableId} table tr`).filter({ hasText: keyword }).first();
+  const row = page.locator(`#${tableId} ${rowSelector}`).filter({ hasText: keyword }).first();
   await row.waitFor({ state: "visible", timeout: 12000 });
   return row;
 }
@@ -262,15 +262,17 @@ async function main() {
       await fill(page, "admstpr_plan_price_input", "12345");
       await page.locator("#admstpr_plan_billing_period_input").selectOption("/bulan");
       await fill(page, "admstpr_plan_listing_limit_input", "3");
-      await fill(page, "admstpr_plan_staff_limit_input", "1");
+      // Kolom staf tersembunyi (fiturnya belum dibuka) tapi tetap ikut terkirim.
+      await page.locator("#admstpr_plan_staff_limit_input").evaluate((input, value) => { input.value = value; }, "1");
       await fill(page, "admstpr_plan_features_input", "CRUD browser\nUpload browser");
       await page.locator("#admstpr_save_plan_button").click();
       await page.waitForTimeout(900);
-      const row = await filterTable(page, "admstpr_keyword_input", "admstpr_apply_filter_button", "admstpr_pricing_table_section", plan);
+      // Daftar paket berupa kartu, bukan tabel.
+      const row = await filterTable(page, "admstpr_keyword_input", "admstpr_apply_filter_button", "admstpr_pricing_table_section", plan, '[id^="admstpr_plan_card_section_"]');
       await row.locator('button[id^="admstpr_edit_plan_button_"]').first().click();
       await fill(page, "admstpr_plan_name_input", updated);
       await page.locator("#admstpr_save_plan_button").click();
-      const updatedRow = await filterTable(page, "admstpr_keyword_input", "admstpr_apply_filter_button", "admstpr_pricing_table_section", updated);
+      const updatedRow = await filterTable(page, "admstpr_keyword_input", "admstpr_apply_filter_button", "admstpr_pricing_table_section", updated, '[id^="admstpr_plan_card_section_"]');
       await updatedRow.locator('button[id^="admstpr_delete_plan_button_"]').first().click();
       await confirmModal(page);
       if ((await body(page)).includes(updated)) throw new Error("Paket harga tidak terhapus dari daftar setelah konfirmasi.");

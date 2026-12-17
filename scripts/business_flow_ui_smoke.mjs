@@ -133,13 +133,14 @@ async function main() {
       await adminPage.locator("#admstpr_plan_price_input").fill("1");
       await adminPage.locator("#admstpr_plan_billing_period_input").selectOption("/bulan");
       await adminPage.locator("#admstpr_plan_listing_limit_input").fill("10");
-      await adminPage.locator("#admstpr_plan_staff_limit_input").fill("2");
+      // Kolom staf tersembunyi (fiturnya belum dibuka) tapi tetap ikut terkirim.
+      await adminPage.locator("#admstpr_plan_staff_limit_input").evaluate((input, value) => { input.value = value; }, "2");
       await adminPage.locator("#admstpr_plan_features_input").fill("Fitur staf QA\nListing mobil\nMarketing/Affiliate");
       await adminPage.locator("#admstpr_save_plan_button").click();
       await adminPage.waitForTimeout(900);
       await adminPage.locator("#admstpr_keyword_input").fill(staffPlanName);
       await adminPage.locator("#admstpr_apply_filter_button").click();
-      await adminPage.locator("#admstpr_pricing_table_section table").getByText(staffPlanName, { exact: true }).waitFor({ state: "visible", timeout: 10000 });
+      await adminPage.locator("#admstpr_pricing_table_section").getByText(staffPlanName, { exact: true }).waitFor({ state: "visible", timeout: 10000 });
       return { planName: staffPlanName, staffLimit: 2 };
     });
 
