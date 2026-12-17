@@ -3,7 +3,8 @@ import { PROOF_ACCEPT, PROOF_HINT, proofFileError } from "../../utils/proofFile.
 
 /**
  * Kolom unggah bukti transfer: tombol "Pilih file" bergaya, nama berkas yang
- * dipilih, dan keterangan jenis/ukuran. Berkas yang tidak sesuai langsung
+ * dipilih tepat di sebelah kanannya (selalu satu baris; nama panjang dipotong
+ * "…", nama lengkapnya di tooltip), dan keterangan jenis/ukuran. Berkas yang tidak sesuai langsung
  * ditolak di sini (onFile(null, pesan)) dan tidak pernah dikirim.
  *
  * `file` dipakai halaman yang menggambar ulang seluruh form setiap ada
@@ -13,7 +14,7 @@ import { PROOF_ACCEPT, PROOF_HINT, proofFileError } from "../../utils/proofFile.
 export function ProofFilePicker({ id, label = "Bukti transfer", file = null, disabled = false, onFile = null } = {}) {
   const wrapper = document.createElement("section");
   wrapper.id = `${id}_picker`;
-  wrapper.className = "grid gap-1";
+  wrapper.className = "grid min-w-0 gap-1";
 
   const title = document.createElement("p");
   title.id = `${id}_label`;
@@ -29,7 +30,7 @@ export function ProofFilePicker({ id, label = "Bukti transfer", file = null, dis
   input.disabled = disabled;
 
   const box = document.createElement("section");
-  box.className = "flex flex-wrap items-center gap-3 rounded-[var(--pb-radius-xl)] border border-dashed border-[var(--pb-form-border)] bg-white px-3 py-2.5";
+  box.className = "flex min-w-0 flex-nowrap items-center gap-3 rounded-[var(--pb-radius-xl)] border border-dashed border-[var(--pb-form-border)] bg-white px-3 py-2.5";
 
   const choose = document.createElement("button");
   choose.id = `${id}_choose_button`;
@@ -42,10 +43,12 @@ export function ProofFilePicker({ id, label = "Bukti transfer", file = null, dis
 
   const name = document.createElement("p");
   name.id = `${id}_file_name`;
+  // w-0 + flex-1: nama mengisi sisa baris tanpa ikut menentukan lebar, jadi
+  // nama berkas yang panjang tidak turun ke bawah tombol dan tidak melebarkan form.
   const showName = (picked) => {
     name.className = picked
-      ? "min-w-0 flex-1 truncate text-xs font-semibold text-[var(--pb-success)]"
-      : "min-w-0 flex-1 truncate text-xs text-gray-500";
+      ? "w-0 min-w-0 flex-1 truncate text-xs font-semibold text-[var(--pb-success)]"
+      : "w-0 min-w-0 flex-1 truncate text-xs text-gray-500";
     name.textContent = picked ? picked.name : "Belum ada file dipilih";
     name.title = picked ? picked.name : "";
     choose.lastChild.textContent = picked ? "Ganti file" : "Pilih file";
