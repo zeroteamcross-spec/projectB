@@ -10,6 +10,7 @@ import { SliderBanner, sliderAnimationOptions, sliderPositionOptions, sliderTemp
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { slidersResource } from "../../../resources/slidersResource.js";
+import { enableThousandsSeparator, numericInputValue } from "../../../ui/primitives/numericInput.js";
 
 const DEFAULT_QUERY = Object.freeze({
   keyword: "",
@@ -547,7 +548,7 @@ function sliderForm({ slider, draftOverride = null, mode, saving, onUploadImage,
   const template = selectControl("adsl_template_input", "template_key", draft.template_key, sliderTemplateOptions().map((item) => [item.value, item.label]));
   const position = selectControl("adsl_position_key_input", "position_key", draft.position_key, sliderPositionOptions().map((item) => [item.value, item.label]));
   const animation = selectControl("adsl_animation_key_input", "animation_key", draft.animation_key, sliderAnimationOptions().map((item) => [item.value, item.label]));
-  const sortOrder = inputControl("adsl_sort_order_input", "sort_order", draft.sort_order, "10", "number");
+  const sortOrder = enableThousandsSeparator(inputControl("adsl_sort_order_input", "sort_order", draft.sort_order, "10", "number"));
   fields.append(labelWrap("Code", code), labelWrap("Title", title), labelWrap("Template", template), labelWrap("Position", position), labelWrap("Animation", animation), labelWrap("Sort Order", sortOrder));
 
   const description = textareaControl("adsl_description_input", "description", draft.description, "Deskripsi ringkas slider");
@@ -586,7 +587,7 @@ function sliderForm({ slider, draftOverride = null, mode, saving, onUploadImage,
     animation_key: animation.value,
     cta_text: ctaText.value.trim() || "Lihat Detail",
     cta_url: ctaUrl.value.trim() || "#/public",
-    sort_order: Number(sortOrder.value || 10),
+    sort_order: Number(numericInputValue(sortOrder) || 10),
     is_active: active.querySelector("input")?.checked ?? true,
   });
 

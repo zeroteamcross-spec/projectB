@@ -2,6 +2,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { createIcon, iconRegistry } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../services/adminMasterService.js";
+import { enableThousandsSeparator, numericInputValue } from "../../../ui/primitives/numericInput.js";
 
 export function AdminMasterSidebarForm({
   item = null,
@@ -59,6 +60,7 @@ export function AdminMasterSidebarForm({
     placeholder: "10",
     type: "number",
   });
+  enableThousandsSeparator(order.input);
   const parent = selectField({
     id: "admst_sidebar_form_parent_input",
     label: "Parent menu",
@@ -126,7 +128,7 @@ export function AdminMasterSidebarForm({
       label: nextLabel,
       route: route.input.value.trim(),
       icon: icon.input.value.trim() || "sort",
-      order: Number(order.input.value || 0),
+      order: Number(numericInputValue(order.input) || 0),
       parent_key: parent.input.value,
       is_parent: isParent.input.checked,
       is_visible: isVisible.input.checked,
@@ -298,11 +300,8 @@ function iconPickerModal({ currentValue, onSelect }) {
       body.append(option);
     });
 
-  overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) {
-      overlay.classList.add("hidden");
-    }
-  });
+  // Klik di luar panel sengaja tidak menutup pemilih ikon: hanya tombol
+  // Tutup atau memilih ikon yang menutupnya.
   panel.append(head, body);
   overlay.append(panel);
   return overlay;

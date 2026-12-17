@@ -41,13 +41,7 @@ export function NumericInput({
   ensureControlId(hidden, hidden.id);
 
   visible.addEventListener("input", () => {
-    const caret = visible.selectionStart ?? visible.value.length;
-    const digitsBeforeCaret = rawNumericValue(visible.value.slice(0, caret)).length;
-    const raw = rawNumericValue(visible.value);
-    hidden.value = raw;
-    visible.value = formatThousands(raw);
-    const nextCaret = caretFromDigits(visible.value, digitsBeforeCaret);
-    visible.setSelectionRange(nextCaret, nextCaret);
+    hidden.value = reformatKeepingCaret(visible);
   });
 
   visible.addEventListener("blur", () => {
@@ -65,6 +59,52 @@ export function NumericInput({
   }
 
   return wrap;
+}
+
+/**
+ * Pasang pemisah ribuan titik ("1.500.000") pada kolom <input> yang sudah ada,
+ * untuk form yang membangun kolomnya sendiri. Titik muncul saat mengetik.
+ *
+ * Setelah dipasang, input.value berisi titik: baca angkanya dengan
+ * numericInputValue(input) (atau rawNumericValue untuk nilai FormData), jangan
+ * Number(input.value). Hanya untuk nominal dan jumlah bulat -- bukan tahun,
+ * kode verifikasi, nomor rekening, nomor HP, atau nomor halaman.
+ */
+export function enableThousandsSeparator(input) {
+  if (!input || input.dataset.numericFormatted === "thousands") {
+    return input;
+  }
+
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  // min/max/step tidak berlaku untuk type="text"; batasnya dijaga oleh
+  // pembaca nilai di form masing-masing.
+  ["min", "max", "step"].forEach((attribute) => input.removeAttribute(attribute));
+  input.dataset.numericFormatted = "thousands";
+  input.value = formatThousands(input.value);
+  input.addEventListener("input", () => reformatKeepingCaret(input));
+  input.addEventListener("blur", () => {
+    input.value = formatThousands(input.value);
+  });
+  return input;
+}
+
+/** Angka mentah dari kolom yang memakai enableThousandsSeparator ("1.500.000" -> "1500000"). */
+export function numericInputValue(input) {
+  return rawNumericValue(input?.value ?? "");
+}
+
+function reformatKeepingCaret(input) {
+  const caret = input.selectionStart ?? input.value.length;
+  const digitsBeforeCaret = rawNumericValue(input.value.slice(0, caret)).length;
+  const raw = rawNumericValue(input.value);
+  input.value = formatThousands(raw);
+  if (document.activeElement === input) {
+    const nextCaret = caretFromDigits(input.value, digitsBeforeCaret);
+    input.setSelectionRange(nextCaret, nextCaret);
+  }
+  return raw;
 }
 
 export function rawNumericValue(value) {

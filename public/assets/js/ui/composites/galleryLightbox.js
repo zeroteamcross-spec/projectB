@@ -35,9 +35,6 @@ export function GalleryLightbox({
   // Outer container
   const section = document.createElement("section");
   section.id = "pb_gallery_lightbox_section";
-  // Escape sudah ditangani galeri ini sendiri (handleKeyDown), jadi modal
-  // pembungkusnya tidak ikut menutup lewat bindModal().
-  section.dataset.modalEscape = "self";
   section.className = "relative grid h-full min-h-0 min-w-0 grid-rows-[auto_1fr_auto] overflow-hidden bg-black/95 text-white transition-all duration-300 select-none";
 
   // --- HEADER SECTION ---
@@ -429,9 +426,9 @@ export function GalleryLightbox({
     } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
       pauseSlideshow();
       navigate(1);
-    } else if (e.key === "Escape") {
-      handleClose();
     }
+    // Escape sengaja tidak menutup galeri: modal hanya tertutup lewat tombol
+    // tutup (X) di pojok atas.
   }
 
   window.addEventListener("keydown", handleKeyDown);

@@ -7,6 +7,7 @@ import { openModal, closeModal } from "../../../ui/primitives/modal.js";
 import { aksiModalDari, titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { enableThousandsSeparator, numericInputValue } from "../../../ui/primitives/numericInput.js";
 
 const SECTION_OPTIONS = [
   ["road_test", "Pemeriksaan tes jalan"],
@@ -362,8 +363,7 @@ function editorSection({ template, saving, onSave }) {
   description.placeholder = "Jelaskan keterangan item yang diperiksa";
   description.className = "min-h-[112px] min-w-0 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-3 py-2 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
   const sortOrder = inputField("admstinsp_editor_sort_order_input", String(template?.sort_order ?? 0), "Urutan");
-  sortOrder.type = "number";
-  sortOrder.min = "0";
+  enableThousandsSeparator(sortOrder);
 
   const active = document.createElement("input");
   active.id = "admstinsp_editor_active_input";
@@ -468,7 +468,7 @@ function readTemplateForm(form) {
     category_name: form.querySelector("#admstinsp_editor_section_input")?.value ?? "road_test",
     item_name: form.querySelector("#admstinsp_editor_item_name_input")?.value.trim() ?? "",
     description: form.querySelector("#admstinsp_editor_description_input")?.value.trim() ?? "",
-    sort_order: Number(form.querySelector("#admstinsp_editor_sort_order_input")?.value ?? 0),
+    sort_order: Number(numericInputValue(form.querySelector("#admstinsp_editor_sort_order_input")) || 0),
     is_active: Boolean(form.querySelector("#admstinsp_editor_active_input")?.checked),
   };
 }

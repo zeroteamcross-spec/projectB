@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatCommissionInput, parseCommissionInput } from "../public/assets/js/modules/seller/components/sellerCommissionValueField.js";
+import { formatCommissionInput, formatCommissionTyping, parseCommissionInput } from "../public/assets/js/modules/seller/components/sellerCommissionValueField.js";
 
 test("nilai komisi gaya Indonesia terbaca benar", () => {
   assert.equal(parseCommissionInput("50.000"), 50000);
@@ -26,4 +26,15 @@ test("kolom kosong atau bukan angka ditolak, bukan dianggap 0", () => {
 test("format kolom memakai titik ribuan", () => {
   assert.equal(formatCommissionInput(50000), "50.000");
   assert.equal(formatCommissionInput(2.5), "2,5");
+});
+
+test("titik ribuan muncul saat mengetik, nilai yang dikirim tetap angka utuh", () => {
+  assert.equal(formatCommissionTyping("50000"), "50.000");
+  assert.equal(formatCommissionTyping("1250000"), "1.250.000");
+  assert.equal(formatCommissionTyping("1234,5"), "1.234,5");
+  assert.equal(formatCommissionTyping("2,567"), "2,56");
+  assert.equal(formatCommissionTyping("-5000"), "-5.000");
+  assert.equal(formatCommissionTyping("abc"), "");
+  assert.equal(parseCommissionInput(formatCommissionTyping("1250000")), 1250000);
+  assert.equal(parseCommissionInput(formatCommissionTyping("2,5")), 2.5);
 });

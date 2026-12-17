@@ -1,3 +1,5 @@
+import { enableThousandsSeparator, rawNumericValue } from "../../../ui/primitives/numericInput.js";
+
 const CONTROL_CLASS = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-sm text-[var(--pb-text)] outline-none focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
 
 export function localPaidAtValue(date = new Date()) {
@@ -26,9 +28,9 @@ export function offlineField({ label, name, value = "", type = "text", required 
   }
   input.className = CONTROL_CLASS;
   if (type === "number") {
-    input.min = "1";
-    input.step = "1";
-    input.inputMode = "numeric";
+    // Tampil "5.000.000"; yang dibaca dan dikirim tetap angka utuh
+    // (lihat readOfflinePaymentFields).
+    enableThousandsSeparator(input);
   }
   if (type === "datetime-local") {
     input.step = "60";
@@ -93,7 +95,7 @@ export function readOfflineBookingFields(form, car = {}) {
 export function readOfflinePaymentFields(form, expectedAmount) {
   const values = asFormData(form);
   const expected = Number(expectedAmount);
-  const amount = Number(values.get("payment_amount"));
+  const amount = Number(rawNumericValue(values.get("payment_amount")));
   if (!Number.isSafeInteger(expected) || expected <= 0) {
     throw new Error("Booking Fee mobil belum valid. Perbarui listing sebelum mencatat pembayaran.");
   }

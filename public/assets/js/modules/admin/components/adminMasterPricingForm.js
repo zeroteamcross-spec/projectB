@@ -1,4 +1,5 @@
 import { Button } from "../../../ui/primitives/button.js";
+import { enableThousandsSeparator, numericInputValue, rawNumericValue } from "../../../ui/primitives/numericInput.js";
 import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../services/adminMasterService.js";
@@ -51,7 +52,7 @@ export function AdminMasterPricingForm({
   const billingPeriod = billingPeriodField(draft.billing_period);
   const billingOptions = additionalBillingOptionsField(draft.additional_billing_options, billingPeriod);
   const listingLimit = inputField("admstpr_plan_listing_limit_input", "listing_limit", "Batas listing mobil (kosongkan = tanpa batas)", draft.listing_limit ?? "", "Contoh: 10", "number");
-  listingLimit.input.min = "1";
+  enableThousandsSeparator(listingLimit.input);
   const staffLimit = inputField("admstpr_plan_staff_limit_input", "staff_limit", "Batas akun staf (0 = fitur staf nonaktif)", draft.staff_limit ?? 0, "Contoh: 3", "number");
   staffLimit.input.min = "0";
   // Fitur staf disembunyikan sampai fiturnya siap dipakai. Kolomnya tetap
@@ -216,7 +217,7 @@ export function AdminMasterPricingForm({
       marketing_limit: marketingLimit.value(),
       allows_custom_domain: formData.get("allows_custom_domain") === "on",
       listing_limit: (() => {
-        const raw = String(formData.get("listing_limit") ?? "").trim();
+        const raw = rawNumericValue(formData.get("listing_limit"));
         if (raw === "") {
           return null;
         }
@@ -283,9 +284,10 @@ function priceFields(draft, { idPrefix = "admstpr_plan", namePrefix = "" } = {})
     `${namePrefix}price`,
     "Harga asli (Rp)",
     view.hasDiscount ? view.originalPrice : (draft.price || ""),
-    "Contoh: 1500000",
+    "Contoh: 1.500.000",
     "number",
   );
+  enableThousandsSeparator(original.input);
   const discount = inputField(
     `${idPrefix}_discount_price_input`,
     `${namePrefix}discount_price`,
@@ -294,6 +296,7 @@ function priceFields(draft, { idPrefix = "admstpr_plan", namePrefix = "" } = {})
     "Kosongkan bila tidak ada diskon",
     "number",
   );
+  enableThousandsSeparator(discount.input);
 
   const scope = selectField(
     `${idPrefix}_discount_scope_input`,
@@ -318,8 +321,8 @@ function priceFields(draft, { idPrefix = "admstpr_plan", namePrefix = "" } = {})
   discountGroup.append(discount.wrap, scope.wrap, hint);
 
   const read = () => {
-    const asli = Math.max(0, Number(original.input.value) || 0);
-    const raw = String(discount.input.value ?? "").trim();
+    const asli = Math.max(0, Number(numericInputValue(original.input)) || 0);
+    const raw = numericInputValue(discount.input);
     return { asli, diskon: raw === "" ? null : Math.max(0, Math.trunc(Number(raw)) || 0) };
   };
   const isFirstPaymentOnly = () => scope.select.value === "first";

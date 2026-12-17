@@ -289,33 +289,16 @@ export function bindModal(container) {
     return () => {};
   }
 
-  // Escape menutup modal yang terbuka, sama seperti tombol Tutup (X): onClose
-  // pemanggil tetap dijalankan. Bagian di dalam modal yang memakai Escape
-  // untuk dirinya sendiri -- daftar pilihan yang sedang terbuka memanggil
-  // preventDefault(), galeri foto menandai dirinya data-modal-escape="self"
-  // -- tidak ikut menutup modalnya.
-  const onKeydown = (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) {
-      return;
-    }
-    if (!appStore.get("ui.modal", null) || element.hidden) {
-      return;
-    }
-    if (element.querySelector('[data-modal-escape="self"]')) {
-      return;
-    }
-    event.preventDefault();
-    closeModal();
-  };
-  document.addEventListener("keydown", onKeydown);
-
+  // Aturan: modal hanya tertutup lewat tombol tutup di dalamnya (X, Tutup,
+  // Batal, atau tombol selesai milik modal itu). Klik di luar panel dan tombol
+  // Escape sengaja tidak menutupnya, supaya isian yang belum disimpan tidak
+  // hilang karena salah ketuk. Jangan tambahkan penutup lain di sini.
   const unsubscribe = appStore.subscribe((state) => {
     const modal = state?.ui?.modal ?? null;
     renderModalHost(element, modal);
   });
 
   return () => {
-    document.removeEventListener("keydown", onKeydown);
     unsubscribe();
   };
 }

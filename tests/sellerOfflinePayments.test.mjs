@@ -253,3 +253,11 @@ test("offline booking and payment use the agreed API routes and payloads", async
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Booking Fee bertitik di kolom tetap terkirim sebagai angka utuh", () => {
+  const form = fields({ payment_amount: "2.500.000", paid_at: "2026-10-20T10:30" });
+  assert.deepEqual(readOfflinePaymentFields(form, 2500000), {
+    payment_amount: 2500000,
+    paid_at: "2026-10-20T10:30",
+  });
+});

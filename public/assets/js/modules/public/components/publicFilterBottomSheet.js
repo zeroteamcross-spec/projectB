@@ -1,5 +1,6 @@
 import { Button } from "../../../ui/primitives/button.js";
 import { Input } from "../../../ui/primitives/input.js";
+import { enableThousandsSeparator, rawNumericValue } from "../../../ui/primitives/numericInput.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { appStore } from "../../../state/store.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
@@ -154,22 +155,23 @@ function closePublicFilterModal() {
 function numericFields(filters) {
   const section = document.createElement("section");
   section.className = "grid gap-4";
-  section.append(
-    Input({
-      name: "min_price_cash",
-      type: "number",
-      label: "Harga minimum",
-      value: filters.min_price_cash ?? "",
-      placeholder: "Contoh 100000000",
-    }),
-    Input({
-      name: "max_price_cash",
-      type: "number",
-      label: "Harga maksimum",
-      value: filters.max_price_cash ?? "",
-      placeholder: "Contoh 300000000",
-    }),
-  );
+  const minPrice = Input({
+    name: "min_price_cash",
+    type: "number",
+    label: "Harga minimum",
+    value: filters.min_price_cash ?? "",
+    placeholder: "Contoh 100.000.000",
+  });
+  const maxPrice = Input({
+    name: "max_price_cash",
+    type: "number",
+    label: "Harga maksimum",
+    value: filters.max_price_cash ?? "",
+    placeholder: "Contoh 300.000.000",
+  });
+  // Tampil "100.000.000"; collectFilterValues mengirim angka utuh.
+  [minPrice, maxPrice].forEach((field) => enableThousandsSeparator(field.querySelector("input")));
+  section.append(minPrice, maxPrice);
   return section;
 }
 
@@ -188,7 +190,9 @@ function collectFilterValues(content) {
   });
 
   content.querySelectorAll("input").forEach((input) => {
-    values[input.name] = input.value ?? "";
+    values[input.name] = input.dataset.numericFormatted === "thousands"
+      ? rawNumericValue(input.value)
+      : input.value ?? "";
   });
 
   return values;
