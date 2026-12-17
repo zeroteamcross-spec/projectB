@@ -17,8 +17,10 @@ $allowedDomains = array_values(array_filter(array_map(
  * petunjuk bahwa yang salah adalah daftarnya, bukan akun Google-nya.
  *
  * Host utama masuk sebagai buyer: itu peran pengunjung umum yang mendaftar
- * sendiri. Marketing tetap google_enabled false, sejalan dengan
- * googleLoginService di frontend -- akunnya dibuat showroom, bukan mendaftar.
+ * sendiri. Marketing juga boleh memakai Google, tapi hanya untuk akun yang
+ * sudah dibuat showroom-nya (GoogleAuthService::resolveUser()). Alamat
+ * callback host marketing harus terdaftar di Google Cloud Console, sama seperti
+ * host showroom.
  */
 $peranPerHost = [];
 
@@ -37,7 +39,7 @@ foreach ([
 
     $peranPerHost[$host] = [
         'role' => $peran,
-        'google_enabled' => $peran !== 'affiliate_admin',
+        'google_enabled' => true,
     ];
 }
 
@@ -49,7 +51,7 @@ if ($peranPerHost === []) {
         'admin.garasi-mobil.com' => ['role' => 'admin', 'google_enabled' => true],
         'garasi-mobil.com' => ['role' => 'buyer', 'google_enabled' => true],
         'showroom.garasi-mobil.com' => ['role' => 'seller', 'google_enabled' => true],
-        'marketing.garasi-mobil.com' => ['role' => 'affiliate_admin', 'google_enabled' => false],
+        'marketing.garasi-mobil.com' => ['role' => 'affiliate_admin', 'google_enabled' => true],
     ];
 }
 

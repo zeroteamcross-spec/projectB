@@ -64,6 +64,7 @@ $tests = [
     Tests\Unit\PublicCarExposureTest::class,
     Tests\Unit\BuyerLoginSecurityTest::class,
     Tests\Unit\SellerGoogleLoginTest::class,
+    Tests\Unit\MarketingGoogleLoginTest::class,
     Tests\Unit\EmailVerificationTest::class,
     Tests\Unit\PasswordResetTest::class,
     Tests\Unit\CustomerContactTest::class,

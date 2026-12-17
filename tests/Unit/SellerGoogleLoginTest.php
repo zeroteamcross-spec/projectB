@@ -26,7 +26,7 @@ class SellerGoogleLoginTest extends TestCase
         $this->showroomGoogleLoginIsOn();
         $this->newEmailIsAskedToRegisterFirst();
         $this->registeredShowroomSignsInWithoutTheOldForm();
-        $this->marketingAndStaffAreToldToUsePassword();
+        $this->marketingAndStaffAreSentToTheirOwnLogin();
         $this->buyerStillRegistersWithGoogle();
     }
 
@@ -75,18 +75,27 @@ class SellerGoogleLoginTest extends TestCase
         $this->assertSame(true, $this->completionRequired($google, $stub['user']));
     }
 
-    private function marketingAndStaffAreToldToUsePassword(): void
+    /**
+     * Di halaman Login Showroom, Google marketing diarahkan ke Login Marketing
+     * dan staf showroom tetap memakai email dan password.
+     */
+    private function marketingAndStaffAreSentToTheirOwnLogin(): void
     {
         [$pdo, $google] = $this->services();
         $this->insertUser($pdo, 3, 'affiliate_admin', 'marketing@example.test', null);
         $this->insertUser($pdo, 4, 'seller_staff', 'staf@example.test', null);
 
-        foreach (['marketing@example.test', 'staf@example.test'] as $email) {
+        $expected = [
+            'marketing@example.test' => 'Akun marketing masuk dengan Google lewat halaman Login Marketing.',
+            'staf@example.test' => 'Akun staf showroom masuk dengan email dan password, bukan Google.',
+        ];
+
+        foreach ($expected as $email => $message) {
             try {
                 $this->resolve($google, 'seller', $email);
-                throw new \RuntimeException('Marketing and staff must not sign in with Google: ' . $email);
+                throw new \RuntimeException('Marketing and staff must not sign in with showroom Google: ' . $email);
             } catch (ForbiddenException $exception) {
-                $this->assertSame('Akun marketing dan staf showroom masuk dengan email dan password, bukan Google.', $exception->getMessage());
+                $this->assertSame($message, $exception->getMessage());
             }
         }
     }

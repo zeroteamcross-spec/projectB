@@ -68,11 +68,9 @@ class GoogleAuthService
                 // Hanya untuk akun showroom yang sudah terdaftar; showroom baru
                 // tetap mendaftar lewat Daftar Showroom (lihat resolveUser()).
                 'seller' => ['enabled' => true, 'auto_register' => false],
-                'affiliate' => [
-                    'enabled' => false,
-                    'auto_register' => false,
-                    'message' => 'Affiliate tetap menggunakan login user/password.',
-                ],
+                // Sama seperti showroom: hanya akun marketing yang sudah dibuat
+                // showroom-nya. Email lain dijawab "Akun tidak aktif".
+                'affiliate' => ['enabled' => true, 'auto_register' => false],
             ],
             'completion' => $this->completionContext($completionToken),
         ];
@@ -180,11 +178,6 @@ class GoogleAuthService
     public function redirect(string $role, ?string $redirectUri = null, ?string $host = null, ?string $next = null, ?string $showroomSlug = null): array
     {
         $role = $this->normalizeRole($role);
-
-        if ($role === 'affiliate_admin') {
-            throw new ForbiddenException('Affiliate tetap menggunakan login user/password.');
-        }
-
         $this->ensureEnabled();
 
         $statePayload = [
@@ -344,6 +337,28 @@ class GoogleAuthService
                 : null,
             'remember_token' => $rememberToken,
         ];
+    }
+
+    /**
+     * Tujuan setelah login Google gagal di host ini. Login Marketing
+     * menampilkan kegagalannya di halamannya sendiri (popup untuk akun tidak
+     * aktif); peran lain memakai /google-login/complete.
+     *
+     * @param array<string, string> $query message dan, bila ada, reason
+     */
+    public function loginFailurePath(string $host, array $query): string
+    {
+        try {
+            $role = $this->contextForHost($host)['role'] ?? null;
+        } catch (Throwable $exception) {
+            $role = null;
+        }
+
+        if ($role === 'affiliate_admin') {
+            return '/login/affiliate?' . http_build_query(['google' => 'error'] + $query);
+        }
+
+        return '/google-login/complete?' . http_build_query(['status' => 'error'] + $query);
     }
 
     public function brokerFailureLocation(string $state, string $message): string
@@ -568,10 +583,15 @@ class GoogleAuthService
             $user = $this->repository->findUserById((int) $identity['user_id']);
 
             if (! $user) {
+                if ($role === 'affiliate_admin') {
+                    throw $this->marketingAccountInactive();
+                }
+
                 throw new UnauthorizedException('Akun Google tidak terhubung ke user aktif.');
             }
 
             $this->ensureRoleMatches($user, $role);
+            $this->ensureMarketingCanSignIn($user);
             $this->repository->upsertIdentity((int) $user['id'], $profile);
 
             return ['user' => $user, 'is_new' => false];
@@ -599,6 +619,7 @@ class GoogleAuthService
 
         if ($existing) {
             $this->ensureRoleMatches($existing, $role);
+            $this->ensureMarketingCanSignIn($existing);
             $existingIdentity = $this->repository->findIdentityByUserProvider((int) $existing['id'], self::PROVIDER);
 
             if ($existingIdentity && (string) $existingIdentity['provider_user_id'] !== (string) $profile['provider_user_id']) {
@@ -620,8 +641,10 @@ class GoogleAuthService
             throw new ForbiddenException('Akun admin belum terdaftar. Hubungi administrator.');
         }
 
+        // Akun marketing hanya dibuat oleh showroom (Seller > Marketing),
+        // jadi email yang belum punya akun tidak dibuatkan akun di sini.
         if ($role === 'affiliate_admin') {
-            throw new ForbiddenException('Affiliate tetap menggunakan login user/password.');
+            throw $this->marketingAccountInactive();
         }
 
         // Google hanya untuk masuk ke akun showroom yang sudah ada. Showroom
@@ -849,10 +872,15 @@ class GoogleAuthService
             return;
         }
 
-        // Marketing dan staf berbagi halaman login showroom, tapi akunnya
-        // dibuat showroom dan hanya memakai email dan password.
-        if ($expectedRole === 'seller' && in_array($user['role'] ?? null, ['affiliate_admin', 'seller_staff'], true)) {
-            throw new ForbiddenException('Akun marketing dan staf showroom masuk dengan email dan password, bukan Google.');
+        // Marketing dan staf berbagi halaman login showroom untuk password.
+        // Google marketing ada di halaman Login Marketing sendiri; staf
+        // showroom tetap hanya memakai email dan password.
+        if ($expectedRole === 'seller' && ($user['role'] ?? null) === 'affiliate_admin') {
+            throw new ForbiddenException('Akun marketing masuk dengan Google lewat halaman Login Marketing.');
+        }
+
+        if (($user['role'] ?? null) === 'seller_staff') {
+            throw new ForbiddenException('Akun staf showroom masuk dengan email dan password, bukan Google.');
         }
 
         throw new ForbiddenException(sprintf(
@@ -860,6 +888,32 @@ class GoogleAuthService
             $this->labelForRole((string) ($user['role'] ?? '')),
             $this->labelForRole((string) ($user['role'] ?? ''))
         ));
+    }
+
+    /**
+     * Marketing yang dinonaktifkan showroom-nya (atau belum aktif) ditolak
+     * sebelum akun Google-nya disambungkan. Tidak ada yang perlu ditunggu:
+     * hanya showroom yang bisa mengaktifkannya lagi.
+     */
+    private function ensureMarketingCanSignIn(array $user): void
+    {
+        if (($user['role'] ?? null) === 'affiliate_admin' && ! $this->canAuthenticate($user)) {
+            throw $this->marketingAccountInactive();
+        }
+    }
+
+    /**
+     * Email tanpa akun marketing, atau akun marketing yang dinonaktifkan
+     * showroom: keduanya dijawab sama. Halaman Login Marketing menampilkannya
+     * sebagai popup (google_reason di bawah).
+     */
+    private function marketingAccountInactive(): ForbiddenException
+    {
+        return new ForbiddenException(
+            'Akun tidak aktif, silahkan hubungi Showroom anda',
+            [],
+            ['google_reason' => 'marketing_account_inactive']
+        );
     }
 
     private function normalizeRole(string $role): string
@@ -1124,7 +1178,7 @@ class GoogleAuthService
             'buyer' => 'Buyer',
             'admin' => 'Admin',
             'seller' => 'Seller',
-            'affiliate_admin' => 'Affiliate',
+            'affiliate_admin' => 'Marketing',
         ];
 
         return $labels[$role] ?? $role;

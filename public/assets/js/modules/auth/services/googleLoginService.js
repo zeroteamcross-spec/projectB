@@ -39,10 +39,12 @@ const ROLE_CONFIG = Object.freeze({
     slug: "affiliate",
     label: "Marketing",
     title: "Google Login Marketing",
-    subtitle: "Marketing tetap memakai login user/password.",
-    warning: "Google Login Marketing dinonaktifkan sesuai policy onboarding marketing.",
+    // Hanya akun marketing yang sudah dibuat showroom-nya; email lain
+    // dijawab "Akun tidak aktif" (GoogleAuthService::resolveUser()).
+    subtitle: "Masuk sebagai Marketing dengan Google.",
+    warning: "Halaman ini hanya untuk akun Marketing yang sudah dibuat oleh showroom.",
     home: "/affiliate",
-    googleEnabled: false,
+    googleEnabled: true,
   },
 });
 

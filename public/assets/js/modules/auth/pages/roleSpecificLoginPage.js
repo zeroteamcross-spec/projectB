@@ -12,6 +12,11 @@ import { returnPathWithin } from "../../../utils/returnPath.js";
 import { AuthSplitLayout, authDivider, authField, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
 import { PasswordResetPanel, forgotPasswordLink } from "../components/passwordResetPanel.js";
 
+// Jawaban server untuk email tanpa akun marketing atau akun marketing yang
+// dinonaktifkan showroom (GoogleAuthService::marketingAccountInactive()).
+const MARKETING_INACTIVE_REASON = "marketing_account_inactive";
+const MARKETING_INACTIVE_MESSAGE = "Akun tidak aktif, silahkan hubungi Showroom anda";
+
 export function RoleSpecificLoginPage({ roleSlug } = {}) {
   let root = null;
   const config = roleSpecificLoginService.configForSlug(roleSlug);
@@ -65,6 +70,7 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
       root = document.createElement("div");
       root.className = "min-w-0";
       render(root, context, config, state);
+      showGoogleResult(context, config, state, root);
       window.addEventListener("pageshow", onPageShow);
       return root;
     },
@@ -220,8 +226,8 @@ function render(root, context, config, state) {
       fieldErrors: state.fieldErrors,
       identifier: state.identifier,
       onSubmit: (payload) => submitRoleLogin(payload, context, config, state, root),
-      // Hanya showroom yang punya tombol Google di halaman ini.
-      google: config.slug === "seller" && googleLoginService.configForSlug(config.slug)?.googleEnabled
+      // Tombol Google hanya di Login Showroom dan Login Marketing.
+      google: ["seller", "affiliate"].includes(config.slug) && googleLoginService.configForSlug(config.slug)?.googleEnabled
         ? { busy: state.googleBusy, onClick: () => beginGoogleLogin(context, config, state, root) }
         : null,
       // Lupa password hanya untuk pemilik showroom (server menolak peran lain
@@ -377,7 +383,8 @@ function googleGlyph() {
 
 /**
  * Membuka halaman Google. Hasilnya kembali lewat /api/auth/google/callback di
- * host ini: berhasil ke dashboard, gagal ke /google-login/complete.
+ * host ini: berhasil ke dashboard, gagal ke /google-login/complete (Login
+ * Marketing: kembali ke halaman ini, lihat showGoogleResult()).
  */
 async function beginGoogleLogin(context, config, state, root) {
   // Email yang sudah diketik tetap ada saat halaman digambar ulang.
@@ -397,6 +404,41 @@ async function beginGoogleLogin(context, config, state, root) {
     state.error = error?.message || "Login Google gagal dimulai.";
     render(root, context, config, state);
   }
+}
+
+/**
+ * Kembali dari Google yang gagal di Login Marketing
+ * (GoogleAuthService::loginFailurePath()). Akun tidak aktif tampil sebagai
+ * popup; kegagalan lain di atas tombol Masuk. Tanda ini dihapus dari alamat
+ * supaya memuat ulang halaman tidak memunculkannya lagi.
+ */
+function showGoogleResult(context, config, state, root) {
+  const query = context?.query ?? {};
+  if (query.google !== "error") {
+    return;
+  }
+  clearGoogleResultFromUrl();
+
+  if (query.reason === MARKETING_INACTIVE_REASON) {
+    confirmDialog({
+      title: "Belum bisa masuk",
+      message: MARKETING_INACTIVE_MESSAGE,
+      confirmLabel: "Mengerti",
+      cancelLabel: null,
+      tone: "info",
+      key: "role-login-marketing-inactive",
+    });
+    return;
+  }
+
+  state.error = query.message || "Login Google gagal.";
+  render(root, context, config, state);
+}
+
+function clearGoogleResultFromUrl() {
+  const url = new URL(window.location.href);
+  ["google", "reason", "message"].forEach((key) => url.searchParams.delete(key));
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
 }
 
 async function submitRoleLogin(payload, context, config, state, root) {

@@ -90,8 +90,7 @@ class GoogleAuthController extends Controller
         $error = (string) $request->query('error', '');
 
         if ($error !== '') {
-            return $this->redirectToFrontend('/google-login/complete?' . http_build_query([
-                'status' => 'error',
+            return $this->redirectToFrontend($this->service->loginFailurePath($host, [
                 'message' => 'Google Login dibatalkan atau ditolak.',
             ]));
         }
@@ -123,7 +122,6 @@ class GoogleAuthController extends Controller
             return $response;
         } catch (Throwable $exception) {
             $query = [
-                'status' => 'error',
                 'message' => $exception->getMessage(),
             ];
             // Alasan yang bisa ditindaklanjuti halaman hasil, mis. tombol
@@ -134,7 +132,7 @@ class GoogleAuthController extends Controller
                 $query['reason'] = $reason;
             }
 
-            return $this->redirectToFrontend('/google-login/complete?' . http_build_query($query));
+            return $this->redirectToFrontend($this->service->loginFailurePath($host, $query));
         }
     }
 

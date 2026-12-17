@@ -2,6 +2,10 @@ import { Button } from "./button.js";
 import { closeModal, openModal } from "./modal.js";
 import { createIcon } from "../../theme/iconRegistry.js";
 
+/**
+ * cancelLabel: null menampilkan satu tombol saja (pemberitahuan, bukan
+ * pilihan). Menutup popup tetap menghasilkan false.
+ */
 export function confirmDialog({
   title = "Konfirmasi",
   message = "Lanjutkan aksi ini?",
@@ -67,10 +71,7 @@ export function confirmDialog({
 
     const actions = document.createElement("section");
     actions.id = "pb_confirm_dialog_actions_section";
-    actions.className = "grid gap-2 sm:grid-cols-2";
-    const cancel = Button({ label: cancelLabel, variant: "secondary", onClick: () => settle(false) });
-    cancel.id = "pb_confirm_cancel_button";
-    cancel.className = `${cancel.className} min-h-11 rounded-full`;
+    actions.className = cancelLabel === null ? "grid gap-2" : "grid gap-2 sm:grid-cols-2";
     const confirm = Button({ label: confirmLabel, variant: tone === "danger" ? "danger" : "primary", onClick: () => settle(true) });
     confirm.id = "pb_confirm_submit_button";
     confirm.className = [
@@ -79,7 +80,13 @@ export function confirmDialog({
       tone === "danger" ? "shadow-[0_16px_40px_rgba(185,28,28,0.20)]" : "",
     ].filter(Boolean).join(" ");
     confirm.prepend(createIcon(tone === "danger" ? "trash" : "circleCheck", { className: "h-4 w-4" }));
-    actions.append(cancel, confirm);
+    if (cancelLabel !== null) {
+      const cancel = Button({ label: cancelLabel, variant: "secondary", onClick: () => settle(false) });
+      cancel.id = "pb_confirm_cancel_button";
+      cancel.className = `${cancel.className} min-h-11 rounded-full`;
+      actions.append(cancel);
+    }
+    actions.append(confirm);
 
     content.append(card, actions);
 

@@ -48,9 +48,10 @@ const googleLoginRoutes = googleLoginService.routes().map((config) => ({
         variant: "button",
       },
     } : {}),
-    // Showroom tetap bisa masuk dengan email & password dari halaman ini.
-    ...(config.slug === "seller" ? {
-      footerLink: { label: "Masuk dengan Email & Password", path: "/login/seller" },
+    // Showroom dan marketing tetap bisa masuk dengan email & password dari
+    // halaman ini.
+    ...(config.slug === "seller" || config.slug === "affiliate" ? {
+      footerLink: { label: "Masuk dengan Email & Password", path: `/login/${config.slug}` },
     } : {}),
   }),
   workingStateKey: null,

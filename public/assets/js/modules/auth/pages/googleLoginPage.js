@@ -161,9 +161,9 @@ function actionContent(root, context, config, state, options = {}) {
 }
 
 /**
- * "Login sebagai Marketing" -- cuma di /google-login/buyer, mengarah ke form
- * email/password marketing (Google Login memang dimatikan untuk peran itu,
- * lihat roleSpecificLoginService.js). Ditambahkan di setiap state halaman ini
+ * "Login sebagai Marketing" -- cuma di /google-login/buyer, mengarah ke
+ * halaman Login Marketing (email/password, atau Google untuk akun marketing
+ * yang sudah dibuat showroom). Ditambahkan di setiap state halaman ini
  * (bukan cuma jalur normal) supaya tetap ada jalan ke login marketing walau
  * Google Login sedang tidak dikonfigurasi.
  */
