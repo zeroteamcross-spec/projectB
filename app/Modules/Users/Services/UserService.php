@@ -7,6 +7,7 @@ namespace App\Modules\Users\Services;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Modules\Showrooms\Services\ShowroomService;
+use App\Modules\Showrooms\Support\PlanCustomDomain;
 use App\Modules\Users\Repositories\UserRepository;
 
 class UserService
@@ -138,6 +139,8 @@ class UserService
             'custom_domain_status' => $showroom['custom_domain_status'] ?? null,
             'custom_domain_requested_at' => $showroom['custom_domain_requested_at'] ?? null,
             'custom_domain_verified_at' => $showroom['custom_domain_verified_at'] ?? null,
+            // Paket showroom termasuk Domain Custom (NULL = termasuk).
+            'custom_domain_allowed' => PlanCustomDomain::showroomAllows($showroom),
             'selected_plan_name' => $showroom['selected_plan_name'] ?? null,
             'selected_plan_price' => isset($showroom['selected_plan_price']) ? (float) $showroom['selected_plan_price'] : null,
             'selected_plan_billing_period' => $showroom['selected_plan_billing_period'] ?? null,

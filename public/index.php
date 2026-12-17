@@ -33,6 +33,14 @@ function serveSpaShell(string $basePath, string $publicPath, string $path): bool
         return false;
     }
 
+    $lockedDomainRedirect = planLockedCustomDomainRedirect($basePath, $path);
+    if ($lockedDomainRedirect !== '') {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Location: ' . $lockedDomainRedirect, true, 302);
+
+        return true;
+    }
+
     $entry = $publicPath . DIRECTORY_SEPARATOR . 'index.html';
     if (! is_file($entry)) {
         $entry = $publicPath . DIRECTORY_SEPARATOR . 'app.html';
@@ -140,6 +148,54 @@ function customDomainShowroomSlug(string $basePath, string $path): string
         $showroom = $showrooms->findByCustomDomain($host);
 
         return $showroom && ! empty($showroom['slug']) ? (string) $showroom['slug'] : '';
+    } catch (Throwable $exception) {
+        return '';
+    }
+}
+
+/**
+ * Domain custom yang sudah aktif, tapi paket showroomnya tidak termasuk
+ * Domain Custom (App\Modules\Showrooms\Support\PlanCustomDomain): domain itu
+ * tidak lagi melayani showroom. Pengunjungnya diarahkan sementara (302) ke
+ * halaman showroom di carlynk.id, karena domainnya jalan lagi begitu showroom
+ * pindah ke paket yang termasuk Domain Custom. Kosong = tidak diarahkan.
+ */
+function planLockedCustomDomainRedirect(string $basePath, string $path): string
+{
+    if (! isCustomDomainShowroomRequestPath($path)) {
+        return '';
+    }
+
+    $host = strtolower(trim((string) ($_SERVER['HTTP_HOST'] ?? '')));
+    $host = explode(':', $host)[0];
+
+    if ($host === '' || $host === 'carlynk.id' || substr($host, -strlen('.carlynk.id')) === '.carlynk.id') {
+        return '';
+    }
+
+    try {
+        require_once $basePath . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'helpers.php';
+        load_env($basePath . DIRECTORY_SEPARATOR . '.env');
+        require_once $basePath . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'autoload.php';
+
+        $mainHost = '';
+        foreach (['default', 'buyer'] as $role) {
+            $candidate = strtolower(trim((string) config('app.role_hosts.' . $role, '')));
+            if ($candidate !== '') {
+                $mainHost = $candidate;
+                break;
+            }
+        }
+        if ($mainHost === '' || in_array($host, array_map('strtolower', array_filter((array) config('app.role_hosts', []))), true)) {
+            return '';
+        }
+
+        $pdo = \App\Infrastructure\Database\ConnectionFactory::make();
+        $showroom = (new \App\Modules\Showrooms\Repositories\ShowroomRepository($pdo))->findPlanLockedCustomDomain($host);
+
+        return $showroom && ! empty($showroom['slug'])
+            ? 'https://' . $mainHost . '/' . rawurlencode((string) $showroom['slug'])
+            : '';
     } catch (Throwable $exception) {
         return '';
     }

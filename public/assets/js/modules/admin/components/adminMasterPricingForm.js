@@ -14,6 +14,7 @@ import {
   MAX_BILLING_CYCLE_MONTHS,
 } from "../../../utils/billingCycle.js";
 import { MAX_RECOMMENDED_LABEL_LENGTH, normalizeRecommendedLabel } from "../../../utils/planRecommendedLabel.js";
+import { planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
 
 // Periode disimpan sebagai teks ("/bulan", "/6 bulan", "/tahun") karena teks
 // yang sama tampil di belakang harga ("Rp 600.000 /6 bulan"). Server membaca
@@ -111,6 +112,7 @@ export function AdminMasterPricingForm({
   // Pilihan "Boleh multi-cabang" disembunyikan dari form; nilai paket yang
   // sudah ada tetap disimpan apa adanya (lihat onSubmit di bawah).
   const marketingLimit = marketingLimitField(draft.marketing_limit);
+  const customDomain = customDomainField(draft);
 
   const featuresWrap = document.createElement("label");
   featuresWrap.className = "grid gap-1 text-xs font-semibold text-gray-700";
@@ -163,7 +165,7 @@ export function AdminMasterPricingForm({
   column.append(
     bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap, recommendedLabelBox)),
     bagian("admstpr_form_price_section", "money", "Harga & durasi", "Harga yang dibayar showroom untuk setiap periode langganan.", kisi(prices.originalWrap, prices.discountWrap, billingPeriod.wrap), billingOptions.wrap),
-    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap),
+    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
   );
   recommendedWrap.classList.add("md:min-h-10", "md:self-end");
@@ -212,6 +214,7 @@ export function AdminMasterPricingForm({
       recommended_label: normalizeRecommendedLabel(formData.get("recommended_label")),
       allows_multi_branch: Boolean(draft.allows_multi_branch),
       marketing_limit: marketingLimit.value(),
+      allows_custom_domain: formData.get("allows_custom_domain") === "on",
       listing_limit: (() => {
         const raw = String(formData.get("listing_limit") ?? "").trim();
         if (raw === "") {
@@ -373,6 +376,33 @@ function priceFields(draft, { idPrefix = "admstpr_plan", namePrefix = "" } = {})
  * (selected_plan_marketing_limit) dan ditegakkan di server
  * (AffiliateService::ensureMarketingQuotaAvailable()).
  */
+/**
+ * "Termasuk Domain Custom": showroom di paket ini bisa memakai domain
+ * sendiri. Disalin ke showroom saat memilih paket, jadi mengubahnya hanya
+ * berlaku untuk showroom yang memilih paket setelahnya.
+ */
+function customDomainField(plan) {
+  const wrap = document.createElement("div");
+  wrap.id = "admstpr_plan_custom_domain_field";
+  wrap.className = "grid gap-1";
+  const label = document.createElement("label");
+  label.className = "flex items-center gap-2 text-xs font-semibold text-gray-700";
+  const input = document.createElement("input");
+  input.id = "admstpr_plan_custom_domain_input";
+  input.name = "allows_custom_domain";
+  input.type = "checkbox";
+  input.checked = planAllowsCustomDomain(plan);
+  input.className = "h-4 w-4 rounded border-[var(--pb-form-border)]";
+  label.append(input, document.createTextNode("Termasuk Domain Custom"));
+  const hint = document.createElement("span");
+  hint.id = "admstpr_plan_custom_domain_hint";
+  hint.className = "block pl-6 text-[11px] font-medium leading-5 text-gray-500";
+  hint.textContent = "Showroom bisa memakai domain sendiri. Tanpa centang, domainnya tidak bisa didaftarkan dan domain yang sudah aktif berhenti. Perubahan berlaku untuk showroom yang memilih paket ini setelahnya.";
+  input.setAttribute("aria-describedby", hint.id);
+  wrap.append(label, hint);
+  return wrap;
+}
+
 function marketingLimitField(limit) {
   const initial = normalizeMarketingLimit(limit);
 

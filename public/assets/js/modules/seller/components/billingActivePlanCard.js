@@ -3,6 +3,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { parseServerDateTime, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { billingCycleMonths, billingCycleText } from "../../../utils/billingCycle.js";
 import { marketingLimitText, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
+import { customDomainText } from "../../../utils/planCustomDomain.js";
 
 const STYLE_ID = "slrbil_plan_style";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -230,6 +231,7 @@ function facts(showroom, vaState) {
     rows.push(["affiliate", "Batas marketing", marketingLimitText(showroom.selected_plan_marketing_limit)]);
   }
   rows.push(["showroom", "Cabang", showroom.selected_plan_allows_multi_branch ? "Bisa tambah cabang" : "1 showroom"]);
+  rows.push(["globe", "Domain Custom", customDomainText(showroom.custom_domain_allowed)]);
   const paidAt = parseServerDateTime(showroom.subscription_confirmed_at);
   if (paidAt) {
     // VA baru untuk siklus ini mengganti subscription_payment_method, jadi

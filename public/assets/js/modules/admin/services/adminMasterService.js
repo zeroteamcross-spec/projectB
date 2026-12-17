@@ -1,4 +1,5 @@
 import { normalizeRecommendedLabel } from "../../../utils/planRecommendedLabel.js";
+import { planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
 import { normalizeCarBodyType } from "../../../core/carBodyTypes.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { iconRegistry } from "../../../theme/iconRegistry.js";
@@ -625,6 +626,8 @@ function normalizePlans(plans = []) {
       recommended_label: normalizeRecommendedLabel(plan.recommended_label),
       listing_limit: normalizeListingLimit(plan.listing_limit),
       allows_multi_branch: Boolean(plan.allows_multi_branch),
+      // "Termasuk Domain Custom"; paket lama tanpa kolom ini termasuk.
+      allows_custom_domain: planAllowsCustomDomain(plan),
       staff_limit: normalizeStaffLimit(plan.staff_limit),
       // "Batasi jumlah marketing": null = tanpa batas (utils/marketingLimit.js).
       marketing_limit: normalizeMarketingLimit(plan.marketing_limit),
@@ -787,6 +790,7 @@ function createEmptyPlan() {
     recommended_label: "",
     listing_limit: null,
     allows_multi_branch: false,
+    allows_custom_domain: true,
     staff_limit: 0,
     status: "active",
   };
@@ -887,6 +891,7 @@ function pricingSeed(id, name, price, billingPeriod, features = [], isRecommende
     recommended_label: "",
     listing_limit: listingLimit,
     allows_multi_branch: allowsMultiBranch,
+    allows_custom_domain: true,
     staff_limit: staffLimit,
     status: "active",
     updated_at: "2026-09-11T00:00:00.000Z",

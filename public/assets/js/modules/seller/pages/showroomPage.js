@@ -112,7 +112,7 @@ export function SellerShowroomPage() {
     const runtime = runtimeState();
 
     const domainCard = showroom?.id
-      ? applyDesignHook(customDomainCard(showroom, runtime), "seller.showroom.customDomain")
+      ? applyDesignHook(customDomainCard(showroom, runtime, router), "seller.showroom.customDomain")
       : null;
     const body = applyDesignHook(SellerShowroomView({
       showroom,
@@ -293,8 +293,13 @@ async function saveShowroom(payload) {
  * sudah dicek otomatis, benar mengarah ke server) -> active (ADMIN sudah
  * menyiapkan nginx/SSL manual dan menekan Aktifkan).
  */
-function customDomainCard(showroom, runtime) {
+function customDomainCard(showroom, runtime, router) {
   const status = showroom.custom_domain_status;
+  // Domain Custom termasuk fitur paket (Master Harga). Server yang memutuskan
+  // (custom_domain_allowed); tanpa nilai itu dianggap termasuk.
+  if (showroom.custom_domain_allowed === false) {
+    return lockedCustomDomainCard(showroom, runtime, router);
+  }
   const { card: frame, body: card } = ShowroomSectionCard({
     id: "slrsr_custom_domain_card",
     icon: "globe",
@@ -416,6 +421,71 @@ function customDomainCard(showroom, runtime) {
     onClick: () => removeCustomDomainAction(showroom.id),
   }));
 
+  card.append(actions);
+
+  return frame;
+}
+
+/**
+ * Paket showroom tidak termasuk Domain Custom: domain tidak bisa didaftarkan
+ * atau diperiksa, dan domain yang sudah aktif tidak dipakai (pengunjungnya
+ * diarahkan ke halaman showroom di carlynk.id). Domain yang sudah terdaftar
+ * tetap bisa dicabut.
+ */
+function lockedCustomDomainCard(showroom, runtime, router) {
+  const { card: frame, body: card } = ShowroomSectionCard({
+    id: "slrsr_custom_domain_card",
+    icon: "globe",
+    title: "Domain Custom",
+    note: "Pakai domain Anda sendiri untuk membuka showroom ini, alih-alih hanya lewat carlynk.id.",
+    aside: ShowroomPill("Tidak termasuk paket", "warn"),
+  });
+
+  if (runtime.domainError) {
+    const errorNode = document.createElement("div");
+    errorNode.className = "slrs-error";
+    errorNode.textContent = runtime.domainError;
+    card.append(errorNode);
+  }
+
+  const info = document.createElement("div");
+  info.id = "slrsr_custom_domain_locked_info";
+  info.className = "grid gap-2";
+  const planName = String(showroom.selected_plan_name ?? "").trim();
+  info.append(textNode(
+    "p",
+    "slrs-sec-note",
+    `${planName ? `Paket ${planName}` : "Paket Anda"} tidak termasuk Domain Custom. Ganti ke paket yang termasuk Domain Custom untuk memakai domain sendiri.`,
+  ));
+  if (showroom.custom_domain) {
+    const domainName = document.createElement("p");
+    domainName.className = "slrs-domain-name";
+    domainName.append(createIcon("globe"), document.createTextNode(showroom.custom_domain));
+    info.append(domainName, textNode(
+      "p",
+      "slrs-sec-note",
+      showroom.custom_domain_status === "active"
+        ? "Domain ini berhenti dipakai. Pengunjungnya diarahkan ke halaman showroom Anda di carlynk.id sampai Anda pindah ke paket yang termasuk Domain Custom."
+        : "Domain ini tidak diproses selama paket Anda tidak termasuk Domain Custom.",
+    ));
+  }
+  card.append(info);
+
+  const actions = document.createElement("div");
+  actions.className = "slrs-domain-actions";
+  actions.append(Button({
+    id: "slrsr_custom_domain_plans_button",
+    label: "Lihat Paket",
+    onClick: () => router?.navigate("/seller/billing"),
+  }));
+  if (showroom.custom_domain) {
+    actions.append(Button({
+      id: "slrsr_custom_domain_remove_button",
+      label: "Cabut Domain",
+      variant: "tidak",
+      onClick: () => removeCustomDomainAction(showroom.id),
+    }));
+  }
   card.append(actions);
 
   return frame;

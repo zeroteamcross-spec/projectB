@@ -75,6 +75,7 @@ $tests = [
     Tests\Unit\PlanFirstPaymentDiscountTest::class,
     Tests\Unit\PlanBillingOptionsTest::class,
     Tests\Unit\MarketingLimitTest::class,
+    Tests\Unit\PlanCustomDomainTest::class,
 ];
 
 $passed = 0;

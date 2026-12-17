@@ -4,6 +4,7 @@ import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/
 import { marketingLimitText } from "../../../utils/marketingLimit.js";
 import { billingOptionLabel, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
+import { customDomainText, planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
 
 /**
  * Kartu satu paket di Master Harga. Susunannya mengikuti kartu yang dilihat
@@ -86,6 +87,9 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, id = "", des
     limitBox("car", "Listing mobil", plan.listing_limit ? `Maks ${plan.listing_limit}` : "Tanpa batas"),
     limitBox("users", "Marketing", marketingLimitText(plan.marketing_limit)),
   );
+  const domainBox = limitBox("globe", "Domain Custom", customDomainText(planAllowsCustomDomain(plan)));
+  domainBox.classList.add("col-span-2");
+  limits.append(domainBox);
   body.append(limits);
 
   // Isi paket

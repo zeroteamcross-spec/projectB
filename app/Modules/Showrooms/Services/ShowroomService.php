@@ -19,6 +19,7 @@ use App\Modules\Showrooms\Policies\ShowroomPolicy;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Support\BillingCycle;
 use App\Modules\Showrooms\Support\PlanBillingOptions;
+use App\Modules\Showrooms\Support\PlanCustomDomain;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use Throwable;
 
@@ -358,6 +359,7 @@ class ShowroomService
         }
 
         ShowroomPolicy::ensureOwnedByUser($existing, $user);
+        $this->ensurePlanAllowsCustomDomain($existing);
 
         $normalized = $this->normalizeCustomDomain($domain);
         $this->ensureCustomDomainAvailable($normalized, $showroomId);
@@ -383,6 +385,7 @@ class ShowroomService
         }
 
         ShowroomPolicy::ensureOwnedByUser($existing, $user);
+        $this->ensurePlanAllowsCustomDomain($existing);
 
         $normalized = $this->normalizeCustomDomain($domain);
 
@@ -425,6 +428,7 @@ class ShowroomService
         }
 
         ShowroomPolicy::ensureOwnedByUser($existing, $user);
+        $this->ensurePlanAllowsCustomDomain($existing);
 
         $domain = trim((string) ($existing['custom_domain'] ?? ''));
         if ($domain === '') {
@@ -473,6 +477,10 @@ class ShowroomService
             ]);
         }
 
+        if (! PlanCustomDomain::showroomAllows($existing)) {
+            throw new ValidationException(['custom_domain' => PlanCustomDomain::ADMIN_LOCKED_MESSAGE]);
+        }
+
         $this->showrooms->updateCustomDomainActivated($showroomId, date('Y-m-d H:i:s'));
 
         return $this->serializeShowroom($this->showrooms->findById($showroomId));
@@ -498,6 +506,17 @@ class ShowroomService
         $this->showrooms->clearCustomDomain($showroomId, date('Y-m-d H:i:s'));
 
         return $this->serializeShowroom($this->showrooms->findById($showroomId));
+    }
+
+    /**
+     * Domain Custom termasuk fitur paket (Support\PlanCustomDomain). Mencabut
+     * domain tetap boleh walau paketnya tidak termasuk fitur ini.
+     */
+    private function ensurePlanAllowsCustomDomain(array $showroom): void
+    {
+        if (! PlanCustomDomain::showroomAllows($showroom)) {
+            throw new ValidationException(['custom_domain' => PlanCustomDomain::LOCKED_MESSAGE]);
+        }
     }
 
     private function normalizeCustomDomain(string $domain): string
@@ -630,6 +649,9 @@ class ShowroomService
             'selected_plan_marketing_limit' => $hasPlanSelection
                 ? $plan['marketing_limit']
                 : ($existing['selected_plan_marketing_limit'] ?? null),
+            'selected_plan_allows_custom_domain' => $hasPlanSelection
+                ? $plan['allows_custom_domain']
+                : ($existing['selected_plan_allows_custom_domain'] ?? null),
             'selected_plan_selected_at' => $hasPlanSelection ? date('Y-m-d H:i:s') : $existing['selected_plan_selected_at'],
             'subscription_payment_status' => $planChanged ? 'unpaid' : $existing['subscription_payment_status'],
             'subscription_proof_path' => $planChanged ? null : $existing['subscription_proof_path'],
@@ -1447,7 +1469,7 @@ class ShowroomService
         $billingPeriod = is_string($billingPeriod) ? trim($billingPeriod) : '';
 
         if ($planName === '') {
-            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null];
+            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null, 'allows_custom_domain' => null];
         }
 
         $plans = [];
@@ -1483,6 +1505,7 @@ class ShowroomService
                     'allows_multi_branch' => (bool) ($candidate['allows_multi_branch'] ?? false),
                     'staff_limit' => (int) ($candidate['staff_limit'] ?? 0),
                     'marketing_limit' => is_numeric($marketingLimit) ? max(0, (int) $marketingLimit) : null,
+                    'allows_custom_domain' => PlanCustomDomain::planAllows($candidate),
                 ];
             }
         }
@@ -1644,6 +1667,8 @@ class ShowroomService
             'selected_plan_staff_limit' => (int) ($showroom['selected_plan_staff_limit'] ?? 0),
             // Batas marketing aktif paket ini; NULL = tanpa batas.
             'selected_plan_marketing_limit' => isset($showroom['selected_plan_marketing_limit']) ? (int) $showroom['selected_plan_marketing_limit'] : null,
+            // Paket ini termasuk Domain Custom (NULL di database = termasuk).
+            'custom_domain_allowed' => PlanCustomDomain::showroomAllows($showroom),
             'selected_plan_selected_at' => $showroom['selected_plan_selected_at'] ?? null,
             'subscription_payment_status' => $showroom['subscription_payment_status'] ?? 'unpaid',
             'subscription_proof_path' => self::subscriptionProofUrl($showroom),

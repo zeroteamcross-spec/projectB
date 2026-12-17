@@ -25,6 +25,7 @@ import { planPriceView } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { billingCycleMonths } from "../../../utils/billingCycle.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
+import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
@@ -802,10 +803,10 @@ function planOfferCard(plan, state, actions, context, { onChoose = null, chooseL
   if (limits.length) {
     const list = document.createElement("ul");
     list.className = "grid gap-1 text-xs font-semibold text-gray-700";
-    limits.forEach((line) => {
+    limits.forEach(([icon, line]) => {
       const item = document.createElement("li");
       item.className = "flex items-start gap-1.5";
-      item.append(createIcon("car", { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none text-[var(--pb-brand-secondary)]" }), document.createTextNode(line));
+      item.append(createIcon(icon, { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none text-[var(--pb-brand-secondary)]" }), document.createTextNode(line));
       list.append(item);
     });
     card.append(list);
@@ -865,12 +866,14 @@ function priceBlock(optionPlan, option) {
   return nodes;
 }
 
+/** Baris batas paket di kartu: [ikon, teks]. */
 function planLimitLines(plan) {
-  const lines = [plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas"];
+  const lines = [["car", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas"]];
   const marketing = marketingLimitLine(plan.marketing_limit);
   if (marketing) {
-    lines.push(marketing);
+    lines.push(["users", marketing]);
   }
+  lines.push(["globe", customDomainLine(plan)]);
   return lines;
 }
 
@@ -1016,10 +1019,10 @@ function planSummaryCard(state, actions, context) {
 
   const limits = document.createElement("ul");
   limits.className = "grid gap-1 text-xs font-semibold text-gray-700";
-  planLimitLines(plan).forEach((line) => {
+  planLimitLines(plan).forEach(([icon, line]) => {
     const item = document.createElement("li");
     item.className = "flex items-start gap-1.5";
-    item.append(createIcon("car", { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none text-[var(--pb-brand-secondary)]" }), document.createTextNode(line));
+    item.append(createIcon(icon, { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none text-[var(--pb-brand-secondary)]" }), document.createTextNode(line));
     limits.append(item);
   });
   body.append(limits);
@@ -1661,10 +1664,10 @@ function chosenPlanCard(state) {
   if (plan) {
     const limits = document.createElement("ul");
     limits.className = "grid gap-1 text-xs font-semibold text-gray-700";
-    planLimitLines(plan).forEach((line) => {
+    planLimitLines(plan).forEach(([icon, line]) => {
       const item = document.createElement("li");
       item.className = "flex items-start gap-1.5";
-      item.append(createIcon("car", { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none text-[var(--pb-brand-secondary)]" }), document.createTextNode(line));
+      item.append(createIcon(icon, { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none text-[var(--pb-brand-secondary)]" }), document.createTextNode(line));
       limits.append(item);
     });
     body.append(limits);

@@ -22,6 +22,7 @@ import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
 import { parseServerDateTime, subscriptionNeedsPayment, subscriptionVaPaidAmount } from "../../../utils/subscriptionPaymentState.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
+import { customDomainLine } from "../../../utils/planCustomDomain.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
@@ -528,6 +529,7 @@ function planChangeCard(plan, showroom, state, actions) {
   if (marketingLine) {
     limits.append(featureLine("users", marketingLine, "text-[var(--pb-brand-secondary)]"));
   }
+  limits.append(featureLine("globe", customDomainLine(plan), "text-[var(--pb-brand-secondary)]"));
   card.append(limits);
 
   const features = (plan.features ?? []).filter(Boolean);

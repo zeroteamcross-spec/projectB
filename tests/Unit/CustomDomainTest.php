@@ -22,6 +22,35 @@ class CustomDomainTest extends TestCase
         $this->findByCustomDomainOnlyMatchesActiveStatus();
         $this->findByCustomDomainReturnsNullWhenNotFound();
         $this->customDomainExistsChecksOtherShowroomsOnly();
+        $this->activeDomainStopsWhenThePlanHasNoCustomDomain();
+    }
+
+    /**
+     * Domain Custom adalah fitur paket: domain aktif di paket tanpa fitur itu
+     * berhenti melayani pengunjung, dan dikenali supaya pengunjung bisa
+     * diarahkan ke halaman showroom di carlynk.id. NULL (belum memilih paket
+     * sejak fitur ini ada) tetap termasuk.
+     */
+    private function activeDomainStopsWhenThePlanHasNoCustomDomain(): void
+    {
+        $pdo = $this->sqlite();
+        $this->createShowroomsTable($pdo);
+        $this->seedShowroom($pdo, 1, 'lama', 'lama.test', 'active');
+        $this->seedShowroom($pdo, 2, 'termasuk', 'termasuk.test', 'active');
+        $this->seedShowroom($pdo, 3, 'tanpa', 'tanpa.test', 'active');
+        $this->seedShowroom($pdo, 4, 'tanpa-belum-aktif', 'tanpa-verified.test', 'verified');
+        $pdo->exec('UPDATE showrooms SET selected_plan_allows_custom_domain = 1 WHERE id = 2');
+        $pdo->exec('UPDATE showrooms SET selected_plan_allows_custom_domain = 0 WHERE id IN (3, 4)');
+
+        $repository = new ShowroomRepository($pdo);
+
+        $this->assertSame('lama', $repository->findByCustomDomain('lama.test')['slug'] ?? null, 'NULL means the plan includes Domain Custom.');
+        $this->assertSame('termasuk', $repository->findByCustomDomain('termasuk.test')['slug'] ?? null);
+        $this->assertSame(null, $repository->findByCustomDomain('tanpa.test'), 'An active domain on a plan without Domain Custom stops serving.');
+
+        $this->assertSame('tanpa', $repository->findPlanLockedCustomDomain('tanpa.test')['slug'] ?? null, 'The locked domain is found so visitors can be sent to carlynk.id.');
+        $this->assertSame(null, $repository->findPlanLockedCustomDomain('lama.test'));
+        $this->assertSame(null, $repository->findPlanLockedCustomDomain('tanpa-verified.test'), 'A domain that was never active is not redirected.');
     }
 
     private function findByCustomDomainOnlyMatchesActiveStatus(): void
@@ -83,6 +112,7 @@ class CustomDomainTest extends TestCase
             custom_domain_requested_at TEXT NULL,
             custom_domain_verified_at TEXT NULL,
             custom_domain_activated_at TEXT NULL,
+            selected_plan_allows_custom_domain INTEGER NULL,
             name TEXT NULL,
             deleted_at TEXT NULL
         )');

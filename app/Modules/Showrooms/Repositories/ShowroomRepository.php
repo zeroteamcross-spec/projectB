@@ -30,6 +30,7 @@ class ShowroomRepository
                     bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
                     selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
+                    selected_plan_allows_custom_domain,
                     selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
                     is_active, deactivated_reason, deactivated_at, deactivated_by,
@@ -63,6 +64,7 @@ class ShowroomRepository
                     bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
                     selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
+                    selected_plan_allows_custom_domain,
                     selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
                     is_active, deactivated_reason, deactivated_at, deactivated_by,
@@ -93,6 +95,7 @@ class ShowroomRepository
                     bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
                     selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
+                    selected_plan_allows_custom_domain,
                     selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
                     is_active, deactivated_reason, deactivated_at, deactivated_by,
@@ -171,6 +174,8 @@ class ShowroomRepository
      * Hanya showroom yang domainnya SUDAH 'active' yang boleh benar-benar
      * melayani trafik lewat domain itu -- 'pending_dns'/'verified' belum
      * disiapkan admin di nginx/SSL, lihat ShowroomService::activateCustomDomain().
+     * Paketnya juga harus termasuk Domain Custom (Support\PlanCustomDomain):
+     * domain aktif di paket tanpa fitur itu berhenti melayani pengunjung.
      */
     public function findByCustomDomain(string $domain): ?array
     {
@@ -178,6 +183,28 @@ class ShowroomRepository
             'SELECT id, slug FROM showrooms
              WHERE custom_domain = :domain
              AND custom_domain_status = \'active\'
+             AND (selected_plan_allows_custom_domain IS NULL OR selected_plan_allows_custom_domain <> 0)
+             AND deleted_at IS NULL
+             LIMIT 1'
+        );
+        $stmt->execute(['domain' => $domain]);
+        $showroom = $stmt->fetch();
+
+        return $showroom ?: null;
+    }
+
+    /**
+     * Domain yang sudah aktif, tapi paket showroomnya tidak termasuk Domain
+     * Custom. Pengunjung domain itu diarahkan ke halaman showroom di
+     * carlynk.id (public/index.php), bukan dilayani lewat domainnya.
+     */
+    public function findPlanLockedCustomDomain(string $domain): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, slug FROM showrooms
+             WHERE custom_domain = :domain
+             AND custom_domain_status = \'active\'
+             AND selected_plan_allows_custom_domain = 0
              AND deleted_at IS NULL
              LIMIT 1'
         );
@@ -301,6 +328,7 @@ class ShowroomRepository
                  selected_plan_allows_multi_branch = :selected_plan_allows_multi_branch,
                  selected_plan_staff_limit = :selected_plan_staff_limit,
                  selected_plan_marketing_limit = :selected_plan_marketing_limit,
+                 selected_plan_allows_custom_domain = :selected_plan_allows_custom_domain,
                  selected_plan_selected_at = :selected_plan_selected_at,
                  subscription_payment_status = :subscription_payment_status,
                  subscription_proof_path = :subscription_proof_path,
@@ -344,6 +372,10 @@ class ShowroomRepository
             'selected_plan_allows_multi_branch' => (int) ($data['selected_plan_allows_multi_branch'] ?? 0),
             'selected_plan_staff_limit' => (int) ($data['selected_plan_staff_limit'] ?? 0),
             'selected_plan_marketing_limit' => $data['selected_plan_marketing_limit'] ?? null,
+            // NULL = termasuk Domain Custom (lihat Support\PlanCustomDomain).
+            'selected_plan_allows_custom_domain' => isset($data['selected_plan_allows_custom_domain'])
+                ? (int) (bool) $data['selected_plan_allows_custom_domain']
+                : null,
             'selected_plan_selected_at' => $data['selected_plan_selected_at'] ?? null,
             'subscription_payment_status' => $data['subscription_payment_status'] ?? 'unpaid',
             'subscription_proof_path' => $data['subscription_proof_path'] ?? null,

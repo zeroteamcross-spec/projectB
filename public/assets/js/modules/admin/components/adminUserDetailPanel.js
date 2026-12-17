@@ -77,7 +77,8 @@ export function AdminUserDetailPanel({
       facts.append(infoRow("Alasan Nonaktif", user.showroom.deactivated_reason));
     }
     if (user.showroom.custom_domain) {
-      facts.append(infoRow("Domain Custom", `${user.showroom.custom_domain} (${CUSTOM_DOMAIN_STATUS_LABEL[user.showroom.custom_domain_status] ?? user.showroom.custom_domain_status})`));
+      const lockedByPlan = user.showroom.custom_domain_allowed === false ? ", paket tidak termasuk Domain Custom" : "";
+      facts.append(infoRow("Domain Custom", `${user.showroom.custom_domain} (${CUSTOM_DOMAIN_STATUS_LABEL[user.showroom.custom_domain_status] ?? user.showroom.custom_domain_status}${lockedByPlan})`));
     }
   }
 
@@ -131,7 +132,9 @@ export function AdminUserDetailPanel({
     actions.append(toggle);
   }
 
-  if (user.showroom?.custom_domain_status === "verified") {
+  // Paket tanpa Domain Custom: server menolak aktivasinya, jadi tombolnya
+  // tidak ditampilkan.
+  if (user.showroom?.custom_domain_status === "verified" && user.showroom.custom_domain_allowed !== false) {
     const isActivatingThis = activatingCustomDomainId === user.showroom.id;
     const activateDomain = Button({
       label: isActivatingThis ? "Memproses..." : "Aktifkan Domain",
