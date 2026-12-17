@@ -622,11 +622,37 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-hero__gambar{max-width:540px;margin:0 auto}
   /* Teks di atas, ponsel di bawah: putihnya ikut naik ke sekitar teks,
      gradasi biru dan cahaya emasnya di sekitar ponsel. */
+  /* Seperti mymasjeed.id di HP: bagian bawah hero diberi pita teal yang
+     warnanya sama dengan awal bagian "masalah", jadi ponselnya duduk di
+     perbatasan dan sepertiga bawahnya menembus ke bagian berikutnya.
+     Tinggi pita dihitung dari lebar gambar (rasio gambarnya 894:745), jadi
+     potongannya tetap di tempat yang sama di semua lebar layar. */
   #carlynk_landing_root .ck-hero{
+    --ck-hero-lebar-gambar:min(540px,100vw - 48px);
+    --ck-hero-bawah:44px;
+    position:relative;isolation:isolate;padding-bottom:var(--ck-hero-bawah);
     background:
       radial-gradient(92% 34% at 50% 30%,rgba(255,255,255,.96) 0%,rgba(255,255,255,.8) 44%,rgba(255,255,255,0) 82%),
-      radial-gradient(70% 34% at 100% 74%,rgba(189,166,126,.42),rgba(189,166,126,0) 70%),
+      radial-gradient(70% 30% at 100% 62%,rgba(189,166,126,.42),rgba(189,166,126,0) 70%),
       linear-gradient(180deg,#e2f0f4 0%,#c8e2e9 55%,#acd2dc 100%);
+  }
+  #carlynk_landing_root .ck-hero::after{
+    content:"";position:absolute;left:0;right:0;bottom:0;z-index:-1;pointer-events:none;
+    height:calc(var(--ck-hero-bawah) + var(--ck-hero-lebar-gambar) * .3);
+    background:#004f56;
+  }
+  /* Bayangan lantai di bawah ponsel, supaya ponselnya tampak berdiri di atas
+     pita teal, bukan tertempel. isolation menahan z-index -1 di dalam wadah
+     gambar; tanpa itu bayangannya tertutup pita. */
+  #carlynk_landing_root .ck-hero__gambar{isolation:isolate}
+  #carlynk_landing_root .ck-hero__gambar::after{
+    content:"";position:absolute;left:40%;width:42%;bottom:-16px;height:32px;z-index:-1;pointer-events:none;
+    background:radial-gradient(closest-side,rgba(0,0,0,.42),rgba(0,0,0,0));
+  }
+  /* Foto latar bagian "masalah" punya garis terang setipis 1 px di tepi
+     atasnya; gradasi ini menutupnya dan menyambung pita teal hero. */
+  #carlynk_landing_root .ck-masalah{
+    background:linear-gradient(180deg,#004f56 0,rgba(0,79,86,0) 160px),var(--ck-latar,none) var(--ck-teal) center/cover no-repeat;
   }
   #carlynk_landing_root .ck-footer__kisi{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 }
@@ -647,6 +673,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-nav__tautan{display:none}
   #carlynk_landing_root .ck-menu__lanjut .ck-tombol{white-space:normal;text-align:center;line-height:1.35}
   #carlynk_landing_root .ck-lajur{padding:0 18px}
+  #carlynk_landing_root .ck-hero{--ck-hero-lebar-gambar:min(540px,100vw - 36px)}
   #carlynk_landing_root .ck-nav .ck-tombol{padding:9px 14px;font-size:13px}
   #carlynk_landing_root .ck-korsel__slide{grid-template-columns:1fr;gap:16px}
   /* Kartunya menumpuk jadi satu lajur di sini, jadi lebarnya melar dan
