@@ -41,7 +41,9 @@ export const tw = {
     // lama). Flex column + content pakai flex-1 membuat sisa ruang selalu
     // jatuh ke konten, apa pun jumlah baris opsional (banner/alert) di atasnya.
     main: "flex min-w-0 flex-col bg-[var(--pb-page-bg)]",
-    header: "flex min-h-16 min-w-0 items-center justify-between gap-3 border-b border-[var(--pb-border)] bg-[var(--pb-shell-app-header)] px-4 py-3 text-[var(--pb-text)] shadow-[var(--pb-shadow-soft)] backdrop-blur md:px-6 xl:px-8",
+    // Desktop (md ke atas, saat sidebar tampil) 69px; ponsel tetap 64px.
+    // Bagian atas sidebar mengikuti tinggi ini lewat --pb-app-header-h.
+    header: "flex min-h-16 min-w-0 md:min-h-[69px] items-center justify-between gap-3 border-b border-[var(--pb-border)] bg-[var(--pb-shell-app-header)] px-4 py-3 text-[var(--pb-text)] shadow-[var(--pb-shadow-soft)] backdrop-blur md:px-6 xl:px-8",
     pageFrame: "relative mx-auto grid min-w-0 w-full max-w-[1240px] gap-[var(--pb-space-xl)] overflow-x-clip px-[var(--pb-page-x)] py-[var(--pb-page-y)] xl:max-w-[1320px] xl:px-8 2xl:max-w-[1400px]",
     publicRoot: "min-h-screen bg-[linear-gradient(180deg,var(--pb-public-canvas-start),var(--pb-public-canvas-mid),var(--pb-public-canvas-end))] text-[var(--pb-text)]",
     publicMain: "relative z-10 min-h-[calc(100vh-4rem)] bg-[var(--pb-page-bg)]",
