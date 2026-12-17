@@ -47,8 +47,8 @@ export const KONTEN = Object.freeze({
   },
 
   hero: {
-    judul: "Bikin Showroom Digital Profesional *Dalam Hitungan Menit*",
-    deskripsi: "Kelola katalog, jangkau pembeli nasional serta terima Booking Fee otomatis dalam satu platform terpadu.",
+    judul: "Satu Platform untuk *Manajemen Showroom Mobil*",
+    deskripsi: "Solusi terintegrasi untuk pengelolaan katalog mobil, jangkauan pembeli nasional, penerimaan booking fee dan sistem affiliate profesional, praktis dan hemat biaya.",
     gambar: `${ASET}hero-showroom-digital.webp`,
     alt: "Katalog mobil showroom tampil di layar ponsel",
     tombolUtama: "Buat Showroom Sekarang",
