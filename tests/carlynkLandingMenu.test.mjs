@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { KONTEN, bangunRute } from "../public/assets/js/modules/public/pages/carlynkLanding/content.js";
+import { daftarMenuFitur, fiturProduk, menuFitur } from "../public/assets/js/modules/public/pages/carlynkLanding/menuFitur.js";
+import { landingMarkup } from "../public/assets/js/modules/public/pages/carlynkLanding/markup.js";
+import { LAYAR_PONSEL } from "../public/assets/js/modules/public/pages/carlynkProduk/previews.js";
+
+test("every Menu & Fitur entry points at a /produk feature and a phone screen", () => {
+  for (const m of KONTEN.menu.fitur) {
+    const produk = fiturProduk(m.id);
+    assert.ok(produk, `${m.id} exists on /produk`);
+    assert.ok(produk.satuKalimat && produk.ikon, `${m.id} has a one-liner and an icon on /produk`);
+    assert.equal(typeof LAYAR_PONSEL[m.layar], "function", `${m.id} has phone screen ${m.layar}`);
+  }
+  assert.equal(daftarMenuFitur().length, KONTEN.menu.fitur.length, "no entry is dropped");
+});
+
+test("every phone screen renders as a phone preview without broken values", () => {
+  for (const [kunci, layar] of Object.entries(LAYAR_PONSEL)) {
+    const html = layar();
+    assert.match(html, /class="pv pv-ponsel/, `${kunci} is a phone preview`);
+    assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/, `${kunci} has no broken values`);
+  }
+});
+
+test("the section replaces the old feature cards, keeps the #fitur target and the /produk button", () => {
+  const rute = bangunRute("https://wa.me/6281", "/login/seller");
+  const html = menuFitur(rute);
+  const layarDipakai = new Set(KONTEN.menu.fitur.map((m) => m.layar));
+
+  assert.match(html, /<section class="ck-menu" id="fitur"/);
+  assert.equal((html.match(/data-menu-layar="/g) ?? []).length, KONTEN.menu.fitur.length);
+  assert.equal((html.match(/class="ck-menu__lapis/g) ?? []).length, layarDipakai.size, "each screen is stacked once");
+  assert.equal((html.match(/ck-menu__lapis is-aktif/g) ?? []).length, 1, "one screen shows first");
+  assert.match(html, /<div class="ck-menu__panggung" aria-hidden="true">/, "the decorative phone is hidden from screen readers");
+  assert.match(html, /class="ck-menu__paket">Paket tertentu</);
+  assert.ok(html.includes(`href="${rute.produk}"`), "links to the full feature page");
+  assert.doesNotMatch(html, /undefined|NaN/);
+
+  const landing = landingMarkup({ rute });
+  assert.equal((landing.match(/id="fitur"/g) ?? []).length, 1);
+  assert.doesNotMatch(landing, /ck-fitur__kartu/);
+
+  // Every in-page SVG reference the phone screens use is defined once.
+  const ids = [...landing.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, "no duplicate ids");
+  for (const [, ref] of landing.matchAll(/url\(#([^)]+)\)/g)) {
+    assert.ok(ids.includes(ref), `#${ref} is defined on the landing`);
+  }
+});

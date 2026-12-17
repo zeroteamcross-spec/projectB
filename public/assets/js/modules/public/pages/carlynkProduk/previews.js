@@ -55,10 +55,15 @@ export function pratinjauHero(melayang = []) {
 /* Etalase online                                                          */
 /* ---------------------------------------------------------------------- */
 
-function katalogIsi({ warnaKepala = "linear-gradient(120deg,#0e5b63,#00808a)" } = {}) {
+function katalogIsi({ warnaKepala = "linear-gradient(120deg,#0e5b63,#00808a)", alamat = "" } = {}) {
   const daftar = [[MOBIL.avanza, "Promo 3%"], [MOBIL.hrv, "Inspeksi tersedia"], [MOBIL.brio, ""], [MOBIL.xpander, "Inspeksi tersedia"]];
+  // Dengan alamat, bilah alamat peramban yang menempati puncak layar.
+  const kepala = alamat
+    ? `<div class="pv-alamat-hp"><span>${ikon("gembok")}<b>${teks(alamat)}</b></span></div>
+    <div class="pv-katalog__kepala" style="background:${warnaKepala}">`
+    : `<div class="pv-katalog__kepala" style="background:${warnaKepala};margin-top:-30px;padding-top:40px">`;
   return `
-    <div class="pv-katalog__kepala" style="background:${warnaKepala};margin-top:-30px;padding-top:40px">
+    ${kepala}
       <span class="pv-katalog__merek"><i>${logoShowroom(24)}</i>${teks(SHOWROOM)}</span>
       <span class="pv-katalog__masuk">Masuk</span>
     </div>
@@ -310,13 +315,16 @@ function bookingOffline() {
 /* Pelanggan                                                               */
 /* ---------------------------------------------------------------------- */
 
+/* Calon pembeli contoh, dipakai versi layar lebar dan versi HP. */
+const PELANGGAN = [
+  ["AR", "#1f7fb2", "Andi Rahman", "0812-xxxx-1290", "Showroom", "3", "Hari ini"],
+  ["SW", "#16a37c", "Sari Wulandari", "0813-xxxx-4410", "Rina (marketing)", "5", "Kemarin"],
+  ["DP", "#7a4ed8", "Dimas Pratama", "0857-xxxx-7781", "Showroom", "1", "12 Des"],
+  ["NK", "#ee5c3c", "Nur Khasanah", "0821-xxxx-0315", "Dodi (marketing)", "2", "10 Des"],
+];
+
 function dataPelanggan() {
-  const baris = [
-    ["AR", "#1f7fb2", "Andi Rahman", "0812-xxxx-1290", "Showroom", "3", "Hari ini"],
-    ["SW", "#16a37c", "Sari Wulandari", "0813-xxxx-4410", "Rina (marketing)", "5", "Kemarin"],
-    ["DP", "#7a4ed8", "Dimas Pratama", "0857-xxxx-7781", "Showroom", "1", "12 Des"],
-    ["NK", "#ee5c3c", "Nur Khasanah", "0821-xxxx-0315", "Dodi (marketing)", "2", "10 Des"],
-  ];
+  const baris = PELANGGAN;
   const kolom = "grid-template-columns:1.6fr 1.1fr .5fr .7fr";
   return jendela("showroom.carlynk.id/seller/customers", aplikasiShowroom(`
     <div><div class="pv-judul">Data Pelanggan</div><div class="pv-sub">Calon pembeli yang menghubungi lewat tombol Pesan di katalog.</div></div>
@@ -567,6 +575,87 @@ function dasborMini() {
     <div class="pv-kartu pv-baris" style="gap:10px"><span class="pv-donat-mini">${donat([["a", 8, "#22b14c"], ["b", 10, "#f4b62f"], ["c", 5, "#e05050"], ["d", 2, "#f0956b"]], "25", "transaksi")}</span><span class="pv-kecil"><b style="color:#13804a">8 lunas</b><br>10 menunggu pembayaran<br>5 batal</span></div>
   </div>`;
 }
+
+/* ---------------------------------------------------------------------- */
+/* Layar HP untuk bagian "Menu & Fitur" di landing                          */
+/* ---------------------------------------------------------------------- */
+
+const WARNA_SHOWROOM_BIRU = "linear-gradient(120deg,#123f73,#1f6aa8)";
+
+/** Bilah atas aplikasi showroom versi HP: menu, judul halaman, akun. */
+function kopShowroomHp(judul) {
+  return `<div class="pv-baris pv-baris--antara" style="padding:2px 10px 8px;background:#fff;border-bottom:1px solid var(--pv-garis)">
+      <span style="font-size:13px">☰</span><b style="font-size:11.5px">${teks(judul)}</b><span class="pv-lingkar" style="background:#dfe7ea;color:#1c1917;width:22px;height:22px;font-size:8px">BS</span>
+    </div>`;
+}
+
+function stokHp() {
+  const baris = [
+    [MOBIL.hrv, status("Tersedia", "hijau")],
+    [MOBIL.brio, status("Draft", "abu")],
+    [MOBIL.xpander, status("Terjual", "biru")],
+    [MOBIL.avanza, status("Tersedia", "hijau")],
+  ];
+  return ponsel(`
+    ${kopShowroomHp("Katalog")}
+    <div style="display:grid;gap:8px;padding:10px">
+      <div class="pv-baris pv-baris--antara"><span class="pv-sub">24 mobil di stok</span><span class="pv-tombol pv-tombol--hijau">${ikon("tambah")}Tambah mobil</span></div>
+      <div class="pv-cari">${ikon("cari")}Cari merek, model, atau plat</div>
+      <div class="pv-chips"><span class="pv-chip pv-chip--aktif">Semua <i>24</i></span><span class="pv-chip">Tersedia <i>15</i></span><span class="pv-chip">Draft <i>3</i></span></div>
+      <div class="pv-kartu" style="padding:2px 9px">
+        ${baris.map(([m, s]) => `<div class="pv-mobil-baris" style="grid-template-columns:56px minmax(0,1fr)">${foto(m)}<div style="min-width:0">
+          <h4>${teks(m.nama)}</h4>
+          <div class="pv-kecil">${m.tahun} · ${m.km} km · ${teks(m.plat)}</div>
+          <div class="pv-harga">${rupiah(m.harga)}</div>
+          <div class="pv-baris" style="margin-top:3px">${s}</div>
+        </div></div>`).join("")}
+      </div>
+    </div>`, { label: "Contoh daftar stok mobil di HP", latar: "#fbf3ee" });
+}
+
+function pelangganHp() {
+  return ponsel(`
+    ${kopShowroomHp("Data Pelanggan")}
+    <div style="display:grid;gap:7px;padding:10px">
+      <div class="pv-sub">Calon pembeli yang menghubungi lewat tombol Pesan di katalog.</div>
+      <div class="pv-cari">${ikon("cari")}Cari nama atau nomor WhatsApp</div>
+      ${PELANGGAN.map(([inisial, warna, nama, hp, ke, jumlah, terakhir]) => `<div class="pv-kartu pv-baris" style="gap:8px;padding:8px">
+        <span class="pv-lingkar" style="background:${warna};width:26px;height:26px;font-size:8.5px">${inisial}</span>
+        <span style="min-width:0;flex:1"><b style="display:block;font-size:10px">${teks(nama)}</b><span class="pv-kecil">${teks(hp)} · ${teks(ke)}</span></span>
+        <span class="pv-kecil" style="text-align:right;white-space:nowrap">${jumlah} chat<br>${teks(terakhir)}</span>
+      </div>`).join("")}
+    </div>`, { label: "Contoh data pelanggan di HP", latar: "#fbf3ee" });
+}
+
+function dasborHp() {
+  return ponsel(`<div style="padding:0 0 10px">${dasborMini()}</div>`, { label: "Contoh dasbor showroom di HP", latar: "#fbf3ee" });
+}
+
+function brandingHp() {
+  return ponsel(katalogIsi({ warnaKepala: WARNA_SHOWROOM_BIRU }), { label: "Contoh katalog dengan warna showroom sendiri" });
+}
+
+function domainHp() {
+  return ponsel(katalogIsi({ warnaKepala: WARNA_SHOWROOM_BIRU, alamat: "namashowroomanda.com" }), { label: "Contoh katalog di alamat website sendiri" });
+}
+
+/**
+ * Layar-layar HP yang dipakai bagian "Menu & Fitur" di landing. Masing-masing
+ * pratinjau ponsel utuh seperti yang lain; landing menumpuknya di dalam satu
+ * bingkai ponsel 3D dan menyembunyikan bingkai bawaannya.
+ */
+export const LAYAR_PONSEL = Object.freeze({
+  katalog: katalogOnline,
+  detail: detailMobil,
+  stok: stokHp,
+  booking: bookingDp,
+  transfer: buktiTransfer,
+  pelanggan: pelangganHp,
+  marketing: marketingDasbor,
+  dasbor: dasborHp,
+  branding: brandingHp,
+  domain: domainHp,
+});
 
 export const PRATINJAU = {
   katalogOnline,

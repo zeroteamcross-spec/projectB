@@ -12,6 +12,7 @@ export function pasangInteraksi(akar) {
   const pembersih = [
     pasangReveal(akar),
     pasangGambarHero(akar),
+    pasangMenuFitur(akar),
     pasangNavMenyusut(akar),
     pasangKorsel(akar),
     pasangTautanAnkor(akar),
@@ -96,6 +97,170 @@ function pasangGambarHero(akar) {
     clearTimeout(cadangan);
     io?.disconnect();
   };
+}
+
+/**
+ * Bagian "Menu & Fitur": ponsel 3D dan daftar fitur.
+ *
+ * - Fitur yang disorot kursor, atau yang sedang lewat di pita sedikit di
+ *   bawah tengah layar saat digulir, menentukan layar ponsel. Layar lama
+ *   naik dan memudar, layar baru naik dari bawah.
+ * - Kursor di atas bagian ini memiringkan ponselnya sedikit.
+ * - Kartu fitur masuk dari kiri dan kanan bergantian saat tergulir ke layar;
+ *   yang masuk bersamaan diberi jeda berurutan.
+ * - Ponselnya berhenti melayang selama bagian ini di luar layar.
+ *
+ * Pengunjung yang meminta gerak dikurangi tetap mendapat layar yang
+ * berganti, hanya tanpa transisi, kemiringan, dan animasi masuk.
+ */
+function pasangMenuFitur(akar) {
+  const bagian = akar.querySelector("[data-menu]");
+
+  if (!bagian) {
+    return () => {};
+  }
+
+  const pembersih = [];
+  const dengar = (sasaran, jenis, fungsi, opsi) => {
+    sasaran.addEventListener(jenis, fungsi, opsi);
+    pembersih.push(() => sasaran.removeEventListener(jenis, fungsi, opsi));
+  };
+  const tanpaGerak = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const adaIO = typeof IntersectionObserver === "function";
+  const lapisan = new Map(Array.from(bagian.querySelectorAll("[data-layar]"), (el) => [el.dataset.layar, el]));
+  const daftar = Array.from(bagian.querySelectorAll("[data-menu-layar]"));
+  let layarAktif = bagian.querySelector("[data-layar].is-aktif");
+  let itemAktif = bagian.querySelector("[data-menu-layar].is-aktif");
+
+  const ganti = (item) => {
+    if (item !== itemAktif) {
+      itemAktif?.classList.remove("is-aktif");
+      item.classList.add("is-aktif");
+      itemAktif = item;
+    }
+
+    const baru = lapisan.get(item.dataset.menuLayar);
+    if (!baru || baru === layarAktif) {
+      return;
+    }
+    const lama = layarAktif;
+    layarAktif = baru;
+
+    if (tanpaGerak || typeof baru.animate !== "function") {
+      lama?.classList.remove("is-aktif");
+      baru.classList.add("is-aktif");
+      return;
+    }
+
+    // Saat kursor melintasi beberapa fitur sekaligus, layar yang masih
+    // memudar keluar dari pergantian sebelumnya langsung disembunyikan:
+    // paling banyak dua layar yang tampil, yang keluar dan yang masuk.
+    lapisan.forEach((el) => {
+      if (el !== lama && el !== baru && el.classList.contains("is-aktif")) {
+        el.getAnimations().forEach((a) => a.cancel());
+        el.classList.remove("is-aktif");
+      }
+    });
+    baru.getAnimations().forEach((a) => a.cancel());
+    baru.classList.add("is-aktif");
+    baru.animate(
+      [{ opacity: 0, transform: "translateY(16px)" }, { opacity: 1, transform: "none" }],
+      { duration: 450, delay: 100, easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" },
+    );
+
+    if (lama) {
+      lama.getAnimations().forEach((a) => a.cancel());
+      const keluar = lama.animate(
+        [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-12px)" }],
+        { duration: 250, easing: "ease-in", fill: "forwards" },
+      );
+      // Dibatalkan (bukan selesai) bila layar ini dipilih lagi sebelum
+      // keluarnya rampung -- onfinish tidak dipanggil untuk itu.
+      keluar.onfinish = () => {
+        if (lama !== layarAktif) {
+          lama.classList.remove("is-aktif");
+        }
+        keluar.cancel();
+      };
+    }
+  };
+
+  daftar.forEach((item) => dengar(item, "pointerenter", () => ganti(item)));
+
+  if (adaIO) {
+    // Pitanya di 55-65% tinggi layar, bukan tepat di tengah: ponsel ikut
+    // tergulir naik begitu daftarnya habis, dan dengan pita ini fitur
+    // terakhir sudah terpilih selagi ponselnya masih utuh di bawah navbar.
+    const tengah = new IntersectionObserver((entri) => {
+      entri.forEach((e) => {
+        if (e.isIntersecting) {
+          ganti(e.target);
+        }
+      });
+    }, { rootMargin: "-55% 0px -35% 0px" });
+    daftar.forEach((item) => tengah.observe(item));
+    pembersih.push(() => tengah.disconnect());
+  }
+
+  // Kartu masuk.
+  if (!adaIO || tanpaGerak) {
+    daftar.forEach((item) => item.classList.add("ck-menu__item--masuk"));
+  } else {
+    const masuk = new IntersectionObserver((entri) => {
+      let urutan = 0;
+      entri.forEach((e) => {
+        if (!e.isIntersecting) {
+          return;
+        }
+        e.target.style.setProperty("--ck-tunda", `${urutan++ * 80}ms`);
+        e.target.classList.add("ck-menu__item--masuk");
+        masuk.unobserve(e.target);
+      });
+    }, { threshold: 0.3 });
+    daftar.forEach((item) => masuk.observe(item));
+    pembersih.push(() => masuk.disconnect());
+  }
+
+  // Kemiringan mengikuti kursor (bukan layar sentuh).
+  const ponsel = bagian.querySelector("[data-menu-ponsel]");
+  if (ponsel && !tanpaGerak && window.matchMedia?.("(hover: hover)").matches) {
+    let bingkai = 0;
+    let x = 0;
+    let y = 0;
+    const batas = (n) => Math.max(-1, Math.min(1, n));
+    const terapkan = () => {
+      bingkai = 0;
+      const r = ponsel.getBoundingClientRect();
+      const nx = batas((x - (r.left + r.width / 2)) / 600);
+      const ny = batas((y - (r.top + r.height / 2)) / 500);
+      ponsel.style.setProperty("--ck-ry", `${(-18 + nx * 12).toFixed(2)}deg`);
+      ponsel.style.setProperty("--ck-rx", `${(7 - ny * 7).toFixed(2)}deg`);
+    };
+    dengar(bagian, "pointermove", (e) => {
+      x = e.clientX;
+      y = e.clientY;
+      if (!bingkai) {
+        bingkai = requestAnimationFrame(terapkan);
+      }
+    });
+    dengar(bagian, "pointerleave", () => {
+      cancelAnimationFrame(bingkai);
+      bingkai = 0;
+      ponsel.style.removeProperty("--ck-ry");
+      ponsel.style.removeProperty("--ck-rx");
+    });
+    pembersih.push(() => cancelAnimationFrame(bingkai));
+  }
+
+  if (adaIO) {
+    const tampak = new IntersectionObserver(([e]) => {
+      bagian.classList.toggle("ck-menu--diam", !e.isIntersecting);
+    });
+    tampak.observe(bagian);
+    pembersih.push(() => tampak.disconnect());
+  }
+
+  return () => pembersih.splice(0).forEach((bersihkan) => bersihkan());
 }
 
 function urutanDalamInduk(simpul) {

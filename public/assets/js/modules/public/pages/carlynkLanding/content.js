@@ -89,22 +89,28 @@ export const KONTEN = Object.freeze({
     ],
   },
 
-  fitur: {
-    judul: "Semua Fitur yang Dibutuhkan Showroom Mobil Anda Ada di Carlynk",
+  // "Menu & Fitur": daftar fitur di kanan, ponsel di kiri yang layarnya
+  // berganti mengikuti fitur yang sedang disorot. Keterangan dan ikon tiap
+  // fitur diambil dari halaman Produk lewat id-nya (carlynkProduk/content.js),
+  // jadi keduanya tidak bisa berselisih. "layar" menunjuk LAYAR_PONSEL di
+  // carlynkProduk/previews.js; beberapa fitur boleh berbagi satu layar.
+  menu: {
+    judul: "Menu & Fitur",
     tombolSemua: "Lihat Semua Fitur & Contoh Tampilannya",
-    slides: [
-      [
-        {
-          ikon: `${ASET}ikon-katalog.webp`,
-          judul: "Katalog Digital Interaktif & Real-Time",
-          deskripsi: "Upload foto HD, detail spesifikasi, jarak tempuh (KM), status unit (Ready/Sold/Booked) dengan mudah.",
-        },
-        {
-          ikon: `${ASET}ikon-pembayaran.webp`,
-          judul: "Sistem Pembayaran & Booking Fee Otomatis",
-          deskripsi: "Terima Booking Fee (tanda jadi) secara aman menggunakan Payment Gateway.",
-        },
-      ],
+    fitur: [
+      { id: "katalog", judul: "Katalog Online", layar: "katalog" },
+      { id: "detail-mobil", judul: "Halaman Detail Mobil", layar: "detail" },
+      { id: "daftar-stok", judul: "Kelola Stok", layar: "stok" },
+      { id: "inspeksi", judul: "Inspeksi Kendaraan", layar: "detail" },
+      { id: "booking", judul: "Booking Fee Online", layar: "booking" },
+      { id: "transfer", judul: "Konfirmasi Transfer", layar: "transfer" },
+      { id: "data-pelanggan", judul: "Data Pelanggan", layar: "pelanggan" },
+      { id: "link-marketing", judul: "Tim Marketing & Affiliate", layar: "marketing" },
+      { id: "komisi", judul: "Komisi Otomatis", layar: "marketing" },
+      { id: "dasbor", judul: "Dasbor Penjualan", layar: "dasbor" },
+      { id: "branding", judul: "Custom Branding", layar: "branding" },
+      // Domain sendiri tidak ada di semua paket (lihat utils/planCustomDomain.js).
+      { id: "domain", judul: "Domain Sendiri", layar: "domain", paket: "Paket tertentu" },
     ],
   },
 

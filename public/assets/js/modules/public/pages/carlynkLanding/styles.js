@@ -14,6 +14,8 @@
  * ditaksir dari layar.
  */
 
+import { pasangGayaPratinjau } from "../carlynkProduk/previewStyles.js";
+
 export const KELAS_AKTIF = "carlynk-landing-active";
 
 const ID_GAYA = "carlynk_landing_style";
@@ -28,6 +30,8 @@ const HOST_FONT = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
 
 // Motif bintang samar di latar "Kenapa Harus Carlynk.id?" (satu ubin 74 px).
 const POLA_BINTANG = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="74" height="74" viewBox="0 0 74 74"><g fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="1.2"><rect x="24" y="24" width="26" height="26"/><rect x="24" y="24" width="26" height="26" transform="rotate(45 37 37)"/><circle cx="37" cy="37" r="7"/></g></svg>')}")`;
+// Motif yang sama untuk latar terang "Menu & Fitur": garis teal, ubin 88 px.
+const POLA_BINTANG_TEAL = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 88 88"><g fill="none" stroke="#006069" stroke-opacity=".08" stroke-width="1"><rect x="28" y="28" width="32" height="32"/><rect x="28" y="28" width="32" height="32" transform="rotate(45 44 44)"/></g></svg>')}")`;
 
 const CSS = `
 #carlynk_landing_root{
@@ -128,7 +132,6 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   transition:background .2s ease,color .2s ease;
 }
 #carlynk_landing_root .ck-nav__tautan:hover{background:rgba(0,96,105,.08)}
-#carlynk_landing_root .ck-fitur__lanjut{display:flex;justify-content:center;margin-top:clamp(26px,3vw,40px)}
 #carlynk_landing_root .ck-nav--kecil{--ck-nav:var(--ck-nav-kecil)}
 #carlynk_landing_root .ck-nav--kecil .ck-tombol{box-shadow:none}
 
@@ -214,22 +217,161 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 /* Tujuan tautan di halaman yang sama. Gulirnya berhenti tepat di bawah
    navbar yang sudah menyusut, lalu padding atas bagian itu sendiri yang
    memberi jarak ke judulnya. */
-#carlynk_landing_root .ck-fitur,
+#carlynk_landing_root .ck-menu,
 #carlynk_landing_root .ck-harga{scroll-margin-top:var(--ck-nav-kecil)}
 
-/* --- Bagian fitur ----------------------------------------------------- */
-#carlynk_landing_root .ck-fitur{
-  background:linear-gradient(180deg,var(--ck-langit-2),var(--ck-langit-1));
-  padding:clamp(52px,6vw,88px) 0 clamp(40px,5vw,64px);
+/* --- Menu & Fitur -------------------------------------------------------
+   Latar terang bermotif samar, judul di tengah dengan garis emas, lalu dua
+   lajur: ponsel 3D yang menempel selama daftar digulir (kiri) dan daftar
+   fitur (kanan). Layar ponsel berganti mengikuti fitur yang disorot
+   (interactions.js). overflow-x:clip, bukan hidden: hidden menjadikan bagian
+   ini wadah gulir dan ponselnya berhenti menempel. */
+#carlynk_landing_root .ck-menu{
+  position:relative;isolation:isolate;overflow-x:hidden;overflow-x:clip;
+  background:
+    radial-gradient(60% 45% at 100% 0%,rgba(0,112,122,.08),transparent 70%),
+    radial-gradient(50% 40% at 0% 100%,rgba(176,155,119,.12),transparent 70%),
+    linear-gradient(180deg,#f4f9f9,#edf4f4);
+  padding:clamp(56px,7vw,96px) 0;
 }
-#carlynk_landing_root .ck-fitur h2{text-align:center;max-width:20em;margin:0 auto}
-#carlynk_landing_root .ck-fitur__kartu{
-  display:flex;gap:22px;align-items:flex-start;
-  background:var(--ck-kartu);border:1px solid rgba(176,155,119,.45);border-radius:16px;
-  padding:22px 26px;box-shadow:0 12px 30px rgba(0,73,80,.05);
+#carlynk_landing_root .ck-menu::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:${POLA_BINTANG_TEAL};
+  -webkit-mask-image:radial-gradient(70% 60% at 50% 0%,#000 0%,transparent 75%);
+  mask-image:radial-gradient(70% 60% at 50% 0%,#000 0%,transparent 75%);
 }
-#carlynk_landing_root .ck-fitur__ikon{width:clamp(56px,5vw,76px);height:auto;flex:none}
-#carlynk_landing_root .ck-fitur__kartu p{margin-top:6px;font-size:clamp(14.5px,1.15vw,17px);color:var(--ck-tinta)}
+#carlynk_landing_root .ck-menu h2{text-align:center}
+#carlynk_landing_root .ck-menu__garis{display:block;width:56px;height:4px;border-radius:4px;margin:20px auto 0;background:linear-gradient(90deg,#9a886a,#dcc9a4,#9a886a)}
+#carlynk_landing_root .ck-menu__kisi{
+  display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(32px,6vw,96px);
+  margin-top:clamp(40px,5vw,64px);
+}
+
+/* Panggung ponsel. Lebarnya ikut tinggi layar supaya ponsel yang menempel
+   tetap muat di laptop berlayar pendek. */
+#carlynk_landing_root .ck-menu__panggung{
+  --ck-ponsel:clamp(210px,calc((100vh - var(--ck-nav-kecil) - 200px) * .48),270px);
+  position:sticky;top:calc(var(--ck-nav-kecil) + 28px);align-self:start;
+  display:grid;place-items:center;padding:8px 0;isolation:isolate;perspective:1500px;
+}
+/* Cahaya teal dan cincin emas di belakang ponsel. */
+#carlynk_landing_root .ck-menu__panggung::before,
+#carlynk_landing_root .ck-menu__panggung::after{
+  content:"";position:absolute;z-index:-1;top:50%;left:50%;translate:-50% -52%;border-radius:50%;aspect-ratio:1;
+}
+#carlynk_landing_root .ck-menu__panggung::before{
+  width:calc(var(--ck-ponsel) * 1.64);
+  background:radial-gradient(circle,rgba(0,112,122,.2) 0%,rgba(0,112,122,.07) 40%,transparent 68%);
+}
+#carlynk_landing_root .ck-menu__panggung::after{
+  width:calc(var(--ck-ponsel) * 1.4);border:1px solid rgba(176,155,119,.38);
+  box-shadow:0 0 0 36px rgba(255,255,255,.35),0 0 0 37px rgba(176,155,119,.18);
+}
+#carlynk_landing_root .ck-menu__apung{transform-style:preserve-3d;animation:ck-menu-apung 7s ease-in-out infinite}
+/* Ponsel miring ke kanan; kursor di atas bagian ini menggeser --ck-rx/--ck-ry
+   (interactions.js). Tebal bingkainya dari tumpukan bayangan 1 px. */
+#carlynk_landing_root .ck-menu__ponsel{
+  --ck-rx:7deg;--ck-ry:-18deg;
+  position:relative;width:var(--ck-ponsel);aspect-ratio:9/18.6;padding:9px;border-radius:46px;
+  transform:rotateX(var(--ck-rx)) rotateY(var(--ck-ry)) rotate(1.5deg);transform-style:preserve-3d;
+  transition:transform .7s cubic-bezier(.2,.7,.2,1);
+  background:linear-gradient(140deg,#9ea9aa,#4b595a 12%,#1d2a2b 34%,#121c1d 62%,#394647 88%,#7a8687);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.34),inset 0 0 0 3px #0b1415,inset 0 0 0 4px rgba(255,255,255,.06),
+    1px 1px 0 #2a3536,2px 2px 0 #263132,3px 3px 0 #212b2c,4px 4px 0 #1c2526,5px 5px 0 #182021,6px 6px 0 #141b1c,
+    28px 46px 70px -24px rgba(14,38,40,.55),8px 14px 24px -10px rgba(14,38,40,.35);
+}
+/* Pulau kamera. */
+#carlynk_landing_root .ck-menu__ponsel::before{
+  content:"";position:absolute;z-index:5;top:19px;left:50%;translate:-50% 0;width:31%;height:24px;
+  border-radius:999px;background:#05090a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);
+}
+#carlynk_landing_root .ck-menu__ponsel::after{
+  content:"";position:absolute;z-index:6;top:26px;left:calc(50% + 9%);width:9px;height:9px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#3b5b8a,#0d1622 55%,#050a10);
+}
+#carlynk_landing_root .ck-menu__tombol{position:absolute;width:4px;border-radius:3px;background:linear-gradient(90deg,#2a3536,#7d898a,#2a3536)}
+#carlynk_landing_root .ck-menu__tombol--aksi{left:-3px;top:17%;height:5%}
+#carlynk_landing_root .ck-menu__tombol--vol1{left:-3px;top:25%;height:8.5%}
+#carlynk_landing_root .ck-menu__tombol--vol2{left:-3px;top:35.5%;height:8.5%}
+#carlynk_landing_root .ck-menu__tombol--daya{right:-4px;top:27%;height:12.5%}
+#carlynk_landing_root .ck-menu__layar{position:relative;height:100%;border-radius:38px;overflow:hidden;background:#f2f2f2}
+#carlynk_landing_root .ck-menu__lapis{position:absolute;inset:0;opacity:0;visibility:hidden}
+#carlynk_landing_root .ck-menu__lapis.is-aktif{opacity:1;visibility:visible}
+/* Pratinjau ponsel utuh dari halaman Produk: bingkainya dilepas, di sini
+   cukup layarnya. */
+#carlynk_landing_root .ck-menu__lapis > .pv-ponsel{
+  position:absolute;inset:0;width:auto;max-width:none;aspect-ratio:auto;padding:0;border-radius:0;background:none;box-shadow:none;
+}
+#carlynk_landing_root .ck-menu__lapis > .pv-ponsel::before{display:none}
+#carlynk_landing_root .ck-menu__lapis .pv-ponsel__layar{border-radius:0}
+/* Pantulan kaca di atas layar. */
+#carlynk_landing_root .ck-menu__kilap{
+  position:absolute;inset:9px;z-index:4;border-radius:38px;pointer-events:none;mix-blend-mode:screen;
+  background:linear-gradient(118deg,rgba(255,255,255,.32),rgba(255,255,255,.08) 22%,rgba(255,255,255,0) 38%,rgba(255,255,255,0) 72%,rgba(255,255,255,.06));
+}
+#carlynk_landing_root .ck-menu__bayang{
+  display:block;width:calc(var(--ck-ponsel) * .8);height:26px;margin-top:26px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(14,38,40,.3),transparent);filter:blur(6px);translate:14px 0;
+}
+
+/* Daftar fitur. Kartunya masuk dari kiri dan kanan bergantian saat
+   tergulir ke layar; --ck-tunda diisi interactions.js supaya yang masuk
+   bersamaan berurutan. */
+#carlynk_landing_root .ck-menu__daftar{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+#carlynk_landing_root .ck-menu__item{
+  --ck-geser-masuk:-80px;
+  position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;gap:14px;min-height:68px;padding:13px 18px;
+  background:#fff;border:1px solid #e1ebec;border-radius:18px;
+  box-shadow:0 1px 2px rgba(22,33,31,.04),0 6px 18px -12px rgba(22,33,31,.18);
+  opacity:0;transform:translateX(var(--ck-geser-masuk));
+  transition:opacity .7s cubic-bezier(.2,.7,.2,1) var(--ck-tunda,0s),transform .7s cubic-bezier(.2,.7,.2,1) var(--ck-tunda,0s),border-color .3s;
+}
+#carlynk_landing_root .ck-menu__item:nth-child(even){--ck-geser-masuk:80px}
+#carlynk_landing_root .ck-menu__item--masuk{opacity:1;transform:none}
+/* Sapuan emas saat disorot. Emasnya lebih tua dari tombol supaya teks
+   putih di atasnya tetap terbaca. */
+#carlynk_landing_root .ck-menu__item::after{
+  content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#76633f,#8a7550 55%,#94805a);
+  transform:scaleX(0);transform-origin:left center;transition:transform .45s cubic-bezier(.2,.7,.2,1);
+}
+#carlynk_landing_root .ck-menu__ikon{
+  flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;color:#fff;
+  background:linear-gradient(145deg,var(--ck-teal-terang),var(--ck-teal));box-shadow:0 6px 14px -8px var(--ck-teal);
+  transition:background .24s,color .24s,box-shadow .24s;
+}
+#carlynk_landing_root .ck-menu__ikon svg{width:21px;height:21px}
+#carlynk_landing_root .ck-menu__teks{flex:1;min-width:0}
+#carlynk_landing_root .ck-menu__teks b{display:block;font-size:15.5px;font-weight:700;color:var(--ck-tinta);transition:color .3s}
+#carlynk_landing_root .ck-menu__teks small{display:block;margin-top:2px;font-size:13.5px;line-height:1.45;color:var(--ck-tinta-lembut);transition:color .3s}
+#carlynk_landing_root .ck-menu__paket{
+  flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;color:#6f5a36;background:#f6eedf;
+  transition:color .24s,background .24s;
+}
+#carlynk_landing_root .ck-menu__panah{
+  flex:none;width:18px;height:18px;fill:none;stroke:#9aa7a8;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+  transition:transform .24s,stroke .24s;
+}
+@media (hover:hover){
+  #carlynk_landing_root .ck-menu__item:hover::after{transform:scaleX(1)}
+  #carlynk_landing_root .ck-menu__item:hover .ck-menu__teks b,
+  #carlynk_landing_root .ck-menu__item:hover .ck-menu__teks small{color:#fff}
+  #carlynk_landing_root .ck-menu__item:hover .ck-menu__ikon{color:#76633f;background:#fff;box-shadow:0 6px 14px -8px rgba(60,40,10,.5)}
+  #carlynk_landing_root .ck-menu__item:hover .ck-menu__paket{color:#5f4c2c;background:#fff}
+  #carlynk_landing_root .ck-menu__item:hover .ck-menu__panah{stroke:#fff;transform:translateX(3px)}
+}
+/* Fitur yang layarnya sedang tampil di ponsel (hanya saat ponselnya ada).
+   Ruang di bawah tombol memperpanjang lajurnya sedikit lagi, supaya
+   ponselnya masih menempel saat fitur terakhir terpilih. */
+@media (min-width:901px){
+  #carlynk_landing_root .ck-menu__item.is-aktif{border-color:rgba(176,155,119,.75)}
+  #carlynk_landing_root .ck-menu__kanan{padding-bottom:48px}
+}
+/* Tombolnya di lajur daftar, bukan di bawah kedua lajur: lajurnya jadi
+   lebih panjang sehingga ponsel tetap menempel saat fitur terakhir lewat. */
+#carlynk_landing_root .ck-menu__lanjut{display:flex;justify-content:center;margin-top:clamp(28px,3vw,40px)}
+/* Bagian ini di luar layar: ponselnya berhenti melayang. */
+#carlynk_landing_root .ck-menu--diam .ck-menu__apung{animation-play-state:paused}
+@keyframes ck-menu-apung{50%{transform:translateY(-10px)}}
 
 /* --- Kenapa Carlynk ----------------------------------------------------
    Latar teal gelap bermotif bintang samar yang memudar ke bawah, judul di
@@ -420,7 +562,10 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
      durasi .01ms yang diulang terus membuat mobilnya bergetar. Dimatikan. */
   #carlynk_landing_root .ck-hero__gambar{transform:none}
   #carlynk_landing_root .ck-hero__mobil,
-  #carlynk_landing_root .ck-hero__kilap::before{animation:none !important}
+  #carlynk_landing_root .ck-hero__kilap::before,
+  #carlynk_landing_root .ck-menu__apung{animation:none !important}
+  #carlynk_landing_root .ck-menu__item{opacity:1;transform:none}
+  #carlynk_landing_root .ck-menu__ponsel{transition:none}
 }
 
 @media (max-width:1024px){
@@ -430,6 +575,13 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-footer__kisi{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 }
 
+/* Seperti contoh desainnya: di layar sempit ponselnya tidak ditampilkan,
+   cukup daftar fiturnya. */
+@media (max-width:900px){
+  #carlynk_landing_root .ck-menu__kisi{grid-template-columns:1fr}
+  #carlynk_landing_root .ck-menu__panggung{display:none}
+}
+
 @media (max-width:680px){
   #carlynk_landing_root{--ck-nav:72px;--ck-nav-kecil:62px}
   /* Logo dan dua tombol harus muat dalam satu baris: logonya dikecilkan dan
@@ -437,7 +589,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-nav__logo{height:clamp(25px,4.4vw,34px)}
   #carlynk_landing_root .ck-nav__aksi{gap:8px}
   #carlynk_landing_root .ck-nav__tautan{display:none}
-  #carlynk_landing_root .ck-fitur__lanjut .ck-tombol{white-space:normal;text-align:center;line-height:1.35}
+  #carlynk_landing_root .ck-menu__lanjut .ck-tombol{white-space:normal;text-align:center;line-height:1.35}
   #carlynk_landing_root .ck-lajur{padding:0 18px}
   #carlynk_landing_root .ck-nav .ck-tombol{padding:9px 14px;font-size:13px}
   #carlynk_landing_root .ck-korsel__slide{grid-template-columns:1fr;gap:16px}
@@ -447,7 +599,9 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
      190 px cukup untuk orangnya tetap terbaca. */
   #carlynk_landing_root .ck-masalah__kartu{min-height:190px}
   #carlynk_landing_root .ck-masalah__kartu p{max-width:58%;padding:22px 20px}
-  #carlynk_landing_root .ck-fitur__kartu{gap:16px;padding:18px}
+  #carlynk_landing_root .ck-menu__item{--ck-geser-masuk:-40px;gap:12px;padding:12px 14px}
+  #carlynk_landing_root .ck-menu__item:nth-child(even){--ck-geser-masuk:40px}
+  #carlynk_landing_root .ck-menu__teks small{font-size:12.5px}
   #carlynk_landing_root .ck-kenapa__kisi{grid-template-columns:1fr;gap:14px}
   #carlynk_landing_root .ck-kenapa__kartu{gap:14px;padding:18px}
   #carlynk_landing_root .ck-kenapa__ikon{width:50px;height:50px;border-radius:12px}
@@ -471,6 +625,8 @@ export function pasangGaya() {
     gaya.textContent = CSS;
     document.head.append(gaya);
   }
+  // Layar contoh di "Menu & Fitur" memakai gaya pratinjau halaman Produk.
+  pasangGayaPratinjau();
 
   // Berkas woff2 duduk di host kedua yang baru diketahui setelah CSS-nya
   // selesai diunduh. Prakoneksi menjalankan DNS dan TLS-nya lebih awal.

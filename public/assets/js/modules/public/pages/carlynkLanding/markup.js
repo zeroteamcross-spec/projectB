@@ -18,13 +18,14 @@ import { firstPaymentNote, planPriceView } from "../../../../utils/planPrice.js"
 import { registrationPackageUrl } from "../../services/subscriptionPricing.js";
 import { billingOptionLabel, planBillingOptions } from "../../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../../utils/planRecommendedLabel.js";
+import { menuFitur } from "./menuFitur.js";
 
 export function landingMarkup({ rute, plans = [], pricingLoading = false, pricingError = false }) {
   return [
     nav(rute, { tautan: { label: KONTEN.nav.produk, href: rute.produk } }),
     hero(rute),
     masalah(),
-    fitur(rute),
+    menuFitur(rute),
     kenapa(),
     testimoni(),
     partner(),
@@ -119,31 +120,6 @@ function kartuMasalah(kartu) {
 <article class="ck-masalah__kartu" data-reveal>
   <p>${tebal(kartu.teks)}</p>
   <img class="ck-masalah__foto" src="${kartu.gambar}" alt="${teks(kartu.alt)}" loading="lazy">
-</article>`;
-}
-
-function fitur(rute) {
-  const f = KONTEN.fitur;
-  const slides = f.slides.map((slide) => slide.map(kartuFitur).join("")).join("|");
-
-  return `
-<section class="ck-fitur" id="fitur">
-  <div class="ck-lajur">
-    <h2 data-reveal>${judul(f.judul)}</h2>
-    ${korsel({ nama: "fitur", slides, satuLajur: true })}
-    ${rute?.produk ? `<div class="ck-fitur__lanjut" data-reveal><a class="ck-tombol ck-tombol--teal" href="${rute.produk}">${teks(f.tombolSemua)}</a></div>` : ""}
-  </div>
-</section>`;
-}
-
-function kartuFitur(kartu) {
-  return `
-<article class="ck-fitur__kartu" data-reveal>
-  <img class="ck-fitur__ikon" src="${kartu.ikon}" alt="" aria-hidden="true" loading="lazy" width="604" height="604">
-  <div>
-    <h3>${teks(kartu.judul)}</h3>
-    <p>${teks(kartu.deskripsi)}</p>
-  </div>
 </article>`;
 }
 
@@ -394,7 +370,7 @@ function footer(rute) {
  * membuat bagian yang kontennya belum lengkap terlihat sebagai blok statis
  * biasa, bukan korsel yang macet.
  */
-function korsel({ nama, slides, gelap = false, berpanah = false, satuLajur = false }) {
+function korsel({ nama, slides, gelap = false, berpanah = false }) {
   const daftar = slides.split("|").filter(Boolean);
   const banyak = daftar.length > 1;
   const kelas = [
@@ -403,14 +379,12 @@ function korsel({ nama, slides, gelap = false, berpanah = false, satuLajur = fal
     banyak && berpanah ? "ck-korsel--berpanah" : "",
   ].filter(Boolean).join(" ");
 
-  const gaya = satuLajur ? ' style="grid-template-columns:1fr"' : "";
-
   return `
 <div class="${kelas}" data-korsel="${nama}">
   ${banyak && berpanah ? panah("kiri") : ""}
   <div class="ck-korsel__bingkai">
     <div class="ck-korsel__rel" data-korsel-rel>
-      ${daftar.map((slide) => `<div class="ck-korsel__slide"${gaya}>${slide}</div>`).join("")}
+      ${daftar.map((slide) => `<div class="ck-korsel__slide">${slide}</div>`).join("")}
     </div>
   </div>
   ${banyak && berpanah ? panah("kanan") : ""}
