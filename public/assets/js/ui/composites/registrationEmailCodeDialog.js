@@ -14,17 +14,17 @@ const MODAL_KEY = "registration-email-code";
  * Kodenya tidak pernah ada di halaman; yang kembali dari server hanya token
  * verifikasi, dan token itu diserahkan ke onVerified.
  *
- * Popup ini hanya tertutup oleh pengguna (tombol Tutup, Escape, klik di luar)
- * -- itu yang memanggil onDismiss -- atau setelah kodenya cocok. Halaman
+ * Popup ini hanya tertutup oleh pengguna lewat tombol tutupnya -- itu yang
+ * memanggil onDismiss -- atau setelah kodenya cocok. Halaman
  * pendaftaran membukanya lagi setelah dimuat ulang selama onDismiss belum
  * terpanggil.
  *
  * @param {{
  *   email: string,
- *   code: { sent: boolean, resendAt: number, ttlMinutes: number },
+ *   code: { sent: boolean, resendAt: number, expiresAt?: number, ttlMinutes: number },
  *   notice?: string,
  *   onVerified(result: { email: string, token: string, expiresAt: number }): void,
- *   onCodeSent?(code: { sent: boolean, resendAt: number, ttlMinutes: number }): void,
+ *   onCodeSent?(code: { sent: boolean, resendAt: number, expiresAt: number, ttlMinutes: number }): void,
  *   onDismiss?(): void,
  * }} options
  */
@@ -234,7 +234,9 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     local.sent = state?.sent !== false;
     local.ttlMinutes = Number(state?.code_ttl_minutes) || local.ttlMinutes;
     local.resendAt = Date.now() + Math.max(0, Number(state?.resend_after_seconds) || 0) * 1000;
-    onCodeSent?.({ sent: local.sent, resendAt: local.resendAt, ttlMinutes: local.ttlMinutes });
+    // Kode baru: hitung mundur di bawah tombol "Verifikasi" mulai lagi.
+    const expiresAt = Date.now() + (Number(state?.code_expires_in_seconds) || local.ttlMinutes * 60) * 1000;
+    onCodeSent?.({ sent: local.sent, resendAt: local.resendAt, expiresAt, ttlMinutes: local.ttlMinutes });
   }
 
   function failureMessage(failure) {

@@ -147,9 +147,11 @@ export function ShowroomRegisterPage() {
     // Tombol "Verifikasi" di kolom Email, sebelum akunnya dibuat:
     // emailVerification = { email, token, expiresAt } setelah kode dari email
     // cocok (tokennya ikut dikirim saat mendaftar dan hanya berlaku untuk
-    // email itu), emailCode = { email, sent, resendAt, ttlMinutes } untuk kode
-    // terakhir yang diminta, emailDialogEmail = email yang popup kodenya
-    // masih terbuka (belum ditutup pengguna). Ketiganya, bersama isian
+    // email itu), emailCode = { email, sent, resendAt, expiresAt, ttlMinutes }
+    // untuk kode terakhir yang diminta (expiresAt: akhir masa berlakunya,
+    // selama itu tombol "Verifikasi" hanya membuka popupnya),
+    // emailDialogEmail = email yang popup kodenya masih terbuka (belum
+    // ditutup pengguna). Ketiganya, bersama isian
     // formulir tanpa password, disimpan di tab ini (REGISTER_SESSION_KEY)
     // supaya bertahan saat halaman dimuat ulang.
     emailVerification: null,
@@ -1226,12 +1228,19 @@ function registerPanel(state, actions, context) {
     error: state.fieldErrors.email,
   });
   const emailStatus = statusNode("shr_register_email_status");
+  // Hitung mundur di bawah tombol "Verifikasi" selama kode terakhir yang
+  // terkirim ke email di kolom masih berlaku. Bukan aria-live, supaya
+  // pembaca layar tidak membacakannya tiap detik: ia ikut dibacakan saat
+  // tombolnya difokus (aria-describedby).
+  const emailCodeTimer = document.createElement("p");
+  emailCodeTimer.id = "shr_register_email_code_timer";
+  emailCodeTimer.className = "whitespace-nowrap text-center text-[11px] font-semibold leading-5 tabular-nums text-gray-500";
   // Baru bisa ditekan setelah email dipastikan bisa dipakai mendaftar.
   const verifyEmailButton = Button({ label: "Verifikasi", variant: "ya", disabled: true });
   verifyEmailButton.id = "shr_register_email_verify_button";
-  verifyEmailButton.classList.add("min-w-[6.5rem]", "shrink-0");
-  verifyEmailButton.setAttribute("aria-describedby", emailStatus.id);
-  const emailBlock = withSideButton(emailInput, verifyEmailButton);
+  verifyEmailButton.classList.add("min-w-[6.5rem]");
+  verifyEmailButton.setAttribute("aria-describedby", `${emailStatus.id} ${emailCodeTimer.id}`);
+  const emailBlock = withSideButton(emailInput, verifyEmailButton, emailStatus, emailCodeTimer);
 
   const passwordRow = document.createElement("div");
   passwordRow.className = "grid gap-3 sm:grid-cols-2";
@@ -1289,12 +1298,21 @@ function registerPanel(state, actions, context) {
   const slugField = slugInput.querySelector("input");
 
   // Hasil cek email terakhir; email yang sudah diverifikasi selalu tampil
-  // sebagai "Email terverifikasi.".
+  // sebagai "Email terverifikasi.", dan email yang kodenya masih berlaku
+  // sebagai "Kode terkirim ke email." dengan hitung mundur di bawah
+  // tombolnya.
   let emailOutcome = null;
   let sendingCode = false;
+  let codeTimer = 0;
+  let mounted = false;
+  let unmountedTicks = 0;
   const paintEmail = () => {
     const verified = emailVerifiedFor(state, emailField.value);
-    const outcome = verified ? EMAIL_VERIFIED_OUTCOME : (emailOutcome ?? EMAIL_IDLE_OUTCOME);
+    const codeLeft = verified ? 0 : sentCodeSecondsLeft(state, emailField.value);
+    let outcome = verified ? EMAIL_VERIFIED_OUTCOME : (emailOutcome ?? EMAIL_IDLE_OUTCOME);
+    if (codeLeft > 0 && outcome.kind === "ok") {
+      outcome = EMAIL_CODE_SENT_OUTCOME;
+    }
     paintStatus(emailStatus, outcome, verified ? [] : [
       outcome.suggestion ? inlineAction(outcome.suggestion, () => {
         emailField.value = outcome.suggestion;
@@ -1304,8 +1322,38 @@ function registerPanel(state, actions, context) {
       outcome.login ? inlineAction("Masuk di sini", () => actions.goToLogin(context)) : null,
       outcome.retry ? inlineAction("Periksa lagi", () => void emailCheck.check()) : null,
     ]);
+    // Baris di bawah kolom hanya memakan tempat bila ada isinya. Tanpa
+    // hitung mundur, hasilnya memakai lebar penuh (di HP kecil kolom Email
+    // sempit); dengan hitung mundur, teks "Kode terkirim" turun baris
+    // di samping ikonnya, bukan di bawahnya.
+    emailStatus.parentElement.hidden = emailStatus.classList.contains("hidden");
+    emailStatus.parentElement.classList.toggle("col-span-2", codeLeft <= 0);
+    if (outcome === EMAIL_CODE_SENT_OUTCOME) {
+      emailStatus.classList.remove("flex-wrap", "items-center");
+      emailStatus.classList.add("items-start");
+      emailStatus.firstElementChild?.classList.add("mt-[3px]");
+    }
+    emailCodeTimer.parentElement.hidden = codeLeft <= 0;
+    emailCodeTimer.textContent = codeLeft > 0 ? `Berlaku ${clockLabel(codeLeft)}` : "";
     verifyEmailButton.disabled = sendingCode || verified || outcome.ok !== true;
     verifyEmailButton.textContent = sendingCode ? "Mengirim..." : (verified ? "Terverifikasi" : "Verifikasi");
+
+    // Detik berikutnya digambar lagi selama kodenya berlaku. Berhenti sendiri
+    // setelah formulir ini diganti render ulang (tombolnya lepas dari
+    // halaman), atau bila formulirnya tidak pernah tampil.
+    window.clearTimeout(codeTimer);
+    codeTimer = 0;
+    if (codeLeft > 0) {
+      const delay = ((Number(state.emailCode.expiresAt) - Date.now()) % 1000) || 1000;
+      codeTimer = window.setTimeout(() => {
+        if (verifyEmailButton.isConnected) {
+          mounted = true;
+          paintEmail();
+        } else if (!mounted && (unmountedTicks += 1) <= 5) {
+          paintEmail();
+        }
+      }, delay + 20);
+    }
   };
 
   // Email diperiksa saat diketik (setelah jeda) dan saat keluar kolom:
@@ -1359,6 +1407,10 @@ function registerPanel(state, actions, context) {
       paintEmail();
       emailField.focus({ preventScroll: true });
     },
+    // "Kirim ulang kode" di popup: hitung mundurnya mulai lagi dari awal.
+    codeChanged() {
+      paintEmail();
+    },
   };
   const openCodeDialog = (email, notice = "") => {
     state.emailDialogEmail = email;
@@ -1370,6 +1422,7 @@ function registerPanel(state, actions, context) {
       onCodeSent: (code) => {
         state.emailCode = { email, ...code };
         saveRegisterSession(state);
+        state.emailHooks?.codeChanged();
       },
       onVerified: ({ token, expiresAt }) => {
         state.emailVerification = { email, token, expiresAt };
@@ -1386,14 +1439,17 @@ function registerPanel(state, actions, context) {
   };
 
   // Kode dikirim hanya untuk email yang lolos cek (server memeriksanya lagi).
-  // Kode yang baru dikirim dan masih dalam jeda kirim ulang tidak dikirim
-  // lagi: popupnya dibuka dengan hitung mundur.
+  // Selama kode terakhir untuk email ini masih berlaku (30 menit), tombol ini
+  // hanya membuka popupnya lagi tanpa mengirim email; kode baru hanya lewat
+  // "Kirim ulang kode" di popup. Kode yang belum berhasil terkirim juga
+  // tidak dikirim lagi selama jeda kirim ulangnya.
   verifyEmailButton.addEventListener("click", async () => {
     const email = normalizeEmail(emailField.value);
     if (sendingCode || emailOutcome?.ok !== true || emailVerifiedFor(state, email)) {
       return;
     }
-    if (state.emailCode?.email === email && state.emailCode.resendAt > Date.now()) {
+    if (sentCodeSecondsLeft(state, email) > 0
+      || (state.emailCode?.email === email && state.emailCode.resendAt > Date.now())) {
       openCodeDialog(email);
       return;
     }
@@ -1404,11 +1460,13 @@ function registerPanel(state, actions, context) {
     let failureOutcome = null;
     try {
       const result = await registrationEmailService.send(email);
+      const ttlMinutes = Number(result.state?.code_ttl_minutes) || 30;
       state.emailCode = {
         email,
         sent: result.state?.sent !== false,
         resendAt: Date.now() + Math.max(0, Number(result.state?.resend_after_seconds) || 0) * 1000,
-        ttlMinutes: Number(result.state?.code_ttl_minutes) || 30,
+        expiresAt: Date.now() + (Number(result.state?.code_expires_in_seconds) || ttlMinutes * 60) * 1000,
+        ttlMinutes,
       };
       saveRegisterSession(state);
       opened = true;
@@ -1420,8 +1478,15 @@ function registerPanel(state, actions, context) {
       const wait = Number(meta.resend_after_seconds);
       const message = (failure?.errors && !Array.isArray(failure.errors) && failure.errors.email) || failure?.message || "Kode belum bisa dikirim. Coba lagi.";
       if (meta.code_sent && wait > 0) {
-        // Kode sebelumnya (mis. sebelum halaman dimuat ulang) masih berlaku.
-        state.emailCode = { email, sent: true, resendAt: Date.now() + wait * 1000, ttlMinutes: state.emailCode?.ttlMinutes || 30 };
+        // Kode sebelumnya (mis. dari tab lain) masih berlaku; server
+        // memberi tahu sisa umurnya untuk hitung mundur di bawah tombol.
+        state.emailCode = {
+          email,
+          sent: true,
+          resendAt: Date.now() + wait * 1000,
+          expiresAt: Date.now() + Math.max(0, Number(meta.code_expires_in_seconds) || 0) * 1000,
+          ttlMinutes: state.emailCode?.ttlMinutes || 30,
+        };
         saveRegisterSession(state);
         opened = normalizeEmail(emailField.value) === email;
         if (opened) {
@@ -1499,7 +1564,7 @@ function registerPanel(state, actions, context) {
   form.append(
     fieldGroup("Akun pemilik", [
       nameInput,
-      withStatus(emailBlock, emailStatus),
+      emailBlock,
       passwordRow,
       ...passwordRestoreHint(state, passwordRow),
     ]),
@@ -2883,6 +2948,7 @@ function restoreRegisterSession(state, plan) {
       email: normalizeEmail(code.email),
       sent: code.sent !== false,
       resendAt: Number(code.resendAt),
+      expiresAt: Number(code.expiresAt) || 0,
       ttlMinutes: Number(code.ttlMinutes) || 30,
     };
   }
@@ -2960,6 +3026,25 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_CHECK_UNAVAILABLE = "Email belum dapat diperiksa sekarang.";
 const EMAIL_IDLE_OUTCOME = { ok: null, kind: "idle", message: "" };
 const EMAIL_VERIFIED_OUTCOME = { ok: true, kind: "ok", message: "Email terverifikasi." };
+const EMAIL_CODE_SENT_OUTCOME = { ok: true, kind: "ok", message: "Kode terkirim ke email." };
+
+/**
+ * Sisa detik berlakunya kode terakhir yang berhasil terkirim ke email di
+ * kolom; 0 bila tidak ada, belum terkirim, sudah lewat, atau untuk email lain.
+ */
+function sentCodeSecondsLeft(state, value) {
+  const code = state.emailCode;
+  if (!code?.sent || code.email !== normalizeEmail(value)) {
+    return 0;
+  }
+  return Math.max(0, Math.ceil((Number(code.expiresAt) - Date.now()) / 1000));
+}
+
+/** 1785 detik -> "29:45". */
+function clockLabel(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
 const EMAIL_VERIFY_FIRST_OUTCOME = { ok: true, kind: "error", message: "Verifikasi email dulu: tekan \"Verifikasi\", lalu masukkan kode yang dikirim ke email Anda." };
 
 function normalizeEmail(value) {
@@ -3078,21 +3163,33 @@ function statusNode(id) {
 }
 
 /**
- * Kolom dengan tombol di sebelah kanannya. Tombolnya di luar <label>, supaya
- * nama kolomnya tetap "Email" dan klik tombol tidak memindahkan fokus.
+ * Kolom dengan tombol di sebelah kanannya, dan di bawahnya satu baris:
+ * hasil pemeriksaan di bawah kolom, keterangan kecil di bawah tombol (lebar
+ * keduanya mengikuti kolom dan tombol di atasnya). Tombolnya di luar
+ * <label>, supaya nama kolomnya tetap "Email" dan klik tombol tidak
+ * memindahkan fokus. Sel di baris bawah disembunyikan pemanggilnya (atribut
+ * hidden) selama kosong, supaya barisnya tidak memakan tempat.
  */
-function withSideButton(fieldNode, button) {
+function withSideButton(fieldNode, button, status, belowButton) {
   const input = fieldNode.querySelector("input");
   const wrap = document.createElement("div");
   wrap.className = fieldNode.className;
-  const row = document.createElement("div");
-  row.className = "flex items-stretch gap-2";
+  const grid = document.createElement("div");
+  grid.className = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-2";
   const rest = Array.from(fieldNode.children).filter((child) => child !== input);
   fieldNode.className = "justify-self-start";
   fieldNode.htmlFor = input.id;
-  input.classList.add("flex-1");
-  row.append(input, button);
-  wrap.append(fieldNode, row, ...rest);
+  input.setAttribute("aria-describedby", status.id);
+  const statusCell = document.createElement("div");
+  statusCell.className = "col-start-1 row-start-2 min-w-0 pt-1";
+  statusCell.hidden = true;
+  statusCell.append(status);
+  const belowCell = document.createElement("div");
+  belowCell.className = "col-start-2 row-start-2 pt-1";
+  belowCell.hidden = true;
+  belowCell.append(belowButton);
+  grid.append(input, button, statusCell, belowCell);
+  wrap.append(fieldNode, grid, ...rest);
   return wrap;
 }
 

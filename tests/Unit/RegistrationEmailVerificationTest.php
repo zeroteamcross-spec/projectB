@@ -69,6 +69,7 @@ class RegistrationEmailVerificationTest extends TestCase
         $state = $auth->sendRegistrationEmailCode('pemilik@contoh.id');
         $this->assertSame(true, $state['sent'] ?? null);
         $this->assertSame(60, $state['resend_after_seconds'] ?? null);
+        $this->assertSame(1800, $state['code_expires_in_seconds'] ?? null);
         $this->assertSame(1, count($mailer->sent));
 
         $message = $mailer->sent[0];
@@ -109,6 +110,7 @@ class RegistrationEmailVerificationTest extends TestCase
         $this->assertTrue($exception instanceof ValidationException);
         $wait = (int) ($exception->meta()['resend_after_seconds'] ?? 0);
         $this->assertTrue($wait > 0 && $wait <= 60, 'The page learns how long to wait.');
+        $this->assertSame(1800 - 60 + $wait, $exception->meta()['code_expires_in_seconds'] ?? null, 'The page learns how long the sent code still lasts.');
         $this->assertSame(1, count($mailer->sent));
 
         $this->age($pdo, 61);

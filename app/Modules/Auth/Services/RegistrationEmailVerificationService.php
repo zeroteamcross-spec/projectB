@@ -72,7 +72,15 @@ class RegistrationEmailVerificationService
         if ($wait > 0) {
             $message = sprintf('Kode sudah dikirim ke email ini. Tunggu %d detik sebelum meminta kode baru.', $wait);
 
-            throw new ValidationException(['email' => $message], $message, ['resend_after_seconds' => $wait, 'code_sent' => true]);
+            // Kode terakhir dibuat kurang dari RESEND_COOLDOWN_SECONDS lalu,
+            // jadi sisa umurnya bisa dihitung dari sisa jedanya. Halaman
+            // pendaftaran memakainya untuk hitung mundur di bawah tombol
+            // "Verifikasi" (mis. setelah dibuka di tab lain).
+            throw new ValidationException(['email' => $message], $message, [
+                'resend_after_seconds' => $wait,
+                'code_sent' => true,
+                'code_expires_in_seconds' => self::CODE_TTL_SECONDS - self::RESEND_COOLDOWN_SECONDS + $wait,
+            ]);
         }
 
         if ($this->codes->countSince($email, date('Y-m-d H:i:s', $now - self::CODE_LIMIT_WINDOW_SECONDS)) >= self::MAX_CODES_PER_DAY) {
@@ -98,6 +106,7 @@ class RegistrationEmailVerificationService
             'code_length' => self::CODE_LENGTH,
             'code_ttl_minutes' => intdiv(self::CODE_TTL_SECONDS, 60),
             'code_expires_at' => $expiresAt,
+            'code_expires_in_seconds' => self::CODE_TTL_SECONDS,
             'resend_after_seconds' => self::RESEND_COOLDOWN_SECONDS,
         ];
     }
