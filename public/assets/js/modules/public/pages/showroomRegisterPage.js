@@ -1,6 +1,6 @@
 import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
-import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
+import { phoneNumberError } from "../../../utils/contactNumber.js";
 import { proofFileError } from "../../../utils/proofFile.js";
 import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
 import { authService } from "../../../core/auth.js";
@@ -93,8 +93,6 @@ export function ShowroomRegisterPage() {
     error: "",
     fieldErrors: {},
     registered: null,
-    banks: [],
-    bankIcons: new Map(),
     cities: [],
     // Keeps the typed values across re-renders so a failed submit never wipes
     // a long form.
@@ -456,12 +454,11 @@ export function ShowroomRegisterPage() {
 
   return createPageLifecycle({
     async bootstrap(context) {
-      const [bankMaster, locationMaster, pricingMaster, destinationMaster] = await Promise.all([
+      const [locationMaster, pricingMaster, destinationMaster] = await Promise.all([
         // Fallback ke normalize<X>Master(null), bukan null mentah -- itu yang
-        // mengembalikan seed default (mis. daftar bank/kota bawaan) saat
-        // master key ini belum pernah disimpan Admin sama sekali. Fallback ke
-        // null polos berarti pendaftar melihat form kosong tanpa penjelasan.
-        adminMasterService.getBankMaster().catch(() => adminMasterService.normalizeBankMaster(null)),
+        // mengembalikan seed default (mis. daftar kota bawaan) saat master key
+        // ini belum pernah disimpan Admin sama sekali. Fallback ke null polos
+        // berarti pendaftar melihat form kosong tanpa penjelasan.
         adminMasterService.getLocationMaster().catch(() => adminMasterService.normalizeLocationMaster(null)),
         adminMasterService.getPricingMaster().catch(() => adminMasterService.normalizePricingMaster(null)),
         adminMasterService.getSubscriptionDestinationMaster().catch(() => adminMasterService.normalizeSubscriptionDestinationMaster(null)),
@@ -476,15 +473,6 @@ export function ShowroomRegisterPage() {
       state.subscriptionDestination = destinationMaster?.data ?? null;
       const paymentMode = adminMasterService.normalizeSubscriptionPaymentMode(state.subscriptionDestination?.payment_mode);
       state.paymentMethodTab = paymentMode === "manual" ? "manual" : "midtrans";
-
-      const activeBanks = (bankMaster?.data?.banks ?? bankMaster?.banks ?? [])
-        .filter((bank) => (bank?.status ?? "active") === "active");
-      state.banks = activeBanks.map((bank) => String(bank?.bank_name ?? "").trim()).filter(Boolean);
-      state.bankIcons = new Map(
-        activeBanks
-          .map((bank) => [String(bank?.bank_name ?? "").trim(), String(bank?.icon_path ?? "").trim()])
-          .filter(([name, icon]) => name && icon)
-      );
 
       state.cities = showroomCityOptions(locationMaster?.data?.cities ?? locationMaster?.cities ?? []);
 
@@ -1334,38 +1322,8 @@ function registerPanel(state, actions, context) {
         error: state.fieldErrors["showroom.phone_number"],
       }),
     ]),
-    fieldGroup("Rekening showroom (opsional)", [
-      hintNode("Ditampilkan ke pembeli yang membayar Booking Fee lewat transfer manual. Bisa diisi nanti di menu Showroom Saya."),
-      selectField({
-        id: "shr_register_bank_type_input",
-        name: "bank_type",
-        label: "Bank",
-        placeholder: "Pilih bank",
-        options: state.banks,
-        required: false,
-        value: state.draft.bank_type,
-        error: state.fieldErrors["showroom.bank_type"],
-        iconFor: (option) => state.bankIcons.get(option) ?? "",
-      }),
-      field({
-        id: "shr_register_bank_account_number_input",
-        name: "bank_account_number",
-        label: "Nomor rekening",
-        placeholder: "1234567890",
-        required: false,
-        value: state.draft.bank_account_number,
-        error: state.fieldErrors["showroom.bank_account_number"],
-      }),
-      field({
-        id: "shr_register_bank_account_name_input",
-        name: "bank_account_name",
-        label: "Nama pemilik rekening",
-        placeholder: "Sesuai buku tabungan",
-        required: false,
-        value: state.draft.bank_account_name,
-        error: state.fieldErrors["showroom.bank_account_name"],
-      }),
-    ]),
+    // Rekening showroom tidak ditanyakan saat mendaftar; pemilik mengisinya
+    // nanti di menu Showroom Saya.
     termsField(state),
     honeypotField(),
   );
@@ -1462,9 +1420,6 @@ function registerPanel(state, actions, context) {
         address: emptyToNull(data.showroom_address),
         city_name: emptyToNull(data.city_name),
         phone_number: emptyToNull(data.showroom_phone_number),
-        bank_type: emptyToNull(data.bank_type),
-        bank_account_number: emptyToNull(data.bank_account_number),
-        bank_account_name: emptyToNull(data.bank_account_name),
       },
     });
   });
@@ -2377,11 +2332,6 @@ function validateDraft(data) {
     fields["showroom.phone_number"] = phoneError;
   }
 
-  const accountError = accountNumberError("Nomor rekening", data.bank_account_number);
-  if (accountError) {
-    fields["showroom.bank_account_number"] = accountError;
-  }
-
   if (!data.terms) {
     fields.terms = "Centang persetujuan Syarat & Ketentuan dan Kebijakan Privasi untuk mendaftar.";
   }
@@ -2939,9 +2889,6 @@ const REGISTER_FIELD_IDS = [
   ["showroom.city_name", "shr_register_city_input"],
   ["showroom.address", "shr_register_showroom_address_input"],
   ["showroom.phone_number", "shr_register_showroom_phone_input"],
-  ["showroom.bank_type", "shr_register_bank_type_input"],
-  ["showroom.bank_account_number", "shr_register_bank_account_number_input"],
-  ["showroom.bank_account_name", "shr_register_bank_account_name_input"],
   ["terms", "shr_register_terms_input"],
 ];
 
@@ -2962,7 +2909,7 @@ function clearFieldError(form, state, target) {
   delete state.fieldErrors[entry[0]];
 
   // Pesan kesalahan ada di pembungkus kolomnya (label, atau div untuk
-  // password, kota/bank, dan persetujuan).
+  // password, kota, dan persetujuan).
   let node = target.parentElement;
   for (let depth = 0; node && node !== form && depth < 4; depth += 1, node = node.parentElement) {
     const message = Array.from(node.children).find((child) => child.dataset?.fieldError !== undefined);
