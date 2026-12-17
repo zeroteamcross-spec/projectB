@@ -198,7 +198,9 @@ function loadShowroomShareMetadata(
 
         $pdo = \App\Infrastructure\Database\ConnectionFactory::make();
 
-        if ($referralCode !== null) {
+        // /{showroom}/{kode} memakai showroom-nya sendiri (URL marketing unik
+        // per showroom). Hanya tautan lama /af/{kode} dicari dari kodenya.
+        if ($referralCode !== null && $slug === null) {
             $affiliates = new \App\Modules\Affiliate\Repositories\AffiliateRepository($pdo);
             $context = $affiliates->findPublicContextByReferralCode($referralCode);
 

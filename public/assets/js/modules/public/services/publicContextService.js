@@ -27,6 +27,31 @@ let marketingRestoreRejectedPath = "";
 // showroom pemiliknya (lihat redirectInactiveMarketingLink()).
 let inactiveMarketingLink = null;
 
+/**
+ * Showroom di tautan marketing ("/{showroom}/{kode}/..."). URL marketing unik
+ * per showroom, jadi kodenya dicari di showroom itu. Di luar tautan itu
+ * (memulihkan marketing terakhir di halaman buyer), dari tautan marketing
+ * yang terakhir dilihat. Kosong: server memakai aturan tautan lama /af/{kode}.
+ */
+function marketingShowroomSlug(code) {
+  const here = typeof window !== "undefined" ? window.location.pathname : "";
+  return showroomBeforeMarketing(here, code) || showroomBeforeMarketing(getLastViewedPublicContextPath(), code);
+}
+
+function showroomBeforeMarketing(path, code) {
+  const [first = "", second = ""] = String(path ?? "").split(/[?#]/, 1)[0].split("/").filter(Boolean).map((part) => {
+    try {
+      return decodeURIComponent(part).toLowerCase();
+    } catch (error) {
+      return part.toLowerCase();
+    }
+  });
+  if (!first || second !== code || first === "af" || first === "a" || RESERVED_ROOT_WORD_PATTERN.test(first)) {
+    return "";
+  }
+  return first;
+}
+
 function applyShowroomBranding(showroom) {
   const iconUrl = String(showroom?.showroom?.icon_url ?? "").trim();
   const tabTitle = String(showroom?.showroom?.tab_title ?? "").trim()
@@ -191,8 +216,11 @@ export const publicContextService = {
       return null;
     }
 
+    const showroomSlug = String(options.showroomSlug ?? marketingShowroomSlug(normalizedSlug)).trim().toLowerCase();
     const activeAffiliate = this.activeAffiliate();
-    if (activeAffiliate?.slug?.toLowerCase?.() === normalizedSlug && activeAffiliate.sellerUserId) {
+    const activeShowroomSlug = String(activeAffiliate?.showroom?.slug ?? "").toLowerCase();
+    if (activeAffiliate?.slug?.toLowerCase?.() === normalizedSlug && activeAffiliate.sellerUserId
+      && (!showroomSlug || !activeShowroomSlug || activeShowroomSlug === showroomSlug)) {
       if (activeAffiliate.showroom) {
         applyShowroomBranding({ id: activeAffiliate.showroom.id, showroom: activeAffiliate.showroom });
       }
@@ -201,7 +229,7 @@ export const publicContextService = {
       return activeAffiliate;
     }
 
-    const result = await affiliatesResource.validateReferralCode(normalizedSlug, options);
+    const result = await affiliatesResource.validateReferralCode(normalizedSlug, { ...options, showroomSlug });
     if (options.isStale?.()) {
       return null;
     }

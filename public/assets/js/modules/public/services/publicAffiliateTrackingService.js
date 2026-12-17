@@ -18,6 +18,8 @@ export const publicAffiliateTrackingService = {
 
     const click = await affiliatesResource.recordClick({
       referral_code: affiliate.slug,
+      // URL marketing unik per showroom: klik dicatat untuk marketing showroom ini.
+      ...(affiliate.showroom?.slug ? { showroom_slug: affiliate.showroom.slug } : {}),
       landing_url: landingUrl,
     }).catch(() => null);
 

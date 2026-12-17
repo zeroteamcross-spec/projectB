@@ -13,6 +13,8 @@ class RecordClickRequest extends FormRequest
         return [
             'referral_code' => 'required|string|min:3|max:50',
             'landing_url' => 'nullable|string|max:1000',
+            // Showroom di tautan marketing: URL marketing unik per showroom.
+            'showroom_slug' => 'nullable|string|max:100',
         ];
     }
 }

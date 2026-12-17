@@ -1,8 +1,12 @@
 import { apiClient } from "../core/apiClient.js";
 
 export const affiliatesResource = {
-  async validateReferralCode(code, options = {}) {
-    const response = await apiClient.get(`/affiliate/referral-codes/${encodeURIComponent(code)}/validate`, options);
+  // showroomSlug: showroom di tautan marketing. URL marketing unik per
+  // showroom, jadi kode yang sama bisa ada di showroom lain. Tanpa itu server
+  // memakai aturan tautan lama /af/{kode}.
+  async validateReferralCode(code, { showroomSlug = "", ...options } = {}) {
+    const query = showroomSlug ? `?showroom_slug=${encodeURIComponent(showroomSlug)}` : "";
+    const response = await apiClient.get(`/affiliate/referral-codes/${encodeURIComponent(code)}/validate${query}`, options);
     return response.data?.referral_code ?? null;
   },
 

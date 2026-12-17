@@ -79,7 +79,7 @@ class AffiliateService
             ? $this->normalizeCode($data['referral_code'])
             : $this->generateReferralCode();
 
-        if ($this->repository->referralCodeExists($referralCode)) {
+        if ($this->repository->referralCodeTakenInShowroom($sellerUserId, $referralCode)) {
             throw new ValidationException([
                 'referral_code' => 'Kode referral sudah dipakai.',
             ]);
@@ -139,7 +139,9 @@ class AffiliateService
         $this->assertReferralCodeFormat($referralCode);
         $email = strtolower(trim((string) ($data['email'] ?? '')));
 
-        if ($this->repository->referralCodeExists($referralCode)) {
+        // URL marketing cukup unik di showroom ini: tautannya selalu membawa
+        // nama showroom (carlynk.id/{showroom}/{kode}).
+        if ($this->repository->referralCodeTakenInShowroom($sellerUserId, $referralCode)) {
             throw new ValidationException([
                 'referral_code' => 'Kode referral sudah dipakai.',
             ]);
@@ -204,7 +206,7 @@ class AffiliateService
         $this->assertReferralCodeFormat($referralCode);
         $email = strtolower(trim((string) ($data['email'] ?? ($affiliate['user_email'] ?? ''))));
 
-        if ($this->repository->referralCodeExists($referralCode, $affiliateId)) {
+        if ($this->repository->referralCodeTakenInShowroom((int) $affiliate['seller_user_id'], $referralCode, $affiliateId)) {
             throw new ValidationException([
                 'referral_code' => 'Kode referral sudah dipakai.',
             ]);
@@ -268,9 +270,15 @@ class AffiliateService
         $normalized = $this->normalizeCode($referralCode);
         $this->assertReferralCodeFormat($normalized);
 
+        // Pemilik showroom memeriksa di showroom-nya sendiri. Admin tidak
+        // memeriksa untuk showroom tertentu, jadi memakai aturan paling ketat.
+        $taken = ($user['role'] ?? null) === 'seller'
+            ? $this->repository->referralCodeTakenInShowroom((int) $user['id'], $normalized, $ignoreAffiliateId)
+            : $this->repository->referralCodeExists($normalized, $ignoreAffiliateId);
+
         return [
             'referral_code' => $normalized,
-            'is_available' => ! $this->repository->referralCodeExists($normalized, $ignoreAffiliateId),
+            'is_available' => ! $taken,
         ];
     }
 
@@ -283,7 +291,7 @@ class AffiliateService
             ? $this->normalizeCode($data['referral_code'])
             : $affiliate['referral_code'];
 
-        if ($this->repository->referralCodeExists($referralCode, $affiliateId)) {
+        if ($this->repository->referralCodeTakenInShowroom((int) $affiliate['seller_user_id'], $referralCode, $affiliateId)) {
             throw new ValidationException([
                 'referral_code' => 'Kode referral sudah dipakai.',
             ]);
@@ -321,10 +329,18 @@ class AffiliateService
         ];
     }
 
-    public function validateCode(string $referralCode): array
+    /**
+     * $showroomSlug: showroom di tautan marketing (carlynk.id/{showroom}/{kode}
+     * atau domain showroom). Tanpa itu, tautan lama /af/{kode}: lihat
+     * AffiliateRepository::findByReferralCode().
+     */
+    public function validateCode(string $referralCode, ?string $showroomSlug = null): array
     {
         $normalized = $this->normalizeCode($referralCode);
-        $affiliate = $this->repository->findPublicContextByReferralCode($normalized);
+        $affiliate = $this->repository->findPublicContextByReferralCode(
+            $normalized,
+            $this->sellerUserIdForShowroomSlug($showroomSlug)
+        );
 
         return [
             'referral_code' => $normalized,
@@ -369,7 +385,10 @@ class AffiliateService
 
     public function recordClick(array $data, ?string $ipAddress, ?string $userAgent): array
     {
-        $affiliate = $this->repository->findByReferralCode($this->normalizeCode($data['referral_code']));
+        $affiliate = $this->repository->findByReferralCode(
+            $this->normalizeCode($data['referral_code']),
+            $this->sellerUserIdForShowroomSlug($data['showroom_slug'] ?? null)
+        );
 
         if (! $affiliate || ($affiliate['status'] ?? null) !== 'active') {
             throw new NotFoundException('Kode referral tidak ditemukan.');
@@ -475,7 +494,10 @@ class AffiliateService
     public function resolveTransactionAttribution(string $referralCode, int $sellerUserId): array
     {
         $normalized = $this->normalizeCode($referralCode);
-        $affiliate = $this->repository->findByReferralCode($normalized);
+        // Marketing showroom pemilik mobil ini. Kode yang hanya ada di
+        // showroom lain tetap dijawab "tidak sesuai", seperti sebelumnya.
+        $affiliate = $this->repository->findByReferralCode($normalized, $sellerUserId)
+            ?? $this->repository->findByReferralCode($normalized);
 
         if (! $affiliate || ($affiliate['status'] ?? null) !== 'active') {
             throw new ValidationException([
@@ -1251,6 +1273,17 @@ class AffiliateService
     private function generateSettlementCode(): string
     {
         return 'AFS-' . date('Ymd-His') . '-' . strtoupper(bin2hex(random_bytes(3)));
+    }
+
+    /**
+     * Pemilik showroom dari slug di tautan marketing. Slug kosong atau tidak
+     * dikenal memberi null: kode dicari seperti tautan lama tanpa showroom.
+     */
+    private function sellerUserIdForShowroomSlug($showroomSlug): ?int
+    {
+        $slug = is_string($showroomSlug) ? strtolower(trim($showroomSlug)) : '';
+
+        return $slug === '' ? null : $this->repository->findSellerUserIdByShowroomSlug($slug);
     }
 
     private function normalizeCode(string $referralCode): string

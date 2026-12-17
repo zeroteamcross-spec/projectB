@@ -296,9 +296,15 @@ class CustomerContactTest extends TestCase
                 $this->byCode = $byCode;
             }
 
-            public function findPublicContextByReferralCode(string $referralCode): ?array
+            public function findPublicContextByReferralCode(string $referralCode, ?int $sellerUserId = null): ?array
             {
-                return isset($this->byCode[$referralCode]) ? $this->byCode[$referralCode] + ['referral_code' => $referralCode] : null;
+                $affiliate = $this->byCode[$referralCode] ?? null;
+
+                if ($affiliate === null || ($sellerUserId !== null && (int) ($affiliate['seller_user_id'] ?? 0) !== $sellerUserId)) {
+                    return null;
+                }
+
+                return $affiliate + ['referral_code' => $referralCode];
             }
         };
 

@@ -68,7 +68,8 @@ class CustomerContactService
         $referralCode = strtolower(trim((string) ($data['referral_code'] ?? '')));
 
         if ($referralCode !== '') {
-            $affiliate = $this->affiliates->findPublicContextByReferralCode($referralCode);
+            // URL marketing unik per showroom: cari di showroom ini saja.
+            $affiliate = $this->affiliates->findPublicContextByReferralCode($referralCode, (int) ($showroom['user_id'] ?? 0));
             $affiliatePhone = $affiliate ? self::normalizePhone((string) ($affiliate['affiliate_phone_number'] ?? '')) : '';
 
             // Marketing dihitung hanya bila aktif, menjual untuk pemilik showroom

@@ -548,7 +548,7 @@ Field:
 - `id` bigint unsigned, PK, auto increment
 - `user_id` bigint unsigned, FK -> `users.id`
 - `seller_user_id` bigint unsigned, FK -> `users.id`
-- `referral_code` varchar(50) not null unique
+- `referral_code` varchar(50) not null, unik per showroom (`seller_user_id`), bukan di seluruh Carlynk
 - `commission_type` enum(`percent`, `flat`) not null
 - `commission_percent` decimal(5,2) not null default 0.00
 - `commission_flat` decimal(15,2) not null default 0.00
@@ -561,7 +561,8 @@ Field:
 - `deleted_at` datetime null
 
 Index:
-- unique on `referral_code`
+- unique on (`seller_user_id`, `referral_code`): URL marketing cukup unik di satu showroom (`scripts/sql/20261217_affiliate_referral_code_per_showroom.sql`)
+- index on `referral_code`: tautan lama `/af/{kode}` tanpa nama showroom dicari dari kodenya dan mengarah ke pemilik kode yang paling lama
 - index on `user_id`
 - index on `seller_user_id`
 

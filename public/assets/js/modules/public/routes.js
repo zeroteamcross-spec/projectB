@@ -69,8 +69,9 @@ function redirectToPath(path) {
 /**
  * Sama seperti redirectToPath(), tapi untuk /af/:slug dan /a/:slug lama --
  * URL itu sendiri tidak membawa nama showroom, jadi harus dicari dulu lewat
- * API (kode referral sudah unik secara global, jadi cukup dari situ) sebelum
- * tahu harus redirect ke mana. Gagal (kode tidak valid/dihapus) jatuh ke
+ * API sebelum tahu harus redirect ke mana. URL marketing sekarang unik per
+ * showroom; tanpa nama showroom server memberi pemilik kode yang paling lama,
+ * yaitu pemilik tautan lama ini (AffiliateRepository::findByReferralCode()). Gagal (kode tidak valid/dihapus) jatuh ke
  * halaman utama, bukan dibiarkan diam di URL lama yang sudah tidak berlaku.
  */
 function redirectAffiliateLegacyPath(slug, tail = "") {

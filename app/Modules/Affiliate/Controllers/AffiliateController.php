@@ -175,8 +175,13 @@ class AffiliateController extends Controller
 
     public function validateReferralCode(Request $request): JsonResponse
     {
+        $showroomSlug = $request->query('showroom_slug');
+
         return JsonResponse::success([
-            'referral_code' => $this->service->validateCode((string) $request->routeParam('referral_code')),
+            'referral_code' => $this->service->validateCode(
+                (string) $request->routeParam('referral_code'),
+                is_string($showroomSlug) ? $showroomSlug : null
+            ),
         ], 'Validasi kode referral selesai.');
     }
 

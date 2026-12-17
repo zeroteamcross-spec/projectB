@@ -91,18 +91,30 @@ class AffiliateRepository
         return $affiliate ?: null;
     }
 
-    public function findByReferralCode(string $referralCode): ?array
+    /**
+     * URL marketing unik per showroom (seller_user_id), jadi kode yang sama bisa
+     * dipakai beberapa showroom. Dengan $sellerUserId: marketing showroom itu.
+     * Tanpa: tautan lama yang tidak membawa nama showroom (/af/{kode}), dan
+     * yang dipakai adalah pemilik kode paling lama -- dulu kode unik di
+     * seluruh Carlynk, jadi tautan lama itu selalu miliknya.
+     */
+    public function findByReferralCode(string $referralCode, ?int $sellerUserId = null): ?array
     {
-        $stmt = $this->pdo->prepare(
-            'SELECT id, user_id, seller_user_id, referral_code, commission_type,
-                    commission_percent, commission_flat, total_clicks,
-                    total_transactions, total_commission, status, created_at, updated_at
-             FROM affiliates
-             WHERE referral_code = :referral_code
-             AND deleted_at IS NULL
-             LIMIT 1'
-        );
-        $stmt->execute(['referral_code' => $referralCode]);
+        $sql = 'SELECT id, user_id, seller_user_id, referral_code, commission_type,
+                       commission_percent, commission_flat, total_clicks,
+                       total_transactions, total_commission, status, created_at, updated_at
+                FROM affiliates
+                WHERE referral_code = :referral_code
+                AND deleted_at IS NULL';
+        $params = ['referral_code' => $referralCode];
+
+        if ($sellerUserId !== null) {
+            $sql .= ' AND seller_user_id = :seller_user_id';
+            $params['seller_user_id'] = $sellerUserId;
+        }
+
+        $stmt = $this->pdo->prepare($sql . ' ORDER BY id ASC LIMIT 1');
+        $stmt->execute($params);
         $affiliate = $stmt->fetch();
 
         return $affiliate ?: null;
@@ -133,8 +145,10 @@ class AffiliateRepository
         return $affiliate ?: null;
     }
 
-    public function findPublicContextByReferralCode(string $referralCode): ?array
+    /** $sellerUserId: lihat findByReferralCode(). */
+    public function findPublicContextByReferralCode(string $referralCode, ?int $sellerUserId = null): ?array
     {
+        $sellerFilter = $sellerUserId !== null ? ' AND a.seller_user_id = :seller_user_id' : '';
         $stmt = $this->pdo->prepare(
             'SELECT a.id, a.user_id, a.seller_user_id, a.referral_code, a.status,
                     u.name AS affiliate_name, u.email AS affiliate_email, u.phone_number AS affiliate_phone_number,
@@ -146,15 +160,59 @@ class AffiliateRepository
              INNER JOIN users AS s ON s.id = a.seller_user_id
              ' . self::MAIN_SHOWROOM_JOIN . '
              WHERE a.referral_code = :referral_code
-             AND a.deleted_at IS NULL
+             AND a.deleted_at IS NULL' . $sellerFilter . '
+             ORDER BY a.id ASC
              LIMIT 1'
         );
-        $stmt->execute(['referral_code' => $referralCode]);
+        $params = ['referral_code' => $referralCode];
+
+        if ($sellerUserId !== null) {
+            $params['seller_user_id'] = $sellerUserId;
+        }
+
+        $stmt->execute($params);
         $affiliate = $stmt->fetch();
 
         return $affiliate ?: null;
     }
 
+    /** Pemilik showroom (users.id) dari slug showroom, atau null. */
+    public function findSellerUserIdByShowroomSlug(string $showroomSlug): ?int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT user_id FROM showrooms WHERE slug = :slug AND deleted_at IS NULL ORDER BY id ASC LIMIT 1'
+        );
+        $stmt->execute(['slug' => $showroomSlug]);
+        $userId = $stmt->fetchColumn();
+
+        return $userId === false || $userId === null ? null : (int) $userId;
+    }
+
+    /**
+     * Sudah dipakai di showroom ini (seller_user_id). Sama dengan indeks unik
+     * uq_affiliates_seller_referral_code, baris yang sudah dihapus ikut
+     * dihitung: indeks itu juga menghitungnya.
+     */
+    public function referralCodeTakenInShowroom(int $sellerUserId, string $referralCode, ?int $ignoreAffiliateId = null): bool
+    {
+        $sql = 'SELECT id FROM affiliates WHERE seller_user_id = :seller_user_id AND referral_code = :referral_code';
+        $params = ['seller_user_id' => $sellerUserId, 'referral_code' => $referralCode];
+
+        if ($ignoreAffiliateId !== null) {
+            $sql .= ' AND id <> :id';
+            $params['id'] = $ignoreAffiliateId;
+        }
+
+        $stmt = $this->pdo->prepare($sql . ' LIMIT 1');
+        $stmt->execute($params);
+
+        return (bool) $stmt->fetch();
+    }
+
+    /**
+     * Dipakai di showroom mana pun. Hanya untuk kode acak buatan sistem
+     * (generateReferralCode), yang memang dibuat unik di seluruh Carlynk.
+     */
     public function referralCodeExists(string $referralCode, ?int $ignoreAffiliateId = null): bool
     {
         $sql = 'SELECT id FROM affiliates WHERE referral_code = :referral_code AND deleted_at IS NULL';

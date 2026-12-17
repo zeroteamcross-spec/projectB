@@ -173,6 +173,11 @@ class MarketingAccountSessionTest extends TestCase
                 return false;
             }
 
+            public function referralCodeTakenInShowroom(int $sellerUserId, string $referralCode, ?int $ignoreAffiliateId = null): bool
+            {
+                return false;
+            }
+
             public function emailExists(string $email, ?int $ignoreUserId = null): bool
             {
                 return false;
