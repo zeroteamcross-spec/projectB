@@ -397,19 +397,43 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   max-width:900px;margin:clamp(36px,4.5vw,58px) auto 0;padding:0;
 }
 #carlynk_landing_root .ck-kenapa__kartu{
+  position:relative;isolation:isolate;overflow:hidden;
   list-style:none;display:flex;gap:18px;align-items:flex-start;
   padding:26px 26px 28px;border-radius:16px;
   background:rgba(6,26,29,.42);border:1px solid rgba(255,255,255,.09);
   box-shadow:0 14px 34px rgba(0,0,0,.12);
+  transition:border-color .3s,box-shadow .3s;
+}
+/* Kartu yang sudah tampil membawa transisi muncul [data-reveal]; transisi
+   garis dan bayangan saat disorot ditambahkan di sini supaya tidak hilang. */
+#carlynk_landing_root .ck-kenapa__kartu.ck-tampil{
+  transition:opacity .8s cubic-bezier(.22,.9,.28,1),transform .8s cubic-bezier(.22,.9,.28,1),border-color .3s,box-shadow .3s;
+}
+/* Blok emas saat disorot: menyapu dari kiri, sama dengan kartu Menu &
+   Fitur. Ujung kanannya sedikit lebih tua dari kartu Menu karena teks
+   kecil di sini memanjang sampai sisi kanan; teks putih tetap terbaca. */
+#carlynk_landing_root .ck-kenapa__kartu::after{
+  content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#76633f,#7f6b48 55%,#8a7550);
+  transform:scaleX(0);transform-origin:left center;transition:transform .45s cubic-bezier(.2,.7,.2,1);
 }
 #carlynk_landing_root .ck-kenapa__ikon{
   flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:14px;
   background:linear-gradient(150deg,rgba(255,255,255,.1),rgba(255,255,255,.02));
   border:1px solid rgba(214,188,138,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  transition:background .3s,border-color .3s,box-shadow .3s;
 }
 #carlynk_landing_root .ck-kenapa__ikon svg{display:block;width:44px;height:44px}
 #carlynk_landing_root .ck-kenapa__kartu h3{color:#fff;font-size:clamp(17px,1.45vw,20px);font-weight:800;line-height:1.25}
-#carlynk_landing_root .ck-kenapa__kartu p{margin-top:7px;font-size:clamp(13.5px,1.05vw,15px);line-height:1.55;color:rgba(255,255,255,.74)}
+#carlynk_landing_root .ck-kenapa__kartu p{margin-top:7px;font-size:clamp(13.5px,1.05vw,15px);line-height:1.55;color:rgba(255,255,255,.74);transition:color .3s}
+@media (hover:hover){
+  #carlynk_landing_root .ck-kenapa__kartu:hover{border-color:rgba(226,196,142,.6);box-shadow:0 18px 40px rgba(0,0,0,.22)}
+  #carlynk_landing_root .ck-kenapa__kartu:hover::after{transform:scaleX(1)}
+  #carlynk_landing_root .ck-kenapa__kartu:hover p{color:#fff}
+  /* Kotak ikon tetap gelap supaya ikon emas-teal tidak tenggelam di atas emas. */
+  #carlynk_landing_root .ck-kenapa__kartu:hover .ck-kenapa__ikon{
+    background:#123d41;border-color:rgba(255,255,255,.28);box-shadow:0 8px 18px -10px rgba(40,26,6,.6);
+  }
+}
 
 /* --- Testimoni -------------------------------------------------------- */
 #carlynk_landing_root .ck-testimoni{position:relative;overflow:hidden;background:var(--ck-langit-1);padding:clamp(48px,6vw,80px) 0}
