@@ -429,12 +429,20 @@ function paymentForm(showroom, state, actions, destinationMaster) {
 function plansSection(showroom, pricingMaster, state, actions) {
   const section = document.createElement("section");
   section.id = "slrbil_plans_section";
-  section.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-sm";
+  section.className = "grid gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-4 shadow-sm sm:p-5";
 
-  section.append(
-    textNode("h2", "text-sm font-black text-gray-950", "Ganti Paket"),
-    textNode("p", "text-xs text-gray-600", "Mengganti paket atau durasinya akan mengembalikan status pembayaran siklus ini ke \"Belum bayar\" -- Anda perlu membayar ulang sesuai harga paket baru."),
+  const head = document.createElement("header");
+  head.className = "grid gap-3";
+  head.append(textNode("h2", "text-base font-black text-gray-950", "Ganti Paket"));
+  const note = document.createElement("p");
+  note.id = "slrbil_plans_note";
+  note.className = "flex items-start gap-2 rounded-2xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900";
+  note.append(
+    createIcon("info", { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none" }),
+    textNode("span", "min-w-0", "Mengganti paket atau durasinya mengembalikan status pembayaran siklus ini ke \"Belum bayar\". Anda perlu membayar ulang sesuai harga paket baru."),
   );
+  head.append(note);
+  section.append(head);
 
   const plans = (pricingMaster?.data?.plans ?? [])
     .filter((plan) => (plan?.status ?? "active") === "active")
@@ -444,7 +452,7 @@ function plansSection(showroom, pricingMaster, state, actions) {
   // sebutkan paket yang sedang dipakai supaya tidak membingungkan.
   const currentName = showroom.selected_plan_name || "";
   if (currentName && !plans.some((plan) => plan.name === currentName)) {
-    section.append(textNode("p", "text-xs font-bold text-gray-800", `Paket Anda saat ini: ${currentName}. Paket ini tidak ada di daftar karena sudah tidak ditawarkan untuk pilihan baru.`));
+    section.append(textNode("p", "rounded-2xl bg-gray-50 px-3 py-2.5 text-xs font-bold text-gray-800", `Paket Anda saat ini: ${currentName}. Paket ini tidak ada di daftar karena sudah tidak ditawarkan untuk pilihan baru.`));
   }
 
   if (!plans.length) {
@@ -454,7 +462,8 @@ function plansSection(showroom, pricingMaster, state, actions) {
 
   const grid = document.createElement("div");
   grid.id = "slrbil_plan_cards_section";
-  grid.className = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
+  // pt-2: pita "Rekomendasi" menonjol sedikit di atas kartu.
+  grid.className = "grid gap-4 pt-2 sm:grid-cols-2 xl:grid-cols-3";
   grid.append(...plans.map((plan) => planChangeCard(plan, showroom, state, actions)));
   section.append(grid);
 
@@ -462,9 +471,11 @@ function plansSection(showroom, pricingMaster, state, actions) {
 }
 
 /**
- * Satu kartu per paket. Paket dengan beberapa durasi (Bulanan, Tahunan, ...)
- * menampilkan tiap durasi dengan tombolnya sendiri; "Paket Anda saat ini"
- * berarti nama paket dan durasinya sama dengan yang dipakai showroom.
+ * Satu kartu per paket, sama susunannya dengan kartu di Daftar Showroom:
+ * nama, harga, batas, isi paket, lalu pilihan di dasar kartu. Paket dengan
+ * beberapa durasi (Bulanan, 6 bulan, ...) menampilkan tiap durasi sebagai
+ * baris dengan tombolnya sendiri; "Paket Anda saat ini" berarti nama paket
+ * dan durasinya sama dengan yang dipakai showroom.
  */
 function planChangeCard(plan, showroom, state, actions) {
   const isCurrentPlan = (showroom.selected_plan_name || "") === plan.name;
@@ -474,74 +485,113 @@ function planChangeCard(plan, showroom, state, actions) {
   const currentOption = isCurrentPlan
     ? (findPlanBillingOption(plan, currentPeriod) ?? (currentPeriod ? null : options[0] ?? null))
     : null;
+  // Promo "Pembayaran pertama" tidak berlaku untuk showroom yang sudah
+  // pernah membayar: kartunya menampilkan harga yang akan ditagihkan.
+  const hasPaidBefore = hasPaidSubscriptionBefore(showroom);
 
   const card = document.createElement("article");
   card.id = `slrbil_plan_card_${plan.id}`;
   card.className = [
-    "grid content-start gap-2 rounded-2xl border p-4 text-xs",
-    isCurrentPlan
-      ? "border-[var(--pb-brand-primary)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_6%,white)]"
-      : "border-[var(--pb-card-border)] bg-gray-50",
-  ].join(" ");
+    "relative flex min-w-0 flex-col gap-4 rounded-[1.5rem] border p-4 sm:p-5",
+    plan.is_recommended
+      ? "border-2 border-[#dbbb81] bg-[color-mix(in_srgb,var(--pb-brand-primary)_5%,white)] shadow-[0_16px_34px_rgba(0,63,70,0.16)]"
+      : "border-[var(--pb-card-border)] bg-white",
+    isCurrentPlan ? "ring-2 ring-[var(--pb-brand-primary)]" : "",
+  ].filter(Boolean).join(" ");
+
+  if (plan.is_recommended) {
+    const ribbon = document.createElement("span");
+    ribbon.className = "absolute -top-2.5 left-4 rounded-full bg-[#c1a372] px-3 py-1 text-[11px] font-extrabold text-[#092d32] shadow-sm";
+    // Teks label diatur Admin di Master Harga; bawaan Langganan "Rekomendasi".
+    ribbon.textContent = recommendedLabel(plan, "Rekomendasi");
+    card.append(ribbon);
+  }
 
   const nameRow = document.createElement("div");
   nameRow.className = "flex flex-wrap items-center gap-2";
-  nameRow.append(textNode("p", "font-black text-gray-950", plan.name));
-  if (plan.is_recommended) {
-    nameRow.append(Badge({ label: recommendedLabel(plan, "Rekomendasi"), variant: "info" }));
+  nameRow.append(textNode("h3", "text-base font-black text-gray-950", plan.name));
+  if (isCurrentPlan) {
+    nameRow.append(textNode("span", "rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--pb-brand-secondary)]", "Paket Anda sekarang"));
   }
-  card.append(nameRow);
 
-  // Promo "Pembayaran pertama" tidak berlaku untuk showroom yang sudah
-  // pernah membayar: kartunya menampilkan harga yang akan ditagihkan.
-  const hasPaidBefore = hasPaidSubscriptionBefore(showroom);
-  const details = [textNode("p", "text-gray-600", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas")];
+  const price = document.createElement("div");
+  price.className = "grid gap-1";
+  // Harga besar: durasi yang sedang dipakai, atau durasi utama paket. Paket
+  // multi-durasi menaruh catatan promo di baris durasinya, tidak dua kali.
+  price.append(...planChoicePrice(plan, currentOption ?? options[0] ?? null, hasPaidBefore, { besar: true, catatan: options.length <= 1 }));
+  card.append(nameRow, price);
+
+  const limits = document.createElement("ul");
+  limits.className = "grid gap-1.5 text-xs font-semibold text-gray-700";
+  limits.append(featureLine("car", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas", "text-[var(--pb-brand-secondary)]"));
   const marketingLine = marketingLimitLine(plan.marketing_limit);
   if (marketingLine) {
-    details.push(textNode("p", "text-gray-600", marketingLine));
+    limits.append(featureLine("users", marketingLine, "text-[var(--pb-brand-secondary)]"));
   }
-  if (plan.features?.length) {
-    details.push(textNode("p", "text-gray-500", plan.features.join(", ")));
+  card.append(limits);
+
+  const features = (plan.features ?? []).filter(Boolean);
+  if (features.length) {
+    const list = document.createElement("ul");
+    list.className = "grid gap-1.5 border-t border-[var(--pb-border)] pt-3 text-xs leading-5 text-gray-600";
+    features.forEach((feature) => list.append(featureLine("circleCheck", feature, "text-[var(--pb-success)]")));
+    card.append(list);
   }
 
+  // Pilihan selalu di dasar kartu, jadi tombol kartu sebaris sejajar.
+  const choose = document.createElement("div");
+  choose.className = "mt-auto grid gap-2";
+
   if (options.length <= 1) {
-    const option = options[0] ?? null;
-    card.append(...planChoicePrice(plan, option, hasPaidBefore), ...details);
-    card.append(planChoiceAction(plan, option, showroom, state, actions, isCurrentPlan));
+    choose.append(planChoiceAction(plan, options[0] ?? null, showroom, state, actions, isCurrentPlan));
+    card.append(choose);
     return card;
   }
 
-  card.append(...details);
   if (isCurrentPlan && !currentOption && currentPeriod) {
-    card.append(textNode("p", "font-semibold text-gray-700", `Durasi Anda saat ini (${currentPeriod}) sudah tidak ditawarkan. Pilih durasi lain untuk siklus berikutnya.`));
+    choose.append(textNode("p", "rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900", `Durasi Anda saat ini (${currentPeriod}) sudah tidak ditawarkan. Pilih durasi lain untuk siklus berikutnya.`));
   }
 
   const list = document.createElement("div");
   list.id = `slrbil_plan_options_${plan.id}`;
-  list.className = "grid gap-2";
+  list.className = "grid gap-1.5 rounded-2xl bg-gray-50 p-2";
+  list.append(textNode("p", "px-1 pt-1 text-[10px] font-black uppercase tracking-wide text-gray-500", "Pilih durasi"));
   options.forEach((option) => {
     const isCurrent = Boolean(currentOption) && currentOption.months === option.months;
     const row = document.createElement("div");
     row.className = [
-      "grid gap-1.5 rounded-xl border p-3",
-      isCurrent ? "border-[var(--pb-brand-primary)] bg-white" : "border-[var(--pb-card-border)] bg-white/70",
+      "flex min-w-0 items-center justify-between gap-3 rounded-xl border bg-white px-3 py-2",
+      isCurrent ? "border-[var(--pb-brand-primary)]" : "border-[var(--pb-card-border)]",
     ].join(" ");
-    row.append(
-      textNode("p", "text-[11px] font-black uppercase tracking-wide text-gray-500", billingOptionLabel(option)),
-      ...planChoicePrice(plan, option, hasPaidBefore),
-      planChoiceAction(plan, option, showroom, state, actions, isCurrent),
+    const copy = document.createElement("div");
+    copy.className = "grid min-w-0 gap-0.5";
+    copy.append(
+      textNode("p", "text-[11px] font-bold text-gray-500", billingOptionLabel(option)),
+      ...planChoicePrice(plan, option, hasPaidBefore, { besar: false }),
     );
+    row.append(copy, planChoiceAction(plan, option, showroom, state, actions, isCurrent, { ringkas: true }));
     list.append(row);
   });
-  card.append(list);
+  choose.append(list);
+  card.append(choose);
   return card;
+}
+
+function featureLine(icon, text, iconClassName) {
+  const item = document.createElement("li");
+  item.className = "flex min-w-0 items-start gap-1.5";
+  item.append(
+    createIcon(icon, { className: `mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none ${iconClassName}` }),
+    textNode("span", "min-w-0 break-words", text),
+  );
+  return item;
 }
 
 function planChoiceKey(plan, option) {
   return `${plan?.name ?? ""}|${option?.months ?? ""}`;
 }
 
-function planChoicePrice(plan, option, hasPaidBefore) {
+function planChoicePrice(plan, option, hasPaidBefore, { besar = false, catatan = true } = {}) {
   const optionPlan = option ? planWithBillingOption(plan, option) : plan;
   const pricing = planPriceForShowroom(optionPlan, { hasPaidBefore });
   const nodes = [];
@@ -549,30 +599,45 @@ function planChoicePrice(plan, option, hasPaidBefore) {
   if (originalPrice) {
     nodes.push(originalPrice);
   }
-  nodes.push(textNode("p", "text-sm font-black text-gray-900", `${formatCurrency(pricing.payNow)}${optionPlan.billing_period ? ` ${optionPlan.billing_period}` : ""}`));
-  const firstPayment = PlanFirstPaymentNote(optionPlan, { hasPaidBefore });
+  const line = document.createElement("p");
+  line.className = "flex min-w-0 flex-wrap items-baseline gap-x-1";
+  line.append(textNode("span", besar ? "text-2xl font-black text-[var(--pb-brand-secondary)]" : "text-sm font-black text-gray-900", formatCurrency(pricing.payNow)));
+  if (optionPlan.billing_period) {
+    line.append(textNode("span", besar ? "text-xs font-bold text-gray-500" : "text-[11px] font-semibold text-gray-500", optionPlan.billing_period));
+  }
+  nodes.push(line);
+  const firstPayment = catatan ? PlanFirstPaymentNote(optionPlan, { hasPaidBefore }) : null;
   if (firstPayment) {
     nodes.push(firstPayment);
   }
   return nodes;
 }
 
-function planChoiceAction(plan, option, showroom, state, actions, isCurrent) {
+function planChoiceAction(plan, option, showroom, state, actions, isCurrent, { ringkas = false } = {}) {
   const suffix = option && !option.is_main ? `_${option.months}` : "";
   if (isCurrent) {
-    const badge = Badge({ label: "Paket Anda saat ini", variant: "success" });
-    badge.id = `slrbil_plan_current_badge_${plan.id}${suffix}`;
-    return badge;
+    const current = document.createElement("span");
+    current.id = `slrbil_plan_current_badge_${plan.id}${suffix}`;
+    current.className = ringkas
+      ? "inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700"
+      : "flex min-h-10 items-center justify-center gap-2 rounded-[var(--pb-radius-xl)] bg-emerald-50 px-4 text-xs font-bold text-emerald-700";
+    current.append(createIcon("circleCheck", { className: "block h-3.5 w-3.5 leading-none" }), document.createTextNode(ringkas ? "Dipakai" : "Paket Anda saat ini"));
+    return current;
   }
 
   const isBusy = state.changingPlanKey === planChoiceKey(plan, option);
   const button = Button({
-    label: isBusy ? "Mengganti..." : "Pilih paket ini",
+    label: isBusy ? "Mengganti..." : ringkas ? "Pilih" : "Pilih paket ini",
     variant: "secondary",
     disabled: isBusy || Boolean(state.changingPlanName),
     onClick: () => actions.changePlan(plan, showroom.selected_plan_name, option),
   });
   button.id = `slrbil_plan_select_button_${plan.id}${suffix}`;
+  if (ringkas) {
+    button.classList.add("shrink-0", "!min-h-8", "!px-4", "!text-[11px]");
+  } else {
+    button.classList.add("w-full");
+  }
   if (option && planBillingOptions(plan).length > 1) {
     button.setAttribute("aria-label", `Pilih paket ${plan.name} ${billingOptionLabel(option)}`);
   }
