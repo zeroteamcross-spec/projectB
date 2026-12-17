@@ -93,7 +93,7 @@ class MarketingGoogleLoginTest extends TestCase
 
         $expected = [
             'staf@example.test' => 'Akun staf showroom masuk dengan email dan password, bukan Google.',
-            'pemilik@example.test' => 'Akun Google ini terdaftar sebagai Seller. Silakan gunakan halaman Google Login Seller.',
+            'pemilik@example.test' => 'Akun ini terdaftar sebagai Showroom',
         ];
 
         foreach ($expected as $email => $message) {

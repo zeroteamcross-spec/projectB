@@ -883,6 +883,12 @@ class GoogleAuthService
             throw new ForbiddenException('Akun staf showroom masuk dengan email dan password, bukan Google.');
         }
 
+        // Akun Google pemilik showroom di Login Marketing: cukup disebut
+        // perannya, dengan istilah yang dipakai aplikasi (Showroom).
+        if ($expectedRole === 'affiliate_admin' && ($user['role'] ?? null) === 'seller') {
+            throw new ForbiddenException('Akun ini terdaftar sebagai Showroom');
+        }
+
         throw new ForbiddenException(sprintf(
             'Akun Google ini terdaftar sebagai %s. Silakan gunakan halaman Google Login %s.',
             $this->labelForRole((string) ($user['role'] ?? '')),
