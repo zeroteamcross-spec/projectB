@@ -32,7 +32,9 @@ class ShowroomRegistrationTest extends TestCase
         $this->trustedCustomDomainMetadataAllowsLegacyReservedSlug();
         $this->reservedRouteSlugIsRejectedBeforeCreatingAnAccount();
         $this->takenSlugIsRejectedWithAnAvailableSuggestion();
-        $this->tooShortSlugIsRejected();
+        $this->oneLetterSlugIsAccepted();
+        $this->slugWithoutLettersOrNumbersIsRejected();
+        $this->oneLetterSystemWordsAreRejected();
         $this->registerPageSendsTheShowroomAddress();
     }
 
@@ -342,7 +344,24 @@ class ShowroomRegistrationTest extends TestCase
         $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
     }
 
-    private function tooShortSlugIsRejected(): void
+    /** Alamat showroom boleh 1 huruf (carlynk.id/x). */
+    private function oneLetterSlugIsAccepted(): void
+    {
+        [$pdo, $service] = $this->makeService();
+
+        $service->register([
+            'role' => 'seller',
+            'name' => 'Pemilik',
+            'email' => 'satu@example.test',
+            'password' => 'RahasiaKu123',
+            'showroom' => ['name' => 'X Motor', 'slug' => 'X', 'city_name' => 'Kota Bekasi', 'phone_number' => '08111000111'],
+        ]);
+
+        $this->assertSame('x', (string) $pdo->query('SELECT slug FROM showrooms LIMIT 1')->fetchColumn());
+    }
+
+    /** Isian yang tidak menyisakan huruf atau angka sama sekali tetap ditolak. */
+    private function slugWithoutLettersOrNumbersIsRejected(): void
     {
         [, $service] = $this->makeService();
 
@@ -350,11 +369,30 @@ class ShowroomRegistrationTest extends TestCase
             $service->register([
                 'role' => 'seller',
                 'name' => 'Pemilik',
-                'email' => 'pendek@example.test',
+                'email' => 'kosong@example.test',
                 'password' => 'RahasiaKu123',
-                'showroom' => ['name' => 'AB', 'slug' => 'ab'],
+                'showroom' => ['name' => 'Toko', 'slug' => '!!-', 'city_name' => 'Kota Bekasi', 'phone_number' => '08111000111'],
             ]);
         }, 'showroom.slug');
+    }
+
+    /** a, s, dan af dipakai tautan sistem (/a/..., /s/..., /af/...). */
+    private function oneLetterSystemWordsAreRejected(): void
+    {
+        foreach (['a', 's', 'af'] as $slug) {
+            [$pdo, $service] = $this->makeService();
+
+            $this->expectException(ValidationException::class, function () use ($service, $slug): void {
+                $service->register([
+                    'role' => 'seller',
+                    'name' => 'Pemilik',
+                    'email' => $slug . '@example.test',
+                    'password' => 'RahasiaKu123',
+                    'showroom' => ['name' => 'Toko', 'slug' => $slug, 'city_name' => 'Kota Bekasi', 'phone_number' => '08111000111'],
+                ]);
+            }, 'showroom.slug');
+            $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn(), "No account is created for the system word '{$slug}'.");
+        }
     }
 
     private function registerRequest(array $body): Request

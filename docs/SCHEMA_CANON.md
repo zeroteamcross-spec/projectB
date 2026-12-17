@@ -205,7 +205,7 @@ Index:
 
 Catatan:
 - satu seller dapat memiliki beberapa showroom/cabang; setiap cabang tetap memiliki `slug` yang unik
-- `slug` ditentukan sendiri oleh showroom saat pendaftaran, wajib unik, dan dinormalisasi ke huruf kecil, angka, dan dash
+- `slug` ditentukan sendiri oleh showroom saat pendaftaran, wajib unik, dan dinormalisasi ke huruf kecil, angka, dan dash; panjang 1-80 karakter (1 huruf boleh), kecuali kata yang dipakai halaman sistem seperti `a`, `s`, dan `af`
 - halaman publik showroom menggunakan slug ini dan menampilkan hanya listing milik seller/showroom tersebut
 - `city_name` dipilih dari master `locations.cities` dan disimpan sebagai nama kota, bukan id, mengikuti pola `cars.location_name` yang memakai master yang sama
 - `city_name` disimpan denormalized supaya nama kota historis tidak ikut berubah saat master kota disunting

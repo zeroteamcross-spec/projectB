@@ -40,7 +40,9 @@ const LANDING_PALETTE = Object.freeze({
   "--pb-form-focus": "#00636b",
 });
 
-const SLUG_MIN_LENGTH = 3;
+// Sama dengan AuthService::SHOWROOM_SLUG_MIN_LENGTH. Alamat 1 huruf boleh,
+// kecuali kata yang dipakai halaman sistem (a, s, af), yang ditolak server.
+const SLUG_MIN_LENGTH = 1;
 const SLUG_MAX_LENGTH = 80;
 
 export function showroomCityOptions(cities = []) {
@@ -1154,7 +1156,7 @@ function registerPanel(state, actions, context) {
       if (slug.length < SLUG_MIN_LENGTH) {
         return typing
           ? { ok: false, kind: "idle", message: "" }
-          : { ok: false, kind: "error", message: `Alamat halaman minimal ${SLUG_MIN_LENGTH} karakter.` };
+          : { ok: false, kind: "error", message: `Alamat halaman minimal ${SLUG_MIN_LENGTH} huruf atau angka.` };
       }
       if (slug.length > SLUG_MAX_LENGTH) {
         return { ok: false, kind: "error", message: `Alamat halaman maksimal ${SLUG_MAX_LENGTH} karakter.` };
@@ -2099,7 +2101,7 @@ function validateDraft(data) {
   const slug = normalizeSlug(data.showroom_slug);
 
   if (slug.length < SLUG_MIN_LENGTH) {
-    fields["showroom.slug"] = `Alamat halaman minimal ${SLUG_MIN_LENGTH} karakter.`;
+    fields["showroom.slug"] = `Alamat halaman minimal ${SLUG_MIN_LENGTH} huruf atau angka.`;
   } else if (slug.length > SLUG_MAX_LENGTH) {
     fields["showroom.slug"] = `Alamat halaman maksimal ${SLUG_MAX_LENGTH} karakter.`;
   }

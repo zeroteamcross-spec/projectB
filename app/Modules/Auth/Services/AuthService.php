@@ -22,7 +22,7 @@ use Throwable;
 
 class AuthService
 {
-    private const SHOWROOM_SLUG_MIN_LENGTH = 3;
+    private const SHOWROOM_SLUG_MIN_LENGTH = 1;
 
     private const REGISTRATION_EXPIRED_MESSAGE = 'Batas konfirmasi email 24 jam sudah lewat, jadi pendaftaran ini tidak berlaku lagi. Silakan daftar ulang dengan email yang sama.';
 
@@ -665,8 +665,8 @@ class AuthService
 
         if (strlen($slug) < self::SHOWROOM_SLUG_MIN_LENGTH) {
             throw new ValidationException([
-                'showroom.slug' => 'Slug showroom minimal ' . self::SHOWROOM_SLUG_MIN_LENGTH
-                    . ' karakter huruf kecil, angka, atau dash.',
+                'showroom.slug' => 'Alamat halaman showroom minimal ' . self::SHOWROOM_SLUG_MIN_LENGTH
+                    . ' huruf atau angka.',
             ]);
         }
 
