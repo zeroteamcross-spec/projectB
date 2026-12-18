@@ -526,6 +526,10 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-harga__kartu{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0;padding:26px;border:1px solid #93babb;border-radius:24px;background:#f8fcfb;color:#123f43;box-shadow:0 18px 36px rgba(0,27,31,.16)}
 #carlynk_landing_root .ck-harga__kartu--utama{border:3px solid #dbbb81;padding:24px;box-shadow:0 20px 42px rgba(0,25,28,.28)}
 #carlynk_landing_root .ck-harga__rekomendasi{align-self:flex-start;padding:5px 10px;border-radius:99px;background:#c1a372;color:#092d32;font-size:11px;font-weight:800}
+#carlynk_landing_root .ck-harga__tanda{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#carlynk_landing_root .ck-harga__badge{padding:5px 10px;border-radius:99px;background:#d6ecea;color:#0a4d52;font-size:11px;font-weight:800}
+#carlynk_landing_root .ck-harga__keterangan{font-size:13px;line-height:1.5;color:#3f5a5b}
+#carlynk_landing_root .ck-harga__badge-durasi{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:99px;background:#fbe9d6;color:#8a4210;font-size:10px;font-weight:800;vertical-align:1px}
 #carlynk_landing_root .ck-harga__kartu h3{margin-top:4px;font-size:20px;color:#003f46}
 #carlynk_landing_root .ck-harga__nominal{font-size:clamp(24px,2.4vw,32px);font-weight:800;color:#006069;overflow-wrap:anywhere}
 #carlynk_landing_root .ck-harga__periode{font-size:12px;font-weight:700;color:#5b6d6d}

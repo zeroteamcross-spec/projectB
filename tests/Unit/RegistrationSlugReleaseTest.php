@@ -210,7 +210,7 @@ class RegistrationSlugReleaseTest extends TestCase
             custom_domain_activated_at TEXT NULL, name TEXT NOT NULL, address TEXT NULL, city_name TEXT NULL, phone_number TEXT NULL,
             bank_account_number TEXT NULL, bank_type TEXT NULL, bank_account_name TEXT NULL, icon_url TEXT NULL,
             header_logo_url TEXT NULL, header_color TEXT NULL, tab_title TEXT NULL,
-            selected_plan_name TEXT NULL, selected_plan_price REAL NULL, selected_plan_renewal_price REAL NULL,
+            selected_plan_name TEXT NULL, selected_plan_price REAL NULL, selected_plan_renewal_price REAL NULL, selected_plan_renewal_base_price REAL NULL,
             selected_plan_billing_period TEXT NULL, selected_plan_listing_limit INTEGER NULL,
             selected_plan_allows_multi_branch INTEGER NULL, selected_plan_staff_limit INTEGER NULL,
             selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL,

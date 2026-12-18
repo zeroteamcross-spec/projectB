@@ -28,7 +28,8 @@ class ShowroomRepository
                     custom_domain_verified_at, custom_domain_activated_at,
                     name, address, city_name, phone_number, bank_account_number,
                     bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
-                    selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_billing_period,
+                    selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_renewal_base_price,
+                    selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
                     selected_plan_allows_custom_domain,
                     selected_plan_selected_at,
@@ -62,7 +63,8 @@ class ShowroomRepository
                     custom_domain_verified_at, custom_domain_activated_at,
                     name, address, city_name, phone_number, bank_account_number,
                     bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
-                    selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_billing_period,
+                    selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_renewal_base_price,
+                    selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
                     selected_plan_allows_custom_domain,
                     selected_plan_selected_at,
@@ -93,7 +95,8 @@ class ShowroomRepository
                     custom_domain_verified_at, custom_domain_activated_at,
                     name, address, city_name, phone_number, bank_account_number,
                     bank_type, bank_account_name, icon_url, header_logo_url, header_color, tab_title,
-                    selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_billing_period,
+                    selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_renewal_base_price,
+                    selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
                     selected_plan_allows_custom_domain,
                     selected_plan_selected_at,
@@ -402,6 +405,7 @@ class ShowroomRepository
                  selected_plan_name = :selected_plan_name,
                  selected_plan_price = :selected_plan_price,
                  selected_plan_renewal_price = :selected_plan_renewal_price,
+                 selected_plan_renewal_base_price = :selected_plan_renewal_base_price,
                  selected_plan_billing_period = :selected_plan_billing_period,
                  selected_plan_listing_limit = :selected_plan_listing_limit,
                  selected_plan_allows_multi_branch = :selected_plan_allows_multi_branch,
@@ -446,6 +450,7 @@ class ShowroomRepository
             'selected_plan_name' => $data['selected_plan_name'] ?? null,
             'selected_plan_price' => $data['selected_plan_price'] ?? null,
             'selected_plan_renewal_price' => $data['selected_plan_renewal_price'] ?? null,
+            'selected_plan_renewal_base_price' => $data['selected_plan_renewal_base_price'] ?? null,
             'selected_plan_billing_period' => $data['selected_plan_billing_period'] ?? null,
             'selected_plan_listing_limit' => $data['selected_plan_listing_limit'] ?? null,
             'selected_plan_allows_multi_branch' => (int) ($data['selected_plan_allows_multi_branch'] ?? 0),
@@ -512,7 +517,7 @@ class ShowroomRepository
     {
         $stmt = $this->pdo->prepare(
             'SELECT id, user_id, slug, name, selected_plan_name, selected_plan_price, selected_plan_renewal_price,
-                    selected_plan_billing_period, ' . self::SUBSCRIPTION_COLUMNS . '
+                    selected_plan_renewal_base_price, selected_plan_billing_period, ' . self::SUBSCRIPTION_COLUMNS . '
              FROM showrooms
              WHERE subscription_midtrans_order_id = :order_id
              AND deleted_at IS NULL
@@ -659,6 +664,10 @@ class ShowroomRepository
      * ShowroomService::planPricesFor(). Urutan SET ini penting: MySQL
      * mengevaluasi SET dari kiri ke kanan, jadi selected_plan_price harus
      * dibaca dari selected_plan_renewal_price SEBELUM kolom itu dikosongkan.
+     *
+     * $data['next_plan_price'] (opsional): tagihan siklus berikutnya untuk
+     * showroom promo yang perpanjangannya didiskon (PromoRenewalPricing);
+     * mengalahkan kedua kolom di atas.
      */
     public function updateSubscriptionConfirmation(int $id, array $data): void
     {
@@ -668,7 +677,7 @@ class ShowroomRepository
                  subscription_confirmed_at = :subscription_confirmed_at,
                  subscription_confirmed_by = :subscription_confirmed_by,
                  subscription_next_due_at = :subscription_next_due_at,
-                 selected_plan_price = COALESCE(selected_plan_renewal_price, selected_plan_price),
+                 selected_plan_price = COALESCE(:next_plan_price, selected_plan_renewal_price, selected_plan_price),
                  selected_plan_renewal_price = NULL,
                  updated_at = :updated_at
              WHERE id = :id
@@ -680,8 +689,89 @@ class ShowroomRepository
             'subscription_confirmed_at' => $data['subscription_confirmed_at'],
             'subscription_confirmed_by' => $data['subscription_confirmed_by'],
             'subscription_next_due_at' => $data['subscription_next_due_at'],
+            'next_plan_price' => $data['next_plan_price'] ?? null,
             'updated_at' => $data['updated_at'],
         ]);
+    }
+
+    /**
+     * Jumlah showroom (belum dihapus) per paket dan periode tagihan yang
+     * dipilihnya, untuk "Dipakai N showroom" di Master Harga.
+     *
+     * @return list<array{plan_name: string, billing_period: string|null, showroom_count: int}>
+     */
+    public function countByPlan(): array
+    {
+        $stmt = $this->pdo->query(
+            'SELECT selected_plan_name AS plan_name, selected_plan_billing_period AS billing_period, COUNT(*) AS showroom_count
+             FROM showrooms
+             WHERE deleted_at IS NULL
+             AND selected_plan_name IS NOT NULL
+             AND selected_plan_name <> \'\'
+             GROUP BY selected_plan_name, selected_plan_billing_period'
+        );
+
+        return array_map(static function (array $row): array {
+            return [
+                'plan_name' => (string) $row['plan_name'],
+                'billing_period' => $row['billing_period'] !== null ? (string) $row['billing_period'] : null,
+                'showroom_count' => (int) $row['showroom_count'],
+            ];
+        }, $stmt->fetchAll());
+    }
+
+    /**
+     * Showroom promo masa pertama yang sudah melewati pembayaran pertamanya
+     * dan tagihan berikutnya belum mulai dibayar: selected_plan_price-nya
+     * adalah tagihan perpanjangan berikutnya, yang mengikuti diskon
+     * perpanjangan terbaru di Master Harga (PromoRenewalPricing). Yang sedang
+     * diperiksa Admin atau punya Virtual Account/QRIS yang masih bisa dibayar
+     * tidak ikut: tagihannya sudah dibuat.
+     */
+    public function findPromoRenewalsAwaitingBill(string $now): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id, selected_plan_name, selected_plan_price, selected_plan_renewal_price,
+                    selected_plan_renewal_base_price, selected_plan_billing_period
+             FROM showrooms
+             WHERE deleted_at IS NULL
+             AND selected_plan_renewal_base_price IS NOT NULL
+             AND selected_plan_renewal_price IS NULL
+             AND (subscription_payment_status IS NULL OR subscription_payment_status <> \'pending_verification\')
+             AND NOT (subscription_midtrans_order_id IS NOT NULL
+                      AND subscription_midtrans_paid_at IS NULL
+                      AND subscription_midtrans_expires_at IS NOT NULL
+                      AND subscription_midtrans_expires_at > :now)'
+        );
+        $stmt->execute(['now' => $now]);
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Mengganti tagihan perpanjangan berikutnya showroom promo -- hanya
+     * selama syarat findPromoRenewalsAwaitingBill() masih berlaku, supaya
+     * tagihan yang baru saja mulai dibayar tidak ikut berubah.
+     */
+    public function updatePromoRenewalPrice(int $id, float $price, string $now): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE showrooms
+             SET selected_plan_price = :price,
+                 updated_at = :now
+             WHERE id = :id
+             AND deleted_at IS NULL
+             AND selected_plan_renewal_base_price IS NOT NULL
+             AND selected_plan_renewal_price IS NULL
+             AND (subscription_payment_status IS NULL OR subscription_payment_status <> \'pending_verification\')
+             AND NOT (subscription_midtrans_order_id IS NOT NULL
+                      AND subscription_midtrans_paid_at IS NULL
+                      AND subscription_midtrans_expires_at IS NOT NULL
+                      AND subscription_midtrans_expires_at > :now_check)'
+        );
+        $stmt->execute(['id' => $id, 'price' => $price, 'now' => $now, 'now_check' => $now]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**

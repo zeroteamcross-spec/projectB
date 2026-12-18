@@ -9,11 +9,14 @@ use App\Core\Exceptions\ValidationException;
 use App\Modules\ApiVersion\Repositories\ApiVersionRepository;
 use App\Modules\ApiVersion\Services\ApiVersionService;
 use App\Modules\MasterData\Repositories\MasterDataRepository;
+use App\Modules\Showrooms\Services\PricingPlanService;
 use PDO;
 use Throwable;
 
 class MasterDataService
 {
+    private const PRICING_PLANS_KEY = 'pricing.plans';
+
     private const RELATIONAL_KEYS = [
         'users',
         'showrooms',
@@ -35,11 +38,19 @@ class MasterDataService
 
     private ApiVersionService $versions;
 
-    public function __construct(PDO $pdo, MasterDataRepository $masters, ApiVersionService $versions)
+    /**
+     * Master Harga (`pricing.plans`) dicek terhadap showroom yang memakainya
+     * sebelum disimpan, lalu tagihan perpanjangan promo disesuaikan di
+     * transaksi yang sama (PricingPlanService).
+     */
+    private ?PricingPlanService $pricingPlans;
+
+    public function __construct(PDO $pdo, MasterDataRepository $masters, ApiVersionService $versions, ?PricingPlanService $pricingPlans = null)
     {
         $this->pdo = $pdo;
         $this->masters = $masters;
         $this->versions = $versions;
+        $this->pricingPlans = $pricingPlans;
     }
 
     public function get(string $masterKey): array
@@ -58,6 +69,16 @@ class MasterDataService
         $masterKey = $this->normalizeKey($masterKey);
         $this->ensureAllowedMasterKey($masterKey);
         $bumpVersion = array_key_exists('bump_version', $payload) ? (bool) $payload['bump_version'] : true;
+        $isPricingPlans = $masterKey === self::PRICING_PLANS_KEY && $this->pricingPlans !== null;
+
+        if ($isPricingPlans) {
+            $stored = $this->masters->findByKey($masterKey);
+            $current = $stored ? json_decode((string) $stored['data_json'], true) : [];
+            $this->pricingPlans->validateSave(
+                is_array($payload['data'] ?? null) ? $payload['data'] : [],
+                is_array($current) ? $current : []
+            );
+        }
 
         try {
             $this->pdo->beginTransaction();
@@ -69,6 +90,10 @@ class MasterDataService
                 $this->masters->update((int) $existing['id'], $payload['data'], $apiVersionId ? (int) $apiVersionId : null);
             } else {
                 $this->masters->create($masterKey, $payload['data'], $apiVersionId ? (int) $apiVersionId : null);
+            }
+
+            if ($isPricingPlans) {
+                $this->pricingPlans->syncPromoRenewals(is_array($payload['data'] ?? null) ? $payload['data'] : []);
             }
 
             $this->pdo->commit();

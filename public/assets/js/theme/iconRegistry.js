@@ -65,6 +65,7 @@ const ICONS = {
   message: "fa-solid fa-message",
   clock: "fa-solid fa-clock",
   history: "fa-solid fa-clock-rotate-left",
+  refresh: "fa-solid fa-arrows-rotate",
   map: "fa-solid fa-map",
   globe: "fa-solid fa-globe",
   link: "fa-solid fa-link",

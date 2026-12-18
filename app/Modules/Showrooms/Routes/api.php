@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Core\Router;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
+use App\Modules\Showrooms\Controllers\PricingPlanController;
 use App\Modules\Showrooms\Controllers\ShowroomAddonController;
 use App\Modules\Showrooms\Controllers\ShowroomController;
 use App\Modules\Showrooms\Controllers\ShowroomCronController;
@@ -57,6 +58,10 @@ return static function (Router $router): void {
         $router->post('/addon-payments/{payment_id}/confirm', [ShowroomAddonController::class, 'confirm']);
         $router->post('/addon-payments/{payment_id}/reject', [ShowroomAddonController::class, 'reject']);
         $router->get('/addon-payments/{payment_id}/proof', [ShowroomAddonController::class, 'proof']);
+
+        // Master Harga: jumlah showroom per paket dan durasi (Admin). Sebelum
+        // rute "/{id}" supaya "plan-usage" tidak dibaca sebagai id showroom.
+        $router->get('/plan-usage', [PricingPlanController::class, 'usage']);
 
         // Fitur multi-cabang: daftar & tambah cabang, lalu satu set endpoint
         // per cabang tertentu (".../{id}/mine/...", bukan "/{id}/..." polos)

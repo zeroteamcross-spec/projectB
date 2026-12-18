@@ -90,6 +90,15 @@ export const showroomsResource = {
     return response.data?.showrooms ?? [];
   },
 
+  /**
+   * Admin, Master Harga: jumlah showroom per paket dan per durasi, lihat
+   * PricingPlanService::usage().
+   */
+  async planUsage(options = {}) {
+    const response = await apiClient.get("/showrooms/plan-usage", options);
+    return response.data?.plans ?? [];
+  },
+
   /** Transfer manual dipilih: arahan transfer (rekening + total) dikirim ke email pemilik. */
   async sendSubscriptionManualInstructions(options = {}) {
     const response = await apiClient.post("/showrooms/me/subscription/manual/instructions", {}, options);

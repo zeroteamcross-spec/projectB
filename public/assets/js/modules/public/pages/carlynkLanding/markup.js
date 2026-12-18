@@ -16,7 +16,7 @@ import { KONTEN } from "./content.js";
 import { formatCurrency } from "../../../../utils/formatCurrency.js";
 import { firstPaymentNote, planPriceView } from "../../../../utils/planPrice.js";
 import { registrationPackageUrl } from "../../services/subscriptionPricing.js";
-import { billingOptionLabel, planBillingOptions } from "../../../../utils/planBillingOptions.js";
+import { billingOptionLabel, featuredBillingOption, planBillingOptions, planWithBillingOption } from "../../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../../utils/planRecommendedLabel.js";
 import { menuFitur } from "./menuFitur.js";
 
@@ -284,14 +284,22 @@ export function landingPricingCardsMarkup(plans, rute, { loading = false, error 
     ? plans.map((plan) => {
         const recommended = Boolean(plan.is_recommended);
         const signupUrl = registrationPackageUrl(rute.daftar, plan);
+        // Harga besar: durasi unggulan Master Harga (bawaan: durasi utama).
+        const featured = featuredBillingOption(plan);
+        const shown = planWithBillingOption(plan, featured);
+        const tags = [
+          recommended ? `<span class="ck-harga__rekomendasi">${teks(recommendedLabel(plan, "Paling diminati"))}</span>` : "",
+          plan.badge ? `<span class="ck-harga__badge">${teks(plan.badge)}</span>` : "",
+        ].filter(Boolean).join("");
         return `<article class="ck-harga__kartu${recommended ? " ck-harga__kartu--utama" : ""}">
-          ${recommended ? `<span class="ck-harga__rekomendasi">${teks(recommendedLabel(plan, "Paling diminati"))}</span>` : ""}
+          ${tags ? `<div class="ck-harga__tanda">${tags}</div>` : ""}
           <h3>${teks(plan.name)}</h3>
-          ${originalPriceMarkup(plan)}
-          <p class="ck-harga__nominal">${teks(formatCurrency(plan.price))}</p>
-          <p class="ck-harga__periode">${teks(plan.billing_period || "per bulan")}</p>
-          ${firstPaymentMarkup(plan)}
-          ${otherDurationsMarkup(plan)}
+          ${plan.description ? `<p class="ck-harga__keterangan">${teks(plan.description)}</p>` : ""}
+          ${originalPriceMarkup(shown)}
+          <p class="ck-harga__nominal">${teks(formatCurrency(shown.price))}</p>
+          <p class="ck-harga__periode">${teks(shown.billing_period || "per bulan")}${featured.badge ? ` <span class="ck-harga__badge-durasi">${teks(featured.badge)}</span>` : ""}</p>
+          ${firstPaymentMarkup(shown)}
+          ${otherDurationsMarkup(plan, featured)}
           ${Array.isArray(plan.features) && plan.features.length
             ? `<ul>${plan.features.map((feature) => `<li>${teks(feature)}</li>`).join("")}</ul>`
             : '<p class="ck-harga__kosong">Fitur paket dapat dilihat saat pendaftaran.</p>'}
@@ -312,13 +320,13 @@ function originalPriceMarkup(plan) {
 }
 
 /** "Tersedia juga: Tahunan Rp 1.500.000 · ..." untuk paket dengan pilihan durasi lain; dipilih saat mendaftar. */
-function otherDurationsMarkup(plan) {
-  const others = planBillingOptions(plan).slice(1);
+function otherDurationsMarkup(plan, featured = planBillingOptions(plan)[0]) {
+  const others = planBillingOptions(plan).filter((option) => option.months !== featured?.months);
   if (!others.length) {
     return "";
   }
   const items = others
-    .map((option) => `<span><strong>${teks(billingOptionLabel(option))}</strong> ${teks(formatCurrency(option.price))}</span>`)
+    .map((option) => `<span><strong>${teks(billingOptionLabel(option))}</strong> ${teks(formatCurrency(option.price))}${option.badge ? ` <span class="ck-harga__badge-durasi">${teks(option.badge)}</span>` : ""}</span>`)
     .join('<span aria-hidden="true"> · </span>');
   return `<p class="ck-harga__durasi">Tersedia juga: ${items}</p>`;
 }

@@ -8,8 +8,13 @@ import { AdminMasterPricingCard } from "./adminMasterPricingCard.js";
 /**
  * Daftar paket Master Harga sebagai kisi kartu, bukan tabel: paket jarang
  * lebih dari belasan, dan kartu memperlihatkan paket seperti yang dilihat
- * showroom. Pencarian/status (`toolbar`) duduk di kepala daftar. Navigasi
- * halaman baru muncul kalau paketnya memang lebih dari satu halaman.
+ * showroom. Pencarian (`toolbar`) duduk di kepala daftar, tab Semua/Aktif/
+ * Nonaktif/Dipakai showroom (`tabs`) di bawahnya. Navigasi halaman baru
+ * muncul kalau paketnya memang lebih dari satu halaman.
+ *
+ * `usage`: { plans: [{ plan_name, showroom_count, billing_periods }],
+ * load_failed } dari GET /api/showrooms/plan-usage, untuk "Dipakai N
+ * showroom" di tiap kartu.
  */
 export function AdminMasterPricingList({
   loading = false,
@@ -18,6 +23,10 @@ export function AdminMasterPricingList({
   perPage = 10,
   totalItems = 0,
   totalPlans = totalItems,
+  usage = null,
+  reloading = false,
+  onReload = null,
+  tabs = null,
   toolbar = null,
   onEdit = null,
   onToggleStatus = null,
@@ -38,20 +47,41 @@ export function AdminMasterPricingList({
   icon.append(createIcon("tags", { className: "h-4 w-4" }));
   const copy = document.createElement("div");
   copy.className = "grid min-w-0 gap-0.5";
-  copy.append(
-    textNode("h2", "text-base font-black text-gray-950", "Daftar paket"),
-    textNode("p", "text-xs text-gray-500", loading
-      ? "Memuat paket..."
-      : totalItems === totalPlans
-      ? `${totalPlans} paket`
-      : `${totalItems} dari ${totalPlans} paket cocok dengan pencarian`),
-  );
+  const shown = Math.min(plans.length, totalItems);
+  const summary = textNode("p", "text-xs text-gray-500", loading
+    ? "Memuat paket..."
+    : `Menampilkan ${shown} dari ${totalPlans} paket`);
+  summary.id = "admstpr_plan_count_text";
+  summary.setAttribute("aria-live", "polite");
+  copy.append(textNode("h2", "text-base font-black text-gray-950", "Daftar paket"), summary);
   title.append(icon, copy);
+  if (onReload) {
+    const reload = Button({
+      label: reloading ? "Memuat..." : "Muat ulang",
+      variant: "secondary",
+      disabled: reloading || loading,
+      onClick: () => onReload(),
+    });
+    reload.id = "admstpr_reload_button";
+    reload.type = "button";
+    reload.title = "Muat ulang paket dan jumlah showroom yang memakainya";
+    reload.classList.add("!min-h-8", "!px-3", "!text-[11px]", "ml-auto", "xl:ml-0");
+    reload.prepend(createIcon("refresh", { className: "h-3.5 w-3.5" }));
+    title.append(reload);
+  }
   head.append(title);
   if (toolbar) {
     head.append(toolbar);
   }
   section.append(head);
+  if (tabs) {
+    section.append(tabs);
+  }
+  if (usage?.load_failed && !loading) {
+    const notice = textNode("p", "rounded-xl bg-[#fff7e8] px-3 py-2 text-[11px] font-semibold text-[#8a5a00]", "Jumlah showroom yang memakai tiap paket gagal dimuat. Paket yang masih dipakai tetap tidak bisa dihapus; tekan Muat ulang untuk mencoba lagi.");
+    notice.id = "admstpr_usage_failed_text";
+    section.append(notice);
+  }
 
   const grid = document.createElement("div");
   grid.id = "admstpr_plan_cards_section";
@@ -67,7 +97,7 @@ export function AdminMasterPricingList({
 
   if (!plans.length) {
     section.append(EmptyState(totalPlans
-      ? { title: "Tidak ada paket yang cocok", description: "Ubah kata pencarian atau status untuk melihat paket lain." }
+      ? { title: "Tidak ada paket yang cocok", description: "Ubah kata pencarian atau pilih tab lain untuk melihat paket lain." }
       : { title: "Paket harga belum tersedia", description: "Tambahkan paket pertama supaya showroom bisa memilihnya saat mendaftar." }));
     return section;
   }
@@ -75,6 +105,7 @@ export function AdminMasterPricingList({
   plans.forEach((plan) => {
     grid.append(AdminMasterPricingCard({
       plan,
+      usage: usage && !usage.load_failed ? planUsage(usage, plan.name) : null,
       id: `admstpr_plan_card_section_${plan.id}`,
       actions: actionGroup({ plan, onEdit, onToggleStatus, onDelete }),
     }));
@@ -141,6 +172,14 @@ function actionGroup({ plan, onEdit, onToggleStatus, onDelete }) {
 
   actions.append(edit, side);
   return actions;
+}
+
+function planUsage(usage, planName) {
+  const found = (usage?.plans ?? []).find((item) => item.plan_name === planName);
+  return {
+    showroom_count: Number(found?.showroom_count) || 0,
+    billing_periods: Array.isArray(found?.billing_periods) ? found.billing_periods : [],
+  };
 }
 
 function textNode(tagName, className, text) {

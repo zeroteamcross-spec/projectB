@@ -406,6 +406,14 @@ export const adminRoutes = [
           loader: ({ signal }) => adminMasterService.getPricingMaster({ signal }).catch(() => adminMasterService.normalizePricingMaster(null)),
         },
         {
+          // "Dipakai N showroom" per paket dan durasi. Gagal dimuat tidak
+          // menahan halaman: server tetap menolak menghapus paket yang dipakai.
+          key: "pricingUsage",
+          loader: ({ signal }) => showroomsResource.planUsage({ signal })
+            .then((plans) => ({ plans }))
+            .catch(() => ({ plans: [], load_failed: true })),
+        },
+        {
           // Belum pernah disimpan (404) = belum ada pilihan. Gagal lain
           // ditandai, supaya halaman tidak menimpa pilihan yang sudah ada.
           key: "pricingAddons",

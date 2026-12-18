@@ -22,7 +22,7 @@ import { registrationEmailService } from "../../auth/services/registrationEmailS
 import { subscriptionMidtransMethod, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/subscriptionPricing.js";
-import { billingOptionLabel, findPlanBillingOption, monthlyEquivalent, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
+import { billingOptionLabel, featuredBillingOption, findPlanBillingOption, monthlyEquivalent, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
 import { planPriceView } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { billingCycleMonths } from "../../../utils/billingCycle.js";
@@ -895,7 +895,8 @@ function plansStep(state, actions, context) {
  */
 function planOfferCard(plan, state, actions, context, { onChoose = null, chooseLabel = "", isCurrent = false } = {}) {
   const options = planBillingOptions(plan);
-  const main = options[0];
+  // Harga besar: durasi unggulan Master Harga (bawaan: durasi utama).
+  const main = featuredBillingOption(plan);
   const mainPlan = planWithBillingOption(plan, main);
   const isSelected = state.selectedPlanId === plan.id;
 
@@ -919,17 +920,26 @@ function planOfferCard(plan, state, actions, context, { onChoose = null, chooseL
   const name = document.createElement("h3");
   name.className = "text-base font-black text-gray-950";
   name.textContent = plan.name;
+  const nameRow = document.createElement("div");
+  nameRow.className = "flex flex-wrap items-center gap-2";
+  nameRow.append(name);
+  if (plan.badge) {
+    nameRow.append(planBadgePill(plan.badge));
+  }
   if (isCurrent) {
-    const nameRow = document.createElement("div");
-    nameRow.className = "flex flex-wrap items-center gap-2";
     const pill = document.createElement("span");
     pill.className = "rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--pb-brand-secondary)]";
     pill.textContent = "Paket Anda sekarang";
-    nameRow.append(name, pill);
-    card.append(nameRow, ...priceBlock(mainPlan, main));
-  } else {
-    card.append(name, ...priceBlock(mainPlan, main));
+    nameRow.append(pill);
   }
+  card.append(nameRow);
+  if (plan.description) {
+    const description = document.createElement("p");
+    description.className = "-mt-1 text-xs leading-5 text-gray-600";
+    description.textContent = plan.description;
+    card.append(description);
+  }
+  card.append(...priceBlock(mainPlan, main));
 
   if (options.length > 1) {
     const others = document.createElement("div");
@@ -943,8 +953,11 @@ function planOfferCard(plan, state, actions, context, { onChoose = null, chooseL
       const item = document.createElement("li");
       item.className = "flex flex-wrap items-baseline justify-between gap-2";
       const label = document.createElement("span");
-      label.className = "font-semibold";
+      label.className = "flex flex-wrap items-center gap-1.5 font-semibold";
       label.textContent = billingOptionLabel(option);
+      if (option.badge) {
+        label.append(durationBadge(option.badge));
+      }
       const price = document.createElement("span");
       price.className = "font-black text-gray-900";
       price.textContent = `${formatCurrency(option.price)}${option.billing_period ? ` ${option.billing_period}` : ""}`;
@@ -983,6 +996,22 @@ function planOfferCard(plan, state, actions, context, { onChoose = null, chooseL
   card.append(choose);
 
   return card;
+}
+
+/** Badge paket Master Harga, di samping nama paket. */
+function planBadgePill(text) {
+  const pill = document.createElement("span");
+  pill.className = "rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--pb-brand-secondary)]";
+  pill.textContent = text;
+  return pill;
+}
+
+/** Badge satu durasi (mis. "Hemat 10%"). */
+function durationBadge(text) {
+  const badge = document.createElement("span");
+  badge.className = "w-fit rounded-full bg-[#fbe9d6] px-2 py-0.5 text-[10px] font-black text-[#8a4210]";
+  badge.textContent = text;
+  return badge;
 }
 
 /** Harga dicoret + hemat, harga dibayar dengan periodenya, perkiraan per bulan, catatan promo. */
@@ -1104,7 +1133,7 @@ function registerStep(state, actions, context) {
 function planSummaryCard(state, actions, context) {
   const plan = selectedPlan(state);
   const options = planBillingOptions(plan);
-  const chosen = selectedBillingOption(state) ?? options[0];
+  const chosen = selectedBillingOption(state) ?? featuredBillingOption(plan);
   const chosenPlan = planWithBillingOption(plan, chosen);
 
   const card = document.createElement("aside");
@@ -1128,13 +1157,25 @@ function planSummaryCard(state, actions, context) {
     pill.textContent = recommendedLabel(plan, "Paling diminati");
     nameRow.append(pill);
   }
+  if (plan.badge) {
+    const badge = planBadgePill(plan.badge);
+    badge.className = "rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-extrabold text-white";
+    nameRow.append(badge);
+  }
+  const headExtras = [];
+  if (plan.description) {
+    const description = document.createElement("p");
+    description.className = "text-xs leading-5 text-white/80";
+    description.textContent = plan.description;
+    headExtras.push(description);
+  }
   const change = document.createElement("button");
   change.type = "button";
   change.id = "shr_register_change_plan_button";
   change.className = "inline-flex w-fit items-center gap-1.5 rounded-full border border-white/40 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
   change.append(createIcon("arrowLeft", { className: "block h-3.5 w-3.5 leading-none" }), document.createTextNode("Ganti paket"));
   change.addEventListener("click", () => actions.changePlan(context));
-  head.append(eyebrow, nameRow, change);
+  head.append(eyebrow, nameRow, ...headExtras, change);
 
   const body = document.createElement("div");
   body.className = "grid gap-4 p-5";
@@ -1245,7 +1286,11 @@ function billingOptionCard(option, index, plan, checked, onSelect) {
   period.className = "text-[10px] font-bold text-gray-500";
   period.textContent = option.billing_period ?? "";
 
-  label.append(input, top, price, period);
+  label.append(input, top);
+  if (option.badge) {
+    label.append(durationBadge(option.badge));
+  }
+  label.append(price, period);
 
   const perMonth = monthlyEquivalent(option);
   if (perMonth !== null) {
@@ -3078,7 +3123,8 @@ function selectedBillingOption(state) {
   if (!plan) {
     return null;
   }
-  return findPlanBillingOption(plan, state.selectedBillingPeriod) ?? planBillingOptions(plan)[0] ?? null;
+  // Belum memilih: durasi unggulan Master Harga (bawaan: durasi utama).
+  return findPlanBillingOption(plan, state.selectedBillingPeriod) ?? featuredBillingOption(plan) ?? null;
 }
 
 /**

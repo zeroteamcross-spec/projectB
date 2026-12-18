@@ -63,6 +63,11 @@ export function ensureBillingPageStyle() {
     }
     .slrbil-pc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
     .slrbil-pc-name { font-size: 1rem; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+    .slrbil-pc-badge {
+      padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--slrs-tint); color: var(--slrs-ink);
+      font-size: 0.6875rem; line-height: 1rem; font-weight: 800;
+    }
+    .slrbil-pc-desc { margin-top: -0.25rem; font-size: 0.75rem; line-height: 1.5; color: var(--slrs-muted); overflow-wrap: anywhere; }
     .slrbil-pc-price { display: grid; gap: 0.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--slrs-line); }
     .slrbil-price-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.3rem; min-width: 0; }
     .slrbil-price-big { font-size: 1.625rem; line-height: 1.15; font-weight: 800; color: var(--slrs-ink); font-variant-numeric: tabular-nums; }
@@ -110,7 +115,11 @@ export function ensureBillingPageStyle() {
     }
     .slrbil-option.is-current { border-color: var(--slrs-c); }
     .slrbil-option-copy { display: grid; gap: 0.125rem; min-width: 0; }
-    .slrbil-option-label { font-size: 0.6875rem; font-weight: 700; color: var(--slrs-muted); }
+    .slrbil-option-label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; font-size: 0.6875rem; font-weight: 700; color: var(--slrs-muted); }
+    .slrbil-option-badge {
+      padding: 0.05rem 0.45rem; border-radius: 999px; background: #fbe9d6; color: #8a4210;
+      font-size: 0.625rem; line-height: 1rem; font-weight: 800;
+    }
     .slrbil-option-note {
       padding: 0.5rem 0.75rem; border-radius: 0.875rem; background: color-mix(in srgb, var(--pb-warning, #b45309) 8%, #ffffff);
       color: color-mix(in srgb, var(--pb-warning, #b45309) 82%, #000000); font-size: 0.6875rem; line-height: 1.5; font-weight: 600;

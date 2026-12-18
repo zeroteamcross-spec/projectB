@@ -21,6 +21,8 @@ import { AdminMasterAddonForm, AdminMasterAddonSection } from "../components/adm
 import { addonLabel, addonTypeLabel } from "../../../utils/planAddons.js";
 import { adminMasterService } from "../services/adminMasterService.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
+import { showroomsResource } from "../../../resources/showroomsResource.js";
+import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
 const MASTER_PAGES = ["brand", "sidebar", "bank", "location", "pricing", "payment"];
 
@@ -60,6 +62,7 @@ function createAdminMasterPage(pageType = "brand") {
   const state = {
     query: createMasterQuery({}, activePage),
     saving: false,
+    reloading: false,
     uploading: false,
     uploadError: "",
     error: "",
@@ -381,7 +384,28 @@ function createAdminMasterPage(pageType = "brand") {
     openEditPricing(plan, plans) {
       openPricingModal({ mode: "edit", plan, plans, actions, state });
     },
-    async savePricing(nextPlan, plans) {
+    async reloadPricing() {
+      if (state.reloading) {
+        return;
+      }
+      state.reloading = true;
+      rerender();
+      try {
+        const [master, usage] = await Promise.all([
+          adminMasterService.getPricingMaster(),
+          showroomsResource.planUsage().then((plans) => ({ plans })).catch(() => ({ plans: [], load_failed: true })),
+        ]);
+        patchPricingMaster(master);
+        patchPricingUsage(usage);
+        showToast(usage.load_failed ? "Paket dimuat ulang, tetapi jumlah showroom gagal dimuat." : "Master Harga dimuat ulang.", { type: usage.load_failed ? "warning" : "success" });
+      } catch (error) {
+        showToast(apiErrorMessage(error, "Gagal memuat ulang Master Harga."), { type: "error" });
+      } finally {
+        state.reloading = false;
+        rerender();
+      }
+    },
+    async savePricing(nextPlan, plans, { message = "Master harga berhasil disimpan." } = {}) {
       state.saving = true;
       state.error = "";
       rerender();
@@ -390,9 +414,9 @@ function createAdminMasterPage(pageType = "brand") {
         const master = await adminMasterService.savePricingMaster(nextPlans);
         patchPricingMaster(master);
         closeModal({ notify: false });
-        showToast("Master harga berhasil disimpan.", { type: "success" });
+        showToast(message, { type: "success" });
       } catch (error) {
-        state.error = error.message || "Gagal menyimpan master harga.";
+        state.error = apiErrorMessage(error, "Gagal menyimpan master harga.");
         showToast(state.error, { type: "error" });
       } finally {
         state.saving = false;
@@ -400,6 +424,27 @@ function createAdminMasterPage(pageType = "brand") {
       }
     },
     async deletePricing(plan, plans) {
+      // Showroom menyimpan nama paket, jadi paket yang masih dipakai tidak
+      // bisa dihapus (server juga menolaknya): tawarkan Nonaktifkan.
+      const used = pricingUsageFor(plan.name).showroom_count;
+      if (used > 0) {
+        const alreadyInactive = plan.status === "inactive";
+        const deactivate = await confirmDialog({
+          title: "Paket masih dipakai",
+          message: `Paket "${plan.name}" dipakai ${used} showroom, jadi tidak bisa dihapus.`,
+          description: alreadyInactive
+            ? "Paket ini sudah nonaktif: tidak bisa dipilih showroom baru, dan showroom yang memakainya tetap berjalan."
+            : "Nonaktifkan paket ini supaya tidak bisa dipilih showroom baru. Showroom yang sudah memakainya tetap berjalan dan tagihannya tidak berubah.",
+          confirmLabel: alreadyInactive ? "Mengerti" : "Nonaktifkan",
+          cancelLabel: alreadyInactive ? "Tutup" : "Batal",
+          tone: "info",
+          key: `admstpr-used-plan-${plan.id}`,
+        });
+        if (deactivate && !alreadyInactive) {
+          await actions.savePricing({ ...plan, status: "inactive" }, plans, { message: `Paket "${plan.name}" dinonaktifkan.` });
+        }
+        return;
+      }
       const confirmed = await confirmDialog({
         title: "Hapus paket harga",
         message: "Yakin mau hapus paket harga ini?",
@@ -417,7 +462,7 @@ function createAdminMasterPage(pageType = "brand") {
         closeModal({ notify: false });
         showToast("Master harga berhasil dihapus.", { type: "success" });
       } catch (error) {
-        state.error = error.message || "Gagal menghapus master harga.";
+        state.error = apiErrorMessage(error, "Gagal menghapus master harga.");
         showToast(state.error, { type: "error" });
       } finally {
         state.saving = false;
@@ -653,6 +698,7 @@ function render(root, context, state, actions, activePage = "brand") {
       state,
       actions,
       plans,
+      usage: pricingUsage(),
       destination,
       loading: !pricingHydratedAt && !hasPricingSource,
       addons: addonsMaster.data.addons ?? [],
@@ -696,10 +742,21 @@ function renderPaymentPage({ destination, saving, onSave }) {
   return [subscriptionPaymentModeCard({ destination, saving, onSave })];
 }
 
-function renderPricingPage({ state, actions, plans, destination, loading, addons = [], addonsLoading = false, addonsLoadFailed = false }) {
+function renderPricingPage({ state, actions, plans, usage, destination, loading, addons = [], addonsLoading = false, addonsLoadFailed = false }) {
   const filters = { ...state.query };
-  const filteredPlans = adminMasterService.filterPlans(plans, filters);
+  const isUsed = (plan) => pricingUsageFor(plan.name, usage).showroom_count > 0;
+  // Tab "Dipakai showroom" memakai status=used; tab lain status paket.
+  const tab = PRICING_TABS.some(([value]) => value === filters.status) ? filters.status : "";
+  const filteredPlans = tab === "used"
+    ? adminMasterService.filterPlans(plans, { ...filters, status: "" }).filter(isUsed)
+    : adminMasterService.filterPlans(plans, { ...filters, status: tab });
   const pagination = paginate(filteredPlans, filters);
+  const counts = {
+    "": plans.length,
+    active: plans.filter((plan) => plan.status === "active").length,
+    inactive: plans.filter((plan) => plan.status === "inactive").length,
+    used: plans.filter(isUsed).length,
+  };
 
   return [
     applyDesignHook(AdminMasterPricingList({
@@ -709,7 +766,11 @@ function renderPricingPage({ state, actions, plans, destination, loading, addons
       perPage: pagination.pageSize,
       totalItems: filteredPlans.length,
       totalPlans: plans.length,
-      toolbar: masterPricingFilterBar({ filters, onSubmit: actions.applyFilters }),
+      usage,
+      reloading: state.reloading,
+      onReload: actions.reloadPricing,
+      tabs: masterPricingTabs({ current: tab, counts, usageFailed: Boolean(usage.load_failed), onSelect: (status) => actions.applyFilters({ status }) }),
+      toolbar: masterPricingFilterBar({ filters: { ...filters, status: tab }, onSubmit: actions.applyFilters }),
       onEdit: (plan) => actions.openEditPricing(plan, plans),
       onToggleStatus: (plan) => actions.togglePricingStatus(plan, plans),
       onDelete: (plan) => actions.deletePricing(plan, plans),
@@ -1043,24 +1104,61 @@ function subscriptionPaymentModeCard({ destination, saving, onSave }) {
   return section;
 }
 
+const PRICING_TABS = [
+  ["", "Semua"],
+  ["active", "Aktif"],
+  ["inactive", "Nonaktif"],
+  ["used", "Dipakai showroom"],
+];
+
+/** Tab Master Harga dengan jumlah paketnya, seperti Master Paket appdigital. */
+function masterPricingTabs({ current = "", counts = {}, usageFailed = false, onSelect }) {
+  const nav = document.createElement("nav");
+  nav.id = "admstpr_filter_tabs_section";
+  nav.dataset.ds = "admin.master.pricing.tabs";
+  nav.className = "flex min-w-0 gap-1.5 overflow-x-auto pb-1";
+  nav.setAttribute("aria-label", "Saring paket");
+
+  PRICING_TABS.forEach(([value, label]) => {
+    const selected = value === current;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = `admstpr_filter_tab_${value || "all"}_button`;
+    button.className = [
+      "inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-xs font-bold transition",
+      selected
+        ? "border-[#1e81b0] bg-[#1e81b0] text-white shadow-[0_10px_24px_rgba(30,129,176,0.22)]"
+        : "border-[var(--pb-border)] bg-white text-gray-700 hover:border-[#1e81b0] hover:text-[#1e81b0]",
+    ].join(" ");
+    button.setAttribute("aria-pressed", selected ? "true" : "false");
+    const count = document.createElement("span");
+    count.className = `rounded-full px-1.5 py-0.5 text-[10px] font-black ${selected ? "bg-white/20 text-white" : "bg-[#eef3f6] text-gray-600"}`;
+    count.textContent = value === "used" && usageFailed ? "?" : String(counts[value] ?? 0);
+    button.append(document.createTextNode(label), count);
+    if (value === "used" && usageFailed) {
+      button.title = "Jumlah showroom gagal dimuat. Tekan Muat ulang.";
+    }
+    button.addEventListener("click", () => {
+      if (!selected) {
+        onSelect?.(value);
+      }
+    });
+    nav.append(button);
+  });
+  return nav;
+}
+
 function masterPricingFilterBar({ filters, onSubmit }) {
   const form = document.createElement("form");
   form.id = "admstpr_filter_form_section";
   form.dataset.ds = "admin.master.pricing.filters";
-  form.className = "grid w-full grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_150px_auto_auto] xl:w-auto xl:min-w-[600px]";
+  form.className = "grid w-full grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] xl:w-auto xl:min-w-[520px]";
   form.setAttribute("role", "search");
 
-  const keyword = inputField("admstpr_keyword_input", filters.keyword ?? "", "Cari nama paket atau isi paket");
+  const keyword = inputField("admstpr_keyword_input", filters.keyword ?? "", "Cari nama, keterangan, atau isi paket");
   keyword.type = "search";
   keyword.setAttribute("aria-label", "Cari paket");
   keyword.classList.add("col-span-2", "sm:col-span-1");
-  const status = selectField("admstpr_status_input", filters.status ?? "", [
-    ["", "Semua status"],
-    ["active", "Aktif"],
-    ["inactive", "Nonaktif"],
-  ]);
-  status.setAttribute("aria-label", "Status paket");
-  status.classList.add("col-span-2", "sm:col-span-1");
 
   const submit = Button({ label: "Terapkan", variant: "primary" });
   submit.id = "admstpr_apply_filter_button";
@@ -1070,10 +1168,11 @@ function masterPricingFilterBar({ filters, onSubmit }) {
   reset.id = "admstpr_reset_filter_button";
   reset.type = "button";
 
-  form.append(keyword, status, submit, reset);
+  form.append(keyword, submit, reset);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    onSubmit?.({ keyword: keyword.value.trim(), status: status.value });
+    // Tab yang sedang dipilih tetap.
+    onSubmit?.({ keyword: keyword.value.trim(), status: filters.status ?? "" });
   });
   return form;
 }
@@ -1274,6 +1373,8 @@ function openPricingModal({ mode, plan, plans, actions, state }) {
   const isi = applyDesignHook(AdminMasterPricingForm({
     plan,
     mode,
+    plans,
+    usage: plan ? pricingUsageFor(plan.name) : null,
     saving: state.saving,
     onSubmit: (nextPlan) => actions.savePricing(nextPlan, plans),
     onDelete: (targetPlan) => actions.deletePricing(targetPlan, plans),
@@ -1510,6 +1611,37 @@ function patchPricingMaster(master) {
     data: master,
     hydratedAt: Date.now(),
   }, "admin-master:pricing-snapshot-synced");
+}
+
+function patchPricingUsage(usage) {
+  appStore.patchState("working.adminMaster.pricingUsage", {
+    data: usage,
+    hydratedAt: Date.now(),
+  }, "admin-master:pricing-usage-reloaded");
+}
+
+/** Jumlah showroom per paket ({ plans, load_failed }) dari preload halaman. */
+function pricingUsage() {
+  const data = appStore.get("working.adminMaster.pricingUsage.data", null);
+  return {
+    plans: Array.isArray(data?.plans) ? data.plans : [],
+    load_failed: Boolean(data?.load_failed),
+    loaded: Boolean(data),
+  };
+}
+
+/**
+ * Pemakaian satu paket: { showroom_count, billing_periods: [{ months,
+ * billing_period, showroom_count }] }. Nama paket dicocokkan persis, sama
+ * seperti showroom menyimpannya.
+ */
+function pricingUsageFor(planName, usage = pricingUsage()) {
+  const found = usage.plans.find((item) => item.plan_name === planName);
+  return {
+    showroom_count: Number(found?.showroom_count) || 0,
+    billing_periods: Array.isArray(found?.billing_periods) ? found.billing_periods : [],
+    loaded: usage.loaded && !usage.load_failed,
+  };
 }
 
 function patchPricingAddonsMaster(master) {

@@ -8,11 +8,13 @@ use App\Infrastructure\Mail\MailMessage;
 use App\Modules\Admin\Services\WebConfigService;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Email\Support\EmailLayout;
+use App\Modules\MasterData\Services\MasterDataService;
 use App\Modules\Notifications\Repositories\NotificationRepository;
 use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Services\ShowroomAddonBilling;
 use App\Modules\Showrooms\Support\AddonCatalog;
+use App\Modules\Showrooms\Support\PromoRenewalPricing;
 use Throwable;
 
 /**
@@ -50,6 +52,9 @@ class SubscriptionPaymentEmailService
     /** Add-on yang ikut tagihan paket; null = tanpa add-on (tes lama). */
     private ?ShowroomAddonRepository $addons;
 
+    /** Diskon perpanjangan promo dibaca dari Master Harga (PromoRenewalPricing). */
+    private ?MasterDataService $masterData;
+
     public function __construct(
         ShowroomRepository $showrooms,
         AuthUserRepository $users,
@@ -57,7 +62,8 @@ class SubscriptionPaymentEmailService
         EmailDispatchService $dispatcher,
         DeferredEmailQueue $queue,
         ?WebConfigService $webConfig = null,
-        ?ShowroomAddonRepository $addons = null
+        ?ShowroomAddonRepository $addons = null,
+        ?MasterDataService $masterData = null
     ) {
         $this->showrooms = $showrooms;
         $this->users = $users;
@@ -66,6 +72,7 @@ class SubscriptionPaymentEmailService
         $this->queue = $queue;
         $this->webConfig = $webConfig;
         $this->addons = $addons;
+        $this->masterData = $masterData;
     }
 
     /**
@@ -393,6 +400,22 @@ class SubscriptionPaymentEmailService
         ]);
     }
 
+    /** Paket Master Harga; kosong kalau tidak bisa dibaca (email tetap terkirim). */
+    private function pricingPlans(): array
+    {
+        if ($this->masterData === null) {
+            return [];
+        }
+
+        try {
+            $plans = $this->masterData->get('pricing.plans')['data']['plans'] ?? [];
+
+            return is_array($plans) ? array_values($plans) : [];
+        } catch (Throwable $exception) {
+            return [];
+        }
+    }
+
     /**
      * $paidPrice: jumlah yang dibayar untuk email bukti bayar. Tanpa itu,
      * "Harga" adalah tagihan siklus berjalan (selected_plan_price).
@@ -414,6 +437,9 @@ class SubscriptionPaymentEmailService
         // Sebelum lunas harganya ada di selected_plan_renewal_price; sesudah
         // lunas sudah pindah ke selected_plan_price (beda dari yang dibayar).
         $renewalPrice = $showroom['selected_plan_renewal_price'] ?? null;
+        if ($renewalPrice !== null) {
+            $renewalPrice = PromoRenewalPricing::upcomingRenewalPrice($showroom, $this->pricingPlans());
+        }
         if ($renewalPrice === null && $paidPrice !== null && abs($currentPrice - $paidPrice) >= 0.01) {
             $renewalPrice = $currentPrice;
         }

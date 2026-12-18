@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   billingOptionLabel,
+  discountedPrice,
+  featuredBillingOption,
   findPlanBillingOption,
+  mainMonthlyPrice,
   monthlyEquivalent,
   planBillingOptions,
   planWithBillingOption,
@@ -36,9 +39,56 @@ test("durations list the main one first and skip repeated or blank periods", () 
     ["/tahun", 12, false],
     ["/6 bulan", 6, false],
   ]);
-  // Harga asli yang tidak lebih tinggi dari harga bukan diskon.
-  assert.equal(options[2].original_price, null);
+  // Harga coret isian yang tidak lebih tinggi dari harga bayar diabaikan;
+  // yang dicoret harga normalnya: 6 x harga bulanan biasa durasi utama.
+  assert.equal(options[2].original_price, 2400000);
   assert.equal(options[2].discount_first_payment_only, false);
+});
+
+test("a percent duration is priced from the main monthly price", () => {
+  const percentPlan = {
+    name: "Hemat",
+    price: 300000,
+    billing_period: "/bulan",
+    billing_label: "<b>Bulanan</b>",
+    featured_billing_period: "/6 bulan",
+    additional_billing_options: [
+      { billing_period: "/6 bulan", price_mode: "percent", discount_percent: 10, badge: "Hemat 10%" },
+      { billing_period: "/tahun", price: 3000000, status: "inactive" },
+      { billing_period: "/3 bulan", price: 950000 },
+    ],
+  };
+  const options = planBillingOptions(percentPlan);
+
+  assert.equal(mainMonthlyPrice(percentPlan), 300000);
+  assert.deepEqual(options.map((option) => option.billing_period), ["/bulan", "/6 bulan", "/3 bulan"], "Inactive durations are not sold.");
+  assert.equal(options[0].label, "Bulanan", "Labels are plain text.");
+  assert.equal(options[1].price, 1620000);
+  assert.equal(options[1].original_price, 1800000);
+  assert.equal(options[1].badge, "Hemat 10%");
+  assert.equal(options[2].original_price, null, "No strike price when the duration costs more than normal.");
+  assert.equal(planBillingOptions(percentPlan, { includeInactive: true }).length, 4);
+  assert.equal(findPlanBillingOption(percentPlan, "/tahun"), null);
+  assert.equal(findPlanBillingOption(percentPlan, "/tahun", { includeInactive: true })?.status, "inactive");
+  assert.equal(featuredBillingOption(percentPlan).billing_period, "/6 bulan");
+  assert.equal(featuredBillingOption({ ...percentPlan, featured_billing_period: "/tahun" }).billing_period, "/bulan", "An inactive featured duration falls back to the main one.");
+});
+
+test("a first-period promo renews at the normal price less the renewal discount", () => {
+  const promo = findPlanBillingOption({
+    name: "Pro",
+    price: 400000,
+    billing_period: "/bulan",
+    additional_billing_options: [
+      { billing_period: "/6 bulan", price: 1200000, original_price: 2000000, discount_first_payment_only: true, renewal_discount_percent: 20 },
+    ],
+  }, "/6 bulan");
+
+  assert.equal(promo.discount_first_payment_only, true);
+  assert.equal(promo.renewal_discount_percent, 20);
+  assert.equal(promo.renewal_price, 1600000);
+  assert.equal(discountedPrice(2000000, 12.5), 1750000);
+  assert.equal(discountedPrice(2000000, 150), 0);
 });
 
 test("a plan without extra durations has exactly its main duration", () => {

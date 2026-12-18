@@ -1,4 +1,5 @@
 import { formatCurrency } from "./formatCurrency.js";
+import { discountedPrice } from "./planBillingOptions.js";
 
 /**
  * Harga paket Master Harga. `price` selalu harga yang DIBAYAR showroom --
@@ -7,7 +8,8 @@ import { formatCurrency } from "./formatCurrency.js";
  * ditampilkan dicoret di kartu harga. `discount_first_payment_only` (opsi
  * "Pembayaran pertama"): harga diskon hanya untuk pembayaran pertama showroom
  * yang belum pernah membayar paket apa pun; perpanjangannya memakai harga asli
- * (ShowroomService::planPricesFor()).
+ * dikurangi `renewal_discount_percent` (ShowroomService::planPricesFor(),
+ * PromoRenewalPricing).
  */
 
 /** Harga asli hanya berlaku kalau lebih besar dari harga yang dibayar. */
@@ -30,7 +32,8 @@ export function planPriceView(plan = {}) {
     originalPrice,
     hasDiscount,
     firstPaymentOnly,
-    renewalPrice: firstPaymentOnly ? originalPrice : price,
+    renewalDiscountPercent: firstPaymentOnly ? Math.max(0, Math.min(100, Number(plan?.renewal_discount_percent) || 0)) : 0,
+    renewalPrice: firstPaymentOnly ? discountedPrice(originalPrice, plan?.renewal_discount_percent) : price,
     // Dibulatkan ke bawah supaya "hemat" tidak pernah dilebih-lebihkan.
     discountPercent: hasDiscount ? Math.floor(((originalPrice - price) / originalPrice) * 100) : 0,
   };
@@ -61,5 +64,8 @@ export function firstPaymentNote(plan = {}, { hasPaidBefore = false } = {}) {
     return `Harga promo ${formatCurrency(view.price)} hanya untuk pembayaran pertama showroom yang belum pernah berlangganan.`;
   }
   const period = plan?.billing_period ? ` ${plan.billing_period}` : "";
-  return `Harga promo untuk pembayaran pertama. Perpanjangan ${formatCurrency(view.originalPrice)}${period}.`;
+  const discount = view.renewalDiscountPercent > 0 && view.renewalPrice < view.originalPrice
+    ? ` (diskon ${String(view.renewalDiscountPercent).replace(".", ",")}% dari ${formatCurrency(view.originalPrice)})`
+    : "";
+  return `Harga promo untuk pembayaran pertama. Perpanjangan ${formatCurrency(view.renewalPrice)}${period}${discount}.`;
 }

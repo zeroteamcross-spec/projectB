@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { adminMasterService } from "../public/assets/js/modules/admin/services/adminMasterService.js";
+import { activeSubscriptionPlans } from "../public/assets/js/modules/public/services/subscriptionPricing.js";
+import { landingPricingCardsMarkup } from "../public/assets/js/modules/public/pages/carlynkLanding/markup.js";
+
+// Master Harga ala Master Paket appdigital: kolom baru paket dan durasi.
+
+const pro = {
+  id: "p-pro",
+  name: "Pro",
+  price: 400000,
+  billing_period: "/bulan",
+  status: "active",
+  description: "  Untuk showroom yang sedang tumbuh.  ",
+  badge: "<b>Terlaris</b>",
+  display_order: "2",
+  billing_label: "Bulanan",
+  featured_billing_period: "/6 bulan",
+  additional_billing_options: [
+    { billing_period: "/6 bulan", price_mode: "percent", discount_percent: 10, badge: "Hemat 10%", label: "Setengah tahun" },
+    { billing_period: "/tahun", price: 4000000, original_price: 4800000, discount_first_payment_only: true, renewal_discount_percent: 20, status: "inactive" },
+    { billing_period: "/3 bulan", price: 1500000, original_price: 1000, discount_first_payment_only: true, renewal_discount_percent: 50 },
+  ],
+};
+
+test("saving keeps the new plan and duration fields", () => {
+  const [plan] = adminMasterService.normalizePlans([pro]);
+
+  assert.equal(plan.description, "Untuk showroom yang sedang tumbuh.");
+  assert.equal(plan.badge, "Terlaris", "Badges are plain text.");
+  assert.equal(plan.display_order, 2);
+  assert.equal(plan.billing_label, "Bulanan");
+  assert.equal(plan.featured_billing_period, "/6 bulan");
+
+  const [half, year, quarter] = plan.additional_billing_options;
+  assert.equal(half.price_mode, "percent");
+  assert.equal(half.price, 2160000, "The percent price is stored, priced from the main monthly price.");
+  assert.equal(half.original_price, null, "The automatic strike price is not stored.");
+  assert.equal(half.label, "Setengah tahun");
+  assert.equal(half.status, "active");
+
+  assert.equal(year.status, "inactive");
+  assert.equal(year.discount_first_payment_only, true);
+  assert.equal(year.renewal_discount_percent, 20);
+
+  // Harga coret isian lebih rendah dari harga diabaikan; harga normal 3 x
+  // Rp400.000 juga lebih rendah, jadi promonya tidak berlaku.
+  assert.equal(quarter.original_price, null);
+  assert.equal(quarter.discount_first_payment_only, false);
+  assert.equal(quarter.renewal_discount_percent, 0);
+});
+
+test("a featured duration that is inactive or unknown is cleared", () => {
+  const [inactive] = adminMasterService.normalizePlans([{ ...pro, featured_billing_period: "/tahun" }]);
+  const [unknown] = adminMasterService.normalizePlans([{ ...pro, featured_billing_period: "/2 tahun" }]);
+  const [main] = adminMasterService.normalizePlans([{ ...pro, featured_billing_period: "/bulan" }]);
+
+  assert.equal(inactive.featured_billing_period, "");
+  assert.equal(unknown.featured_billing_period, "");
+  assert.equal(main.featured_billing_period, "", "The main duration is the default.");
+});
+
+test("plans are ordered by display order, then saved order", () => {
+  const plans = adminMasterService.normalizePlans([
+    { name: "C", price: 3, display_order: 1 },
+    { name: "A", price: 1, display_order: 0 },
+    { name: "B", price: 2 },
+  ]);
+  assert.deepEqual(plans.map((plan) => plan.name), ["A", "B", "C"]);
+
+  const shown = activeSubscriptionPlans([
+    { name: "Mahal", price: 900000, display_order: 0 },
+    { name: "Murah", price: 100000, display_order: 0 },
+    { name: "Akhir", price: 1, display_order: 5 },
+    { name: "Lama", price: 1, status: "inactive" },
+  ]);
+  assert.deepEqual(shown.map((plan) => plan.name), ["Murah", "Mahal", "Akhir"], "Same order: cheapest first.");
+});
+
+test("at most 12 durations per plan including the main one", () => {
+  const extras = Array.from({ length: 15 }, (_, index) => ({ billing_period: `/${index + 2} bulan`, price: 1 }));
+  const [plan] = adminMasterService.normalizePlans([{ name: "Banyak", price: 1, billing_period: "/bulan", additional_billing_options: extras }]);
+  assert.equal(plan.additional_billing_options.length, 11);
+});
+
+test("landing cards show the badge, description and featured duration", () => {
+  const [plan] = adminMasterService.normalizePlans([pro]);
+  const markup = landingPricingCardsMarkup([plan], { daftar: "/daftar-showroom" });
+
+  assert.match(markup, /class="ck-harga__badge">Terlaris</);
+  assert.match(markup, /class="ck-harga__keterangan">Untuk showroom yang sedang tumbuh\.</);
+  assert.match(markup, /class="ck-harga__nominal">Rp\s?2\.160\.000</, "The featured duration is the big price.");
+  assert.match(markup, /class="ck-harga__periode">\/6 bulan <span class="ck-harga__badge-durasi">Hemat 10%<\/span>/);
+  assert.match(markup, /<strong>Bulanan<\/strong> Rp\s?400\.000/, "The main duration moves to the other durations.");
+  assert.doesNotMatch(markup, /4\.000\.000/, "Inactive durations are hidden.");
+});

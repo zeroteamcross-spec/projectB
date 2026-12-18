@@ -11,6 +11,7 @@ test("paket berdiskon: price tetap harga yang dibayar, harga asli untuk dicoret"
     originalPrice: 1000000,
     hasDiscount: true,
     firstPaymentOnly: false,
+    renewalDiscountPercent: 0,
     renewalPrice: 600000,
     discountPercent: 40,
   });
@@ -69,4 +70,10 @@ test("keterangan promo pembayaran pertama", () => {
   assert.equal(rp(firstPaymentNote(plan, { hasPaidBefore: true })), "Harga promo Rp 600.000 hanya untuk pembayaran pertama showroom yang belum pernah berlangganan.");
   assert.equal(firstPaymentNote({ ...plan, discount_first_payment_only: false }), "");
   assert.equal(firstPaymentNote({ price: 500000 }), "");
+});
+
+test("keterangan promo dengan diskon perpanjangan", () => {
+  const plan = { price: 600000, original_price: 1000000, discount_first_payment_only: true, renewal_discount_percent: 12.5, billing_period: "/6 bulan" };
+  assert.equal(planPriceView(plan).renewalPrice, 875000);
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 875.000 /6 bulan (diskon 12,5% dari Rp 1.000.000).");
 });

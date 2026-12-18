@@ -1,8 +1,13 @@
 /** Shared public-package rules for landing cards and showroom registration. */
+/**
+ * Paket aktif, diurutkan menurut "Urutan tampil" Master Harga
+ * (`display_order`, kecil dulu), lalu harga termurah untuk urutan yang sama.
+ */
 export function activeSubscriptionPlans(plans = []) {
   return (Array.isArray(plans) ? plans : [])
     .filter((plan) => (plan?.status ?? "active") === "active")
-    .sort((left, right) => Number(left?.price ?? 0) - Number(right?.price ?? 0));
+    .sort((left, right) => (Number(left?.display_order) || 0) - (Number(right?.display_order) || 0)
+      || Number(left?.price ?? 0) - Number(right?.price ?? 0));
 }
 
 export function selectedSubscriptionPlan(plans = [], requestedName = "") {

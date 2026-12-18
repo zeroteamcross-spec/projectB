@@ -76,6 +76,7 @@ $tests = [
     Tests\Unit\BillingCycleTest::class,
     Tests\Unit\PlanFirstPaymentDiscountTest::class,
     Tests\Unit\PlanBillingOptionsTest::class,
+    Tests\Unit\PricingPlanMasterTest::class,
     Tests\Unit\MarketingLimitTest::class,
     Tests\Unit\PlanCustomDomainTest::class,
     Tests\Unit\SubscriptionPaymentMethodSwitchTest::class,

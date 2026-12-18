@@ -12,10 +12,11 @@ import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/
 import { planPriceForShowroom } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { ADDON_TYPES, limitAfterPlanSwitch, limitDropSentence } from "../../../utils/planAddons.js";
-import { billingOptionLabel, findPlanBillingOption, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
+import { billingOptionLabel, featuredBillingOption, findPlanBillingOption, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
+import { activeSubscriptionPlans } from "../../public/services/subscriptionPricing.js";
 import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
@@ -498,9 +499,8 @@ function paymentForm(showroom, state, actions, destinationMaster) {
  * (ShowroomService::resolveSelectedPlan()), bukan dipercaya dari sini.
  */
 function plansSection(showroom, pricingMaster, state, actions) {
-  const plans = (pricingMaster?.data?.plans ?? [])
-    .filter((plan) => (plan?.status ?? "active") === "active")
-    .sort((a, b) => Number(a.price ?? 0) - Number(b.price ?? 0));
+  // Urutan sama dengan landing dan Daftar Showroom: urutan tampil, lalu harga.
+  const plans = activeSubscriptionPlans(pricingMaster?.data?.plans);
 
   const { card: section, body } = ShowroomSectionCard({
     id: "slrbil_plans_section",
@@ -585,19 +585,28 @@ function planChangeCard(plan, showroom, state, actions) {
   const nameRow = document.createElement("div");
   nameRow.className = "slrbil-pc-head";
   nameRow.append(textNode("h3", "slrbil-pc-name", plan.name));
+  // Badge paket Master Harga, di samping nama.
+  if (plan.badge) {
+    nameRow.append(textNode("span", "slrbil-pc-badge", plan.badge));
+  }
   if (isCurrentPlan) {
     const tag = document.createElement("span");
     tag.className = "slrbil-current-tag";
     tag.append(createIcon("circleCheck"), document.createTextNode("Paket Anda sekarang"));
     nameRow.append(tag);
   }
+  card.append(nameRow);
+  if (plan.description) {
+    card.append(textNode("p", "slrbil-pc-desc", plan.description));
+  }
 
   const price = document.createElement("div");
   price.className = "slrbil-pc-price";
-  // Harga besar: durasi yang sedang dipakai, atau durasi utama paket. Paket
-  // multi-durasi menaruh catatan promo di baris durasinya, tidak dua kali.
-  price.append(...planChoicePrice(plan, currentOption ?? options[0] ?? null, hasPaidBefore, { besar: true, catatan: options.length <= 1 }));
-  card.append(nameRow, price);
+  // Harga besar: durasi yang sedang dipakai, atau durasi unggulan paket
+  // (bawaan: durasi utama). Paket multi-durasi menaruh catatan promo di
+  // baris durasinya, tidak dua kali.
+  price.append(...planChoicePrice(plan, currentOption ?? featuredBillingOption(plan), hasPaidBefore, { besar: true, catatan: options.length <= 1 }));
+  card.append(price);
 
   const limits = document.createElement("ul");
   limits.className = "slrbil-pc-list is-limits";
@@ -644,10 +653,11 @@ function planChangeCard(plan, showroom, state, actions) {
     row.className = isCurrent ? "slrbil-option is-current" : "slrbil-option";
     const copy = document.createElement("div");
     copy.className = "slrbil-option-copy";
-    copy.append(
-      textNode("p", "slrbil-option-label", billingOptionLabel(option)),
-      ...planChoicePrice(plan, option, hasPaidBefore, { besar: false }),
-    );
+    const optionLabel = textNode("p", "slrbil-option-label", billingOptionLabel(option));
+    if (option.badge) {
+      optionLabel.append(textNode("span", "slrbil-option-badge", option.badge));
+    }
+    copy.append(optionLabel, ...planChoicePrice(plan, option, hasPaidBefore, { besar: false }));
     row.append(copy, planChoiceAction(plan, option, showroom, state, actions, isCurrent, { ringkas: true }));
     list.append(row);
   });

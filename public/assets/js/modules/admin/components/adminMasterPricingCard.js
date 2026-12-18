@@ -2,7 +2,12 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
 import { marketingLimitText } from "../../../utils/marketingLimit.js";
-import { billingOptionLabel, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
+import {
+  billingOptionLabel,
+  featuredBillingOption,
+  planBillingOptions,
+  planWithBillingOption,
+} from "../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainText, planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
 
@@ -11,10 +16,15 @@ import { customDomainText, planAllowsCustomDomain } from "../../../utils/planCus
  * showroom saat mendaftar (nama, harga, durasi lain, batas, isi paket),
  * supaya Admin langsung tahu tampilan paketnya di sisi showroom.
  *
- * Dipakai di daftar paket (dengan `actions`) dan sebagai pratinjau langsung
- * di formulir paket (tanpa `actions`).
+ * Dipakai di daftar paket (dengan `actions` dan `usage`) dan sebagai
+ * pratinjau langsung di formulir paket (tanpa keduanya). Harga besar adalah
+ * durasi unggulan; durasi nonaktif tetap terlihat di sini (redup), tetapi
+ * tidak tampil untuk showroom.
+ *
+ * `usage`: { showroom_count, billing_periods: [{ months, showroom_count }] }
+ * atau null kalau tidak diketahui.
  */
-export function AdminMasterPricingCard({ plan = {}, actions = null, id = "", designHook = "" } = {}) {
+export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null, id = "", designHook = "" } = {}) {
   const active = plan.status !== "inactive";
   const recommended = Boolean(plan.is_recommended);
 
@@ -36,45 +46,94 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, id = "", des
 
   // Nama + penanda
   const head = document.createElement("header");
-  head.className = "flex min-w-0 items-start justify-between gap-3";
-  const name = textNode("h3", `min-w-0 break-words text-base font-black leading-snug ${active ? "text-gray-950" : "text-gray-500"}`, plan.name || "Paket tanpa nama");
+  // Banyak penanda (Rekomendasi, badge, status): penanda turun ke baris
+  // berikutnya, nama paket tidak ikut terjepit.
+  head.className = "flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2";
+  const name = textNode("h3", `min-w-[7rem] flex-1 break-words text-base font-black leading-snug ${active ? "text-gray-950" : "text-gray-500"}`, plan.name || "Paket tanpa nama");
   const tags = document.createElement("div");
   tags.className = "flex shrink-0 flex-wrap justify-end gap-1.5";
   if (recommended) {
     tags.append(pill(recommendedLabel(plan, "Rekomendasi"), "star", "bg-[#fbf1dc] text-[#8a6418]"));
   }
+  // Badge paket sendiri, di samping label Rekomendasi.
+  if (plan.badge) {
+    tags.append(pill(plan.badge, "bookmark", "bg-[#e7f3f8] text-[#16688f]"));
+  }
   tags.append(active
     ? pill("Aktif", "circleCheck", "bg-emerald-50 text-emerald-700")
     : pill("Nonaktif", "eyeSlash", "bg-gray-200/70 text-gray-600"));
   head.append(name, tags);
+  body.append(head);
 
-  // Harga utama
+  if (plan.description) {
+    body.append(textNode("p", "-mt-2 break-words text-xs leading-5 text-gray-600", plan.description));
+  }
+
+  if (usage) {
+    const count = usage.showroom_count;
+    const used = textNode(
+      "p",
+      `-mt-1 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold ${count ? "bg-[#eef4ff] text-[#2952a3]" : "bg-gray-100 text-gray-500"}`,
+      "",
+    );
+    used.id = `${id || "admstpr_plan_card"}_usage_text`;
+    used.append(createIcon("showroom", { className: "text-[10px]" }), document.createTextNode(count ? `Dipakai ${count} showroom` : "Belum dipakai showroom"));
+    body.append(used);
+  }
+
+  // Harga besar: durasi unggulan (bawaan: durasi utama).
+  const featured = featuredBillingOption(plan);
+  const featuredPlan = planWithBillingOption(plan, featured);
   const price = document.createElement("div");
   price.className = "grid gap-1";
-  price.append(priceLine(plan, { besar: true, active }));
-  [PlanOriginalPrice(plan), PlanFirstPaymentNote(plan)].filter(Boolean).forEach((node) => price.append(node));
+  if (featured.label || featured.badge) {
+    const caption = document.createElement("p");
+    caption.className = "flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-gray-600";
+    caption.append(document.createTextNode(billingOptionLabel(featured)));
+    if (featured.badge) {
+      caption.append(optionBadge(featured.badge));
+    }
+    price.append(caption);
+  }
+  price.append(priceLine(featuredPlan, { besar: true, active }));
+  [PlanOriginalPrice(featuredPlan), PlanFirstPaymentNote(featuredPlan)].filter(Boolean).forEach((node) => price.append(node));
+  body.append(price);
 
-  body.append(head, price);
-
-  // Durasi lain, masing-masing dengan harganya sendiri
-  const others = planBillingOptions(plan).filter((option) => !option.is_main);
+  // Durasi lain, masing-masing dengan harganya sendiri. Nonaktif = redup.
+  const others = planBillingOptions(plan, { includeInactive: true }).filter((option) => option.months !== featured.months);
   if (others.length) {
     const list = document.createElement("div");
     list.className = "grid gap-1.5 rounded-2xl bg-[#f5f8fa] p-3";
     list.append(textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", "Pilihan durasi lain"));
     others.forEach((option) => {
       const optionPlan = planWithBillingOption(plan, option);
+      const optionActive = active && option.status === "active";
       const row = document.createElement("div");
-      row.className = "flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5";
-      row.append(
-        textNode("span", "text-xs font-semibold text-gray-600", billingOptionLabel(option)),
-        priceLine(optionPlan, { besar: false, active }),
-      );
+      row.className = `flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 ${option.status === "active" ? "" : "opacity-60"}`;
+      const label = document.createElement("span");
+      label.className = "flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-gray-600";
+      label.append(document.createTextNode(billingOptionLabel(option)));
+      if (option.badge) {
+        label.append(optionBadge(option.badge));
+      }
+      if (option.status !== "active") {
+        label.append(textNode("span", "rounded-full bg-gray-200 px-1.5 py-0.5 text-[9px] font-black text-gray-600", "Nonaktif"));
+      }
+      const usedHere = usageForMonths(usage, option.months);
+      if (usedHere) {
+        label.append(textNode("span", "text-[10px] font-semibold text-[#2952a3]", `· ${usedHere} showroom`));
+      }
+      row.append(label, priceLine(optionPlan, { besar: false, active: optionActive }));
       list.append(row);
       const original = PlanOriginalPrice(optionPlan);
       if (original) {
         original.classList.add("justify-end");
         list.append(original);
+      }
+      const note = PlanFirstPaymentNote(optionPlan);
+      if (note) {
+        note.classList.add("text-right");
+        list.append(note);
       }
     });
     body.append(list);
@@ -153,6 +212,15 @@ function priceLine(plan, { besar, active }) {
     line.append(textNode("span", besar ? "text-xs font-semibold text-gray-500" : "text-[11px] font-semibold text-gray-500", plan.billing_period));
   }
   return line;
+}
+
+function optionBadge(text) {
+  return textNode("span", "rounded-full bg-[#fff1e6] px-1.5 py-0.5 text-[9px] font-black text-[#a14a0b]", text);
+}
+
+function usageForMonths(usage, months) {
+  const found = (usage?.billing_periods ?? []).find((item) => Number(item.months) === months);
+  return Number(found?.showroom_count) || 0;
 }
 
 function limitBox(icon, label, value) {
