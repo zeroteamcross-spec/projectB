@@ -5,21 +5,26 @@ import { buyerDesignShowroomSlug } from "../utils/buyerDesignShowroom.js";
 /**
  * Where logout lands, per role.
  *
- * Admin and seller (a showroom account) always go to the landing page —
- * their session doesn't belong to any one showroom the way a buyer's or a
- * marketing's does. Buyer and marketing return to the showroom they belong
- * to; otherwise they fall back to the landing page too, since "/s/" without
- * a slug isn't a real page.
+ * - Buyer: that showroom's buyer login, carlynk.id/{slug}/login (asked for on
+ *   2026-12-18). The showroom is the one viewed last on this device; the
+ *   account's own showroom is only the fallback (see buyerDesignShowroom.js).
+ * - Showroom owner and staff: the showroom login, which on the showroom host
+ *   stays at showroom.carlynk.id/login/seller ("/" there is not a showroom
+ *   page, so the host guard used to send it on to carlynk.id/).
+ * - Marketing: back to its showroom.
+ * - Admin, and anyone without a showroom: the landing page.
  *
  * Shared by the Profile page and the header's profile menu, so both Logout
  * buttons land in the same place.
  */
 export function logoutRedirectPath(role = authStore.role()) {
   if (role === "buyer") {
-    // The showroom this visitor viewed last; the account's own showroom is
-    // only the fallback (see buyerDesignShowroom.js).
     const slug = buyerDesignShowroomSlug(authStore.user());
-    return slug ? `/${encodeURIComponent(slug)}` : "/";
+    return slug ? `/${encodeURIComponent(slug)}/login` : "/";
+  }
+
+  if (role === "seller" || role === "seller_staff") {
+    return "/login/seller";
   }
 
   if (role === "affiliate_admin") {
