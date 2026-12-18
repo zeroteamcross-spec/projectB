@@ -24,10 +24,10 @@ const STYLE_ID = "pbauth_style";
  * @param {boolean} options.enter animasi masuk; hanya untuk gambar pertama,
  *   bukan setiap kali halaman digambar ulang (mis. saat "Memproses...").
  *
- * Login merek Carlynk memakai poster Carlynk sebagai latar panel kiri, dengan
- * adegan ponsel dan mobil melayang di sisi kanannya. Alamat dengan ?r=1
- * (mis. /login/seller?r=1) memakai video mobil siluet; lihat
- * wantsLoginPoster().
+ * Semua login (juga login pembeli dari showroom) memakai poster Carlynk
+ * sebagai latar panel kiri, dengan adegan ponsel dan mobil melayang di sisi
+ * kanannya. Alamat dengan ?r=1 (mis. /login/seller?r=1) memakai video mobil
+ * siluet; lihat wantsLoginPoster().
  */
 export function AuthSplitLayout({ id = "", brand = null, back = null, content = [], enter = false } = {}) {
   ensureAuthStyle();
@@ -197,7 +197,7 @@ function artPanel(look) {
   art.className = "pbauth-art";
   art.setAttribute("aria-hidden", "true");
   art.innerHTML = ART_SVG;
-  const photo = wantsLoginPoster(look) ? artPhoto() : null;
+  const photo = wantsLoginPoster() ? artPhoto() : null;
   const video = photo ? null : artVideo();
   if (photo) {
     // Di depan SVG: selama poster tampil, SVG dan logo disembunyikan; kalau
@@ -229,14 +229,14 @@ function artPanel(look) {
 }
 
 /**
- * Latar panel kiri login merek Carlynk: poster Carlynk, kecuali alamatnya
- * memakai ?r=1 (video mobil siluet). Login pembeli dari showroom tetap
- * memakai video berwarna showroom itu, karena posternya berlogo Carlynk.
+ * Latar panel kiri: poster Carlynk untuk semua login, termasuk login pembeli
+ * dari showroom (diminta 2026-12-18: sama persis dengan Carlynk; logo
+ * showroom tetap di atas formulir). Alamat dengan ?r=1 memakai video mobil
+ * siluet, di login pembeli dari showroom dengan warna showroom itu. Kalau
+ * poster gagal dimuat, latar gambar dan logo panel (Carlynk atau showroom)
+ * tampil lagi.
  */
-function wantsLoginPoster(look) {
-  if (look.kind !== "app") {
-    return false;
-  }
+function wantsLoginPoster() {
   return new URLSearchParams(window.location.search).get("r") !== "1";
 }
 
