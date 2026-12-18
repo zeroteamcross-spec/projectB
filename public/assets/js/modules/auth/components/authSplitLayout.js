@@ -3,6 +3,7 @@ import { getAsset } from "../../../theme/assetRegistry.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { currentHost, hostForRole } from "../../../core/roleHosts.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
+import { silhouetteCarVideo } from "../../../ui/composites/backgroundVideo.js";
 
 const STYLE_ID = "pbauth_style";
 
@@ -190,6 +191,11 @@ function artPanel(look) {
   art.className = "pbauth-art";
   art.setAttribute("aria-hidden", "true");
   art.innerHTML = ART_SVG;
+  const video = artVideo();
+  if (video) {
+    art.classList.add("has-video");
+    art.append(video, element("div", "pbauth-art-shade", ""));
+  }
 
   const mark = document.createElement("div");
   mark.className = "pbauth-art-brand";
@@ -207,6 +213,81 @@ function artPanel(look) {
   }
   art.append(mark);
   return art;
+}
+
+/**
+ * Video mobil siluet di panel kiri, di atas gambar SVG-nya.
+ *
+ * - Satu elemen dipakai bersama semua halaman login dan setiap gambar ulang,
+ *   jadi videonya tidak mulai dari awal saat formulir digambar ulang (mis.
+ *   saat "Memproses..." atau pesan salah password).
+ * - Sumbernya baru dipasang saat panel kiri tampil (mulai 1024px), jadi HP
+ *   tidak mengunduhnya. Selama belum dipasang, atau kalau gagal dimuat,
+ *   video disembunyikan dan gambar SVG yang tampil.
+ * - Dengan "kurangi gerakan" tidak ada video; panel tetap memakai SVG-nya.
+ */
+let sharedArtVideo = null;
+const ART_VIDEO_QUERY = "(min-width: 1024px)";
+
+function artVideo() {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+    return null;
+  }
+  sharedArtVideo ??= createArtVideo();
+  const video = sharedArtVideo;
+  // Elemen yang dipindah ke panel baru bisa terhenti: putar lagi setelah
+  // panelnya terpasang di halaman.
+  window.requestAnimationFrame(() => {
+    if (video.isConnected && video.classList.contains("is-ready")) {
+      video.play?.().catch(() => {});
+    }
+  });
+  return video;
+}
+
+function createArtVideo() {
+  const { src, poster } = silhouetteCarVideo();
+  const video = document.createElement("video");
+  video.className = "pbauth-art-video";
+  video.muted = true;
+  video.defaultMuted = true;
+  video.loop = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.preload = "none";
+  video.tabIndex = -1;
+  video.setAttribute("muted", "");
+  video.setAttribute("playsinline", "");
+  video.setAttribute("aria-hidden", "true");
+
+  const ready = () => {
+    video.classList.add("is-ready");
+    if (video.isConnected) {
+      video.play?.().catch(() => {});
+    }
+  };
+  video.addEventListener("loadeddata", ready);
+  video.addEventListener("canplay", ready);
+  video.addEventListener("error", () => video.classList.add("is-error"));
+
+  const attach = () => {
+    video.poster = poster;
+    video.src = src;
+    video.load();
+  };
+  const query = window.matchMedia?.(ART_VIDEO_QUERY);
+  if (!query || query.matches) {
+    attach();
+  } else {
+    const onChange = (event) => {
+      if (event.matches) {
+        query.removeEventListener?.("change", onChange);
+        attach();
+      }
+    };
+    query.addEventListener?.("change", onChange);
+  }
+  return video;
 }
 
 function formPanel(look, back, content) {
@@ -424,6 +505,23 @@ function ensureAuthStyle() {
     .pbauth-art-name { color: var(--pbauth-on-c, #ffffff); font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
     .pbauth-art-tagline { color: #e9d3ad; font-size: 1.125rem; line-height: 1.5; font-weight: 500; letter-spacing: 0.01em; }
 
+    /* Video mobil siluet (artVideo): latar gelap studio menutupi SVG, dengan
+       bayangan di atas supaya logo terbaca. Belum dipasang atau gagal dimuat
+       = video dan bayangannya hilang, SVG tampil lagi. */
+    .pbauth-art-video {
+      position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
+      object-fit: cover; object-position: 58% center; background: #04080a;
+    }
+    .pbauth-art-shade { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+      background: linear-gradient(180deg, rgba(0, 10, 12, 0.66) 0%, rgba(0, 10, 12, 0.22) 38%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.32) 100%);
+    }
+    /* Showroom asal pembeli: bayangan atasnya memakai warna header showroom. */
+    .pbauth[data-brand="showroom"] .pbauth-art-shade, .pbauth[data-brand="loading"] .pbauth-art-shade {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--pbauth-c) 80%, transparent) 0%, color-mix(in srgb, var(--pbauth-c) 32%, transparent) 38%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.32) 100%);
+    }
+    .pbauth-art-video:not([src]), .pbauth-art-video.is-error,
+    .pbauth-art-video:not([src]) + .pbauth-art-shade, .pbauth-art-video.is-error + .pbauth-art-shade { display: none; }
+
     .pbauth-panel {
       display: grid; align-items: center; justify-items: center; min-width: 0;
       padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
@@ -533,6 +631,10 @@ function ensureAuthStyle() {
         overflow: hidden; isolation: isolate;
       }
       .pbauth-art-brand { width: min(60%, 34rem); }
+      /* Dengan video: logo naik ke bagian atas yang gelap dan sedikit lebih
+         kecil, supaya mobilnya terlihat di tengah dan bawah. */
+      .pbauth-art.has-video { align-content: start; padding-top: clamp(3rem, 10vh, 6.5rem); }
+      .pbauth-art.has-video .pbauth-art-brand { width: min(46%, 26rem); gap: 0.875rem; }
       .pbauth-panel {
         position: relative; z-index: 1; padding: 2.5rem clamp(1.75rem, 3vw, 3rem);
         background: #f4f7f7; box-shadow: -28px 0 56px -36px rgba(0, 20, 24, 0.55);

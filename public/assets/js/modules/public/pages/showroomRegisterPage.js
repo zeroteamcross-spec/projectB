@@ -6,7 +6,7 @@ import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
 import { authService } from "../../../core/auth.js";
 import { authStore } from "../../../state/authStore.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVideo.js";
+import { createBackgroundVideoLayer, silhouetteCarVideo } from "../../../ui/composites/backgroundVideo.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { tw } from "../../../theme/tailwindClasses.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -34,7 +34,8 @@ import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 import { registrationSlugLocked, registrationSlugRecheck } from "../../../utils/registrationSlugRecheck.js";
 
-const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
+/** Warna di bawah video dan posternya: gelap, senada dengan studio di video. */
+const SHOWROOM_REGISTER_FALLBACK = "bg-[#04080a]";
 
 /**
  * Warna halaman depan carlynk.id (carlynkLanding/styles.js: hijau tua dan
@@ -178,10 +179,15 @@ export function ShowroomRegisterPage() {
   };
 
   const getBackgroundVideoLayer = () => {
+    // Latar video mobil siluet. Selalu gelap -- juga saat video belum
+    // dimuat, gagal, atau "kurangi gerakan" aktif (poster + warna gelap) --
+    // jadi judul di atasnya selalu putih.
     backgroundVideoLayer ??= createBackgroundVideoLayer({
       id: "showroom_register_background_video_layer",
+      ...silhouetteCarVideo(),
+      enabled: true,
       fallbackClassName: SHOWROOM_REGISTER_FALLBACK,
-      overlayClassName: "bg-white/42",
+      overlayClassName: "bg-black/45",
     });
     return backgroundVideoLayer;
   };
@@ -721,7 +727,7 @@ export function ShowroomRegisterPage() {
   }
 }
 
-const PANEL_CLASS = "grid gap-4 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6";
+const PANEL_CLASS = "grid gap-4 rounded-[2rem] border border-[var(--pb-card-border)] bg-white/95 p-5 shadow-[0_30px_90px_rgba(15,23,42,0.14)] backdrop-blur-xl sm:p-6";
 const REGISTER_STEPS = ["Pilih paket", "Data showroom", "Konfirmasi email", "Pembayaran"];
 
 /** Langkah yang sedang tampil. */
@@ -761,16 +767,16 @@ function pageHeader(state) {
   header.className = "grid gap-2";
 
   const eyebrow = document.createElement("p");
-  eyebrow.className = tw.text.eyebrow;
+  // Judul dan body duduk langsung di atas video gelap, jadi putih dan emas.
+  eyebrow.className = "text-xs font-bold uppercase tracking-[0.18em] text-[#e9d3ad]";
   eyebrow.textContent = "Pendaftaran showroom";
 
   const title = document.createElement("h1");
-  // Judul dan body duduk di kanvas krem, bukan di atas video gelap seperti dulu.
-  title.className = "text-xl font-black tracking-normal text-[var(--pb-text-strong)] sm:text-2xl";
+  title.className = "text-xl font-black tracking-normal text-white sm:text-2xl";
   title.textContent = "Daftarkan showroom Anda";
 
   const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-[var(--pb-text-muted)]";
+  body.className = "text-xs leading-6 text-white/80";
   body.textContent = state.plans.length
     ? "Pilih paket, isi data showroom, konfirmasi email, lalu bayar."
     : "Isi data pemilik dan showroom.";
@@ -801,7 +807,7 @@ function stepIndicator(state, view) {
 
   const list = document.createElement("ol");
   list.id = "shr_register_steps";
-  list.className = "grid grid-cols-4 gap-2 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/70 px-3 py-3 backdrop-blur-xl";
+  list.className = "grid grid-cols-4 gap-2 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/95 px-3 py-3 backdrop-blur-xl";
   list.setAttribute("aria-label", "Langkah pendaftaran");
 
   REGISTER_STEPS.forEach((label, index) => {
