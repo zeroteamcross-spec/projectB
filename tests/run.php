@@ -25,6 +25,7 @@ $tests = [
     Tests\Unit\AffiliateCommissionVoidTest::class,
     Tests\Unit\ProjectStabilizationTest::class,
     Tests\Unit\EnvironmentReadinessTest::class,
+    Tests\Unit\MidtransEnvironmentConfigTest::class,
     Tests\Unit\MidtransCallbackEndpointTest::class,
     Tests\Unit\DesignStudioV2DraftTest::class,
     Tests\Unit\FavoritesTest::class,

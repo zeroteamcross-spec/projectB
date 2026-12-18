@@ -97,4 +97,16 @@ class MidtransConfig
     {
         return $this->coreApiBaseUrl;
     }
+
+    /**
+     * Alamat API cocok dengan mode: production ke alamat tanpa "sandbox",
+     * sandbox ke alamat sandbox. Kunci production yang dikirim ke sandbox
+     * (atau sebaliknya) selalu ditolak Midtrans.
+     */
+    public function apiMatchesEnvironment(): bool
+    {
+        $usesSandboxApi = stripos($this->coreApiBaseUrl, 'sandbox.midtrans.com') !== false;
+
+        return $this->isProduction ? ! $usesSandboxApi : $usesSandboxApi;
+    }
 }

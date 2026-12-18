@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Infrastructure\Environment;
 
 use App\Infrastructure\Database\ConnectionFactory;
+use App\Infrastructure\Payment\Midtrans\MidtransConfig;
 use Throwable;
 
 class EnvironmentReadinessChecker
@@ -221,6 +222,21 @@ class EnvironmentReadinessChecker
             $blockers[] = 'Midtrans callback signature verification must be enabled.';
         } elseif (! $verifySignature) {
             $warnings[] = 'Midtrans callback signature verification is disabled.';
+        }
+
+        $midtransConfig = new MidtransConfig($midtrans);
+        $checks['midtrans_api_matches_environment'] = [
+            'value' => ($midtransConfig->isProduction() ? 'production' : 'sandbox') . ' -> ' . $midtransConfig->coreApiBaseUrl(),
+            'ok' => $midtransConfig->apiMatchesEnvironment(),
+        ];
+
+        if (! $midtransConfig->apiMatchesEnvironment()) {
+            $message = 'Midtrans API address does not match MIDTRANS_IS_PRODUCTION; remove MIDTRANS_CORE_API_BASE_URL to follow it.';
+            if ($isStrictTarget) {
+                $blockers[] = $message;
+            } else {
+                $warnings[] = $message;
+            }
         }
 
         $callbackUrl = (string) ($midtrans['callback_url'] ?? '');
