@@ -477,9 +477,9 @@ function marketingLimitField(limit) {
     if (n === null) {
       hint.textContent = `Isi jumlah marketing aktif dari 0 sampai ${MAX_MARKETING_LIMIT}.`;
     } else if (n === 0) {
-      hint.textContent = "Showroom dengan paket ini tidak bisa mengaktifkan marketing. Showroom yang sudah memakai paket ini tidak ikut berubah.";
+      hint.textContent = "Showroom dengan paket ini tidak bisa mengaktifkan marketing.";
     } else {
-      hint.textContent = `Showroom dengan paket ini bisa punya maksimal ${n} marketing aktif. Marketing yang dinonaktifkan tidak dihitung. Showroom yang sudah memakai paket ini tidak ikut berubah.`;
+      hint.textContent = `Showroom dengan paket ini bisa punya maksimal ${n} marketing aktif. Marketing yang dinonaktifkan tidak dihitung.`;
     }
   };
   toggle.addEventListener("change", () => {
@@ -508,7 +508,7 @@ function billingPeriodField(period, {
   idPrefix = "admstpr_plan",
   namePrefix = "",
   label = "Periode tagihan",
-  describe = (months) => `Harga paket ditagih ${billingCycleEvery(months)}. Masa aktif ${billingCycleText(months)} dimulai saat pembayaran dikonfirmasi, lalu perpanjangannya juga ${billingCycleEvery(months)}. Showroom yang sudah memakai paket ini tidak ikut berubah.`,
+  describe = (months) => `Harga paket ditagih ${billingCycleEvery(months)}. Masa aktif ${billingCycleText(months)} dimulai saat pembayaran dikonfirmasi, lalu perpanjangannya juga ${billingCycleEvery(months)}.`,
 } = {}) {
   const initialMonths = Math.min(billingCycleMonths(period), MAX_BILLING_CYCLE_MONTHS);
   const preset = BILLING_PERIOD_OPTIONS.find(([value]) => billingCycleMonths(value) === initialMonths);
@@ -754,7 +754,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
       idPrefix,
       namePrefix,
       label: "Durasi",
-      describe: (months) => `Ditagih ${billingCycleEvery(months)}. Masa aktif ${billingCycleText(months)} dimulai saat pembayaran dikonfirmasi. Showroom yang sudah memakai paket ini tidak ikut berubah.`,
+      describe: (months) => `Ditagih ${billingCycleEvery(months)}.`,
     });
     if (usedHere > 0) {
       period.lock(`Dipakai ${usedHere} showroom: durasi opsi ini tidak bisa diganti.`);
@@ -772,7 +772,6 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     enableThousandsSeparator(strike.input);
     const badge = inputField(`${idPrefix}_badge_input`, `${namePrefix}badge`, "Badge (opsional)", option.badge ?? "", "Contoh: Hemat 10%");
     badge.input.maxLength = MAX_BILLING_OPTION_BADGE_LENGTH;
-    const badgeBox = hintedField(badge, `${idPrefix}_badge_hint`, "Terisi otomatis \"Hemat X%\" saat diskon atau harga diubah. Teks yang diketik sendiri tidak ditimpa.");
     // Badge otomatis: mengikuti besar hemat opsi ini setiap kali angkanya
     // berubah, selama isinya kosong atau masih teks otomatis terakhir.
     // Saat form dibuka badge tidak diubah, jadi menyimpan paket tanpa
@@ -808,7 +807,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     renewal.setAttribute("aria-label", `Diskon perpanjangan opsi harga ${number} (persen)`);
     renewalWrap.append(document.createTextNode("Diskon perpanjangan"), renewal, document.createTextNode("%"));
     promoLine.append(promo.wrap, renewalWrap);
-    const promoHint = textNode("span", "block text-[11px] font-medium leading-5 text-gray-500", "Harga opsi hanya untuk masa pertama showroom yang belum pernah berlangganan; perpanjangannya otomatis harga normal x durasi dikurangi diskon perpanjangan (%). Diskon itu bisa diganti kapan pun dan berlaku untuk tagihan perpanjangan berikutnya.");
+    const promoHint = textNode("span", "block text-[11px] font-medium leading-5 text-gray-500", "Harga paket ini dihitung dari menunya, jadi opsi memakai diskon % dari harga normal");
     promoHint.id = `${idPrefix}_promo_hint`;
     promo.input.setAttribute("aria-describedby", promoHint.id);
     renewal.setAttribute("aria-describedby", promoHint.id);
@@ -819,7 +818,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     };
 
     const result = resultBox(`${idPrefix}_result`);
-    card.append(head.head, kisi(period.wrap, label.wrap, mode.wrap, amount.wrap, percent.wrap, strike.wrap, badgeBox, toggles, promoBox), result.box);
+    card.append(head.head, kisi(period.wrap, label.wrap, mode.wrap, amount.wrap, percent.wrap, strike.wrap, badge.wrap, toggles, promoBox), result.box);
 
     const syncMode = () => {
       const percentMode = mode.select.value === "percent";
@@ -969,7 +968,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
   optionsHead.className = "grid gap-1";
   optionsHead.append(
     textNode("p", "text-xs font-black text-gray-900", "Opsi harga"),
-    textNode("p", "text-[11px] font-medium leading-5 text-gray-500", "Pilihan yang dipilih showroom saat daftar dan perpanjang; opsi Utama tampil di kartu paket. Diskon % = harga normal per bulan x durasi, dikurangi diskon. Nominal = total tetap untuk durasinya. Harga coret kosong = harga normal untuk durasi itu. Batas listing, marketing, dan isi paket sama untuk semua opsi."),
+    textNode("p", "text-[11px] font-medium leading-5 text-gray-500", "Harga coret kosong = harga normal untuk durasi itu. Batas listing, marketing, dan isi paket sama untuk semua opsi."),
   );
 
   start.options.forEach((option, index) => addRow(option, { featured: index === start.featuredIndex }));
@@ -1006,9 +1005,11 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     refresh: (plan) => {
       const perMonth = Math.round(mainMonthlyPrice(plan));
       const sold = planBillingOptions(plan).some((option) => option.is_main);
-      normalNote.textContent = `${perMonth > 0 ? `≈ ${formatCurrency(perMonth)}/bulan. ` : ""}${sold
-        ? "Belum ada opsi harga aktif, jadi showroom membayar harga normal ini."
-        : "Tidak tampil di kartu paket dan tidak dijual; dipakai sebagai acuan diskon %, harga coret otomatis, dan perpanjangan promo opsi harga."}`;
+      normalNote.textContent = [
+        perMonth > 0 ? `≈ ${formatCurrency(perMonth)}/bulan.` : "",
+        sold ? "Belum ada opsi harga aktif, jadi showroom membayar harga normal ini." : "",
+      ].filter(Boolean).join(" ");
+      normalNote.classList.toggle("hidden", normalNote.textContent === "");
       // Setiap opsi dibaca sebagai aktif, supaya opsi nonaktif juga punya hasil.
       const forced = planBillingOptions({
         ...plan,
