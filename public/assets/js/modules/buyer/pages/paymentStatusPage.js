@@ -662,11 +662,13 @@ function cancelTransactionPanel({ transaction, isCancelling = false, onCancel = 
   const title = document.createElement("h2");
   title.className = "text-base font-bold tracking-normal text-gray-950";
   title.textContent = "Batalkan transaksi";
-  const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = isDpPaid
-    ? "Buyer bisa membatalkan sebelum pelunasan. Refund DP akan dipotong 10%, dan nomor rekening wajib diisi."
-    : "Buyer bisa membatalkan selama pembayaran belum lunas.";
+  // Sebelum DP dibayar tidak ada keterangan (teks "Buyer bisa membatalkan
+  // selama pembayaran belum lunas." dihapus atas permintaan).
+  const body = isDpPaid ? document.createElement("p") : null;
+  if (body) {
+    body.className = "text-xs leading-6 text-gray-600";
+    body.textContent = "Buyer bisa membatalkan sebelum pelunasan. Refund DP akan dipotong 10%, dan nomor rekening wajib diisi.";
+  }
 
   const action = Button({
     label: isCancelling ? "Membatalkan..." : "Batalkan Transaksi",
@@ -677,7 +679,7 @@ function cancelTransactionPanel({ transaction, isCancelling = false, onCancel = 
   });
   action.classList.add("w-full", "sm:w-fit");
 
-  section.append(title, body, action);
+  section.append(...[title, body, action].filter(Boolean));
   return section;
 }
 
