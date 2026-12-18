@@ -114,7 +114,15 @@ function columnsHeader() {
   const header = document.createElement("div");
   header.className = "slrtx-cols";
   header.setAttribute("aria-hidden", "true");
-  header.append(textNode("span", "", "Transaksi"), textNode("span", "", "Nilai"), textNode("span", "", "Status"));
+  const car = textNode("span", "slrtx-h-car", "Mobil");
+  car.append(textNode("span", "slrtx-only-mid", " & pembeli"));
+  header.append(
+    car,
+    textNode("span", "slrtx-h-buyer", "Pembeli"),
+    textNode("span", "slrtx-h-date", "Tanggal"),
+    textNode("span", "slrtx-h-money", "Nilai"),
+    textNode("span", "slrtx-h-status", "Status"),
+  );
   return header;
 }
 
@@ -136,49 +144,44 @@ function transactionRow({ transaction, selectedTransactionId, onOpen }) {
   open.setAttribute("aria-haspopup", "dialog");
   open.addEventListener("click", () => onOpen?.(transaction));
 
-  // Di HP: mobil dan nilai di baris pertama, lalu pembeli, kode, dan status
-  // bersama nominal yang ditunggu. Di layar lebar: kolom Transaksi, Nilai,
-  // Status (lihat sellerTransactionsStyle.js). Tanggal dan nominal yang
-  // ditunggu ditulis di dua tempat; hanya satu yang tampil per lebar.
+  // Setiap isi baris jadi anak langsung tombol dan ditempatkan lewat
+  // grid-template-areas (sellerTransactionsStyle.js). Nominal yang ditunggu
+  // ditulis dua kali: di kolom Nilai (layar lebar) dan di samping pil status
+  // (HP); hanya satu yang tampil per lebar.
   const due = dueText(transaction, financials);
-  const main = document.createElement("span");
-  main.className = "slrtx-main";
-  const buyer = textNode("span", "slrtx-buyer", buyerLabel(transaction));
-  const contact = transaction?.buyer?.email || transaction?.buyer?.phone_number || "";
-  if (contact) {
-    buyer.append(textNode("span", "slrtx-only-wide", ` · ${contact}`));
-  }
-  buyer.append(textNode("span", "slrtx-only-narrow", ` · ${created}`));
-  main.append(
-    textNode("span", "slrtx-car", carLabel(transaction)),
-    buyer,
-    textNode("span", "slrtx-code", transaction.transaction_code || `Transaksi #${id || "-"}`),
-  );
-
-  const money = document.createElement("span");
-  money.className = "slrtx-money";
-  money.append(textNode("span", "slrtx-total", formatCurrency(financials.total)), textNode("span", "slrtx-due", due));
   const remaining = remainingText(transaction, financials);
-  if (remaining) {
-    money.append(textNode("span", "slrtx-due slrtx-only-wide", remaining));
-  }
+  const contact = transaction?.buyer?.email || transaction?.buyer?.phone_number || "";
 
   const status = document.createElement("span");
   status.className = "slrtx-status";
-  const pills = document.createElement("span");
-  pills.className = "slrtx-status-pills";
-  pills.append(ShowroomPill(transactionStatusLabel(transaction.transaction_status), transactionStatusTone(transaction.transaction_status)), ...extraPills(transaction));
   status.append(
-    pills,
-    textNode("span", "slrtx-due slrtx-only-narrow", due),
-    textNode("span", "slrtx-date slrtx-only-wide", created),
+    ShowroomPill(transactionStatusLabel(transaction.transaction_status), transactionStatusTone(transaction.transaction_status)),
+    ...extraPills(transaction),
+    textNode("span", "slrtx-due slrtx-due-inline", due),
   );
 
   const go = document.createElement("span");
   go.className = "slrtx-go";
   go.append(textNode("span", "slrtx-go-label", "Detail"), createIcon("chevronRight"));
 
-  open.append(thumbnail(transaction), main, money, status, go);
+  open.append(
+    thumbnail(transaction),
+    textNode("span", "slrtx-car", carLabel(transaction)),
+    textNode("span", "slrtx-code", transaction.transaction_code || `Transaksi #${id || "-"}`),
+    textNode("span", "slrtx-buyer", buyerLabel(transaction)),
+  );
+  if (contact) {
+    open.append(textNode("span", "slrtx-contact", contact));
+  }
+  open.append(
+    textNode("span", "slrtx-date", created),
+    textNode("span", "slrtx-total", formatCurrency(financials.total)),
+    textNode("span", "slrtx-due slrtx-due-col", due),
+  );
+  if (remaining) {
+    open.append(textNode("span", "slrtx-due slrtx-rest", remaining));
+  }
+  open.append(status, go);
   row.append(open);
   return row;
 }
