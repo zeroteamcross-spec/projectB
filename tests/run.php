@@ -83,6 +83,7 @@ $tests = [
     Tests\Unit\SellerRegistrationGateTest::class,
     Tests\Unit\ShowroomAddonTest::class,
     Tests\Unit\ShowroomLimitEnforcementTest::class,
+    Tests\Unit\PaymentInstructionEmailTest::class,
 ];
 
 $passed = 0;

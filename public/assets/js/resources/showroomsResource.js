@@ -90,6 +90,17 @@ export const showroomsResource = {
     return response.data?.showrooms ?? [];
   },
 
+  /** Transfer manual dipilih: arahan transfer (rekening + total) dikirim ke email pemilik. */
+  async sendSubscriptionManualInstructions(options = {}) {
+    const response = await apiClient.post("/showrooms/me/subscription/manual/instructions", {}, options);
+    return Boolean(response.data?.queued);
+  },
+
+  async sendSubscriptionManualInstructionsFor(showroomId, options = {}) {
+    const response = await apiClient.post(`/showrooms/${encodeURIComponent(showroomId)}/mine/subscription/manual/instructions`, {}, options);
+    return Boolean(response.data?.queued);
+  },
+
   async createSubscriptionMidtransCharge(bank, options = {}) {
     const response = await apiClient.post("/showrooms/me/subscription/midtrans/charge", { bank }, options);
     return response.data?.showroom ?? null;
@@ -185,6 +196,12 @@ export const showroomsResource = {
   },
 
   /** bank: bca | bni | bri | mandiri | qris. Pilihan Rp 0 langsung aktif tanpa pembayaran. */
+  /** Transfer manual dipilih untuk satu pilihan add-on: arahan transfer dikirim ke email pemilik. */
+  async sendAddonManualInstructions(addonOptionId, options = {}) {
+    const response = await apiClient.post("/showrooms/me/addons/payments/manual/instructions", { addon_option_id: addonOptionId }, options);
+    return Boolean(response.data?.queued);
+  },
+
   async purchaseAddonWithMidtrans(addonOptionId, bank, options = {}) {
     const response = await apiClient.post("/showrooms/me/addons/payments/midtrans/charge", { addon_option_id: addonOptionId, bank }, options);
     return response.data?.addons ?? null;

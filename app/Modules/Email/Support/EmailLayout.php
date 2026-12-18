@@ -48,6 +48,7 @@ final class EmailLayout
      *     paragraphs?: array<int, string>,
      *     rows?: array<string, string>,
      *     action?: array{label: string, url: string}|null,
+     *     image?: array{url: string, alt: string, caption?: string}|null,
      *     after?: array<int, string>,
      *     note?: string
      * } $content
@@ -63,10 +64,34 @@ final class EmailLayout
         $action = $content['action'] ?? null;
         $after = $content['after'] ?? [];
         $note = trim((string) ($content['note'] ?? ''));
+        $image = self::image($content['image'] ?? null);
 
         return [
-            $this->text($greeting, $paragraphs, $rows, $action, $after, $note),
-            $this->html($greeting, $paragraphs, $rows, $action, $after, $note),
+            $this->text($greeting, $paragraphs, $rows, $action, $after, $note, $image),
+            $this->html($greeting, $paragraphs, $rows, $action, $after, $note, $image),
+        ];
+    }
+
+    /**
+     * Gambar dari alamat https saja (mis. kode QRIS Midtrans); selain itu
+     * diabaikan supaya email tidak memuat alamat yang tidak jelas.
+     *
+     * @return array{url: string, alt: string, caption: string}|null
+     */
+    private static function image($image): ?array
+    {
+        if (! is_array($image)) {
+            return null;
+        }
+        $url = trim((string) ($image['url'] ?? ''));
+        if ($url === '' || stripos($url, 'https://') !== 0 || filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        return [
+            'url' => $url,
+            'alt' => trim((string) ($image['alt'] ?? '')),
+            'caption' => trim((string) ($image['caption'] ?? '')),
         ];
     }
 
@@ -102,7 +127,7 @@ final class EmailLayout
         return rtrim((string) config('app.url', ''), '/') . '/' . ltrim($path, '/');
     }
 
-    private function text(string $greeting, array $paragraphs, array $rows, ?array $action, array $after, string $note): string
+    private function text(string $greeting, array $paragraphs, array $rows, ?array $action, array $after, string $note, ?array $image = null): string
     {
         $lines = [$greeting, ''];
 
@@ -115,6 +140,11 @@ final class EmailLayout
             foreach ($rows as $label => $value) {
                 $lines[] = '- ' . $label . ': ' . $value;
             }
+            $lines[] = '';
+        }
+
+        if ($image !== null) {
+            $lines[] = ($image['alt'] !== '' ? $image['alt'] : 'Gambar') . ': ' . $image['url'];
             $lines[] = '';
         }
 
@@ -139,7 +169,7 @@ final class EmailLayout
         return implode("\n", $lines);
     }
 
-    private function html(string $greeting, array $paragraphs, array $rows, ?array $action, array $after, string $note): string
+    private function html(string $greeting, array $paragraphs, array $rows, ?array $action, array $after, string $note, ?array $image = null): string
     {
         $e = static function (string $value): string {
             return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -163,6 +193,15 @@ final class EmailLayout
             $table = '<table role="presentation" style="border-collapse:collapse;margin:0 0 16px;">' . $cells . '</table>';
         }
 
+        $imageHtml = '';
+        if ($image !== null) {
+            $imageHtml = '<p style="margin:0 0 16px;text-align:center;">'
+                . '<img src="' . $e($image['url']) . '" alt="' . $e($image['alt']) . '" width="240" '
+                . 'style="display:inline-block;width:240px;max-width:100%;height:auto;border:1px solid #e5e7eb;border-radius:8px;">'
+                . ($image['caption'] !== '' ? '<br><span style="color:#6b7280;font-size:13px;">' . $e($image['caption']) . '</span>' : '')
+                . '</p>';
+        }
+
         $button = '';
         if ($action !== null) {
             $button = '<p style="margin:0 0 16px;"><a href="' . $e($action['url']) . '" '
@@ -181,6 +220,7 @@ final class EmailLayout
             . '<p style="margin:0 0 12px;">' . $e($greeting) . '</p>'
             . $paragraphHtml($paragraphs)
             . $table
+            . $imageHtml
             . $button
             . $paragraphHtml($after)
             . $noteHtml

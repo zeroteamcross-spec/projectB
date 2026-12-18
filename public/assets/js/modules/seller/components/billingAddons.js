@@ -13,6 +13,7 @@ import { proofFileError } from "../../../utils/proofFile.js";
 import { parseServerDateTime, subscriptionMidtransMethod, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { limitDropSentence } from "../../../utils/planAddons.js";
+import { addonManualTransferKey, requestManualTransferEmailOnce } from "../../../utils/manualTransferEmail.js";
 
 const TYPE_ICON = { listing: "car", marketing: "users" };
 const TYPE_UNIT = { listing: "listing", marketing: "marketing" };
@@ -600,6 +601,13 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
         textNode("p", "text-gray-600", `Atas nama: ${destination.account_holder || "-"}`),
       );
       nodes.push(recap);
+      // Rekening tujuan tampil: arahan transfernya juga dikirim ke email
+      // pemilik, sekali per pilihan add-on dan jumlah.
+      const found = findOption(optionId);
+      requestManualTransferEmailOnce(
+        addonManualTransferKey(state.overview?.showroom_id, found?.option),
+        () => showroomsResource.sendAddonManualInstructions(optionId),
+      );
     }
 
     nodes.push(ProofFilePicker({

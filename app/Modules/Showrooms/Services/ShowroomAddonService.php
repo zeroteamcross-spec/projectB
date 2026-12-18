@@ -149,6 +149,34 @@ class ShowroomAddonService
         return $this->buildOverview($this->showrooms->findById($showroomId) ?? $showroom);
     }
 
+    /**
+     * Pemilik memilih transfer manual untuk satu pilihan add-on dan rekening
+     * tujuan tampil di layar: kirim arahan transfer (rekening + jumlah) ke
+     * emailnya. Tidak membuat pembayaran. queued = false kalau tidak ada
+     * yang perlu ditransfer (pembayaran lain masih berjalan, Rp 0, atau
+     * rekening belum diatur Admin).
+     *
+     * @return array{queued: bool}
+     */
+    public function sendManualInstructions(array $user, array $data): array
+    {
+        $showroom = $this->ownShowroom($user);
+        SubscriptionPaymentMode::ensureAllowed($this->masterData, 'manual');
+        $quote = $this->quote($showroom, (string) ($data['addon_option_id'] ?? ''));
+        $destination = SubscriptionPaymentMode::destination($this->masterData);
+
+        if ($this->emails === null
+            || $destination === null
+            || $quote['amount'] <= 0
+            || $this->openPayment((int) $showroom['id']) !== null) {
+            return ['queued' => false];
+        }
+
+        $this->emails->queueManualInstructions($showroom, $quote, $destination);
+
+        return ['queued' => true];
+    }
+
     /** $data: addon_option_id, bank (bca | bni | bri | mandiri | qris). */
     public function purchaseWithMidtrans(array $user, array $data): array
     {
@@ -235,8 +263,13 @@ class ShowroomAddonService
             'midtrans_expires_at' => $expiresAt,
         ]);
 
-        if (! $isQris && $this->emails !== null) {
-            $this->emails->queueVirtualAccountCreated($paymentId);
+        // Arahan pembayaran ikut dikirim ke email: nomor VA, atau gambar kode QRIS.
+        if ($this->emails !== null) {
+            if ($isQris) {
+                $this->emails->queueQrisCreated($paymentId);
+            } else {
+                $this->emails->queueVirtualAccountCreated($paymentId);
+            }
         }
 
         return $this->buildOverview($this->showrooms->findById($showroomId) ?? $showroom);

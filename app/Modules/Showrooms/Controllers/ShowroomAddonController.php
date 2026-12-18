@@ -10,6 +10,7 @@ use App\Core\JsonResponse;
 use App\Core\Request;
 use App\Core\Response;
 use App\Infrastructure\Storage\TransferProofFile;
+use App\Modules\Showrooms\Requests\AddonManualInstructionsRequest;
 use App\Modules\Showrooms\Requests\AddonMidtransChargeRequest;
 use App\Modules\Showrooms\Requests\AddonRenewalRequest;
 use App\Modules\Showrooms\Services\ShowroomAddonService;
@@ -61,6 +62,16 @@ class ShowroomAddonController extends Controller
         return JsonResponse::success([
             'addons' => $this->service->purchaseWithMidtrans($user, $payload),
         ], strtolower(trim((string) $payload['bank'])) === 'qris' ? 'Kode QRIS berhasil dibuat.' : 'Pembayaran Virtual Account berhasil dibuat.');
+    }
+
+    /** Transfer manual dipilih untuk satu pilihan add-on: arahan transfer dikirim ke email pemilik. */
+    public function sendManualInstructions(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $payload = (new AddonManualInstructionsRequest($request))->validate();
+        $result = $this->service->sendManualInstructions($user, $payload);
+
+        return JsonResponse::success($result, $result['queued'] ? 'Arahan transfer dikirim ke email Anda.' : 'Tidak ada arahan transfer yang perlu dikirim.');
     }
 
     public function setRenewal(Request $request): JsonResponse

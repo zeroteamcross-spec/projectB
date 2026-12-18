@@ -27,6 +27,8 @@ class SubscriptionPaymentEmailService
 {
     public const INVOICE = 'subscription_invoice';
     public const VA_CREATED = 'subscription_va_created';
+    public const QRIS_CREATED = 'subscription_qris_created';
+    public const MANUAL_INSTRUCTIONS = 'subscription_manual_instructions';
     public const PAID = 'subscription_paid';
     public const REJECTED = 'subscription_rejected';
     public const PROOF_SUBMITTED = 'subscription_proof_submitted';
@@ -133,6 +135,99 @@ class SubscriptionPaymentEmailService
                 ],
                 self::VA_CREATED,
                 $showroomId . ':' . $orderId
+            );
+        });
+    }
+
+    /**
+     * Kode QRIS Midtrans dibuat untuk tagihan paket: kodenya ikut di email
+     * supaya bisa dipindai dari layar lain. Berlaku singkat (15 menit).
+     */
+    public function queueQrisCreated(int $showroomId): void
+    {
+        $this->queue->defer(function () use ($showroomId): void {
+            $showroom = $this->showrooms->findById($showroomId);
+            $orderId = trim((string) ($showroom['subscription_midtrans_order_id'] ?? ''));
+            if (! $showroom || $orderId === '' || ! empty($showroom['subscription_midtrans_paid_at'])) {
+                return;
+            }
+
+            $paymentData = json_decode((string) ($showroom['subscription_midtrans_payment_data'] ?? ''), true);
+            $qrCodeUrl = is_array($paymentData) ? trim((string) ($paymentData['qr_code_url'] ?? '')) : '';
+            if ($qrCodeUrl === '') {
+                return;
+            }
+
+            $rows = $this->billRows($showroom, $this->billedAddonLines($showroomId));
+            $rows['Metode pembayaran'] = 'QRIS';
+            $rows['Bayar sebelum'] = EmailLayout::dateTime($showroom['subscription_midtrans_expires_at'] ?? null);
+
+            $this->sendToOwner(
+                $showroom,
+                sprintf('Kode QRIS untuk paket %s', (string) ($showroom['selected_plan_name'] ?? '')),
+                [
+                    'paragraphs' => [sprintf(
+                        'Berikut kode QRIS untuk membayar paket showroom %s. Pindai dengan aplikasi bank atau e-wallet yang mendukung QRIS. Pembayaran akan terkonfirmasi otomatis begitu kami menerimanya.',
+                        $this->showroomName($showroom)
+                    )],
+                    'rows' => $rows,
+                    'image' => ['url' => $qrCodeUrl, 'alt' => 'Kode QRIS', 'caption' => 'Pindai kode ini untuk membayar'],
+                    'action' => ['label' => 'Lihat tagihan', 'url' => EmailLayout::url('/seller/billing')],
+                    'note' => 'Kode ini hanya berlaku sampai batas waktu di atas. Setelah itu, buat kode QRIS baru di halaman Tagihan.',
+                ],
+                self::QRIS_CREATED,
+                $showroomId . ':' . $orderId
+            );
+        });
+    }
+
+    /**
+     * Pemilik memilih transfer manual dan rekening tujuan tampil di layar:
+     * arahan yang sama dikirim ke emailnya. Satu kali per tagihan (paket
+     * yang dipilih, siklus, dan total yang sama).
+     *
+     * @param list<array<string, mixed>> $addonLines add-on yang ikut tagihan ini
+     * @param array{bank_name: string, account_number: string, account_holder: string} $destination
+     */
+    public function queueManualInstructions(int $showroomId, array $addonLines, array $destination): void
+    {
+        $this->queue->defer(function () use ($showroomId, $addonLines, $destination): void {
+            $showroom = $this->showrooms->findById($showroomId);
+            $status = (string) ($showroom['subscription_payment_status'] ?? 'unpaid');
+            if (! $showroom || trim((string) ($showroom['selected_plan_name'] ?? '')) === '' || $status === 'pending_verification') {
+                return;
+            }
+
+            $rows = $this->billRows($showroom, $addonLines);
+            $total = $rows['Total tagihan'];
+            $rows['Bank tujuan'] = $destination['bank_name'] !== '' ? $destination['bank_name'] : '-';
+            $rows['Nomor rekening'] = $destination['account_number'];
+            $rows['Atas nama'] = $destination['account_holder'] !== '' ? $destination['account_holder'] : '-';
+
+            $this->sendToOwner(
+                $showroom,
+                sprintf('Arahan transfer untuk paket %s', (string) $showroom['selected_plan_name']),
+                [
+                    'paragraphs' => [sprintf(
+                        'Anda memilih transfer manual untuk membayar paket showroom %s. Transfer %s ke rekening di bawah ini.',
+                        $this->showroomName($showroom),
+                        $total
+                    )],
+                    'rows' => $rows,
+                    'action' => ['label' => 'Unggah bukti transfer', 'url' => EmailLayout::url('/seller/billing')],
+                    'after' => ['Setelah transfer, unggah foto atau PDF bukti transfer di halaman Tagihan. Admin akan mencocokkannya dengan mutasi rekening lalu mengonfirmasi pembayaran Anda.'],
+                    'note' => 'Transfer tepat sesuai total di atas supaya pembayaran Anda mudah dicocokkan.',
+                ],
+                self::MANUAL_INSTRUCTIONS,
+                // Tagihan yang sama = paket yang dipilih, siklus, penolakan
+                // terakhir, dan total yang sama (diringkas: source_id maks. 120).
+                $showroomId . ':manual:' . substr(hash('sha256', implode('|', [
+                    (string) ($showroom['selected_plan_name'] ?? ''),
+                    (string) ($showroom['selected_plan_selected_at'] ?? ''),
+                    (string) ($showroom['subscription_next_due_at'] ?? ''),
+                    (string) ($showroom['subscription_rejected_at'] ?? ''),
+                    preg_replace('/\D/', '', $total),
+                ])), 0, 24)
             );
         });
     }
@@ -377,6 +472,21 @@ class SubscriptionPaymentEmailService
             $total += (float) $line['amount'];
         }
         $rows['Total tagihan'] = EmailLayout::rupiah($total);
+
+        return $rows;
+    }
+
+    /**
+     * Rincian tagihan paket berjalan: paket, add-on yang ikut, dan selalu
+     * baris "Total tagihan" (juga tanpa add-on).
+     */
+    private function billRows(array $showroom, array $addonLines): array
+    {
+        $planAmount = (float) ($showroom['selected_plan_price'] ?? 0);
+        $rows = $this->planRows($showroom) + $this->addonRows($addonLines, $planAmount);
+        if (! isset($rows['Total tagihan'])) {
+            $rows['Total tagihan'] = EmailLayout::rupiah($planAmount);
+        }
 
         return $rows;
     }

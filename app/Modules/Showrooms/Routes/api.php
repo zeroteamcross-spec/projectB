@@ -42,6 +42,7 @@ return static function (Router $router): void {
         $router->post('/me/branding-logo', [ShowroomController::class, 'uploadBrandingLogo']);
         $router->post('/me/subscription/proof', [ShowroomController::class, 'submitSubscriptionProof']);
         $router->post('/me/subscription/midtrans/charge', [ShowroomController::class, 'createSubscriptionMidtransPayment']);
+        $router->post('/me/subscription/manual/instructions', [ShowroomController::class, 'sendSubscriptionManualInstructions']);
         $router->get('/me/subscription/history', [ShowroomController::class, 'subscriptionHistory']);
 
         // Add-on paket (Add-on Listing/Marketing) untuk showroom utama --
@@ -50,6 +51,7 @@ return static function (Router $router): void {
         $router->get('/me/addons', [ShowroomAddonController::class, 'overview']);
         $router->post('/me/addons/payments/proof', [ShowroomAddonController::class, 'purchaseWithProof']);
         $router->post('/me/addons/payments/midtrans/charge', [ShowroomAddonController::class, 'purchaseWithMidtrans']);
+        $router->post('/me/addons/payments/manual/instructions', [ShowroomAddonController::class, 'sendManualInstructions']);
         $router->patch('/me/addons/{type}/renewal', [ShowroomAddonController::class, 'setRenewal']);
         $router->get('/addon-payments/pending', [ShowroomAddonController::class, 'pending']);
         $router->post('/addon-payments/{payment_id}/confirm', [ShowroomAddonController::class, 'confirm']);
@@ -70,6 +72,7 @@ return static function (Router $router): void {
         $router->post('/{id}/mine/branding-logo', [ShowroomController::class, 'uploadBrandingLogoFor']);
         $router->post('/{id}/mine/subscription/proof', [ShowroomController::class, 'submitSubscriptionProofFor']);
         $router->post('/{id}/mine/subscription/midtrans/charge', [ShowroomController::class, 'createSubscriptionMidtransPaymentFor']);
+        $router->post('/{id}/mine/subscription/manual/instructions', [ShowroomController::class, 'sendSubscriptionManualInstructionsFor']);
         $router->get('/{id}/mine/subscription/history', [ShowroomController::class, 'subscriptionHistoryForOwned']);
 
         // Domain custom (backlog #7): owner mendaftarkan & cek DNS lewat

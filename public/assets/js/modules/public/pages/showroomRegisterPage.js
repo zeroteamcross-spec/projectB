@@ -31,6 +31,7 @@ import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
 import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
+import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
 
@@ -2110,6 +2111,9 @@ function paymentPanel(state, actions, context) {
       detailRow("Nomor rekening", state.subscriptionDestination.account_number, { copyValue: state.subscriptionDestination.account_number, copyLabel: "Salin nomor rekening" }),
       detailRow("Atas nama", state.subscriptionDestination.account_holder || "-"),
     );
+    // Rekening tujuan tampil: arahan transfernya juga dikirim ke email
+    // pendaftar, sekali per tagihan.
+    requestManualTransferEmailOnce(subscriptionManualTransferKey(confirmedShowroom(state)), () => showroomsResource.sendSubscriptionManualInstructions());
   }
 
   // Pilih file menggambar ulang seluruh halaman, jadi nama berkas yang

@@ -277,6 +277,21 @@ class ShowroomController extends Controller
         ], 'Riwayat pembayaran berhasil diambil.');
     }
 
+    /** Transfer manual dipilih untuk tagihan paket: arahan transfer dikirim ke email pemilik. */
+    public function sendSubscriptionManualInstructions(Request $request): JsonResponse
+    {
+        $result = $this->service->sendSubscriptionManualInstructions($this->user($request));
+
+        return JsonResponse::success($result, $result['queued'] ? 'Arahan transfer dikirim ke email Anda.' : 'Tidak ada arahan transfer yang perlu dikirim.');
+    }
+
+    public function sendSubscriptionManualInstructionsFor(Request $request): JsonResponse
+    {
+        $result = $this->service->sendSubscriptionManualInstructionsFor($this->user($request), (int) $request->routeParam('id'));
+
+        return JsonResponse::success($result, $result['queued'] ? 'Arahan transfer dikirim ke email Anda.' : 'Tidak ada arahan transfer yang perlu dikirim.');
+    }
+
     public function createSubscriptionMidtransPayment(Request $request): JsonResponse
     {
         $user = $this->user($request);

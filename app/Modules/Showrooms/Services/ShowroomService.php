@@ -1159,6 +1159,71 @@ class ShowroomService
      * pembayarannya benar-benar dikonfirmasi lewat callback Midtrans (lihat
      * handleSubscriptionMidtransCallback()), bukan begitu VA dibuat.
      */
+    /**
+     * Pemilik memilih transfer manual dan rekening tujuan tampil di layar:
+     * kirim arahan transfer (rekening + total tagihan) ke emailnya. Tidak
+     * mengubah tagihan. queued = false kalau tidak ada yang perlu dibayar
+     * lewat transfer manual (sudah lunas, bukti sedang diperiksa, VA/QRIS
+     * masih berjalan, atau rekening belum diatur Admin).
+     *
+     * @return array{queued: bool}
+     */
+    public function sendSubscriptionManualInstructions(array $user): array
+    {
+        $this->ensureSeller($user);
+        $showroom = $this->showrooms->findByUserId((int) $user['id']);
+
+        if (! $showroom) {
+            throw new NotFoundException('Showroom belum tersedia.');
+        }
+
+        return $this->queueSubscriptionManualInstructions($showroom);
+    }
+
+    /** @return array{queued: bool} */
+    public function sendSubscriptionManualInstructionsFor(array $user, int $showroomId): array
+    {
+        $this->ensureSeller($user);
+        $showroom = $this->showrooms->findById($showroomId);
+
+        if (! $showroom) {
+            throw new NotFoundException('Showroom tidak ditemukan.');
+        }
+
+        ShowroomPolicy::ensureOwnedByUser($showroom, $user);
+
+        return $this->queueSubscriptionManualInstructions($showroom);
+    }
+
+    /** @return array{queued: bool} */
+    private function queueSubscriptionManualInstructions(array $showroom): array
+    {
+        $this->ensureSubscriptionPaymentMethodAllowed('manual');
+        $status = (string) ($showroom['subscription_payment_status'] ?? 'unpaid');
+        $destination = SubscriptionPaymentMode::destination($this->masterData);
+
+        if ($this->subscriptionEmails === null
+            || $destination === null
+            || trim((string) ($showroom['selected_plan_name'] ?? '')) === ''
+            || $status === 'pending_verification'
+            || ($status === 'paid' && ! $this->isSubscriptionDue($showroom))
+            || $this->hasWaitingSubscriptionVa($showroom)) {
+            return ['queued' => false];
+        }
+
+        // Add-on yang ikut tagihan ini, sama seperti saat bukti diunggah
+        // (applySubscriptionProofSubmission()).
+        $addonLines = $this->addons !== null ? $this->addons->billing()->cycleLines($showroom) : [];
+        $total = (int) round((float) ($showroom['selected_plan_price'] ?? 0)) + ShowroomAddonBilling::total($addonLines);
+        if ($total <= 0) {
+            return ['queued' => false];
+        }
+
+        $this->subscriptionEmails->queueManualInstructions((int) $showroom['id'], $addonLines, $destination);
+
+        return ['queued' => true];
+    }
+
     public function createSubscriptionMidtransPayment(array $user, string $bank): array
     {
         $this->ensureSeller($user);
@@ -1297,10 +1362,14 @@ class ShowroomService
             $this->addons->billing()->freeze($showroomId, $addonLines);
         }
 
-        // Email nomor VA hanya untuk Virtual Account: kode QRIS dibayar saat
-        // itu juga dan habis dalam hitungan menit.
-        if (! $isQris && $this->subscriptionEmails !== null) {
-            $this->subscriptionEmails->queueVirtualAccountCreated($showroomId);
+        // Arahan pembayaran ikut dikirim ke email: nomor VA, atau gambar kode
+        // QRIS (berlaku 15 menit) supaya bisa dipindai dari layar lain.
+        if ($this->subscriptionEmails !== null) {
+            if ($isQris) {
+                $this->subscriptionEmails->queueQrisCreated($showroomId);
+            } else {
+                $this->subscriptionEmails->queueVirtualAccountCreated($showroomId);
+            }
         }
 
         return $this->serializeShowroom($this->showrooms->findById($showroomId));

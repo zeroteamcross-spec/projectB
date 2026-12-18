@@ -26,6 +26,7 @@ import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessD
 import { parseServerDateTime, subscriptionMidtransMethod, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
+import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
@@ -439,6 +440,14 @@ function paymentForm(showroom, state, actions, destinationMaster) {
       textNode("p", "text-gray-600", `Atas nama: ${destination.account_holder || "-"}`),
     );
     section.append(recap);
+    // Rekening tujuan tampil: arahan transfernya juga dikirim ke email
+    // pemilik, sekali per tagihan.
+    requestManualTransferEmailOnce(subscriptionManualTransferKey(showroom), () => {
+      const showroomId = currentShowroomId();
+      return showroomId
+        ? showroomsResource.sendSubscriptionManualInstructionsFor(showroomId)
+        : showroomsResource.sendSubscriptionManualInstructions();
+    });
   }
 
   const fileLabel = ProofFilePicker({

@@ -32,6 +32,31 @@ final class SubscriptionPaymentMode
         return 'both';
     }
 
+    /**
+     * Rekening tujuan transfer manual yang diatur Admin (master yang sama,
+     * yang juga tampil di halaman bayar); null kalau nomor rekening kosong.
+     *
+     * @return array{bank_name: string, account_number: string, account_holder: string}|null
+     */
+    public static function destination(MasterDataService $masterData): ?array
+    {
+        try {
+            $data = $masterData->get('payments.subscription_destination')['data'] ?? [];
+        } catch (Throwable $exception) {
+            return null;
+        }
+        $accountNumber = trim((string) ($data['account_number'] ?? ''));
+        if ($accountNumber === '') {
+            return null;
+        }
+
+        return [
+            'bank_name' => trim((string) ($data['bank_name'] ?? '')),
+            'account_number' => $accountNumber,
+            'account_holder' => trim((string) ($data['account_holder'] ?? '')),
+        ];
+    }
+
     /** $method: "manual" atau "midtrans" (Virtual Account dan QRIS). */
     public static function ensureAllowed(MasterDataService $masterData, string $method): void
     {

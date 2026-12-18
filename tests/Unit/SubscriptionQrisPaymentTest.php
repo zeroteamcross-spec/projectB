@@ -16,7 +16,7 @@ use Tests\TestCase;
 
 /**
  * Tagihan paket showroom bisa dibayar lewat QRIS Midtrans selain Virtual
- * Account: kode QR berlaku 15 menit, tidak mengirim email nomor VA, dan
+ * Account: kode QR berlaku 15 menit, dikirim ke email (bukan email nomor VA), dan
  * selama kode itu masih bisa dibayar transfer manual ditolak. Virtual
  * Account tetap seperti sebelumnya.
  */
@@ -67,6 +67,7 @@ class SubscriptionQrisPaymentTest extends TestCase
         $expiresIn = strtotime((string) $showroom['subscription_midtrans_expires_at']) - $before;
         $this->assertTrue($expiresIn >= 14 * 60 && $expiresIn <= 16 * 60, 'The QR code lasts 15 minutes, not 24 hours.');
         $this->assertSame([], $emails->vaCreated, 'No Virtual Account email for a QRIS code.');
+        $this->assertSame([100], $emails->qrisCreated, 'The QRIS code is emailed to the owner.');
         $this->assertSame('unpaid', $pdo->query('SELECT subscription_payment_status FROM showrooms WHERE id = 100')->fetchColumn(), 'Creating the code is not a payment.');
     }
 
@@ -203,9 +204,17 @@ class SubscriptionQrisPaymentTest extends TestCase
             {
             }
 
+            /** @var array<int, int> */
+            public array $qrisCreated = [];
+
             public function queueVirtualAccountCreated(int $showroomId): void
             {
                 $this->vaCreated[] = $showroomId;
+            }
+
+            public function queueQrisCreated(int $showroomId): void
+            {
+                $this->qrisCreated[] = $showroomId;
             }
         };
 

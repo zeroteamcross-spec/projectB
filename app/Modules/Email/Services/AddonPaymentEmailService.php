@@ -27,6 +27,8 @@ use Throwable;
 class AddonPaymentEmailService
 {
     public const VA_CREATED = 'addon_va_created';
+    public const QRIS_CREATED = 'addon_qris_created';
+    public const MANUAL_INSTRUCTIONS = 'addon_manual_instructions';
     public const PAID = 'addon_paid';
     public const REJECTED = 'addon_rejected';
     public const PROOF_SUBMITTED = 'addon_proof_submitted';
@@ -85,6 +87,88 @@ class AddonPaymentEmailService
                 'action' => ['label' => 'Lihat tagihan', 'url' => EmailLayout::url('/seller/billing')],
                 'note' => 'Nomor ini hanya berlaku sampai batas waktu di atas. Setelah itu, buat pembayaran baru di halaman Langganan.',
             ], self::VA_CREATED, (string) $paymentId);
+        });
+    }
+
+    /** Kode QRIS dibuat untuk pembelian add-on: kodenya ikut di email (berlaku 15 menit). */
+    public function queueQrisCreated(int $paymentId): void
+    {
+        $this->queue->defer(function () use ($paymentId): void {
+            $payment = $this->addons->findPayment($paymentId);
+            if (! $payment || ($payment['status'] ?? null) !== 'pending_payment') {
+                return;
+            }
+
+            $data = MidtransChargeData::decode($payment['midtrans_payment_data'] ?? null);
+            $qrCodeUrl = trim((string) ($data['qr_code_url'] ?? ''));
+            if ($qrCodeUrl === '') {
+                return;
+            }
+            $rows = $this->rows($payment);
+            $rows['Metode pembayaran'] = 'QRIS';
+            $rows['Bayar sebelum'] = EmailLayout::dateTime($payment['midtrans_expires_at'] ?? null);
+
+            $this->sendToOwner($payment, sprintf('Kode QRIS untuk %s', $this->name($payment)), [
+                'paragraphs' => [sprintf(
+                    'Berikut kode QRIS untuk membayar %s showroom %s. Pindai dengan aplikasi bank atau e-wallet yang mendukung QRIS. Add-on langsung aktif begitu pembayaran kami terima.',
+                    $this->name($payment),
+                    $this->showroomName($payment)
+                )],
+                'rows' => $rows,
+                'image' => ['url' => $qrCodeUrl, 'alt' => 'Kode QRIS', 'caption' => 'Pindai kode ini untuk membayar'],
+                'action' => ['label' => 'Lihat tagihan', 'url' => EmailLayout::url('/seller/billing')],
+                'note' => 'Kode ini hanya berlaku sampai batas waktu di atas. Setelah itu, buat pembayaran baru di halaman Langganan.',
+            ], self::QRIS_CREATED, (string) $paymentId);
+        });
+    }
+
+    /**
+     * Pemilik memilih transfer manual untuk satu pilihan add-on dan rekening
+     * tujuan tampil di layar. Belum ada baris pembayaran (dibuat saat bukti
+     * diunggah), jadi rinciannya dari hitungan harga saat itu. Satu kali per
+     * pilihan, jumlah, dan masa yang sama.
+     *
+     * @param array<string, mixed> $quote ShowroomAddonService::quote()
+     * @param array{bank_name: string, account_number: string, account_holder: string} $destination
+     */
+    public function queueManualInstructions(array $showroom, array $quote, array $destination): void
+    {
+        $payment = [
+            'addon_type' => $quote['type'],
+            'quantity' => $quote['quantity'],
+            'monthly_price' => $quote['monthly_price'],
+            'previous_quantity' => $quote['previous_quantity'],
+            'previous_monthly_price' => $quote['previous_monthly_price'],
+            'months' => $quote['months'],
+            'amount' => $quote['amount'],
+            'showroom_user_id' => (int) ($showroom['user_id'] ?? 0),
+            'showroom_name' => (string) ($showroom['name'] ?? ''),
+        ];
+        // Diringkas: source_id maks. 120 karakter, id pilihan bisa 64.
+        $sourceId = 'showroom:' . (int) ($showroom['id'] ?? 0) . ':manual:' . substr(hash('sha256', implode('|', [
+            (string) $quote['option_id'],
+            (int) $quote['amount'],
+            (string) $quote['period_ends_at'],
+        ])), 0, 24);
+
+        $this->queue->defer(function () use ($payment, $destination, $sourceId): void {
+            $rows = $this->rows($payment);
+            $rows['Bank tujuan'] = $destination['bank_name'] !== '' ? $destination['bank_name'] : '-';
+            $rows['Nomor rekening'] = $destination['account_number'];
+            $rows['Atas nama'] = $destination['account_holder'] !== '' ? $destination['account_holder'] : '-';
+
+            $this->sendToOwner($payment, sprintf('Arahan transfer untuk %s', $this->name($payment)), [
+                'paragraphs' => [sprintf(
+                    'Anda memilih transfer manual untuk membeli %s showroom %s. Transfer %s ke rekening di bawah ini.',
+                    $this->name($payment),
+                    $this->showroomName($payment),
+                    EmailLayout::rupiah((float) $payment['amount'])
+                )],
+                'rows' => $rows,
+                'action' => ['label' => 'Unggah bukti transfer', 'url' => EmailLayout::url('/seller/billing')],
+                'after' => ['Setelah transfer, unggah foto atau PDF bukti transfer di bagian Add-on halaman Langganan. Admin akan mencocokkannya dengan mutasi rekening lalu mengaktifkan add-on Anda.'],
+                'note' => 'Transfer tepat sesuai jumlah di atas supaya pembayaran Anda mudah dicocokkan.',
+            ], self::MANUAL_INSTRUCTIONS, $sourceId);
         });
     }
 
