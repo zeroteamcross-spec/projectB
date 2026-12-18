@@ -14,6 +14,7 @@ import { parseServerDateTime, subscriptionMidtransMethod, subscriptionVaState } 
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { limitDropSentence } from "../../../utils/planAddons.js";
 import { addonManualTransferKey, requestManualTransferEmailOnce } from "../../../utils/manualTransferEmail.js";
+import { ShowroomSectionCard } from "./sellerShowroomView.js";
 
 const TYPE_ICON = { listing: "car", marketing: "users" };
 const TYPE_UNIT = { listing: "listing", marketing: "marketing" };
@@ -106,31 +107,24 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
       return limitWarning;
     }
 
-    const section = document.createElement("section");
-    section.id = "slrbil_addon_section";
-    section.className = "grid gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-4 shadow-sm sm:p-5";
-
-    const head = document.createElement("header");
-    head.className = "grid gap-1";
-    head.append(textNode("h2", "text-base font-black text-gray-950", "Add-on"));
-    section.append(head);
+    const { card: section, body } = ShowroomSectionCard({ id: "slrbil_addon_section", icon: "plus", title: "Add-on" });
 
     if (limitWarning) {
-      section.append(limitWarning);
+      body.append(limitWarning);
     }
 
     if (!overview.can_purchase && overview.purchase_blocked_reason) {
-      section.append(note("slrbil_addon_blocked_note", "info", overview.purchase_blocked_reason, "amber"));
+      body.append(note("slrbil_addon_blocked_note", "info", overview.purchase_blocked_reason, "amber"));
     }
 
     const status = statusNote(overview);
     if (status) {
-      section.append(status);
+      body.append(status);
     }
 
     const checkout = checkoutBox(showroom, destinationMaster);
     if (checkout) {
-      section.append(checkout);
+      body.append(checkout);
     } else {
       releasePanel();
     }
@@ -139,7 +133,7 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
     grid.id = "slrbil_addon_types";
     grid.className = `grid gap-3 ${types.length > 1 ? "md:grid-cols-2" : ""}`;
     types.forEach((type) => grid.append(typeCard(type)));
-    section.append(grid);
+    body.append(grid);
     return section;
   }
 
@@ -166,7 +160,7 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
   function errorSection() {
     const section = document.createElement("section");
     section.id = "slrbil_addon_section";
-    section.className = "flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-4 text-xs text-gray-600 shadow-sm";
+    section.className = "slrs-card flex flex-wrap items-center justify-between gap-3 p-4 text-xs text-gray-600";
     section.append(textNode("p", "min-w-0 flex-1 font-semibold", state.error || "Add-on belum bisa dimuat."));
     const retry = Button({ label: "Muat ulang add-on", variant: "secondary", onClick: () => void load() });
     retry.id = "slrbil_addon_retry_button";

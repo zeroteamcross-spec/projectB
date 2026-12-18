@@ -5,7 +5,6 @@ import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
 import { appStore } from "../../../state/store.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { Badge } from "../../../ui/primitives/badge.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
@@ -27,6 +26,8 @@ import { parseServerDateTime, subscriptionMidtransMethod, subscriptionNeedsPayme
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
+import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
+import { ensureBillingPageStyle } from "../components/billingPageStyle.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
@@ -286,11 +287,15 @@ function render(root, context, state, actions) {
   const destinationMaster = appStore.get("working.sellerBilling.destination.data", null);
   const pricingMaster = appStore.get("working.sellerBilling.pricing.data", null);
 
+  ensureShowroomPageStyle();
+  ensureBillingPageStyle();
+
+  // Kerangka sama dengan Showroom Saya dan Transaksi (.slrs-*).
   const layout = document.createElement("section");
   layout.id = "slrbil_page_section";
-  layout.className = "grid gap-6";
+  layout.className = "slrs slrbil";
 
-  layout.append(hero());
+  layout.append(pageHeader(() => context.router?.navigate("/seller")));
 
   if (!showroom) {
     root.replaceChildren(layout);
@@ -348,39 +353,35 @@ function render(root, context, state, actions) {
   }
 }
 
-function hero() {
-  const section = document.createElement("section");
-  section.id = "slrbil_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(250,244,237,0.86),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-6";
+/** Judul halaman. "Home" membawa kembali ke dasbor seller. */
+function pageHeader(onHome) {
+  const header = document.createElement("header");
+  header.id = "slrbil_page_header";
+  header.className = "slrs-head";
 
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-secondary),var(--pb-brand-accent))] text-white shadow-[0_16px_40px_rgba(30,129,176,0.24)]";
-  icon.append(createIcon("creditCard", { className: "h-5 w-5" }));
+  const crumb = textNode("p", "slrs-crumb", "");
+  const home = document.createElement("button");
+  home.type = "button";
+  home.id = "slrbil_dashboard_button";
+  home.className = "slrs-crumb-link";
+  home.textContent = "Home";
+  home.addEventListener("click", () => onHome?.());
+  crumb.append(home, document.createTextNode(" / Langganan"));
 
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-2";
-  copy.append(
-    icon,
-    textNode("h1", "text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Langganan"),
-  );
-
-  section.append(copy);
-  return section;
+  header.append(crumb, textNode("h1", "slrs-title", "Langganan"));
+  return header;
 }
 
 function paymentForm(showroom, state, actions, destinationMaster) {
-  const section = document.createElement("section");
-  section.id = "slrbil_payment_section";
-  section.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-sm";
+  const { card: section, body } = ShowroomSectionCard({ id: "slrbil_payment_section", icon: "wallet", title: "Bayar paket showroom" });
 
   // Server menolak pembayaran sebelum paket dipilih
   // (ShowroomService::applySubscriptionMidtransPayment), jadi jangan tawarkan
   // tombol bayar yang pasti gagal.
   if (!showroom.selected_plan_name) {
     releaseMidtransPanel(state);
-    section.append(
-      textNode("h2", "text-sm font-black text-gray-950", "Bayar paket showroom"),
-      textNode("p", "text-xs leading-6 text-gray-600", "Pilih paket dulu di bagian \"Ganti Paket\" di bawah. Setelah paket dipilih, cara pembayaran muncul di sini."),
+    body.append(
+      textNode("p", "slrbil-empty", "Pilih paket dulu di bagian \"Ganti Paket\" di bawah. Setelah paket dipilih, cara pembayaran muncul di sini."),
     );
     section.id = "slrbil_payment_choose_plan_first";
     return section;
@@ -396,8 +397,7 @@ function paymentForm(showroom, state, actions, destinationMaster) {
     state.paymentMethodTab = activePaymentTab;
   }
 
-  section.append(
-    textNode("h2", "text-sm font-black text-gray-950", "Bayar paket showroom"),
+  body.append(
     PaymentMethodSwitch({
       idPrefix: "slrbil",
       method: activePaymentTab,
@@ -424,7 +424,7 @@ function paymentForm(showroom, state, actions, destinationMaster) {
       });
       state.midtransPanelShowroomId = showroomId;
     }
-    section.append(state.midtransPanelWidget.element);
+    body.append(state.midtransPanelWidget.element);
     return section;
   }
 
@@ -439,7 +439,7 @@ function paymentForm(showroom, state, actions, destinationMaster) {
       textNode("p", "text-gray-600", `Nomor rekening: ${destination.account_number}`),
       textNode("p", "text-gray-600", `Atas nama: ${destination.account_holder || "-"}`),
     );
-    section.append(recap);
+    body.append(recap);
     // Rekening tujuan tampil: arahan transfernya juga dikirim ke email
     // pemilik, sekali per tagihan.
     requestManualTransferEmailOnce(subscriptionManualTransferKey(showroom), () => {
@@ -468,13 +468,13 @@ function paymentForm(showroom, state, actions, destinationMaster) {
   noteInput.addEventListener("input", (event) => actions.updateNote(event.target.value));
   noteLabel.append(noteInput);
 
-  section.append(fileLabel, noteLabel);
+  body.append(fileLabel, noteLabel);
 
   if (state.error) {
     const message = document.createElement("p");
     message.className = "rounded-xl border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-3 py-2 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
     message.textContent = state.error;
-    section.append(message);
+    body.append(message);
   }
 
   const submit = Button({
@@ -484,7 +484,7 @@ function paymentForm(showroom, state, actions, destinationMaster) {
     onClick: () => actions.submitProof(),
   });
   submit.id = "slrbil_submit_button";
-  section.append(submit);
+  body.append(submit);
 
   return section;
 }
@@ -498,46 +498,46 @@ function paymentForm(showroom, state, actions, destinationMaster) {
  * (ShowroomService::resolveSelectedPlan()), bukan dipercaya dari sini.
  */
 function plansSection(showroom, pricingMaster, state, actions) {
-  const section = document.createElement("section");
-  section.id = "slrbil_plans_section";
-  section.className = "grid gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-4 shadow-sm sm:p-5";
-
-  const head = document.createElement("header");
-  head.className = "grid gap-3";
-  head.append(textNode("h2", "text-base font-black text-gray-950", "Ganti Paket"));
-  const note = document.createElement("p");
-  note.id = "slrbil_plans_note";
-  note.className = "flex items-start gap-2 rounded-2xl bg-amber-50 px-3 py-2.5 text-xs leading-5 text-amber-900";
-  note.append(
-    createIcon("info", { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none" }),
-    textNode("span", "min-w-0", "Mengganti paket atau durasinya mengembalikan status pembayaran siklus ini ke \"Belum bayar\". Anda perlu membayar ulang sesuai harga paket baru."),
-  );
-  head.append(note);
-  section.append(head);
-
   const plans = (pricingMaster?.data?.plans ?? [])
     .filter((plan) => (plan?.status ?? "active") === "active")
     .sort((a, b) => Number(a.price ?? 0) - Number(b.price ?? 0));
+
+  const { card: section, body } = ShowroomSectionCard({
+    id: "slrbil_plans_section",
+    icon: "swap",
+    title: "Ganti Paket",
+    aside: plans.length ? textNode("span", "slrs-count", `${plans.length} paket`) : null,
+  });
+
+  const note = document.createElement("p");
+  note.id = "slrbil_plans_note";
+  note.className = "slrbil-warn";
+  note.append(
+    createIcon("info"),
+    textNode("span", "min-w-0", "Mengganti paket atau durasinya mengembalikan status pembayaran siklus ini ke \"Belum bayar\". Anda perlu membayar ulang sesuai harga paket baru."),
+  );
+  body.append(note);
 
   // Paket yang sudah tidak dijual tidak masuk daftar di bawah, jadi
   // sebutkan paket yang sedang dipakai supaya tidak membingungkan.
   const currentName = showroom.selected_plan_name || "";
   if (currentName && !plans.some((plan) => plan.name === currentName)) {
-    section.append(textNode("p", "rounded-2xl bg-gray-50 px-3 py-2.5 text-xs font-bold text-gray-800", `Paket Anda saat ini: ${currentName}. Paket ini tidak ada di daftar karena sudah tidak ditawarkan untuk pilihan baru.`));
+    body.append(textNode("p", "slrbil-muted-note", `Paket Anda saat ini: ${currentName}. Paket ini tidak ada di daftar karena sudah tidak ditawarkan untuk pilihan baru.`));
   }
 
   if (!plans.length) {
-    section.append(textNode("p", "text-xs text-gray-500", "Belum ada paket aktif yang bisa dipilih."));
+    body.append(textNode("p", "slrbil-empty", "Belum ada paket aktif yang bisa dipilih."));
     return section;
   }
 
   const grid = document.createElement("div");
   grid.id = "slrbil_plan_cards_section";
-  // pt-2: pita "Rekomendasi" menonjol sedikit di atas kartu. auto-rows-fr
+  // .slrbil-plans memberi ruang untuk pita "Rekomendasi" yang menonjol di
+  // atas kartu. auto-rows-fr
   // membuat semua kartu sama tinggi; selama ada daftar harga yang terbuka,
   // tingginya dibekukan lewat min-height (lihat togglePlanOptions).
   const frozen = Boolean(state.planCardHeight) && plans.some((plan) => state.openPlanOptions.has(plan.id));
-  grid.className = `grid gap-4 pt-2 sm:grid-cols-2 xl:grid-cols-3 ${frozen ? "items-start" : "auto-rows-fr"}`;
+  grid.className = `slrbil-plans grid gap-4 sm:grid-cols-2 xl:grid-cols-3 ${frozen ? "items-start" : "auto-rows-fr"}`;
   const cards = plans.map((plan) => planChangeCard(plan, showroom, state, actions));
   if (frozen) {
     cards.forEach((card, index) => {
@@ -545,7 +545,7 @@ function plansSection(showroom, pricingMaster, state, actions) {
     });
   }
   grid.append(...cards);
-  section.append(grid);
+  body.append(grid);
 
   return section;
 }
@@ -572,57 +572,54 @@ function planChangeCard(plan, showroom, state, actions) {
 
   const card = document.createElement("article");
   card.id = `slrbil_plan_card_${plan.id}`;
-  card.className = [
-    "relative flex min-w-0 flex-col gap-4 rounded-[1.5rem] border p-4 sm:p-5",
-    plan.is_recommended
-      ? "border-2 border-[#dbbb81] bg-[color-mix(in_srgb,var(--pb-brand-primary)_5%,white)] shadow-[0_16px_34px_rgba(0,63,70,0.16)]"
-      : "border-[var(--pb-card-border)] bg-white",
-    isCurrentPlan ? "ring-2 ring-[var(--pb-brand-primary)]" : "",
-  ].filter(Boolean).join(" ");
+  card.className = ["slrbil-pc", plan.is_recommended ? "is-rec" : "", isCurrentPlan ? "is-current" : ""].filter(Boolean).join(" ");
 
   if (plan.is_recommended) {
     const ribbon = document.createElement("span");
-    ribbon.className = "absolute -top-2.5 left-4 rounded-full bg-[#c1a372] px-3 py-1 text-[11px] font-extrabold text-[#092d32] shadow-sm";
+    ribbon.className = "slrbil-pc-ribbon";
     // Teks label diatur Admin di Master Harga; bawaan Langganan "Rekomendasi".
     ribbon.textContent = recommendedLabel(plan, "Rekomendasi");
     card.append(ribbon);
   }
 
   const nameRow = document.createElement("div");
-  nameRow.className = "flex flex-wrap items-center gap-2";
-  nameRow.append(textNode("h3", "text-base font-black text-gray-950", plan.name));
+  nameRow.className = "slrbil-pc-head";
+  nameRow.append(textNode("h3", "slrbil-pc-name", plan.name));
   if (isCurrentPlan) {
-    nameRow.append(textNode("span", "rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--pb-brand-secondary)]", "Paket Anda sekarang"));
+    const tag = document.createElement("span");
+    tag.className = "slrbil-current-tag";
+    tag.append(createIcon("circleCheck"), document.createTextNode("Paket Anda sekarang"));
+    nameRow.append(tag);
   }
 
   const price = document.createElement("div");
-  price.className = "grid gap-1";
+  price.className = "slrbil-pc-price";
   // Harga besar: durasi yang sedang dipakai, atau durasi utama paket. Paket
   // multi-durasi menaruh catatan promo di baris durasinya, tidak dua kali.
   price.append(...planChoicePrice(plan, currentOption ?? options[0] ?? null, hasPaidBefore, { besar: true, catatan: options.length <= 1 }));
   card.append(nameRow, price);
 
   const limits = document.createElement("ul");
-  limits.className = "grid gap-1.5 text-xs font-semibold text-gray-700";
-  limits.append(featureLine("car", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas", "text-[var(--pb-brand-secondary)]"));
+  limits.className = "slrbil-pc-list is-limits";
+  limits.append(featureLine("car", plan.listing_limit ? `Maks ${plan.listing_limit} listing mobil` : "Listing mobil tanpa batas"));
   const marketingLine = marketingLimitLine(plan.marketing_limit);
   if (marketingLine) {
-    limits.append(featureLine("users", marketingLine, "text-[var(--pb-brand-secondary)]"));
+    limits.append(featureLine("users", marketingLine));
   }
-  limits.append(featureLine("globe", customDomainLine(plan), "text-[var(--pb-brand-secondary)]"));
+  limits.append(featureLine("globe", customDomainLine(plan)));
   card.append(limits);
 
   const features = (plan.features ?? []).filter(Boolean);
   if (features.length) {
     const list = document.createElement("ul");
-    list.className = "grid gap-1.5 border-t border-[var(--pb-border)] pt-3 text-xs leading-5 text-gray-600";
-    features.forEach((feature) => list.append(featureLine("circleCheck", feature, "text-[var(--pb-success)]")));
+    list.className = "slrbil-pc-list is-features";
+    features.forEach((feature) => list.append(featureLine("circleCheck", feature, "is-ok")));
     card.append(list);
   }
 
   // Pilihan selalu di dasar kartu, jadi tombol kartu sebaris sejajar.
   const choose = document.createElement("div");
-  choose.className = "mt-auto grid gap-2";
+  choose.className = "slrbil-pc-choose";
 
   if (options.length <= 1) {
     choose.append(planChoiceAction(plan, options[0] ?? null, showroom, state, actions, isCurrentPlan));
@@ -631,27 +628,24 @@ function planChangeCard(plan, showroom, state, actions) {
   }
 
   if (isCurrentPlan && !currentOption && currentPeriod) {
-    choose.append(textNode("p", "rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900", `Durasi Anda saat ini (${currentPeriod}) sudah tidak ditawarkan. Pilih durasi lain untuk siklus berikutnya.`));
+    choose.append(textNode("p", "slrbil-option-note", `Durasi Anda saat ini (${currentPeriod}) sudah tidak ditawarkan. Pilih durasi lain untuk siklus berikutnya.`));
   }
 
   const isOpen = state.openPlanOptions.has(plan.id);
   const list = document.createElement("div");
   list.id = `slrbil_plan_options_${plan.id}`;
   // Kelas "hidden" ikut dipasang: atribut hidden saja kalah oleh kelas grid.
-  list.className = `grid gap-1.5 rounded-2xl bg-gray-50 p-2${isOpen ? "" : " hidden"}`;
+  list.className = `slrbil-options${isOpen ? "" : " hidden"}`;
   list.hidden = !isOpen;
-  list.append(textNode("p", "px-1 pt-1 text-[10px] font-black uppercase tracking-wide text-gray-500", "Pilih durasi"));
+  list.append(textNode("p", "slrbil-options-title", "Pilih durasi"));
   options.forEach((option) => {
     const isCurrent = Boolean(currentOption) && currentOption.months === option.months;
     const row = document.createElement("div");
-    row.className = [
-      "flex min-w-0 items-center justify-between gap-3 rounded-xl border bg-white px-3 py-2",
-      isCurrent ? "border-[var(--pb-brand-primary)]" : "border-[var(--pb-card-border)]",
-    ].join(" ");
+    row.className = isCurrent ? "slrbil-option is-current" : "slrbil-option";
     const copy = document.createElement("div");
-    copy.className = "grid min-w-0 gap-0.5";
+    copy.className = "slrbil-option-copy";
     copy.append(
-      textNode("p", "text-[11px] font-bold text-gray-500", billingOptionLabel(option)),
+      textNode("p", "slrbil-option-label", billingOptionLabel(option)),
       ...planChoicePrice(plan, option, hasPaidBefore, { besar: false }),
     );
     row.append(copy, planChoiceAction(plan, option, showroom, state, actions, isCurrent, { ringkas: true }));
@@ -662,7 +656,7 @@ function planChangeCard(plan, showroom, state, actions) {
   toggle.type = "button";
   toggle.id = `slrbil_plan_options_toggle_${plan.id}`;
   toggle.dataset.planOptionsToggle = "";
-  toggle.className = "inline-flex w-full items-center justify-center gap-2 rounded-[var(--pb-radius-xl)] border border-[color-mix(in_srgb,var(--pb-brand-primary)_45%,white)] bg-white px-4 py-2 text-xs font-bold text-[var(--pb-brand-secondary)] transition hover:bg-[color-mix(in_srgb,var(--pb-brand-primary)_6%,white)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)]";
+  toggle.className = "slrbil-toggle";
   toggle.setAttribute("aria-controls", list.id);
   setPlanOptionsToggle(toggle, isOpen, options.length);
   toggle.addEventListener("click", () => togglePlanOptions(plan, card, toggle, list, options.length, state));
@@ -676,7 +670,7 @@ function setPlanOptionsToggle(toggle, isOpen, count) {
   toggle.setAttribute("aria-expanded", String(isOpen));
   toggle.replaceChildren(
     document.createTextNode(isOpen ? "Sembunyikan pilihan harga" : `Tampilkan ${count} pilihan harga`),
-    createIcon("chevron-down", { className: `block h-3 w-3 leading-none transition ${isOpen ? "rotate-180" : ""}` }),
+    createIcon("chevron-down"),
   );
 }
 
@@ -724,13 +718,15 @@ function togglePlanOptions(plan, card, toggle, list, count, state) {
   }
 }
 
-function featureLine(icon, text, iconClassName) {
+/** Satu baris batas atau fasilitas paket. tone "is-ok": centang hijau. */
+function featureLine(icon, text, tone = "") {
   const item = document.createElement("li");
-  item.className = "flex min-w-0 items-start gap-1.5";
-  item.append(
-    createIcon(icon, { className: `mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none ${iconClassName}` }),
-    textNode("span", "min-w-0 break-words", text),
-  );
+  item.className = "slrbil-line";
+  const tile = document.createElement("span");
+  tile.className = tone ? `slrbil-line-icon ${tone}` : "slrbil-line-icon";
+  tile.setAttribute("aria-hidden", "true");
+  tile.append(createIcon(icon));
+  item.append(tile, textNode("span", "", text));
   return item;
 }
 
@@ -747,10 +743,10 @@ function planChoicePrice(plan, option, hasPaidBefore, { besar = false, catatan =
     nodes.push(originalPrice);
   }
   const line = document.createElement("p");
-  line.className = "flex min-w-0 flex-wrap items-baseline gap-x-1";
-  line.append(textNode("span", besar ? "text-2xl font-black text-[var(--pb-brand-secondary)]" : "text-sm font-black text-gray-900", formatCurrency(pricing.payNow)));
+  line.className = "slrbil-price-line";
+  line.append(textNode("span", besar ? "slrbil-price-big" : "slrbil-price-small", formatCurrency(pricing.payNow)));
   if (optionPlan.billing_period) {
-    line.append(textNode("span", besar ? "text-xs font-bold text-gray-500" : "text-[11px] font-semibold text-gray-500", optionPlan.billing_period));
+    line.append(textNode("span", "slrbil-price-period", optionPlan.billing_period));
   }
   nodes.push(line);
   const firstPayment = catatan ? PlanFirstPaymentNote(optionPlan, { hasPaidBefore }) : null;
@@ -765,10 +761,8 @@ function planChoiceAction(plan, option, showroom, state, actions, isCurrent, { r
   if (isCurrent) {
     const current = document.createElement("span");
     current.id = `slrbil_plan_current_badge_${plan.id}${suffix}`;
-    current.className = ringkas
-      ? "inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700"
-      : "flex min-h-10 items-center justify-center gap-2 rounded-[var(--pb-radius-xl)] bg-emerald-50 px-4 text-xs font-bold text-emerald-700";
-    current.append(createIcon("circleCheck", { className: "block h-3.5 w-3.5 leading-none" }), document.createTextNode(ringkas ? "Dipakai" : "Paket Anda saat ini"));
+    current.className = ringkas ? "slrbil-in-use is-small" : "slrbil-in-use";
+    current.append(createIcon("circleCheck"), document.createTextNode(ringkas ? "Dipakai" : "Paket Anda saat ini"));
     return current;
   }
 
@@ -821,9 +815,9 @@ const HISTORY_STATUS_LABEL = {
   rejected: "Ditolak",
 };
 
-const HISTORY_STATUS_VARIANT = {
-  paid: "success",
-  rejected: "danger",
+const HISTORY_STATUS_TONE = {
+  paid: "ok",
+  rejected: "bad",
 };
 
 /**
@@ -833,73 +827,98 @@ const HISTORY_STATUS_VARIANT = {
  * ini tidak berubah walau siklus berjalan sudah ditimpa perpanjangan baru.
  */
 function historySection(history) {
-  const section = document.createElement("section");
-  section.id = "slrbil_history_section";
-  section.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-5 shadow-sm";
-
-  section.append(textNode("h2", "text-sm font-black text-gray-950", "Riwayat Pembayaran"));
+  const { card: section, body } = ShowroomSectionCard({
+    id: "slrbil_history_section",
+    icon: "history",
+    title: "Riwayat Pembayaran",
+    aside: Array.isArray(history) && history.length ? textNode("span", "slrs-count", `${history.length} pembayaran`) : null,
+  });
 
   if (history === null) {
-    section.append(textNode("p", "text-xs text-gray-500", "Memuat riwayat..."));
+    body.append(textNode("p", "slrbil-empty", "Memuat riwayat..."));
     return section;
   }
 
   if (!history.length) {
-    section.append(textNode("p", "text-xs text-gray-500", "Belum ada siklus pembayaran yang selesai ditinjau Admin."));
+    body.append(textNode("p", "slrbil-empty", "Belum ada siklus pembayaran yang selesai ditinjau Admin."));
     return section;
   }
 
   const list = document.createElement("div");
   list.id = "slrbil_history_list";
-  list.className = "grid gap-2";
+  list.className = "slrbil-hist";
   list.append(...history.map(historyRow));
-  section.append(list);
+  body.append(list);
 
   return section;
+}
+
+/**
+ * Kerangka satu baris riwayat: ikon status, nama dan status, jumlah di
+ * kanan, lalu keterangan di bawahnya (diisi pemanggil lewat body).
+ */
+function historyFrame({ status, title, amount, amountHint = "" }) {
+  const row = document.createElement("article");
+  row.className = "slrbil-hist-row";
+  const tone = HISTORY_STATUS_TONE[status] || "info";
+
+  const icon = document.createElement("span");
+  icon.className = "slrbil-hist-icon";
+  icon.dataset.tone = tone;
+  icon.setAttribute("aria-hidden", "true");
+  icon.append(createIcon(status === "paid" ? "circleCheck" : status === "rejected" ? "circleXmark" : "clock"));
+
+  const top = document.createElement("div");
+  top.className = "slrbil-hist-top";
+  const name = document.createElement("div");
+  name.className = "slrbil-hist-name";
+  name.append(textNode("p", "slrbil-hist-title", title), ShowroomPill(HISTORY_STATUS_LABEL[status] || status || "-", tone));
+  const money = document.createElement("div");
+  money.className = "slrbil-hist-amount";
+  money.append(textNode("p", "slrbil-hist-total", formatCurrency(amount || 0)));
+  if (amountHint) {
+    money.append(textNode("p", "slrbil-hist-total-hint", amountHint));
+  }
+  top.append(name, money);
+
+  const body = document.createElement("div");
+  body.className = "slrbil-hist-body";
+  row.append(icon, top, body);
+  return { row, body };
 }
 
 function historyRow(entry) {
   if (entry?.record_type === "addon") {
     return addonHistoryRow(entry);
   }
-  const row = document.createElement("div");
-  row.className = "grid gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
-
-  const top = document.createElement("div");
-  top.className = "flex flex-wrap items-center gap-2";
-  top.append(
-    textNode("p", "font-black text-gray-900", entry.plan_name || "-"),
-    Badge({ label: HISTORY_STATUS_LABEL[entry.status] || entry.status, variant: HISTORY_STATUS_VARIANT[entry.status] || "default" }),
-  );
-  row.append(top);
-
-  row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual"}`));
-  // Add-on yang ikut ditagih bersama paket di siklus ini.
+  // Add-on yang ikut ditagih bersama paket di siklus ini: jumlah di kanan
+  // menjadi total tagihan, harga paketnya disebut di keterangan.
   const addonLines = Array.isArray(entry.addons) ? entry.addons : [];
-  if (addonLines.length) {
-    addonLines.forEach((line) => {
-      row.append(textNode("p", "text-gray-600", `+ ${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
-    });
-    row.append(textNode("p", "font-bold text-gray-900", `Total tagihan: ${formatCurrency(entry.total_amount || 0)}`));
-  }
-  row.append(textNode("p", "text-gray-600", `Diputuskan: ${formatDate(entry.decided_at)}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
+  const method = entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual";
+  const period = entry.plan_billing_period ? ` ${entry.plan_billing_period}` : "";
+  const { row, body } = historyFrame({
+    status: entry.status,
+    title: entry.plan_name || "-",
+    amount: addonLines.length ? entry.total_amount : entry.plan_price,
+    amountHint: addonLines.length ? "Total tagihan" : entry.plan_billing_period || "",
+  });
 
-  if (entry.status === "rejected" && entry.rejected_reason) {
-    row.append(textNode("p", "text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]", `Alasan ditolak: ${entry.rejected_reason}`));
-  }
+  body.append(textNode("p", "", addonLines.length ? `Paket ${formatCurrency(entry.plan_price || 0)}${period} · ${method}` : method));
+  addonLines.forEach((line) => {
+    body.append(textNode("p", "", `+ ${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
+  });
+  body.append(textNode("p", "", `Diputuskan: ${formatDate(entry.decided_at)}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
 
   if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.va_number) {
-    row.append(textNode("p", "text-gray-500", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
+    body.append(textNode("p", "", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
+  }
+
+  if (entry.status === "rejected" && entry.rejected_reason) {
+    body.append(textNode("p", "slrbil-hist-reason", `Alasan ditolak: ${entry.rejected_reason}`));
   }
 
   if (entry.proof_path) {
-    const link = document.createElement("a");
-    link.href = entry.proof_path;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.className = "w-fit text-xs font-semibold text-[var(--pb-brand-secondary)] underline underline-offset-2";
-    link.textContent = "Lihat bukti transfer";
-    row.append(link);
+    body.append(proofLink(entry.proof_path));
   }
 
   return row;
@@ -907,40 +926,40 @@ function historyRow(entry) {
 
 /** Pembelian add-on di luar tagihan paket (lihat ShowroomAddonService::decidedPayments). */
 function addonHistoryRow(entry) {
-  const row = document.createElement("div");
-  row.className = "grid gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
-
-  const top = document.createElement("div");
-  top.className = "flex flex-wrap items-center gap-2";
-  top.append(
-    textNode("p", "font-black text-gray-900", `${entry.type_label} ${entry.label}`),
-    Badge({ label: HISTORY_STATUS_LABEL[entry.status] || entry.status, variant: HISTORY_STATUS_VARIANT[entry.status] || "default" }),
-  );
-  row.append(top);
-
   const what = entry.kind === "upgrade" && entry.previous_label ? `Naik dari ${entry.previous_label}` : "Beli add-on";
   const method = entry.payment_method === "free"
     ? "Gratis"
     : entry.payment_method === "midtrans"
     ? subscriptionMidtransMethod(entry.midtrans_payment_data).name
     : "Transfer manual";
-  row.append(textNode("p", "text-gray-600", `${what} · ${formatCurrency(entry.amount || 0)} untuk ${entry.months} bulan · ${method}`));
+  const { row, body } = historyFrame({
+    status: entry.status,
+    title: `${entry.type_label} ${entry.label}`,
+    amount: entry.amount,
+    amountHint: `untuk ${entry.months} bulan`,
+  });
+
+  body.append(textNode("p", "", `${what} · ${method}`));
   if (entry.decided_at) {
-    row.append(textNode("p", "text-gray-600", `Diputuskan: ${formatDate(String(entry.decided_at).replace(" ", "T"))}`));
+    body.append(textNode("p", "", `Diputuskan: ${formatDate(String(entry.decided_at).replace(" ", "T"))}`));
   }
   if (entry.status === "rejected" && entry.rejected_reason) {
-    row.append(textNode("p", "text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]", `Alasan ditolak: ${entry.rejected_reason}`));
+    body.append(textNode("p", "slrbil-hist-reason", `Alasan ditolak: ${entry.rejected_reason}`));
   }
   if (entry.proof_url) {
-    const link = document.createElement("a");
-    link.href = entry.proof_url;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.className = "w-fit text-xs font-semibold text-[var(--pb-brand-secondary)] underline underline-offset-2";
-    link.textContent = "Lihat bukti transfer";
-    row.append(link);
+    body.append(proofLink(entry.proof_url));
   }
   return row;
+}
+
+function proofLink(href) {
+  const link = document.createElement("a");
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.className = "slrbil-hist-link";
+  link.append(createIcon("file"), document.createTextNode("Lihat bukti transfer"));
+  return link;
 }
 
 function releaseMidtransPanel(state) {

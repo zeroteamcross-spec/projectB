@@ -41,6 +41,10 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
 
   const top = document.createElement("div");
   top.className = "slrbil-plan-top";
+  const mark = document.createElement("span");
+  mark.className = "slrbil-plan-mark";
+  mark.setAttribute("aria-hidden", "true");
+  mark.append(createIcon("crown"));
   const title = document.createElement("div");
   title.className = "slrbil-plan-title";
   title.append(
@@ -56,7 +60,7 @@ export function BillingActivePlanCard({ showroom, pricingMaster }) {
   if (showroom.is_active === false) {
     pills.append(pill("Showroom nonaktif", "bad"));
   }
-  top.append(title, pills);
+  top.append(mark, title, pills);
 
   const body = document.createElement("div");
   body.className = "slrbil-plan-body";
@@ -400,21 +404,38 @@ function ensureStyle() {
       --slrbil-warn: var(--pb-warning, #b45309);
       --slrbil-bad: var(--pb-danger, #b91c1c);
       container: slrbil / inline-size;
-      min-width: 0; overflow: hidden; border: 1px solid var(--slrbil-line); border-radius: 1.5rem;
+      min-width: 0; overflow: hidden; border: 1px solid var(--slrbil-line); border-radius: 1.25rem;
       background: var(--pb-surface-card, #ffffff); color: var(--pb-text, #1c1917);
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px -24px rgba(15, 23, 42, 0.3);
     }
     .slrbil-plan i { line-height: 1; }
     .slrbil-plan-top {
-      display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem;
+      position: relative; isolation: isolate; overflow: hidden;
+      display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.875rem;
       padding: 1.25rem; color: var(--slrbil-fg);
       background: linear-gradient(120deg, var(--slrbil-c) 0%, color-mix(in srgb, var(--slrbil-c) 80%, #000000) 60%, var(--slrbil-c2) 100%);
     }
-    .slrbil-plan-title { display: grid; gap: 0.2rem; min-width: 0; }
+    /* Hiasan: cahaya lembut dan dua lingkaran tipis di kanan. */
+    .slrbil-plan-top::before, .slrbil-plan-top::after {
+      content: ""; position: absolute; z-index: -1; border-radius: 999px; pointer-events: none;
+    }
+    .slrbil-plan-top::before {
+      right: -4rem; top: -6rem; width: 18rem; height: 18rem;
+      background: radial-gradient(closest-side, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0));
+    }
+    .slrbil-plan-top::after {
+      right: 3rem; bottom: -7rem; width: 11rem; height: 11rem;
+      border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 0 0 2.5rem rgba(255, 255, 255, 0.04);
+    }
+    .slrbil-plan-mark {
+      flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 1rem;
+      border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(255, 255, 255, 0.14); font-size: 1.25rem;
+    }
+    .slrbil-plan-title { display: grid; gap: 0.2rem; min-width: 0; flex: 1 1 8rem; }
     .slrbil-plan-eyebrow { font-size: 0.75rem; font-weight: 700; opacity: 0.85; }
-    .slrbil-plan-name { font-size: 1.75rem; line-height: 1.15; font-weight: 900; overflow-wrap: anywhere; }
+    .slrbil-plan-name { font-size: 1.75rem; line-height: 1.15; font-weight: 800; overflow-wrap: anywhere; }
     .slrbil-plan-price { font-size: 0.875rem; font-weight: 700; opacity: 0.92; }
-    .slrbil-plan-pills { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+    .slrbil-plan-pills { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-left: auto; }
     .slrbil-pill {
       display: inline-flex; align-items: center; gap: 0.375rem; padding: 0.35rem 0.75rem; border-radius: 999px;
       background: #ffffff; font-size: 0.75rem; font-weight: 800; box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.4);
@@ -452,7 +473,10 @@ function ensureStyle() {
     .slrbil-note.is-warn { background: color-mix(in srgb, var(--slrbil-warn) 9%, #ffffff); color: color-mix(in srgb, var(--slrbil-warn) 82%, #000000); }
 
     .slrbil-facts { display: grid; gap: 0.5rem; margin: 0; }
-    .slrbil-fact { display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; gap: 0.625rem; }
+    .slrbil-fact {
+      display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; gap: 0.625rem;
+      padding: 0.75rem; border: 1px solid var(--slrbil-line); border-radius: 1rem;
+    }
     .slrbil-fact dd { margin: 0; }
     .slrbil-fact-value { font-size: 0.875rem; font-weight: 800; overflow-wrap: anywhere; }
     .slrbil-icon {
@@ -482,7 +506,7 @@ function ensureStyle() {
       .slrbil-plan-body { padding: 1.5rem; }
       .slrbil-plan-name { font-size: 2rem; }
       .slrbil-stat-value { font-size: 1.5rem; }
-      .slrbil-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+      .slrbil-facts { grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 0.75rem; }
     }
   `;
   document.head.append(style);
