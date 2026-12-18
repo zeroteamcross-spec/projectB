@@ -235,8 +235,12 @@ export function pasangLatarHero(akar) {
     // diam setelah 24 frame terukur: latar yang patah-patah lebih buruk
     // daripada latar diam. 0,8 detik pertama tidak dihitung karena halaman
     // masih sibuk dimuat; jeda panjang (tab disembunyikan) diabaikan.
+    // Hanya diukur selama halaman terlihat dan fokus: peramban memperlambat
+    // frame tab atau jendela yang tidak aktif walau masih "visible", dan itu
+    // bukan tanda perangkatnya lambat.
     pertama ||= sekarang;
-    if (sampel && sekarang - pertama > 800 && mentah > 0 && mentah < 250) {
+    const diukur = document.visibilityState === "visible" && document.hasFocus();
+    if (sampel && diukur && sekarang - pertama > 800 && mentah > 0 && mentah < 250) {
       sampel.push(mentah);
       if (sampel.length === 24) {
         const tengah = sampel.sort((a, b) => a - b)[12];
