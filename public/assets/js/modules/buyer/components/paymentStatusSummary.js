@@ -41,7 +41,6 @@ export function PaymentStatusSummary({ transaction } = {}) {
     row("Tipe pembayaran", transaction?.payment_type === "dp" ? "DP" : "Full"),
     row("Harga mobil", formatCurrency(transaction?.car_price)),
     row("Nominal Booking", formatCurrency(primaryAmount(transaction))),
-    row("DP", transaction?.dp_amount ? formatCurrency(transaction.dp_amount) : "-"),
     row("Sisa pembayaran", transaction?.remaining_amount ? formatCurrency(transaction.remaining_amount) : "-")
   );
   if (transaction?.transaction_status === "pending_payment") {
