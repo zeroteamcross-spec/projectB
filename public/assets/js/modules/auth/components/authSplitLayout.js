@@ -4,6 +4,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { currentHost, hostForRole } from "../../../core/roleHosts.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { carlynkLoginPoster, silhouetteCarVideo } from "../../../ui/composites/backgroundVideo.js";
+import { createLoginPhoneScene } from "./loginPhoneScene.js";
 
 const STYLE_ID = "pbauth_style";
 
@@ -23,8 +24,9 @@ const STYLE_ID = "pbauth_style";
  * @param {boolean} options.enter animasi masuk; hanya untuk gambar pertama,
  *   bukan setiap kali halaman digambar ulang (mis. saat "Memproses...").
  *
- * Login merek Carlynk memakai poster Carlynk sebagai latar panel kiri. Alamat
- * dengan ?r=1 (mis. /login/seller?r=1) memakai video mobil siluet; lihat
+ * Login merek Carlynk memakai poster Carlynk sebagai latar panel kiri, dengan
+ * adegan ponsel dan mobil melayang di sisi kanannya. Alamat dengan ?r=1
+ * (mis. /login/seller?r=1) memakai video mobil siluet; lihat
  * wantsLoginPoster().
  */
 export function AuthSplitLayout({ id = "", brand = null, back = null, content = [], enter = false } = {}) {
@@ -200,6 +202,7 @@ function artPanel(look) {
   if (photo) {
     // Di depan SVG: selama poster tampil, SVG dan logo disembunyikan; kalau
     // poster gagal dimuat keduanya tampil lagi (lihat ensureAuthStyle).
+    // photo = panggung poster + adegan ponsel (createArtPhoto).
     art.classList.add("has-photo");
     art.prepend(photo);
   } else if (video) {
@@ -238,10 +241,15 @@ function wantsLoginPoster(look) {
 }
 
 /**
- * Poster di panel kiri. Sama seperti videonya: satu elemen dipakai bersama
- * setiap gambar ulang (tidak berkedip saat "Memproses..."), dan sumbernya
- * baru dipasang saat panel kiri tampil (mulai 1024px), jadi HP tidak
- * mengunduhnya.
+ * Poster di panel kiri, di atas "panggung" seukuran gambar posternya:
+ * adegan ponsel dan mobil melayang (loginPhoneScene.js) diletakkan di
+ * bagian kanan poster yang kosong, dalam koordinat posternya, jadi tetap
+ * sejajar dengan tulisan poster berapa pun ukuran panelnya.
+ *
+ * Sama seperti videonya: satu elemen dipakai bersama setiap gambar ulang
+ * (tidak berkedip, animasi tidak mulai dari awal saat "Memproses..."), dan
+ * sumbernya baru dipasang saat panel kiri tampil (mulai 1024px), jadi HP
+ * tidak mengunduhnya.
  */
 let sharedArtPhoto = null;
 
@@ -252,19 +260,24 @@ function artPhoto() {
 
 function createArtPhoto() {
   const { src, srcset } = carlynkLoginPoster();
+  const stage = document.createElement("div");
+  stage.className = "pbauth-art-stage";
   const image = document.createElement("img");
   image.className = "pbauth-art-photo";
   image.alt = "";
   image.decoding = "async";
   image.setAttribute("fetchpriority", "high");
-  image.addEventListener("load", () => image.classList.add("is-ready"), { once: true });
-  image.addEventListener("error", () => image.classList.add("is-error"), { once: true });
+  image.addEventListener("load", () => stage.classList.add("is-ready"), { once: true });
+  image.addEventListener("error", () => stage.classList.add("is-error"), { once: true });
+  const scene = createLoginPhoneScene();
+  stage.append(image, scene.element);
 
   const attach = () => {
     // Lebar panel kiri: layar dikurangi kolom formulir (clamp 25-32rem).
     image.sizes = "calc(100vw - 32rem)";
     image.srcset = srcset;
     image.src = src;
+    scene.attach();
   };
   const query = window.matchMedia?.(ART_VIDEO_QUERY);
   if (!query || query.matches) {
@@ -278,7 +291,7 @@ function createArtPhoto() {
     };
     query.addEventListener?.("change", onChange);
   }
-  return image;
+  return stage;
 }
 
 /**
@@ -589,24 +602,34 @@ function ensureAuthStyle() {
     .pbauth-art-video:not([src]), .pbauth-art-video.is-error,
     .pbauth-art-video:not([src]) + .pbauth-art-shade, .pbauth-art-video.is-error + .pbauth-art-shade { display: none; }
 
-    /* Poster Carlynk (artPhoto; ?r=1 = video): logo dan tagline sudah ada di
+    /* Poster Carlynk (artPhoto; ?r=1 = video): logo dan tulisan sudah ada di
        gambarnya, jadi milik panel disembunyikan. Latar panel = warna tepi
-       poster (atas #016f79, bawah #00464e), jadi selama dimuat dan di sisa
-       ruang saat poster dikecilkan tidak terlihat sambungan. Panel yang
-       lebih tinggi daripada lebarnya: poster dikecilkan utuh (contain),
-       supaya tulisan dan deretan fiturnya tidak terpotong di sisi. */
-    .pbauth-art.has-photo { background: linear-gradient(180deg, #016f79 0%, #035a62 52%, #00464e 100%); }
+       tepi atas dan bawah poster dari kiri ke kanan (gelap di kiri, paling
+       terang di dua pertiga lebarnya), jadi selama dimuat dan di sisa ruang
+       saat poster dikecilkan tidak terlihat sambungan.
+
+       Panggung (.pbauth-art-stage) = kotak poster yang tampil: selebar
+       cover (menutupi panel, sisanya terpotong rata di tengah), atau utuh
+       selebar panel saat panel lebih tinggi daripada lebarnya, supaya
+       tulisannya tidak terpotong di sisi. Adegan ponsel di kanan poster
+       yang kosong: kiri 53%, lebar 44%, tengahnya sejajar tengah tulisan.
+       Saat cover memotong sisi poster (panel sedikit lebih lebar daripada
+       tinggi), adegannya dikecilkan supaya ujung kanannya tetap 3cqw di
+       dalam panel: tepi kanan panel di panggung = 50% + 50cqw. */
+    .pbauth-art.has-photo { background: linear-gradient(90deg, #00444a 0%, #004c52 25%, #00565c 50%, #00585f 67%, #005258 100%); }
     .pbauth-art.has-photo .pbauth-art-bg, .pbauth-art.has-photo .pbauth-art-brand { display: none; }
-    .pbauth-art-photo {
-      position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
-      object-fit: cover; object-position: center; opacity: 0;
+    .pbauth-art-stage {
+      position: absolute; left: 50%; top: 50%; z-index: -1; width: max(100cqw, 125cqh); aspect-ratio: 4050 / 3240;
+      transform: translate(-50%, -50%); opacity: 0;
     }
-    .pbauth-art-photo.is-ready { opacity: 1; }
-    .pbauth-art-photo:not([src]), .pbauth-art-photo.is-error { display: none; }
-    .pbauth-art.has-photo .pbauth-art-photo.is-error ~ .pbauth-art-bg { display: block; }
-    .pbauth-art.has-photo .pbauth-art-photo.is-error ~ .pbauth-art-brand { display: grid; }
+    .pbauth-art-stage.is-ready { opacity: 1; }
+    .pbauth-art-stage.is-error { display: none; }
+    .pbauth-art-photo { display: block; width: 100%; height: 100%; }
+    .pbauth-art-stage .pbauth-scene { position: absolute; left: 53%; top: 50.5%; width: min(44%, calc(47cqw - 3%)); translate: 0 -50%; }
+    .pbauth-art.has-photo .pbauth-art-stage.is-error ~ .pbauth-art-bg { display: block; }
+    .pbauth-art.has-photo .pbauth-art-stage.is-error ~ .pbauth-art-brand { display: grid; }
     @media (prefers-reduced-motion: no-preference) {
-      .pbauth-art-photo { transition: opacity 0.35s ease; }
+      .pbauth-art-stage { transition: opacity 0.35s ease; }
     }
 
     .pbauth-panel {
@@ -737,8 +760,8 @@ function ensureAuthStyle() {
        tengah, tepi atas dan bawahnya memudar ke warna latar panel supaya
        tidak tampak garis sambungan. */
     @container pbauth-art (max-aspect-ratio: 1 / 1) {
+      .pbauth-art-stage { width: 100cqw; }
       .pbauth-art-photo {
-        inset: 50% 0 auto; height: auto; aspect-ratio: 4050 / 3240; transform: translateY(-50%);
         -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000000 10%, #000000 90%, transparent 100%);
         mask-image: linear-gradient(180deg, transparent 0%, #000000 10%, #000000 90%, transparent 100%);
       }
