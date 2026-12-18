@@ -474,14 +474,9 @@ function paymentSuccessPanel(transaction) {
     : "Status pembayaran sedang diproses.";
   copy.append(title, body, detail);
 
-  const action = Button({
-    label: "Lihat Detail Transaksi",
-    variant: "secondary",
-    onClick: () => document.querySelector("#buyer_payment_detail_summary")?.scrollIntoView({ behavior: "smooth", block: "start" }),
-  });
-  action.classList.add("w-full", "sm:w-fit");
-
-  section.append(copy, action);
+  // Tombol "Lihat Detail Transaksi" (hanya menggulir ke ringkasan di bawah
+  // panel ini) dihapus atas permintaan.
+  section.append(copy);
   return section;
 }
 
