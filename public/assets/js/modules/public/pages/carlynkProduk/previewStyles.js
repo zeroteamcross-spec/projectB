@@ -156,9 +156,9 @@ ${R} .pv-mobil-baris:first-child{border-top:0}
 ${R} .pv-mobil-baris h4{font-size:10.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${R} .pv-mobil-baris .pv-aksi{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 
-/* Gambar mobil ilustrasi */
-${R} .pv-foto{position:relative;display:grid;place-items:center;overflow:hidden;border-radius:9px;aspect-ratio:4/3}
-${R} .pv-foto svg{width:88%;height:auto}
+/* Foto mobil (images/contoh-mobil, 4:3) */
+${R} .pv-foto{position:relative;display:grid;place-items:center;overflow:hidden;border-radius:9px;aspect-ratio:4/3;background:#e4e9eb}
+${R} .pv-foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 ${R} .pv-foto__lencana{position:absolute;left:6px;top:6px;z-index:1;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;font-size:7.5px;font-weight:700;line-height:1.3;white-space:nowrap}
 
 /* Katalog publik (ponsel) */
@@ -178,13 +178,32 @@ ${R} .pv-kartu-mobil .pv-foto{border-radius:0}
 ${R} .pv-kartu-mobil > b{padding:0 7px;font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 ${R} .pv-kartu-mobil > span{padding:0 7px;font-size:7.5px;color:var(--pv-abu)}
 ${R} .pv-kartu-mobil > strong{padding:0 7px;font-size:10px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Menu bawah HP: tiruan menu kapsul buyer dan marketing
+   (buyerCapsuleFooterNav.js). Angkanya angka aslinya untuk layar HP selebar
+   390 px, dikali --pv-u supaya sebanding dengan isi layar contoh yang
+   digambar selebar --pv-desain. */
 ${R} .pv-navbawah{
-  position:absolute;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:repeat(5,1fr);
-  padding:7px 4px;border-radius:999px;background:#fff;box-shadow:0 6px 18px -6px rgba(0,0,0,.3);
+  --pv-u:calc(var(--pv-desain,232px) / 390);
+  position:absolute;left:0;right:0;bottom:0;z-index:2;padding:0 calc(23 * var(--pv-u)) calc(18 * var(--pv-u));
+  font-family:"Plus Jakarta Sans",ui-sans-serif,system-ui,sans-serif;
 }
-${R} .pv-navbawah span{display:grid;justify-items:center;gap:2px;font-size:7px;font-weight:600;color:#6b6b6b}
-${R} .pv-navbawah span svg{width:13px;height:13px}
-${R} .pv-navbawah span.aktif{color:#00545d}
+${R} .pv-navbawah__bar{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;
+  height:calc(62 * var(--pv-u));padding:0 calc(12 * var(--pv-u));border-radius:999px;background:#fff;
+  box-shadow:0 calc(8 * var(--pv-u)) calc(28 * var(--pv-u)) rgba(15,23,42,.08);
+}
+${R} .pv-navbawah__item{display:grid;min-width:0;height:100%;place-items:center;align-content:center;gap:calc(4 * var(--pv-u))}
+${R} .pv-navbawah__ikon{
+  display:inline-flex;align-items:center;justify-content:center;width:calc(28 * var(--pv-u));height:calc(24 * var(--pv-u));
+  font-size:calc(23 * var(--pv-u));line-height:1;color:#a7a7a7;
+}
+${R} .pv-navbawah__ikon i{display:inline-flex;align-items:center;justify-content:center;line-height:1}
+${R} .pv-navbawah__item.aktif .pv-navbawah__ikon{color:#1f5b60}
+${R} .pv-navbawah__item.aktif[data-menu="favorites"] .pv-navbawah__ikon{color:#e53935}
+${R} .pv-navbawah__label{
+  display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:calc(10 * var(--pv-u));font-weight:500;line-height:1.1;color:#111;
+}
 
 /* Detail mobil (ponsel) */
 ${R} .pv-galeri{position:relative}

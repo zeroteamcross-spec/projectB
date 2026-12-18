@@ -1,9 +1,10 @@
 /**
- * Bahan dasar pratinjau halaman Produk: ikon, ilustrasi mobil, dan bingkai
+ * Bahan dasar pratinjau halaman Produk: ikon, foto mobil, dan bingkai
  * ponsel/peramban. Semuanya string HTML; isinya dirakit di previews.js.
  */
 
 import { teksAman as teks } from "../carlynkLanding/markup.js";
+import { iconClassName } from "../../../../theme/iconRegistry.js";
 
 export { teks };
 
@@ -57,65 +58,23 @@ export function ikonGoogle() {
   return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10c.8-2.3 3-4.1 5.6-4.1z"/></svg>`;
 }
 
-/* ---------- ilustrasi mobil (tampak samping) ---------- */
+/* ---------- foto mobil ---------- */
 
-const BENTUK_MOBIL = {
-  mpv: {
-    badan: "M12 61Q12 50 24 48L44 46L62 25Q66 21 74 21L157 21Q165 21 169 27L180 46Q191 49 191 60L191 66Q191 70 187 70L16 70Q12 70 12 66Z",
-    kaca: ["M66 28Q69 26 74 26L106 26L106 45L49 45Z", "M112 26L150 26Q158 26 162 31L172 45L112 45Z"],
-    roda: [48, 152],
-  },
-  suv: {
-    badan: "M13 62Q13 50 25 48L50 46L68 24Q72 20 80 20L142 20Q150 20 154 26L168 46L180 48Q190 50 190 60L190 66Q190 70 186 70L17 70Q13 70 13 66Z",
-    kaca: ["M72 27Q75 25 80 25L110 25L110 45L56 45Z", "M116 25L141 25Q147 25 150 30L160 45L116 45Z"],
-    roda: [50, 152],
-  },
-  sedan: {
-    badan: "M11 61Q11 53 23 51L58 48L79 32Q83 29 91 29L129 29Q136 29 141 33L157 48L184 51Q192 53 192 61L192 66Q192 70 188 70L15 70Q11 70 11 66Z",
-    kaca: ["M83 35Q86 33 91 33L108 33L108 47L66 47Z", "M114 33L128 33Q134 33 138 37L148 47L114 47Z"],
-    roda: [50, 156],
-  },
-  hatch: {
-    badan: "M22 61Q22 50 33 48L57 46L74 27Q78 23 86 23L134 23Q141 23 146 30L162 50Q171 52 171 60L171 66Q171 70 167 70L26 70Q22 70 22 66Z",
-    kaca: ["M78 30Q81 28 86 28L108 28L108 45L63 45Z", "M114 28L133 28Q139 28 143 33L153 46L114 45Z"],
-    roda: [55, 141],
-  },
-};
+const FOTO_MOBIL = `${/^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? ""}images/contoh-mobil/`;
 
 /**
- * @param {string} warna warna badan mobil
- * @param {"mpv"|"suv"|"sedan"|"hatch"} jenis
- * @param {string} latar dua warna gradien latar "awal,akhir"
+ * Foto asli mobil contoh: images/contoh-mobil/<nama>.webp, 4:3, 480x360.
+ * @param {string} nama nama berkas tanpa .webp
+ * @param {{lencana?: string, fokus?: string, zoom?: number}} [pilihan]
+ *   zoom dengan titik fokus: potongan dekat (lampu, velg) dari foto yang sama,
+ *   untuk contoh galeri beberapa foto satu mobil.
  */
-export function fotoMobil(warna = "#c9d2d6", jenis = "mpv", latar = "#eef4f6,#d9e5ea", lencana = "") {
-  const b = BENTUK_MOBIL[jenis] ?? BENTUK_MOBIL.mpv;
-  const [awal, akhir] = latar.split(",");
-  const roda = b.roda.map((x) => `<circle cx="${x}" cy="70" r="13.5" fill="#1d2526"/><circle cx="${x}" cy="70" r="6.5" fill="#a9b4b7"/><circle cx="${x}" cy="70" r="2.2" fill="#55605f"/>`).join("");
-  return `<div class="pv-foto" style="background:linear-gradient(160deg,${awal},${akhir})">
+export function fotoMobil(nama, { lencana = "", fokus = "50% 50%", zoom = 1 } = {}) {
+  const dekat = zoom > 1 ? ` style="transform:scale(${zoom});transform-origin:${fokus}"` : "";
+  return `<div class="pv-foto">
     ${lencana ? `<span class="pv-foto__lencana">${teks(lencana)}</span>` : ""}
-    <svg viewBox="0 0 204 90" aria-hidden="true" focusable="false">
-      <ellipse cx="102" cy="82" rx="88" ry="5" fill="rgba(0,0,0,.14)"/>
-      <path d="${b.badan}" fill="${warna}"/>
-      <path d="${b.badan}" fill="url(#pv_kilap)" opacity=".55"/>
-      ${b.kaca.map((d) => `<path d="${d}" fill="#d6e7ee" stroke="rgba(0,0,0,.18)" stroke-width="1"/>`).join("")}
-      <path d="M20 57h12" stroke="#fff3b5" stroke-width="4" stroke-linecap="round"/>
-      <path d="M176 57h8" stroke="#f26b5b" stroke-width="4" stroke-linecap="round"/>
-      ${roda}
-    </svg>
+    <img src="${FOTO_MOBIL}${nama}.webp" alt="" width="480" height="360" loading="lazy" decoding="async"${dekat}>
   </div>`;
-}
-
-/** Gradien kilap badan mobil, dipasang sekali di halaman. */
-export function definisiSvg() {
-  return `<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id="pv_kilap" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
-        <stop offset=".45" stop-color="#fff" stop-opacity="0"/>
-        <stop offset="1" stop-color="#000" stop-opacity=".18"/>
-      </linearGradient>
-    </defs>
-  </svg>`;
 }
 
 /* ---------- bingkai ---------- */
@@ -135,6 +94,17 @@ export function ponsel(isi, { label = "Contoh tampilan di HP", kecil = false, la
   return `<div class="pv pv-ponsel${kecil ? " pv-ponsel--kecil" : ""}" role="img" aria-label="${teks(label)}">
     <div class="pv-ponsel__layar"${latar ? ` style="background:${latar}"` : ""}><div class="pv-ponsel__isi">${isi}</div></div>
   </div>`;
+}
+
+/**
+ * Menu bawah HP, tiruan menu kapsul aplikasi (buyerCapsuleFooterNav.js): daftar
+ * menu dan ikon Font Awesome-nya sama dengan yang dipakai aplikasi, ukurannya
+ * lihat .pv-navbawah di previewStyles.js.
+ * @param {{id: string, label: string, icon: string}[]} menu
+ * @param {string} aktif id menu yang sedang dibuka
+ */
+export function navBawah(menu, aktif) {
+  return `<div class="pv-navbawah"><div class="pv-navbawah__bar">${menu.map((m) => `<span class="pv-navbawah__item${m.id === aktif ? " aktif" : ""}" data-menu="${teks(m.id)}"><span class="pv-navbawah__ikon"><i class="${iconClassName(m.icon)}" aria-hidden="true"></i></span><span class="pv-navbawah__label">${teks(m.label)}</span></span>`).join("")}</div></div>`;
 }
 
 /** Kerangka dasbor showroom: menu samping + isi. */

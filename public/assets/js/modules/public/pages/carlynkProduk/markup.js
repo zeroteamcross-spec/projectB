@@ -6,7 +6,7 @@
 
 import { KONTEN_PRODUK, WARNA_BAB } from "./content.js";
 import { PRATINJAU, pratinjauHero } from "./previews.js";
-import { definisiSvg, ikon, teks } from "./ui.js";
+import { ikon, teks } from "./ui.js";
 import {
   judulMarkup as judul,
   ikonSosialMarkup as ikonSosial,
@@ -18,7 +18,6 @@ import {
 export function produkMarkup({ rute }) {
   return [
     landingNavMarkup(rute, { tautan: { label: KONTEN_PRODUK.nav.beranda, href: "/" } }),
-    definisiSvg(),
     hero(rute),
     lompat(),
     ringkas(),

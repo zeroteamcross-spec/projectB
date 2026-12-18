@@ -112,9 +112,14 @@ function pusatkanGlyph(icon) {
   icon.style.lineHeight = "1";
 }
 
+/** Kelas Font Awesome sebuah ikon, untuk markup string (contoh tampilan). */
+export function iconClassName(name) {
+  return ICONS[name] ?? ICONS.brandMark;
+}
+
 export function createIcon(name, { className = "", title = "" } = {}) {
   const icon = document.createElement("i");
-  icon.className = `${ICONS[name] ?? ICONS.brandMark} ${className}`.trim();
+  icon.className = `${iconClassName(name)} ${className}`.trim();
   icon.setAttribute("aria-hidden", title ? "false" : "true");
   pusatkanGlyph(icon);
 

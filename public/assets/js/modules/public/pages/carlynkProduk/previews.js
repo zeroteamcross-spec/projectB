@@ -13,27 +13,37 @@ import {
   ikonGoogle,
   jendela,
   logoShowroom,
+  navBawah,
   ponsel,
   rupiah,
   status,
   teks,
 } from "./ui.js";
+import { BUYER_MOBILE_CAPSULE_ITEMS } from "../../../buyer/components/buyerCapsuleNavItems.js";
+import { AFFILIATE_ACCOUNT_NAV_ITEMS } from "../../../affiliate/components/affiliateNavItems.js";
 
 const SHOWROOM = "Prima Jaya Motor";
 const ALAMAT_KATALOG = "carlynk.id/prima-jaya-motor";
 
-/* Mobil contoh. Warna latar foto dibuat beda per mobil supaya kisi tidak monoton. */
+/*
+ * Mobil contoh. Nama dan warnanya mengikuti fotonya: foto asli dari Unsplash
+ * (lisensi Unsplash: bebas dipakai, juga untuk usaha, tanpa wajib menulis
+ * nama fotografer), dipotong 4:3, pelat nomornya diburamkan, disimpan sebagai
+ * WebP 480x360 di images/contoh-mobil/. Asal fotonya (unsplash.com/photos/...):
+ * innova 1gpG9X34UWI, hrv qLAhoJOpjwg, rush Dg4KQSC7jOo, jazz cOX-IQfERx8,
+ * fortuner dpreeHRIIDA, eclipse s-3Er2tcxso.
+ */
 const MOBIL = {
-  avanza: { nama: "Toyota Avanza 1.5 G AT", tahun: 2021, km: "45.000", warna: "Putih", harga: 189000000, promo: 182500000, jenis: "mpv", cat: "#f4f6f7", latar: "#cddbe2,#b3c7d1", plat: "D 1871 PJ", transmisi: "Otomatis" },
-  hrv: { nama: "Honda HR-V 1.5 SE", tahun: 2022, km: "27.500", warna: "Abu-abu", harga: 315000000, jenis: "suv", cat: "#7b858a", latar: "#eef2f4,#d7e0e4", plat: "D 1902 PJ", transmisi: "Otomatis" },
-  xpander: { nama: "Mitsubishi Xpander Ultimate", tahun: 2020, km: "61.000", warna: "Hitam", harga: 205000000, jenis: "mpv", cat: "#2a3133", latar: "#f1ede6,#ddd4c6", plat: "D 1774 PJ", transmisi: "Otomatis" },
-  brio: { nama: "Honda Brio RS CVT", tahun: 2021, km: "33.000", warna: "Merah", harga: 158000000, jenis: "hatch", cat: "#c4302f", latar: "#f3eeee,#e2d3d3", plat: "D 2431 PJ", transmisi: "Otomatis" },
-  fortuner: { nama: "Toyota Fortuner 2.4 VRZ", tahun: 2019, km: "72.000", warna: "Putih", harga: 435000000, jenis: "suv", cat: "#f4f6f7", latar: "#d3e3e6,#b8cdd2", plat: "D 1520 PJ", transmisi: "Otomatis" },
-  city: { nama: "Honda City Hatchback RS", tahun: 2022, km: "18.200", warna: "Biru", harga: 265000000, jenis: "hatch", cat: "#2f5d8c", latar: "#eef3f8,#d6e1ec", plat: "D 2085 PJ", transmisi: "Otomatis" },
+  innova: { nama: "Toyota Kijang Innova 2.4 V AT", tahun: 2021, km: "45.000", warna: "Putih", harga: 385000000, promo: 373450000, jenis: "mpv", foto: "innova", plat: "D 1871 PJ", transmisi: "Otomatis" },
+  hrv: { nama: "Honda HR-V 1.5 SE", tahun: 2021, km: "27.500", warna: "Merah", harga: 289000000, jenis: "suv", foto: "hrv", plat: "D 1902 PJ", transmisi: "Otomatis" },
+  rush: { nama: "Toyota Rush 1.5 TRD Sportivo AT", tahun: 2020, km: "61.000", warna: "Hitam", harga: 229000000, jenis: "suv", foto: "rush", plat: "D 1774 PJ", transmisi: "Otomatis" },
+  jazz: { nama: "Honda Jazz RS CVT", tahun: 2019, km: "33.000", warna: "Abu-abu", harga: 219000000, jenis: "hatch", foto: "jazz", plat: "D 2431 PJ", transmisi: "Otomatis" },
+  fortuner: { nama: "Toyota Fortuner 2.4 VRZ", tahun: 2019, km: "72.000", warna: "Putih", harga: 435000000, jenis: "suv", foto: "fortuner", plat: "D 1520 PJ", transmisi: "Otomatis" },
+  eclipse: { nama: "Mitsubishi Eclipse Cross Ultimate", tahun: 2020, km: "18.200", warna: "Biru", harga: 355000000, jenis: "suv", foto: "eclipse", plat: "D 2085 PJ", transmisi: "Otomatis" },
 };
 
 function foto(m, lencana = "") {
-  return fotoMobil(m.cat, m.jenis, m.latar, lencana);
+  return fotoMobil(m.foto, { lencana });
 }
 
 /* ---------------------------------------------------------------------- */
@@ -56,7 +66,7 @@ export function pratinjauHero(melayang = []) {
 /* ---------------------------------------------------------------------- */
 
 function katalogIsi({ warnaKepala = "linear-gradient(120deg,#0e5b63,#00808a)", alamat = "" } = {}) {
-  const daftar = [[MOBIL.avanza, "Promo 3%"], [MOBIL.hrv, "Inspeksi tersedia"], [MOBIL.brio, ""], [MOBIL.xpander, "Inspeksi tersedia"]];
+  const daftar = [[MOBIL.innova, "Promo 3%"], [MOBIL.hrv, "Inspeksi tersedia"], [MOBIL.jazz, ""], [MOBIL.rush, "Inspeksi tersedia"]];
   // Dengan alamat, bilah alamat peramban yang menempati puncak layar.
   const kepala = alamat
     ? `<div class="pv-alamat-hp"><span>${ikon("gembok")}<b>${teks(alamat)}</b></span></div>
@@ -77,12 +87,7 @@ function katalogIsi({ warnaKepala = "linear-gradient(120deg,#0e5b63,#00808a)", a
         ${daftar.map(([m, tanda]) => `<div class="pv-kartu-mobil">${foto(m, tanda)}<b>${teks(m.nama)}</b><span>${m.tahun} · ${m.km} KM</span><strong>${rupiah(m.harga)}</strong></div>`).join("")}
       </div>
     </div>
-    ${navBawah("Katalog")}`;
-}
-
-function navBawah(aktif) {
-  const isi = [["rumah", "Home"], ["mobil", "Katalog"], ["hati", "Favorit"], ["daftar", "Riwayat"], ["pesan", "Pesan"]];
-  return `<div class="pv-navbawah">${isi.map(([i, label]) => `<span class="${label === aktif ? "aktif" : ""}">${ikon(i)}${label}</span>`).join("")}</div>`;
+    ${navBawah(BUYER_MOBILE_CAPSULE_ITEMS, "catalog")}`;
 }
 
 function katalogOnline() {
@@ -90,9 +95,9 @@ function katalogOnline() {
 }
 
 function detailMobil() {
-  const m = MOBIL.avanza;
+  const m = MOBIL.innova;
   return ponsel(`
-    <div class="pv-galeri" style="margin-top:-30px">${fotoMobil(m.cat, m.jenis, m.latar, "1 / 12 foto")}<div class="pv-galeri__titik"><i></i><i></i><i></i><i></i></div></div>
+    <div class="pv-galeri" style="margin-top:-30px">${foto(m, "1 / 12 foto")}<div class="pv-galeri__titik"><i></i><i></i><i></i><i></i></div></div>
     <div style="display:grid;gap:7px;padding:10px">
       <div class="pv-baris pv-baris--antara"><span class="pv-baris" style="gap:4px">${status("Tersedia", "hijau")}${status("Promo 3%", "merah")}</span><span class="pv-kecil">${ikon("hati")}</span></div>
       <b style="font-size:13px;line-height:1.2">${teks(m.nama)}</b>
@@ -100,7 +105,7 @@ function detailMobil() {
       <div style="display:grid;gap:1px">
         <s class="pv-kecil">${rupiah(m.harga)}</s>
         <span style="font-size:14px;font-weight:800;color:#c0392b">${rupiah(m.promo)}</span>
-        <span class="pv-kecil">Kredit mulai ${rupiah(3850000)}</span>
+        <span class="pv-kecil">Kredit mulai ${rupiah(6950000)}</span>
       </div>
       <div class="pv-spes">
         <div>Tahun<b>${m.tahun}</b></div><div>Kilometer<b>${m.km}</b></div><div>Transmisi<b>${teks(m.transmisi)}</b></div>
@@ -117,17 +122,17 @@ function bagikanLink() {
   return ponsel(`
     <div class="pv-wa">
       <div class="pv-wa__kepala"><i>AR</i>Andi (calon pembeli)</div>
-      <div class="pv-gelembung">Ada stok MPV matic di bawah 200 juta, Pak?<small>09.12</small></div>
+      <div class="pv-gelembung">Ada stok MPV matic di bawah 400 juta, Pak?<small>09.12</small></div>
       <div class="pv-gelembung pv-gelembung--kirim">
         <div class="pv-tautan-kartu"><b>${teks(SHOWROOM)}</b><span>Katalog mobil bekas berkualitas</span><span style="color:#0b7a6e">${teks(ALAMAT_KATALOG)}</span></div>
         Ada, Pak. Semua stok kami bisa dilihat di sini, lengkap dengan foto dan harganya 🙏<small>09.13 ✓✓</small>
       </div>
-      <div class="pv-gelembung">Wah lengkap. Avanza putihnya masih ada?<small>09.20</small></div>
+      <div class="pv-gelembung">Wah lengkap. Innova putihnya masih ada?<small>09.20</small></div>
     </div>`, { label: "Contoh membagikan link katalog lewat WhatsApp", latar: "#e9e1d6" });
 }
 
 function domainSendiri() {
-  const daftar = [MOBIL.fortuner, MOBIL.hrv, MOBIL.city];
+  const daftar = [MOBIL.fortuner, MOBIL.hrv, MOBIL.eclipse];
   return jendela("www.namashowroomanda.com", `
     <div style="background:#fff">
       <div class="pv-katalog__kepala" style="background:linear-gradient(120deg,#123f73,#1f6aa8)">
@@ -150,8 +155,8 @@ function domainSendiri() {
 function stokMobil() {
   const baris = [
     [MOBIL.hrv, status("Tersedia", "hijau"), "Inspeksi: Selesai"],
-    [MOBIL.brio, status("Draft", "abu"), "Inspeksi: Belum dicek"],
-    [MOBIL.xpander, status("Terjual", "biru"), "Inspeksi: Selesai"],
+    [MOBIL.jazz, status("Draft", "abu"), "Inspeksi: Belum dicek"],
+    [MOBIL.rush, status("Terjual", "biru"), "Inspeksi: Selesai"],
   ];
   return jendela("showroom.carlynk.id/seller/cars", aplikasiShowroom(`
     <div class="pv-baris pv-baris--antara">
@@ -178,18 +183,18 @@ function stokMobil() {
 function tambahMobil() {
   const langkah = ["Data Dasar", "Spesifikasi Teknis", "Harga dan Deskripsi"];
   return jendela("showroom.carlynk.id/seller/cars", aplikasiShowroom(`
-    <div><div class="pv-judul">Tambah mobil</div><div class="pv-sub">${teks(MOBIL.avanza.nama)} · ${teks(MOBIL.avanza.plat)}</div></div>
+    <div><div class="pv-judul">Tambah mobil</div><div class="pv-sub">${teks(MOBIL.innova.nama)} · ${teks(MOBIL.innova.plat)}</div></div>
     <div class="pv-langkah" style="grid-template-columns:repeat(3,minmax(0,1fr));display:grid">
       ${langkah.map((l, i) => `<div><i class="${i < 2 ? "selesai" : "sekarang"}">${i < 2 ? "✓" : "3"}</i><span class="${i === 2 ? "pv-tebal" : ""}">${teks(l)}</span></div>`).join("")}
     </div>
     <div class="pv-kartu" style="display:grid;gap:8px">
       <div class="pv-kisi2">
-        <div class="pv-isian"><label>Harga cash</label><div>${rupiah(189000000)}</div></div>
-        <div class="pv-isian"><label>Harga diskon</label><div style="border-color:#e9b8b0;color:#c0392b">${rupiah(182500000)}</div></div>
-        <div class="pv-isian"><label>Harga kredit mulai</label><div>${rupiah(3850000)}</div></div>
+        <div class="pv-isian"><label>Harga cash</label><div>${rupiah(MOBIL.innova.harga)}</div></div>
+        <div class="pv-isian"><label>Harga diskon</label><div style="border-color:#e9b8b0;color:#c0392b">${rupiah(MOBIL.innova.promo)}</div></div>
+        <div class="pv-isian"><label>Harga kredit mulai</label><div>${rupiah(6950000)}</div></div>
         <div class="pv-isian"><label>Nominal booking fee</label><div>${rupiah(5000000)}</div></div>
       </div>
-      <div class="pv-isian"><label>URL YouTube (opsional)</label><div>youtube.com/watch?v=avanza-putih</div></div>
+      <div class="pv-isian"><label>URL YouTube (opsional)</label><div>youtube.com/watch?v=innova-putih</div></div>
       <div class="pv-isian"><label>Deskripsi</label><div>Pemakaian pribadi, servis rutin di bengkel resmi, pajak hidup.</div></div>
       <div class="pv-baris" style="justify-content:flex-end"><span class="pv-tombol">Simpan draft</span><span class="pv-tombol pv-tombol--hijau">Simpan &amp; tayangkan</span></div>
     </div>`, { aktif: "katalog" }));
@@ -197,11 +202,12 @@ function tambahMobil() {
 
 function galeriFoto() {
   const m = MOBIL.fortuner;
-  const sudut = ["#d3e3e6,#b8cdd2", "#e8eef0,#cfdade", "#dfe9ec,#c4d4d9", "#eaf0f2,#d2dde1", "#dbe6e9,#bfd0d5"];
+  // Foto sampul lalu foto dekat dari bagian-bagian mobil yang sama.
+  const potongan = [{}, { fokus: "23% 50%", zoom: 2.3 }, { fokus: "54% 67%", zoom: 2.6 }, { fokus: "75% 36%", zoom: 2 }, { fokus: "89% 60%", zoom: 2.4 }];
   return jendela("showroom.carlynk.id/seller/cars/foto", aplikasiShowroom(`
     <div><div class="pv-judul">Foto mobil</div><div class="pv-sub">${teks(m.nama)} · 5 foto</div></div>
     <div class="pv-kisi3">
-      ${sudut.map((l, i) => fotoMobil(m.cat, m.jenis, l, i === 0 ? "Sampul" : `${i + 1}`)).join("")}
+      ${potongan.map((p, i) => fotoMobil(m.foto, { ...p, lencana: i === 0 ? "Sampul" : `${i + 1}` })).join("")}
       <div class="pv-unggah" style="aspect-ratio:4/3;padding:6px">${ikon("unggah")}<span>Tambah foto</span></div>
     </div>
     <div class="pv-kartu pv-baris pv-baris--antara" style="flex-wrap:wrap">
@@ -249,7 +255,7 @@ function rupiahRapat(angka) {
    bawah Total + Booking Sekarang. Warna tombol dan aksennya warna header
    showroom contoh (teal), seperti aplikasinya memakai warna header showroom. */
 function bookingDp() {
-  const m = MOBIL.avanza;
+  const m = MOBIL.innova;
   const fee = 5000000;
   const metode = [
     ["BCA Virtual Account", "Transfer VA BCA", true],
@@ -302,10 +308,10 @@ function buktiTransfer() {
 
 function transaksiShowroom() {
   const baris = [
-    ["Andi R.", MOBIL.avanza.nama, status("Menunggu Pembayaran", "kuning"), ""],
-    ["Dimas P.", MOBIL.brio.nama, status("Menunggu Pembayaran", "kuning"), "Bukti transfer perlu dicek"],
+    ["Andi R.", MOBIL.innova.nama, status("Menunggu Pembayaran", "kuning"), ""],
+    ["Dimas P.", MOBIL.jazz.nama, status("Menunggu Pembayaran", "kuning"), "Bukti transfer perlu dicek"],
     ["Sari W.", MOBIL.hrv.nama, status("Lunas", "hijau"), "Mobil Terjual"],
-    ["Rudi H.", MOBIL.xpander.nama, status("Kadaluarsa", "merah"), ""],
+    ["Rudi H.", MOBIL.rush.nama, status("Kadaluarsa", "merah"), ""],
   ];
   return jendela("showroom.carlynk.id/seller/transactions", aplikasiShowroom(`
     <div><div class="pv-judul">Transaksi</div><div class="pv-sub">Booking dan pembayaran dari pembeli · Bulan ini</div></div>
@@ -367,12 +373,12 @@ function akunPembeli() {
     <div style="display:grid;gap:7px;padding:10px">
       <span class="pv-tebal" style="font-size:10.5px">Mobil Favoritmu</span>
       <div class="pv-katalog__kisi">
-        ${[MOBIL.hrv, MOBIL.city].map((m) => `<div class="pv-kartu-mobil">${foto(m)}<b>${teks(m.nama)}</b><strong>${rupiah(m.harga)}</strong></div>`).join("")}
+        ${[MOBIL.hrv, MOBIL.eclipse].map((m) => `<div class="pv-kartu-mobil">${foto(m)}<b>${teks(m.nama)}</b><strong>${rupiah(m.harga)}</strong></div>`).join("")}
       </div>
       <span class="pv-tebal" style="font-size:10.5px">Transaksi saya</span>
       <div class="pv-notif"><i style="background:#16a37c">${ikon("struk")}</i><div><b>${teks(MOBIL.hrv.nama)}</b><span>Selesai · 12 Des</span></div></div>
     </div>
-    ${navBawah("Riwayat")}`, { label: "Contoh akun pembeli: favorit dan riwayat", latar: "#f6f6f6" });
+    ${navBawah(BUYER_MOBILE_CAPSULE_ITEMS, "history")}`, { label: "Contoh akun pembeli: favorit dan riwayat", latar: "#f6f6f6" });
 }
 
 function loginGoogle() {
@@ -394,7 +400,6 @@ function loginGoogle() {
 /* ---------------------------------------------------------------------- */
 
 function marketingDasbor() {
-  const menu = [["grafik", "Dashboard"], ["koin", "Komisi"], ["dompet", "Settlement"], ["orang", "Profil"], ["lonceng", "Notifikasi"]];
   return ponsel(`
     <div class="pv-sapa" style="margin-top:-30px;padding-top:40px"><b>Halo, Rina</b><span>Marketing ${teks(SHOWROOM)}</span></div>
     <div style="display:grid;gap:8px;padding:10px">
@@ -404,10 +409,10 @@ function marketingDasbor() {
         <div class="pv-kartu"><span class="pv-kecil">Komisi</span><b style="display:block;font-size:11px">Rp 5,2 jt</b></div>
       </div>
       <span class="pv-tebal" style="font-size:10.5px">Bagikan Mobil</span>
-      ${[MOBIL.fortuner, MOBIL.city].map((m) => `<div class="pv-kartu" style="display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px">${foto(m)}<div style="min-width:0"><h4 style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${teks(m.nama)}</h4><div class="pv-harga" style="font-size:10px">${rupiah(m.harga)}</div><div class="pv-baris" style="gap:4px;margin-top:4px"><span class="pv-tombol">Copy Link</span><span class="pv-tombol pv-tombol--wa">WhatsApp</span></div></div></div>`).join("")}
+      ${[MOBIL.fortuner, MOBIL.eclipse].map((m) => `<div class="pv-kartu" style="display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px">${foto(m)}<div style="min-width:0"><h4 style="font-size:9.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${teks(m.nama)}</h4><div class="pv-harga" style="font-size:10px">${rupiah(m.harga)}</div><div class="pv-baris" style="gap:4px;margin-top:4px"><span class="pv-tombol">Copy Link</span><span class="pv-tombol pv-tombol--wa">WhatsApp</span></div></div></div>`).join("")}
       <div class="pv-notif pv-notif--baru"><i style="background:#16a37c">${ikon("koin")}</i><div><b>Komisi masuk</b><span>${teks(MOBIL.hrv.nama)} · Belum Dibayar</span></div></div>
     </div>
-    <div class="pv-navbawah">${menu.map(([i, label], n) => `<span class="${n === 0 ? "aktif" : ""}">${ikon(i)}${label}</span>`).join("")}</div>`, { label: "Contoh aplikasi untuk marketing showroom", latar: "#f6f6f6" });
+    ${navBawah(AFFILIATE_ACCOUNT_NAV_ITEMS, "dashboard")}`, { label: "Contoh aplikasi untuk marketing showroom", latar: "#f6f6f6" });
 }
 
 function komisiMarketing() {
@@ -488,7 +493,7 @@ function notifikasi() {
   const isi = [
     ["#16a37c", "dompet", "Pembayaran berhasil", `Booking fee ${MOBIL.hrv.nama} sudah dibayar`, true],
     ["#1f7fb2", "unggah", "Bukti transfer masuk", "Dimas P. menunggu konfirmasi Anda", true],
-    ["#f4b62f", "papan", "Inspeksi perlu dilengkapi", `${MOBIL.brio.nama} belum diinspeksi`, false],
+    ["#f4b62f", "papan", "Inspeksi perlu dilengkapi", `${MOBIL.jazz.nama} belum diinspeksi`, false],
     ["#7a4ed8", "kalender", "Pembayaran paket dikonfirmasi", "Langganan aktif sampai 16 Jan 2027", false],
   ];
   return ponsel(`
@@ -618,9 +623,9 @@ function kopShowroomHp(judul) {
 function stokHp() {
   const baris = [
     [MOBIL.hrv, status("Tersedia", "hijau")],
-    [MOBIL.brio, status("Draft", "abu")],
-    [MOBIL.xpander, status("Terjual", "biru")],
-    [MOBIL.avanza, status("Tersedia", "hijau")],
+    [MOBIL.jazz, status("Draft", "abu")],
+    [MOBIL.rush, status("Terjual", "biru")],
+    [MOBIL.innova, status("Tersedia", "hijau")],
   ];
   return ponsel(`
     ${kopShowroomHp("Katalog")}

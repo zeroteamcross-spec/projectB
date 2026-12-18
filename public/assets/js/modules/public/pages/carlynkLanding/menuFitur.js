@@ -10,14 +10,13 @@
  * Isi tiap fitur dan layar contohnya milik halaman Produk; di sini hanya
  * susunannya. Layar-layar itu pratinjau ponsel utuh dari previews.js --
  * bingkai bawaannya disembunyikan styles.js karena bingkainya di sini satu
- * untuk semua. Gradasi kilap foto mobilnya (definisiSvg) ikut dipasang di
- * sini, seperti halaman Produk memasangnya sekali untuk seluruh halamannya.
+ * untuk semua.
  */
 
 import { KONTEN } from "./content.js";
 import { KONTEN_PRODUK } from "../carlynkProduk/content.js";
 import { LAYAR_PONSEL } from "../carlynkProduk/previews.js";
-import { definisiSvg, ikon, teks } from "../carlynkProduk/ui.js";
+import { ikon, teks } from "../carlynkProduk/ui.js";
 
 /** Fitur halaman Produk, dicari lewat id-nya. */
 export function fiturProduk(id) {
@@ -56,7 +55,6 @@ export function menuFitur() {
     <span class="ck-menu__garis" aria-hidden="true" data-reveal></span>
     <div class="ck-menu__kisi">
       <div class="ck-menu__panggung" aria-hidden="true">
-        ${definisiSvg()}
         <div class="ck-menu__apung">
           <div class="ck-menu__ponsel" data-menu-ponsel>
             <span class="ck-menu__tombol ck-menu__tombol--aksi"></span>
