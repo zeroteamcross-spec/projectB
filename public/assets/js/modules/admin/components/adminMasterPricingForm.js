@@ -1,5 +1,11 @@
 import { Button } from "../../../ui/primitives/button.js";
-import { enableThousandsSeparator, numericInputValue, rawNumericValue } from "../../../ui/primitives/numericInput.js";
+import {
+  enablePercentInput,
+  enableThousandsSeparator,
+  numericInputValue,
+  percentInputValue,
+  rawNumericValue,
+} from "../../../ui/primitives/numericInput.js";
 import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import {
@@ -101,9 +107,7 @@ export function AdminMasterPricingForm({
   }
 
   const displayOrder = inputField("admstpr_plan_display_order_input", "display_order", "Urutan tampil", draft.display_order ?? 0, "0", "number");
-  displayOrder.input.max = String(MAX_PLAN_DISPLAY_ORDER);
-  displayOrder.input.step = "1";
-  displayOrder.input.inputMode = "numeric";
+  enableThousandsSeparator(displayOrder.input, { max: MAX_PLAN_DISPLAY_ORDER });
   const displayOrderBox = hintedField(displayOrder, "admstpr_plan_display_order_hint", "Angka kecil tampil lebih dulu di kartu paket.");
 
   const badge = inputField("admstpr_plan_badge_input", "badge", "Badge paket (opsional)", draft.badge ?? "", "Contoh: Terlaris");
@@ -127,7 +131,7 @@ export function AdminMasterPricingForm({
   const listingLimit = inputField("admstpr_plan_listing_limit_input", "listing_limit", "Batas listing mobil (kosongkan = tanpa batas)", draft.listing_limit ?? "", "Contoh: 10", "number");
   enableThousandsSeparator(listingLimit.input);
   const staffLimit = inputField("admstpr_plan_staff_limit_input", "staff_limit", "Batas akun staf (0 = fitur staf nonaktif)", draft.staff_limit ?? 0, "Contoh: 3", "number");
-  staffLimit.input.min = "0";
+  enableThousandsSeparator(staffLimit.input);
   // Fitur staf disembunyikan sampai fiturnya siap dipakai. Kolomnya tetap
   // dikirim (tersembunyi) supaya nilai staff_limit yang sudah ada tidak hilang.
   // Atribut hidden saja kalah oleh kelas "grid" pada pembungkusnya, jadi
@@ -278,7 +282,8 @@ export function AdminMasterPricingForm({
   function bacaPaket() {
     const formData = new FormData(form);
     const nameValue = String(formData.get("name") ?? "").trim();
-    const order = Math.trunc(Number(formData.get("display_order")));
+    const orderRaw = rawNumericValue(formData.get("display_order"));
+    const order = orderRaw === "" ? 0 : Math.trunc(Number(orderRaw));
     return {
       ...draft,
       name: nameValue,
@@ -306,7 +311,7 @@ export function AdminMasterPricingForm({
         return Number.isFinite(n) && n > 0 ? n : null;
       })(),
       staff_limit: (() => {
-        const n = Math.trunc(Number(formData.get("staff_limit")));
+        const n = Math.trunc(Number(rawNumericValue(formData.get("staff_limit"))));
         return Number.isFinite(n) && n > 0 ? n : 0;
       })(),
       status: String(formData.get("status") ?? "active"),
@@ -441,10 +446,7 @@ function marketingLimitField(limit) {
     "Contoh: 3",
     "number",
   );
-  count.input.min = "0";
-  count.input.max = String(MAX_MARKETING_LIMIT);
-  count.input.step = "1";
-  count.input.inputMode = "numeric";
+  enableThousandsSeparator(count.input, { max: MAX_MARKETING_LIMIT });
   countRow.append(count.wrap);
 
   const hint = document.createElement("span");
@@ -454,7 +456,7 @@ function marketingLimitField(limit) {
   count.input.setAttribute("aria-describedby", hint.id);
 
   const readCount = () => {
-    const raw = String(count.input.value ?? "").trim();
+    const raw = numericInputValue(count.input);
     if (raw === "") {
       return null;
     }
@@ -531,10 +533,7 @@ function billingPeriodField(period, {
     "Contoh: 18",
     "number",
   );
-  custom.input.min = "1";
-  custom.input.max = String(MAX_BILLING_CYCLE_MONTHS);
-  custom.input.step = "1";
-  custom.input.inputMode = "numeric";
+  enableThousandsSeparator(custom.input);
 
   const hint = document.createElement("span");
   hint.id = `${idPrefix}_billing_period_hint`;
@@ -559,8 +558,18 @@ function billingPeriodField(period, {
     if (!isCustom()) {
       return billingCycleMonths(choice.select.value);
     }
-    const n = Math.trunc(Number(custom.input.value));
+    const raw = numericInputValue(custom.input);
+    const n = raw === "" ? NaN : Math.trunc(Number(raw));
     return Number.isFinite(n) && n >= 1 && n <= MAX_BILLING_CYCLE_MONTHS ? n : null;
+  };
+  // Galat dari luar (mis. durasi kembar) didahulukan; jumlah bulan di luar
+  // 1-batas juga menahan simpan.
+  let externalError = "";
+  const applyValidity = () => {
+    const rangeError = isCustom() && !locked && numericInputValue(custom.input) !== "" && readMonths() === null
+      ? `Isi jumlah bulan dari 1 sampai ${MAX_BILLING_CYCLE_MONTHS}.`
+      : "";
+    custom.input.setCustomValidity(isCustom() ? (externalError || rangeError) : "");
   };
   const sync = () => {
     const customOn = isCustom();
@@ -572,6 +581,7 @@ function billingPeriodField(period, {
     hint.textContent = months
       ? describe(months)
       : `Isi jumlah bulan dari 1 sampai ${MAX_BILLING_CYCLE_MONTHS}.`;
+    applyValidity();
   };
 
   let lastPresetMonths = initialMonths;
@@ -610,7 +620,8 @@ function billingPeriodField(period, {
     /** Pesan galat ("" = sah) yang menahan simpan, mis. durasi kembar. */
     setError: (message) => {
       choice.select.setCustomValidity(message);
-      custom.input.setCustomValidity(isCustom() ? message : "");
+      externalError = message;
+      applyValidity();
       errorText.textContent = message;
       errorText.classList.toggle("hidden", !message);
     },
@@ -780,12 +791,8 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     const renewal = document.createElement("input");
     renewal.id = `${idPrefix}_renewal_discount_input`;
     renewal.name = `${namePrefix}renewal_discount_percent`;
-    renewal.type = "number";
-    renewal.min = "0";
-    renewal.max = "100";
-    renewal.step = "0.01";
-    renewal.inputMode = "decimal";
     renewal.value = Number(option.renewal_discount_percent) > 0 ? String(option.renewal_discount_percent) : "0";
+    enablePercentInput(renewal);
     renewal.className = "min-h-9 w-24 rounded-xl border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-3 py-1.5 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)] disabled:cursor-not-allowed disabled:opacity-60";
     renewal.setAttribute("aria-label", `Diskon perpanjangan opsi harga ${number} (persen)`);
     renewalWrap.append(document.createTextNode("Diskon perpanjangan"), renewal, document.createTextNode("%"));
@@ -796,8 +803,8 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     renewal.setAttribute("aria-describedby", promoHint.id);
     promoBox.append(promoLine, promoHint);
     const readRenewal = () => {
-      const n = Number(String(renewal.value ?? "").replace(",", "."));
-      return Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n)) * 100) / 100 : 0;
+      const n = percentInputValue(renewal);
+      return Math.round(Math.min(100, Math.max(0, n)) * 100) / 100;
     };
 
     const result = resultBox(`${idPrefix}_result`);
@@ -1088,16 +1095,11 @@ function featuredRadio(id, value, checked) {
 
 /** Kolom persen 0-100 (dua angka desimal). */
 function percentField(id, name, label, value) {
-  const field = inputField(id, name, label, Number(value) > 0 ? String(value) : "0", "0", "number");
-  field.input.max = "100";
-  field.input.step = "0.01";
-  field.input.inputMode = "decimal";
+  const field = inputField(id, name, label, Number(value) > 0 ? String(value) : "0", "0");
+  enablePercentInput(field.input);
   return {
     ...field,
-    read: () => {
-      const n = Number(String(field.input.value ?? "").replace(",", "."));
-      return Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n)) * 100) / 100 : 0;
-    },
+    read: () => Math.round(Math.min(100, Math.max(0, percentInputValue(field.input))) * 100) / 100,
   };
 }
 

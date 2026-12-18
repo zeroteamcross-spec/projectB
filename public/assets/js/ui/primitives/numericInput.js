@@ -69,8 +69,12 @@ export function NumericInput({
  * numericInputValue(input) (atau rawNumericValue untuk nilai FormData), jangan
  * Number(input.value). Hanya untuk nominal dan jumlah bulat -- bukan tahun,
  * kode verifikasi, nomor rekening, nomor HP, atau nomor halaman.
+ *
+ * `max` (opsional): angka di atasnya ditahan validasi form dengan pesan
+ * "Isi angka 0 sampai 9.999." -- jangan dipakai bersama setCustomValidity lain
+ * pada kolom yang sama.
  */
-export function enableThousandsSeparator(input) {
+export function enableThousandsSeparator(input, { max = null } = {}) {
   if (!input || input.dataset.numericFormatted === "thousands") {
     return input;
   }
@@ -83,11 +87,80 @@ export function enableThousandsSeparator(input) {
   ["min", "max", "step"].forEach((attribute) => input.removeAttribute(attribute));
   input.dataset.numericFormatted = "thousands";
   input.value = formatThousands(input.value);
-  input.addEventListener("input", () => reformatKeepingCaret(input));
+  const check = () => {
+    if (max === null) {
+      return;
+    }
+    const raw = rawNumericValue(input.value);
+    input.setCustomValidity(raw !== "" && Number(raw) > max ? `Isi angka 0 sampai ${formatThousands(max)}.` : "");
+  };
+  check();
+  input.addEventListener("input", () => {
+    reformatKeepingCaret(input);
+    check();
+  });
   input.addEventListener("blur", () => {
     input.value = formatThousands(input.value);
+    check();
   });
   return input;
+}
+
+/**
+ * Kolom persen ("12,5"), untuk form yang membangun kolomnya sendiri. Desimalnya
+ * koma seperti penulisan angka Indonesia, karena titik dipakai pemisah ribuan;
+ * titik yang diketik dianggap koma. Nilai di atas `max` ditahan validasi form.
+ * Baca angkanya dengan percentInputValue(input), jangan Number(input.value).
+ */
+export function enablePercentInput(input, { max = 100, decimals = 2 } = {}) {
+  if (!input || input.dataset.numericFormatted === "percent") {
+    return input;
+  }
+
+  input.type = "text";
+  input.inputMode = "decimal";
+  input.autocomplete = "off";
+  ["min", "max", "step"].forEach((attribute) => input.removeAttribute(attribute));
+  input.maxLength = String(Math.trunc(max)).length + (decimals > 0 ? decimals + 1 : 0);
+  input.dataset.numericFormatted = "percent";
+  const check = () => {
+    input.setCustomValidity(percentInputValue(input) > max ? `Isi angka 0 sampai ${max}.` : "");
+  };
+  input.value = percentText(input.value, decimals);
+  check();
+  input.addEventListener("input", () => {
+    const caret = input.selectionStart ?? input.value.length;
+    const before = percentText(input.value.slice(0, caret), decimals);
+    input.value = percentText(input.value, decimals);
+    if (document.activeElement === input) {
+      const nextCaret = Math.min(before.length, input.value.length);
+      input.setSelectionRange(nextCaret, nextCaret);
+    }
+    check();
+  });
+  input.addEventListener("blur", () => {
+    const text = input.value.replace(/,$/, "");
+    input.value = text === "" ? "" : percentText(String(percentInputValue(input)), decimals);
+    check();
+  });
+  return input;
+}
+
+/** Angka dari kolom enablePercentInput ("12,5" -> 12.5; kosong -> 0). */
+export function percentInputValue(input) {
+  const text = String(input?.value ?? "").replace(",", ".");
+  const n = Number(text === "" || text === "." ? 0 : text);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** Teks persen berkoma: hanya angka dan satu koma, desimal paling banyak `decimals`. */
+function percentText(value, decimals) {
+  const [whole, ...rest] = String(value ?? "").replace(/\./g, ",").replace(/[^\d,]/g, "").split(",");
+  const digits = whole.replace(/^0+(?=\d)/, "");
+  if (rest.length === 0 || decimals <= 0) {
+    return digits;
+  }
+  return `${digits || "0"},${rest.join("").slice(0, decimals)}`;
 }
 
 /** Angka mentah dari kolom yang memakai enableThousandsSeparator ("1.500.000" -> "1500000"). */
