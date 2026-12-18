@@ -23,48 +23,53 @@ export function ensureSellerTransactionsStyle() {
     .slrtx .slrs-crumb-link { position: relative; }
     .slrtx .slrs-crumb-link::after { content: ""; position: absolute; inset: -0.6875rem -0.5rem; }
 
-    /* Ringkasan: Total nilai transaksi jadi kartu utama berwarna showroom
-       (sama seperti kartu paket aktif di Langganan), tiga angka lain jadi
-       petak berwarna. HP: bertumpuk; layar lebar: satu baris. */
+    /* Ringkasan: empat petak berwarna penuh, tiap angka warnanya sendiri.
+       Total nilai transaksi memakai warna showroom (seperti kartu paket aktif
+       di Langganan) dan jadi kartu utama. Teks putih; setiap warna latar
+       diuji >= 4.5:1 terhadap putih. Ikon besar samar di pojok kanan bawah
+       sebagai hiasan. HP: bertumpuk; layar lebar: satu baris. */
     .slrtx-stats { display: grid; gap: 0.625rem; margin: 0; min-width: 0; }
     .slrtx-stat {
       position: relative; isolation: isolate; overflow: hidden;
       display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.125rem 0.75rem;
-      min-width: 0; padding: 0.75rem 0.875rem; border-radius: 1rem;
-      border: 1px solid color-mix(in srgb, var(--slrtx-accent) 16%, var(--slrs-line));
-      background: linear-gradient(160deg, color-mix(in srgb, var(--slrtx-tint) 60%, #ffffff) 0%, var(--pb-surface-card, #ffffff) 70%);
+      min-width: 0; padding: 0.875rem 1rem; border-radius: 1rem; color: #ffffff;
+      background: linear-gradient(135deg, var(--slrtx-from) 0%, var(--slrtx-to) 100%);
+      box-shadow: 0 14px 26px -18px var(--slrtx-from);
     }
-    .slrtx-stat-label { grid-column: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.8125rem; line-height: 1.35; font-weight: 600; }
-    .slrtx-stat-help { grid-column: 1; margin: 0; padding-left: 2.25rem; font-size: 0.75rem; line-height: 1.4; font-weight: 400; color: var(--slrs-muted); }
-    /* Ikon tiap angka. Warna teks ikon diuji >= 4.5:1 di atas latarnya. */
-    .slrtx-stat-icon {
-      flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
-      background: var(--slrtx-tint); color: var(--slrtx-accent); font-size: 0.8125rem;
-    }
-    .slrtx-stat[data-tone="total"] { --slrtx-tint: #eceefb; --slrtx-accent: #4547b8; }
-    .slrtx-stat[data-tone="pending"] { --slrtx-tint: #fcf0da; --slrtx-accent: #a14a07; }
-    .slrtx-stat[data-tone="paid"] { --slrtx-tint: #e3f3e8; --slrtx-accent: #15703a; }
-    .slrtx-stat-value {
-      grid-column: 2; grid-row: 1 / span 2; margin: 0; font-size: 1.25rem; line-height: 1.2; font-weight: 800;
-      color: var(--slrtx-accent); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
-    }
+    .slrtx-stat[data-tone="total"] { --slrtx-from: #4338ca; --slrtx-to: #7c3aed; }
+    .slrtx-stat[data-tone="pending"] { --slrtx-from: #c2410c; --slrtx-to: #e11d48; }
+    .slrtx-stat[data-tone="paid"] { --slrtx-from: #047857; --slrtx-to: #0f766e; }
     .slrtx-stat[data-tone="value"] {
-      --slrtx-accent: #ffffff;
-      grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.25rem;
-      padding: 1rem 1rem 1.125rem; border-color: transparent; color: #ffffff;
+      --slrtx-from: color-mix(in srgb, var(--slrs-c) 80%, #000000);
       background: linear-gradient(120deg, var(--slrs-c) 0%, color-mix(in srgb, var(--slrs-c) 80%, #000000) 60%, var(--slrs-c2) 100%);
-      box-shadow: 0 14px 28px -20px color-mix(in srgb, var(--slrs-c) 80%, #000000);
     }
-    .slrtx-stat[data-tone="value"]::before, .slrtx-stat[data-tone="value"]::after {
+    .slrtx-stat::before, .slrtx-stat[data-tone="value"]::after {
       content: ""; position: absolute; z-index: -1; border-radius: 999px; pointer-events: none;
     }
-    .slrtx-stat[data-tone="value"]::before {
-      top: -4.5rem; right: -3rem; width: 12rem; height: 12rem;
-      background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%);
+    .slrtx-stat::before {
+      top: -4.5rem; right: -3rem; width: 11rem; height: 11rem;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 70%);
     }
-    /* Cincin di pojok kanan atas, menjauh dari angka dan keterangan. */
+    /* Cincin di pojok kanan atas kartu utama, menjauh dari angka dan keterangan. */
     .slrtx-stat[data-tone="value"]::after { top: -6rem; right: -4rem; width: 10rem; height: 10rem; border: 1px solid rgba(255, 255, 255, 0.24); }
-    .slrtx-stat[data-tone="value"] .slrtx-stat-icon { background: rgba(255, 255, 255, 0.18); color: #ffffff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3); }
+    .slrtx-stat-mark {
+      position: absolute; z-index: -1; right: -0.5rem; bottom: -1rem; font-size: 4.5rem; line-height: 1;
+      color: rgba(255, 255, 255, 0.13); transform: rotate(-12deg); pointer-events: none;
+    }
+    /* HP: angka petak kecil ada di kanan, jadi hiasan di sana disembunyikan. */
+    .slrtx-stat:not([data-tone="value"]) .slrtx-stat-mark { display: none; }
+    .slrtx-stat[data-tone="value"] .slrtx-stat-mark { right: -1.25rem; }
+    .slrtx-stat-label { grid-column: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.8125rem; line-height: 1.35; font-weight: 600; }
+    .slrtx-stat-help { grid-column: 1; margin: 0; padding-left: 2.25rem; font-size: 0.75rem; line-height: 1.4; font-weight: 400; color: rgba(255, 255, 255, 0.9); }
+    .slrtx-stat-icon {
+      flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+      background: rgba(255, 255, 255, 0.2); color: #ffffff; font-size: 0.8125rem; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+    }
+    .slrtx-stat-value {
+      grid-column: 2; grid-row: 1 / span 2; margin: 0; font-size: 1.375rem; line-height: 1.2; font-weight: 800;
+      font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
+    }
+    .slrtx-stat[data-tone="value"] { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.25rem; padding: 1rem 1rem 1.125rem; }
     /* Angka utama mengecil mengikuti lebar kartunya (container sendiri),
        supaya "Rp 7.786.000.000" tetap satu baris. */
     .slrtx-stat[data-tone="value"] { container-type: inline-size; }
@@ -72,7 +77,7 @@ export function ensureSellerTransactionsStyle() {
       grid-column: 1; grid-row: auto; margin-top: 0.25rem; font-size: clamp(1.25rem, 9.5cqi, 1.75rem);
       text-align: left; white-space: normal; overflow-wrap: anywhere;
     }
-    .slrtx-stat[data-tone="value"] .slrtx-stat-help { padding-left: 0; color: rgba(255, 255, 255, 0.86); }
+    .slrtx-stat[data-tone="value"] .slrtx-stat-help { padding-left: 0; }
 
     /* Cari dan saring */
     .slrtx-tools {
@@ -208,7 +213,9 @@ export function ensureSellerTransactionsStyle() {
       .slrtx-stat[data-tone="value"] { grid-column: 1 / -1; }
       .slrtx-stat { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 0.25rem; padding: 0.875rem 1rem 1rem; }
       .slrtx-stat-label { grid-row: 1; }
-      .slrtx-stat-value { grid-column: 1; grid-row: 2; margin-top: 0.25rem; font-size: 1.5rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+      .slrtx-stat-value { grid-column: 1; grid-row: 2; margin-top: 0.25rem; font-size: 1.75rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+      .slrtx-stat-mark { font-size: 5.5rem; right: -0.75rem; bottom: -1.25rem; }
+      .slrtx-stat:not([data-tone="value"]) .slrtx-stat-mark { display: block; }
       .slrtx-stat-help { grid-row: 3; padding-left: 0; }
       .slrtx-stat[data-tone="value"] .slrtx-stat-value { grid-row: 2; }
       .slrtx-pager { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

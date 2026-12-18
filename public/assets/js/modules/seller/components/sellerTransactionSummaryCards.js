@@ -56,7 +56,12 @@ export function SellerTransactionSummaryCards({ transactions = [], total = 0 } =
     icon.className = "slrtx-stat-icon";
     icon.setAttribute("aria-hidden", "true");
     icon.append(createIcon(item.icon));
-    label.append(icon, textNode("span", "", item.label));
+    // Ikon besar samar di pojok petak, hanya hiasan.
+    const mark = document.createElement("span");
+    mark.className = "slrtx-stat-mark";
+    mark.setAttribute("aria-hidden", "true");
+    mark.append(createIcon(item.icon));
+    label.append(icon, textNode("span", "", item.label), mark);
     stat.append(label, textNode("dd", "slrtx-stat-value", value));
     const help = summaryHelper(item.key, summary);
     if (help) {
