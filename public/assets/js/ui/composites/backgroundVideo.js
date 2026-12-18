@@ -3,11 +3,10 @@ const DEFAULT_SRC = "assets/images/bg-vid.mp4";
 const ASSET_BASE = /^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? "/assets/";
 
 /**
- * Video mobil yang muncul dari siluet: latar halaman masuk (panel kiri di
- * laptop) dan halaman Daftar Showroom. Tanpa suara, sudah dipotong batas
- * hitamnya, dan ujungnya meredup ke gelap supaya putarannya bersambung.
- * poster = bingkai pertamanya, tampil selagi video dimuat atau saat
- * "kurangi gerakan" aktif.
+ * Video mobil yang muncul dari siluet, latar panel kiri halaman masuk di
+ * laptop (lihat auth/components/authSplitLayout.js). Tanpa suara, sudah
+ * dipotong batas hitamnya, dan ujungnya meredup ke gelap supaya putarannya
+ * bersambung. poster = bingkai pertamanya, tampil selagi video dimuat.
  */
 export function silhouetteCarVideo() {
   return {
@@ -19,9 +18,7 @@ export function silhouetteCarVideo() {
 /**
  * Saklar tunggal untuk latar video.
  *
- * Sedang dimatikan karena desain baru meminta latar putih polos. Halaman yang
- * memang ingin videonya menyalakannya sendiri lewat opsi enabled (mis. Daftar
- * Showroom), tanpa ikut menyalakan halaman lain. Seluruh mesin
+ * Sedang dimatikan karena desain baru meminta latar putih polos. Seluruh mesin
  * videonya sengaja dibiarkan utuh — pemuatan malas, penanganan error, jeda saat
  * tab tidak aktif — supaya menghidupkannya lagi cukup mengubah baris ini ke
  * true, tanpa menyentuh delapan halaman yang memanggilnya.
@@ -40,8 +37,6 @@ export function createBackgroundVideoLayer({
   fallbackClassName = "bg-[var(--pb-page-bg)]",
   overlayClassName = "",
   preload = "metadata",
-  poster = "",
-  enabled = BACKGROUND_VIDEO_ENABLED,
 } = {}) {
   ensureBackgroundVideoStyles();
 
@@ -53,13 +48,8 @@ export function createBackgroundVideoLayer({
   root.setAttribute("aria-hidden", "true");
 
   const fallback = document.createElement("span");
-  const fallbackAktif = enabled ? fallbackClassName : DISABLED_FALLBACK_CLASS;
+  const fallbackAktif = BACKGROUND_VIDEO_ENABLED ? fallbackClassName : DISABLED_FALLBACK_CLASS;
   fallback.className = ["pb-background-video__fallback", fallbackAktif].filter(Boolean).join(" ");
-  if (enabled && poster) {
-    fallback.style.backgroundImage = `url("${poster}")`;
-    fallback.style.backgroundSize = "cover";
-    fallback.style.backgroundPosition = "center";
-  }
   root.append(fallback);
 
   const video = document.createElement("video");
@@ -76,7 +66,7 @@ export function createBackgroundVideoLayer({
   video.setAttribute("aria-hidden", "true");
 
   const overlay = document.createElement("span");
-  const overlayAktif = enabled ? overlayClassName : "";
+  const overlayAktif = BACKGROUND_VIDEO_ENABLED ? overlayClassName : "";
   overlay.className = ["pb-background-video__overlay", overlayAktif].filter(Boolean).join(" ");
 
   const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
@@ -99,7 +89,7 @@ export function createBackgroundVideoLayer({
   };
 
   const attachSource = () => {
-    if (disposed || prefersReducedMotion || !enabled) {
+    if (disposed || prefersReducedMotion || !BACKGROUND_VIDEO_ENABLED) {
       return;
     }
     if (!video.querySelector("source")) {
@@ -117,7 +107,7 @@ export function createBackgroundVideoLayer({
 
   root.append(video, overlay);
 
-  if (!enabled) {
+  if (!BACKGROUND_VIDEO_ENABLED) {
     // Menandai seperti reduced-motion: media disembunyikan CSS, hanya lapisan
     // putih yang tampak, dan tidak ada penjadwalan pemuatan sama sekali.
     root.classList.add("is-reduced-motion");
