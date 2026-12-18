@@ -243,8 +243,11 @@ export class PublicShell {
     // showroom: menu bawah pembeli (Home, Katalog, Favorit, ...) tidak
     // relevan di sana dan menutupi tombol daftar, walau pembeli sedang login.
     const isShowroomOwnerPage = isMainDomainLandingRoot || isMainDomainProductPage || isShowroomRegisterPath(currentPath);
+    // Syarat & Ketentuan dan Kebijakan Privasi hanya untuk dibaca: menu bawah
+    // pembeli tidak tampil di sana, juga saat pembeli sedang login.
     const showMobileFooter = !isLoginPath(currentPath)
       && !isShowroomOwnerPage
+      && !isLegalDocumentPath(currentPath)
       && (isBuyerLoggedIn || isShowroomPage || isExampleCatalogPage);
 
     if (this.headerNode) {
@@ -292,6 +295,11 @@ export class PublicShell {
   dispose() {
     this.unsubscribe?.();
   }
+}
+
+/** Halaman Syarat & Ketentuan dan Kebijakan Privasi (dengan atau tanpa query). */
+function isLegalDocumentPath(path) {
+  return /^\/(?:syarat-ketentuan|kebijakan-privasi)\/?$/.test(String(path ?? "").split("?", 1)[0]);
 }
 
 /** Halaman Daftar Showroom ("/daftar-showroom", dengan atau tanpa query). */
