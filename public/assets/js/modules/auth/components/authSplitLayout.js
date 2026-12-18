@@ -3,7 +3,7 @@ import { getAsset } from "../../../theme/assetRegistry.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { currentHost, hostForRole } from "../../../core/roleHosts.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
-import { silhouetteCarVideo } from "../../../ui/composites/backgroundVideo.js";
+import { carlynkLoginPoster, silhouetteCarVideo } from "../../../ui/composites/backgroundVideo.js";
 
 const STYLE_ID = "pbauth_style";
 
@@ -22,6 +22,9 @@ const STYLE_ID = "pbauth_style";
  * @param {Node[]} options.content isi formulir (judul, form, pesan).
  * @param {boolean} options.enter animasi masuk; hanya untuk gambar pertama,
  *   bukan setiap kali halaman digambar ulang (mis. saat "Memproses...").
+ *
+ * Login merek Carlynk memakai poster Carlynk sebagai latar panel kiri,
+ * menggantikan video; lihat wantsLoginPoster().
  */
 export function AuthSplitLayout({ id = "", brand = null, back = null, content = [], enter = false } = {}) {
   ensureAuthStyle();
@@ -191,8 +194,14 @@ function artPanel(look) {
   art.className = "pbauth-art";
   art.setAttribute("aria-hidden", "true");
   art.innerHTML = ART_SVG;
-  const video = artVideo();
-  if (video) {
+  const photo = wantsLoginPoster(look) ? artPhoto() : null;
+  const video = photo ? null : artVideo();
+  if (photo) {
+    // Di depan SVG: selama poster tampil, SVG dan logo disembunyikan; kalau
+    // poster gagal dimuat keduanya tampil lagi (lihat ensureAuthStyle).
+    art.classList.add("has-photo");
+    art.prepend(photo);
+  } else if (video) {
     art.classList.add("has-video");
     art.append(video, element("div", "pbauth-art-shade", ""));
   }
@@ -213,6 +222,59 @@ function artPanel(look) {
   }
   art.append(mark);
   return art;
+}
+
+/**
+ * Latar panel kiri login merek Carlynk: poster Carlynk, menggantikan video.
+ * Login pembeli dari showroom tetap memakai video berwarna showroom itu,
+ * karena posternya berlogo Carlynk.
+ */
+function wantsLoginPoster(look) {
+  return look.kind === "app";
+}
+
+/**
+ * Poster di panel kiri. Sama seperti videonya: satu elemen dipakai bersama
+ * setiap gambar ulang (tidak berkedip saat "Memproses..."), dan sumbernya
+ * baru dipasang saat panel kiri tampil (mulai 1024px), jadi HP tidak
+ * mengunduhnya.
+ */
+let sharedArtPhoto = null;
+
+function artPhoto() {
+  sharedArtPhoto ??= createArtPhoto();
+  return sharedArtPhoto;
+}
+
+function createArtPhoto() {
+  const { src, srcset } = carlynkLoginPoster();
+  const image = document.createElement("img");
+  image.className = "pbauth-art-photo";
+  image.alt = "";
+  image.decoding = "async";
+  image.setAttribute("fetchpriority", "high");
+  image.addEventListener("load", () => image.classList.add("is-ready"), { once: true });
+  image.addEventListener("error", () => image.classList.add("is-error"), { once: true });
+
+  const attach = () => {
+    // Lebar panel kiri: layar dikurangi kolom formulir (clamp 25-32rem).
+    image.sizes = "calc(100vw - 32rem)";
+    image.srcset = srcset;
+    image.src = src;
+  };
+  const query = window.matchMedia?.(ART_VIDEO_QUERY);
+  if (!query || query.matches) {
+    attach();
+  } else {
+    const onChange = (event) => {
+      if (event.matches) {
+        query.removeEventListener?.("change", onChange);
+        attach();
+      }
+    };
+    query.addEventListener?.("change", onChange);
+  }
+  return image;
 }
 
 /**
@@ -523,6 +585,26 @@ function ensureAuthStyle() {
     .pbauth-art-video:not([src]), .pbauth-art-video.is-error,
     .pbauth-art-video:not([src]) + .pbauth-art-shade, .pbauth-art-video.is-error + .pbauth-art-shade { display: none; }
 
+    /* Poster Carlynk (artPhoto): logo dan tagline sudah ada di
+       gambarnya, jadi milik panel disembunyikan. Latar panel = warna tepi
+       poster (atas #016f79, bawah #00464e), jadi selama dimuat dan di sisa
+       ruang saat poster dikecilkan tidak terlihat sambungan. Panel yang
+       lebih tinggi daripada lebarnya: poster dikecilkan utuh (contain),
+       supaya tulisan dan deretan fiturnya tidak terpotong di sisi. */
+    .pbauth-art.has-photo { background: linear-gradient(180deg, #016f79 0%, #035a62 52%, #00464e 100%); }
+    .pbauth-art.has-photo .pbauth-art-bg, .pbauth-art.has-photo .pbauth-art-brand { display: none; }
+    .pbauth-art-photo {
+      position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
+      object-fit: cover; object-position: center; opacity: 0;
+    }
+    .pbauth-art-photo.is-ready { opacity: 1; }
+    .pbauth-art-photo:not([src]), .pbauth-art-photo.is-error { display: none; }
+    .pbauth-art.has-photo .pbauth-art-photo.is-error ~ .pbauth-art-bg { display: block; }
+    .pbauth-art.has-photo .pbauth-art-photo.is-error ~ .pbauth-art-brand { display: grid; }
+    @media (prefers-reduced-motion: no-preference) {
+      .pbauth-art-photo { transition: opacity 0.35s ease; }
+    }
+
     .pbauth-panel {
       display: grid; align-items: center; justify-items: center; min-width: 0;
       padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
@@ -632,6 +714,7 @@ function ensureAuthStyle() {
         overflow: hidden; isolation: isolate;
       }
       .pbauth-art-brand { width: min(60%, 34rem); }
+      .pbauth-art.has-photo { container: pbauth-art / size; }
       /* Dengan video: logo naik ke bagian atas yang gelap dan sedikit lebih
          kecil, supaya mobilnya terlihat di tengah dan bawah. */
       .pbauth-art.has-video { align-content: start; padding-top: clamp(3rem, 10vh, 6.5rem); }
@@ -645,6 +728,16 @@ function ensureAuthStyle() {
       }
       .pbauth-inner { max-width: 23rem; gap: 1.25rem; }
       .pbauth-title { font-size: 1.875rem; }
+    }
+    /* Panel lebih tinggi daripada lebarnya: poster utuh selebar panel di
+       tengah, tepi atas dan bawahnya memudar ke warna latar panel supaya
+       tidak tampak garis sambungan. */
+    @container pbauth-art (max-aspect-ratio: 1 / 1) {
+      .pbauth-art-photo {
+        inset: 50% 0 auto; height: auto; aspect-ratio: 4050 / 3240; transform: translateY(-50%);
+        -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000000 10%, #000000 90%, transparent 100%);
+        mask-image: linear-gradient(180deg, transparent 0%, #000000 10%, #000000 90%, transparent 100%);
+      }
     }
     @media (prefers-reduced-motion: no-preference) {
       .pbauth.is-enter .pbauth-inner { animation: pbauth-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
