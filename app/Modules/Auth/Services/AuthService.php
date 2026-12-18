@@ -12,6 +12,7 @@ use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Email\Services\ShowroomRegistrationEmailService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
+use App\Modules\Showrooms\Services\RegistrationSlugReleaseService;
 use App\Modules\Showrooms\Support\SellerRegistration;
 use App\Modules\Showrooms\Services\SystemRouteSlugRegistry;
 use DateInterval;
@@ -44,6 +45,8 @@ class AuthService
     private ?EmailVerificationService $emailVerification;
 
     private ?RegistrationEmailVerificationService $registrationEmailVerification;
+
+    private ?RegistrationSlugReleaseService $slugRelease = null;
 
     public function __construct(
         PDO $pdo,
@@ -92,9 +95,9 @@ class AuthService
         $now = date('Y-m-d H:i:s');
         $accountStatus = $data['role'] === 'buyer' ? 'active' : 'pending';
         $isApproved = $data['role'] === 'buyer' ? 1 : 0;
-        $showroomSlug = $data['role'] === 'seller'
+        [$showroomSlug, $lapsedSlugHolderId] = $data['role'] === 'seller'
             ? $this->resolveShowroomSlug((string) ($data['showroom']['slug'] ?? ''))
-            : null;
+            : [null, null];
 
         try {
             $this->pdo->beginTransaction();
@@ -125,6 +128,13 @@ class AuthService
             $userId = $this->users->createUser($userData);
 
             if ($data['role'] === 'seller') {
+                // Alamatnya masih dipegang pendaftaran lain yang pembayarannya
+                // kedaluwarsa: dilepas di dalam transaksi ini, jadi pendaftaran
+                // yang gagal tidak mengambil alamat orang itu.
+                if ($lapsedSlugHolderId !== null && ! $this->slugRelease()->release($lapsedSlugHolderId, $showroomSlug)) {
+                    throw $this->showroomSlugTakenException($showroomSlug);
+                }
+
                 $showroom = $data['showroom'];
                 $showroom['created_at'] = $now;
                 $showroom['slug'] = $showroomSlug;
@@ -740,8 +750,14 @@ class AuthService
     /**
      * The showroom picks its own slug at registration. Normalize it, hold it to
      * the canon format, then make sure nothing else already owns it.
+     *
+     * Returns the slug and, when a registration whose payment expired still
+     * holds it, that showroom's id: register() releases it in its transaction
+     * (RegistrationSlugHold).
+     *
+     * @return array{0: string, 1: int|null}
      */
-    private function resolveShowroomSlug(string $requested): string
+    private function resolveShowroomSlug(string $requested): array
     {
         $slug = $this->normalizeShowroomSlug($requested);
 
@@ -765,10 +781,21 @@ class AuthService
         }
 
         if ($this->users->showroomSlugExists($slug) && ! $this->releaseStaleSlug($slug)) {
-            throw $this->showroomSlugTakenException($slug);
+            $lapsedHolderId = $this->slugRelease()->lapsedHolderId($slug);
+
+            if ($lapsedHolderId === null) {
+                throw $this->showroomSlugTakenException($slug);
+            }
+
+            return [$slug, $lapsedHolderId];
         }
 
-        return $slug;
+        return [$slug, null];
+    }
+
+    private function slugRelease(): RegistrationSlugReleaseService
+    {
+        return $this->slugRelease ??= new RegistrationSlugReleaseService($this->showrooms);
     }
 
     /**

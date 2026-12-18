@@ -153,6 +153,57 @@ class ShowroomRepository
         return (bool) $stmt->fetch();
     }
 
+    /** Showroom yang memegang alamat ini, dengan status persetujuan pemiliknya. */
+    public function findSlugHolder(string $slug): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT sh.id, sh.user_id, u.is_approved AS owner_is_approved
+             FROM showrooms AS sh
+             INNER JOIN users AS u ON u.id = sh.user_id
+             WHERE sh.slug = :slug
+             AND sh.deleted_at IS NULL
+             AND u.deleted_at IS NULL
+             LIMIT 1'
+        );
+        $stmt->execute(['slug' => $slug]);
+        $holder = $stmt->fetch();
+
+        return $holder ?: null;
+    }
+
+    /**
+     * Pindahkan showroom pendaftaran ke alamat sementara supaya alamatnya bisa
+     * dipakai pendaftar lain (RegistrationSlugReleaseService). Syarat
+     * "pembayaran kedaluwarsa tanpa dibayar" diperiksa lagi di sini: kalau
+     * pemiliknya baru saja membuat pembayaran baru atau sudah membayar,
+     * tidak ada yang diubah.
+     */
+    public function releaseLapsedRegistrationSlug(int $id, string $slug, string $placeholder, string $now): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE showrooms
+             SET slug = :placeholder,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND slug = :slug
+             AND deleted_at IS NULL
+             AND subscription_payment_method = 'midtrans'
+             AND subscription_midtrans_paid_at IS NULL
+             AND subscription_payment_status IN ('unpaid', 'rejected')
+             AND subscription_midtrans_expires_at IS NOT NULL
+             AND subscription_midtrans_expires_at <= :now"
+        );
+        $stmt->execute([
+            'placeholder' => $placeholder,
+            'updated_at' => $now,
+            'id' => $id,
+            'slug' => $slug,
+            'now' => $now,
+        ]);
+
+        return $stmt->rowCount() === 1;
+    }
+
     public function customDomainExists(string $domain, ?int $ignoreShowroomId = null): bool
     {
         $sql = 'SELECT id FROM showrooms WHERE custom_domain = :domain AND deleted_at IS NULL';

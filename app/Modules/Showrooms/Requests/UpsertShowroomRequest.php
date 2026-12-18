@@ -31,6 +31,10 @@ class UpsertShowroomRequest extends FormRequest
             // selected_plan_name. Harganya tetap diambil dari Master Harga
             // (ShowroomService::selectedBillingOption()).
             'selected_plan_billing_period' => 'nullable|string|max:50',
+            // Alamat halaman baru, hanya selama pendaftaran belum selesai dan
+            // tidak ada pembayaran berjalan (ShowroomService::chooseRegistrationSlug()).
+            // Boleh diketik biasa; panjang setelah dinormalkan diperiksa di sana.
+            'slug' => 'nullable|string|max:120',
         ];
     }
 
@@ -49,6 +53,7 @@ class UpsertShowroomRequest extends FormRequest
             'tab_title',
             'selected_plan_name',
             'selected_plan_billing_period',
+            'slug',
         ];
 
         if (array_key_exists('selected_plan_billing_period', $data) && ! array_key_exists('selected_plan_name', $data)) {

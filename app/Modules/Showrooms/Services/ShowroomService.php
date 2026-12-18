@@ -22,6 +22,7 @@ use App\Modules\Showrooms\Support\MidtransChargeData;
 use App\Modules\Showrooms\Support\PlanBillingOptions;
 use App\Modules\Showrooms\Support\PlanCustomDomain;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
+use App\Modules\Showrooms\Support\RegistrationSlugHold;
 use App\Modules\Showrooms\Support\SubscriptionPaymentMode;
 use Throwable;
 
@@ -40,6 +41,9 @@ class ShowroomService
      */
     private const SUBSCRIPTION_QRIS = 'qris';
     private const SUBSCRIPTION_QRIS_EXPIRY_MINUTES = 15;
+
+    /** Sama dengan AuthService::SHOWROOM_SLUG_MAX_LENGTH (kolom showrooms.slug). */
+    private const SLUG_MAX_LENGTH = 80;
 
     /**
      * Toleransi hari sejak subscription_next_due_at sebelum showroom
@@ -68,6 +72,9 @@ class ShowroomService
 
     /** Kelebihan mobil/marketing saat batas turun; null = tidak ditegakkan (tes lama). */
     private ?ShowroomLimitEnforcer $limits;
+
+    /** Alamat pendaftaran yang pembayarannya kedaluwarsa boleh dipakai pendaftar lain. */
+    private RegistrationSlugReleaseService $slugRelease;
 
     private const SUBSCRIPTION_ORDER_PREFIX = 'SUBSCR-';
 
@@ -99,6 +106,7 @@ class ShowroomService
         $this->subscriptionEmails = $subscriptionEmails;
         $this->addons = $addons;
         $this->limits = $limits;
+        $this->slugRelease = new RegistrationSlugReleaseService($showrooms);
     }
 
     public function mine(array $user): array
@@ -621,8 +629,12 @@ class ShowroomService
             ]);
         }
 
+        $chosenSlug = array_key_exists('slug', $data)
+            ? $this->chooseRegistrationSlug($existing, (string) ($data['slug'] ?? ''))
+            : null;
+
         $payload = [
-            'slug' => $existing['slug'] ?: $this->generateSlug((string) ($data['name'] ?? $existing['name']), (int) $existing['id']),
+            'slug' => $chosenSlug ?? ($existing['slug'] ?: $this->generateSlug((string) ($data['name'] ?? $existing['name']), (int) $existing['id'])),
             'name' => $data['name'] ?? $existing['name'],
             'address' => array_key_exists('address', $data) ? $data['address'] : $existing['address'],
             'city_name' => array_key_exists('city_name', $data) ? $data['city_name'] : $existing['city_name'],
@@ -694,7 +706,16 @@ class ShowroomService
             'subscription_midtrans_paid_at' => $planChanged ? null : $existing['subscription_midtrans_paid_at'],
         ];
 
-        $this->showrooms->update((int) $existing['id'], $payload);
+        try {
+            $this->showrooms->update((int) $existing['id'], $payload);
+        } catch (\PDOException $exception) {
+            // Dua pendaftar memilih alamat yang sama di saat bersamaan.
+            if ($chosenSlug !== null && $chosenSlug !== $existing['slug'] && (string) $exception->getCode() === '23000') {
+                throw new ValidationException(['slug' => "Alamat '{$chosenSlug}' baru saja dipakai showroom lain. Pilih alamat lain."]);
+            }
+
+            throw $exception;
+        }
 
         // Add-on tetap aktif dan ikut tagihan paket baru (sisa masanya
         // diperhitungkan); baris tagihan paket lama tidak berlaku lagi.
@@ -749,6 +770,7 @@ class ShowroomService
     private function applySubscriptionProofSubmission(array $showroom, array $data): array
     {
         $this->ensureSubscriptionPaymentMethodAllowed('manual');
+        $this->ensureSlugNotReleased($showroom);
 
         if (($showroom['selected_plan_name'] ?? null) === null) {
             throw new ValidationException([
@@ -1258,6 +1280,7 @@ class ShowroomService
     private function applySubscriptionMidtransPayment(array $showroom, array $user, string $bank): array
     {
         $this->ensureSubscriptionPaymentMethodAllowed('midtrans');
+        $this->ensureSlugNotReleased($showroom);
 
         if (($showroom['selected_plan_name'] ?? null) === null) {
             throw new ValidationException([
@@ -1407,6 +1430,71 @@ class ShowroomService
     }
 
     /** Aturannya dipakai bersama pembayaran add-on, lihat SubscriptionPaymentMode. */
+    /**
+     * Alamat halaman showroom ini sudah dipakai pendaftar lain (pembayarannya
+     * kedaluwarsa): pemiliknya memilih alamat baru dulu (PATCH slug) sebelum
+     * membayar, supaya showroom tidak aktif dengan alamat sementara.
+     */
+    private function ensureSlugNotReleased(array $showroom): void
+    {
+        if (RegistrationSlugHold::isReleased($showroom)) {
+            throw new ValidationException(
+                ['slug' => RegistrationSlugHold::RELEASED_MESSAGE],
+                RegistrationSlugHold::RELEASED_MESSAGE,
+                ['slug_released' => true]
+            );
+        }
+    }
+
+    /**
+     * Alamat halaman baru yang dipilih di langkah bayar Daftar Showroom, mis.
+     * setelah pembayaran kedaluwarsa dan alamat lamanya dipakai pendaftar
+     * lain. Hanya selama pendaftaran belum selesai dan tidak ada pembayaran
+     * yang sedang berjalan; aturannya sama dengan alamat saat mendaftar
+     * (AuthService::resolveShowroomSlug()). Mengembalikan alamat yang
+     * dinormalkan; alamat yang sama dengan sekarang tidak mengubah apa pun.
+     */
+    private function chooseRegistrationSlug(array $existing, string $requested): string
+    {
+        $slug = $this->normalizeSlug($requested);
+
+        if ($slug === (string) $existing['slug']) {
+            return $slug;
+        }
+
+        $owner = $this->users->findById((int) $existing['user_id']);
+        if ((int) ($owner['is_approved'] ?? 0) === 1 || $this->showrooms->ownerHasPaidOnce((int) $existing['user_id'])) {
+            throw new ValidationException(['slug' => 'Alamat halaman showroom tidak bisa diubah setelah pendaftaran selesai.']);
+        }
+
+        if ($this->hasWaitingSubscriptionVa($existing)
+            || ($existing['subscription_payment_status'] ?? 'unpaid') === 'pending_verification') {
+            throw new ValidationException(['slug' => 'Alamat halaman showroom tidak bisa diubah selama pembayaran masih berjalan.']);
+        }
+
+        if ($slug === '') {
+            throw new ValidationException(['slug' => 'Isi alamat halaman showroom dengan huruf atau angka.']);
+        }
+
+        if (strlen($slug) > self::SLUG_MAX_LENGTH) {
+            throw new ValidationException(['slug' => 'Alamat halaman maksimal ' . self::SLUG_MAX_LENGTH . ' karakter.']);
+        }
+
+        if (SystemRouteSlugRegistry::isReserved($slug)) {
+            throw new ValidationException(['slug' => "Alamat '{$slug}' dipakai oleh halaman sistem. Pilih alamat lain."]);
+        }
+
+        if ($this->showrooms->slugExists($slug, (int) $existing['id'])) {
+            $holderId = $this->slugRelease->lapsedHolderId($slug, (int) $existing['id']);
+
+            if ($holderId === null || ! $this->slugRelease->release($holderId, $slug)) {
+                throw new ValidationException(['slug' => "Alamat '{$slug}' sudah dipakai showroom lain. Pilih alamat lain."]);
+            }
+        }
+
+        return $slug;
+    }
+
     private function ensureSubscriptionPaymentMethodAllowed(string $method): void
     {
         SubscriptionPaymentMode::ensureAllowed($this->masterData, $method);
@@ -1615,12 +1703,17 @@ class ShowroomService
         $this->assertSlugFormat($normalized);
         $showroom = $this->showrooms->findPublicContextBySlug($normalized);
         $isReserved = SystemRouteSlugRegistry::isReserved($normalized);
+        // Pendaftaran yang pembayarannya kedaluwarsa tidak lagi memegang
+        // alamatnya: alamat itu dilepas saat pendaftar lain memakainya
+        // (RegistrationSlugHold). Halaman publiknya tetap seperti biasa.
+        $isHeldByLapsedRegistration = $showroom !== null
+            && $this->slugRelease->lapsedHolderId($normalized) !== null;
 
         return [
             'slug' => $normalized,
             'is_valid' => $showroom !== null,
             'is_reserved' => $isReserved,
-            'is_available' => $showroom === null && ! $isReserved,
+            'is_available' => ($showroom === null || $isHeldByLapsedRegistration) && ! $isReserved,
             'seller_user_id' => $showroom ? (int) $showroom['user_id'] : null,
             'contact_whatsapp' => $showroom ? ($showroom['phone_number'] ?: $showroom['seller_phone_number']) : null,
             'seller' => $showroom ? [
@@ -1880,6 +1973,11 @@ class ShowroomService
             'id' => (int) $showroom['id'],
             'user_id' => (int) $showroom['user_id'],
             'slug' => $showroom['slug'] ?? null,
+            // Pembayaran pendaftaran kedaluwarsa dan alamatnya sudah dipakai
+            // pendaftar lain: pilih alamat baru sebelum membayar lagi.
+            // released_slug = alamat yang dulu dipilih.
+            'slug_released' => RegistrationSlugHold::isReleased($showroom),
+            'released_slug' => RegistrationSlugHold::requestedSlug($showroom),
             'custom_domain' => $showroom['custom_domain'] ?? null,
             'custom_domain_status' => $showroom['custom_domain_status'] ?? null,
             'custom_domain_requested_at' => $showroom['custom_domain_requested_at'] ?? null,

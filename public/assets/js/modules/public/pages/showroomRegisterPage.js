@@ -32,6 +32,7 @@ import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
 import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
+import { registrationSlugLocked, registrationSlugRecheck } from "../../../utils/registrationSlugRecheck.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
 
@@ -168,6 +169,12 @@ export function ShowroomRegisterPage() {
     // ulang tidak memeriksa nilai yang sama lagi.
     emailChecks: new Map(),
     slugChecks: new Map(),
+    // Langkah bayar setelah pembayaran kedaluwarsa: isian cek alamat halaman
+    // (registrationSlugRecheck). value = isian yang sedang diketik (null =
+    // alamat awal), saved = alamat baru baru saja disimpan. Hasil cek alamat
+    // di sini disimpan terpisah dari langkah pertama karena pesannya beda.
+    slugRecheck: null,
+    slugRecheckChecks: new Map(),
   };
 
   const getBackgroundVideoLayer = () => {
@@ -443,6 +450,9 @@ export function ShowroomRegisterPage() {
         state.paymentSubmitted = true;
       } catch (error) {
         state.paymentError = apiErrorMessage(error, "Gagal mengunggah bukti transfer.");
+        if (error?.response?.meta?.slug_released) {
+          void handlers.reloadRegistrationShowroom(context);
+        }
       } finally {
         state.isSubmittingProof = false;
         rerender(context);
@@ -522,6 +532,60 @@ export function ShowroomRegisterPage() {
     switchPaymentMethodTab(context, tab) {
       state.paymentMethodTab = tab;
       rerender(context);
+    },
+    updateSlugRecheck(value) {
+      state.slugRecheck = { ...(state.slugRecheck ?? {}), value, saved: false, error: "" };
+    },
+    /**
+     * Alamat halaman baru dari isian cek alamat (pembayaran kedaluwarsa).
+     * Server memeriksanya lagi dan menolak bila keduluan orang lain.
+     */
+    async saveRegistrationSlug(context, slug) {
+      if (state.slugRecheck?.saving) {
+        return;
+      }
+      state.slugRecheck = { ...(state.slugRecheck ?? {}), value: slug, saving: true, error: "" };
+      rerender(context);
+      try {
+        const showroom = await showroomsResource.updateMine({ slug });
+        state.savedShowroom = showroom;
+        state.midtransShowroom = showroom;
+        if (state.registered) {
+          state.registered.slug = showroom?.slug ?? slug;
+        }
+        state.slugRecheck = { value: null, saving: false, error: "", saved: true };
+      } catch (error) {
+        state.slugRecheck = { ...state.slugRecheck, saving: false, error: apiErrorMessage(error, "Alamat halaman belum bisa disimpan. Coba lagi.") };
+      }
+      // Ketersediaan alamat bisa sudah berubah: periksa ulang dari server.
+      state.slugRecheckChecks.clear();
+      rerender(context);
+      root?.querySelector("#shr_register_slug_recheck_input")?.focus({ preventScroll: true });
+    },
+    /** Pembayaran otomatis untuk pendaftaran; alamat yang ternyata sudah dilepas memuat ulang data showroom. */
+    async chargeRegistrationPayment(context, method) {
+      try {
+        return await showroomsResource.createSubscriptionMidtransCharge(method);
+      } catch (error) {
+        if (error?.response?.meta?.slug_released) {
+          void handlers.reloadRegistrationShowroom(context);
+        }
+        throw error;
+      }
+    },
+    async reloadRegistrationShowroom(context) {
+      try {
+        const showroom = await showroomsResource.mine();
+        if (showroom) {
+          state.savedShowroom = showroom;
+          state.midtransShowroom = showroom;
+          state.slugRecheck = null;
+          state.slugRecheckChecks.clear();
+          rerender(context);
+        }
+      } catch {
+        // Tetap di tampilan sekarang; pesan dari server sudah tampil.
+      }
     },
     handleMidtransPaid(context, showroom) {
       state.midtransShowroom = showroom;
@@ -2077,7 +2141,22 @@ function paymentPanel(state, actions, context) {
     rejectedNote.push(note);
   }
 
-  section.append(title, body, ...rejectedNote, recap, PaymentMethodSwitch({
+  // Pembayaran kedaluwarsa: alamat halaman tidak lagi dikunci untuk
+  // pendaftar ini, jadi alamatnya dicek dulu sebelum membayar lagi. Cara bayar
+  // di bawahnya terkunci selama alamatnya belum beres.
+  const recheck = registrationSlugRecheck(confirmedShowroom(state), vaState);
+  const area = document.createElement("div");
+  area.id = "shr_register_payment_area";
+  area.className = "grid gap-4 transition-opacity duration-200";
+  section.append(title, body, ...rejectedNote, recap);
+  if (recheck.show) {
+    const recheckBlock = slugRecheckBlock(state, actions, context, recheck, area);
+    section.append(...recheckBlock);
+  } else {
+    state.slugRecheck = null;
+  }
+  section.append(area);
+  area.append(PaymentMethodSwitch({
     idPrefix: "shr_register",
     method: activePaymentTab,
     paymentMode,
@@ -2096,10 +2175,11 @@ function paymentPanel(state, actions, context) {
         getShowroom: () => state.midtransShowroom,
         onPaid: (showroom) => actions.handleMidtransPaid(state.midtransPanelContext, showroom),
         onPaymentSuccess: (showroom) => actions.handlePaymentSuccess(showroom),
+        charge: (method) => actions.chargeRegistrationPayment(state.midtransPanelContext, method),
         purpose: "registration",
       });
     }
-    section.append(state.midtransPanelWidget.element);
+    area.append(state.midtransPanelWidget.element);
     return section;
   }
 
@@ -2136,14 +2216,14 @@ function paymentPanel(state, actions, context) {
   noteInput.addEventListener("input", (event) => actions.updateProofNote(event.target.value));
   noteLabel.append(noteInput);
 
-  section.append(fileLabel, noteLabel);
+  area.append(fileLabel, noteLabel);
 
   if (state.paymentError) {
     const message = document.createElement("p");
     message.id = "shr_register_payment_error_message";
     message.className = "rounded-xl border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-3 py-2 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
     message.textContent = state.paymentError;
-    section.append(message);
+    area.append(message);
   }
 
   const submit = Button({
@@ -2154,9 +2234,172 @@ function paymentPanel(state, actions, context) {
   });
   submit.id = "shr_register_payment_submit_button";
   submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
-  section.append(submit);
+  area.append(submit);
 
   return section;
+}
+
+/**
+ * Isian "cek alamat halaman" di langkah bayar setelah pembayaran
+ * kedaluwarsa. Terisi alamat lama dan langsung diperiksa ke server seperti
+ * di formulir daftar. Alamat lama yang masih tersedia: langsung pilih cara
+ * bayar. Sudah dipakai orang lain, atau pendaftar mengetik alamat lain:
+ * simpan alamat yang tersedia dulu ("Pakai alamat ini"); selama itu cara
+ * bayar di `area` terkunci. Mengembalikan node yang dipasang di atas `area`.
+ */
+function slugRecheckBlock(state, actions, context, recheck, area) {
+  const draft = state.slugRecheck ?? { value: null, saving: false, error: "", saved: false };
+  state.slugRecheck = draft;
+  const savedSlug = recheck.savedSlug;
+  const origin = window.location.origin;
+
+  const block = document.createElement("section");
+  block.id = "shr_register_slug_recheck";
+  block.className = "grid gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 sm:p-4";
+  block.setAttribute("aria-labelledby", "shr_register_slug_recheck_title");
+
+  const heading = document.createElement("p");
+  heading.id = "shr_register_slug_recheck_title";
+  heading.className = "flex items-start gap-2 text-xs font-black leading-5 text-amber-900";
+  heading.append(
+    createIcon("info", { className: "mt-0.5 block h-4 w-4 shrink-0 leading-none" }),
+    document.createTextNode(recheck.released ? "Alamat halaman Anda sudah dipakai pendaftar lain" : "Cek lagi alamat halaman showroom Anda"),
+  );
+
+  const message = document.createElement("p");
+  message.id = "shr_register_slug_recheck_message";
+  message.className = "text-xs leading-5 text-amber-950/80";
+  message.textContent = recheck.released
+    ? `Pembayaran sebelumnya kedaluwarsa, dan alamat ${origin}/${recheck.slug} sudah dipakai pendaftar lain. Pilih alamat baru sebelum membayar lagi.`
+    : "Pembayaran sebelumnya kedaluwarsa, jadi alamat halaman showroom Anda tidak lagi dikunci dan bisa saja sudah dipakai pendaftar lain. Pastikan alamatnya masih tersedia sebelum membayar lagi.";
+
+  const fieldNode = field({
+    id: "shr_register_slug_recheck_input",
+    name: "slug_recheck",
+    label: "Alamat halaman showroom",
+    placeholder: "toko-jaya-motor",
+    value: draft.value ?? recheck.slug,
+  });
+  const input = fieldNode.querySelector("input");
+  input.disabled = Boolean(draft.saving);
+  const status = statusNode("shr_register_slug_recheck_status");
+
+  const preview = document.createElement("p");
+  preview.id = "shr_register_slug_recheck_preview";
+  preview.className = "-mt-1 break-all text-[10px] font-semibold text-[var(--pb-brand-secondary)]";
+
+  const save = Button({
+    label: draft.saving ? "Menyimpan..." : "Pakai alamat ini",
+    variant: "primary",
+    onClick: () => actions.saveRegistrationSlug(context, normalizeSlug(input.value)),
+  });
+  save.id = "shr_register_slug_recheck_save_button";
+  save.classList.add("w-full", "sm:w-auto", "sm:justify-self-start");
+
+  const lockHint = document.createElement("p");
+  lockHint.id = "shr_register_payment_locked_hint";
+  lockHint.className = "flex items-start gap-2 text-xs font-semibold leading-5 text-gray-600";
+  lockHint.append(
+    createIcon("lock", { className: "mt-0.5 block h-3.5 w-3.5 shrink-0 leading-none" }),
+    document.createTextNode("Simpan alamat halaman yang tersedia dulu, lalu pilih cara bayar di bawah."),
+  );
+
+  let outcome = null;
+  const sync = () => {
+    const value = normalizeSlug(input.value);
+    const differs = value !== savedSlug;
+    const locked = registrationSlugLocked({ released: recheck.released, savedSlug, value, outcome });
+    preview.textContent = value ? `Link katalog Anda: ${origin}/${value}` : "Link katalog Anda akan tampil di sini.";
+    // Kelas, bukan atribut hidden: kelas tampilan tombol menimpa atribut itu.
+    save.classList.toggle("hidden", !differs);
+    // Hasil "belum dapat diperiksa" (info) tetap boleh disimpan: server
+    // yang memeriksa lagi.
+    save.disabled = Boolean(draft.saving) || !differs || !(outcome?.ok === true || outcome?.kind === "info");
+    lockHint.classList.toggle("hidden", !locked);
+    area.inert = locked;
+    area.setAttribute("aria-disabled", String(locked));
+    area.classList.toggle("opacity-45", locked);
+    area.classList.toggle("select-none", locked);
+  };
+
+  const check = createLiveCheck({
+    input,
+    cache: state.slugRecheckChecks,
+    normalize: normalizeSlug,
+    validate: (slug, { typing }) => {
+      if (!slug) {
+        return typing
+          ? { ok: false, kind: "idle", message: "" }
+          : { ok: false, kind: "error", message: "Isi alamat halaman showroom dengan huruf atau angka." };
+      }
+      if (slug.length > SLUG_MAX_LENGTH) {
+        return { ok: false, kind: "error", message: `Alamat halaman maksimal ${SLUG_MAX_LENGTH} karakter.` };
+      }
+      return null;
+    },
+    request: (slug) => showroomsResource.validateSlug(slug),
+    pendingMessage: "Memeriksa alamat halaman...",
+    interpret: (result, slug) => {
+      if (result?.is_available !== true) {
+        return {
+          ok: false,
+          kind: "error",
+          message: result?.is_reserved
+            ? "Alamat halaman dipakai oleh sistem. Pilih alamat lain."
+            : "Alamat ini sudah dipakai pendaftar lain. Pilih alamat lain.",
+        };
+      }
+      if (slug !== savedSlug) {
+        return { ok: true, kind: "ok", message: "Alamat tersedia. Tekan \"Pakai alamat ini\" untuk menyimpannya." };
+      }
+      return {
+        ok: true,
+        kind: "ok",
+        message: draft.saved
+          ? "Alamat baru sudah disimpan. Lanjutkan dengan memilih cara bayar."
+          : "Alamat masih tersedia untuk showroom Anda. Lanjutkan dengan memilih cara bayar.",
+      };
+    },
+    interpretError: (error) => ({
+      ok: null,
+      kind: "info",
+      message: apiErrorMessage(error, "") || "Alamat halaman belum dapat diperiksa. Coba lagi sebentar.",
+    }),
+    paint: (next) => {
+      outcome = next;
+      paintStatus(status, next);
+      // Pesan panjang turun baris di samping ikonnya, bukan di bawahnya
+      // (sama seperti "Kode terkirim" di kolom Email).
+      status.classList.remove("flex-wrap", "items-center");
+      status.classList.add("items-start");
+      status.firstElementChild?.classList.add("mt-[3px]");
+      sync();
+    },
+  });
+
+  input.addEventListener("input", () => {
+    actions.updateSlugRecheck(input.value);
+    sync();
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !save.classList.contains("hidden") && !save.disabled) {
+      event.preventDefault();
+      save.click();
+    }
+  });
+
+  const nodes = [heading, message, withStatus(fieldNode, status), preview, save];
+  if (draft.error) {
+    nodes.push(errorMessage("shr_register_slug_recheck_error", draft.error));
+  }
+  block.append(...nodes);
+
+  sync();
+  if (!check.restore() && normalizeSlug(input.value)) {
+    void check.recheck();
+  }
+
+  return [block, lockHint];
 }
 
 /**
