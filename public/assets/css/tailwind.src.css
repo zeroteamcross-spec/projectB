@@ -114,3 +114,52 @@ html.pb-mobile-frame {
     width: 100% !important;
   }
 }
+
+/*
+ * Modal di halaman pembeli dan showroom: satu pola warna untuk semua modal
+ * (Filter Mobil, Detail mobil, Edit Profil, Ubah Password, Chat, konfirmasi).
+ * Panel putih polos; kolom isian, pilihan, dan kartu di dalamnya abu muda
+ * bergaris tepi, supaya tetap terlihat jelas di atas putih. Variabel tema
+ * diganti di #modal-root saja, jadi halaman di belakangnya tidak berubah.
+ * Foto layar penuh (galeri, panel !bg-black) tidak ikut.
+ */
+html.pb-mobile-frame #modal-root {
+  --pb-form-input-bg: #f3f5f8;
+  --pb-form-border: #d3dae3;
+  --pb-surface-card: #f3f5f8;
+  --pb-surface-muted: #e8ecf1;
+  --pb-border: #e3e8ee;
+  --pb-card-border: #e3e8ee;
+}
+
+html.pb-mobile-frame #modal-root > div:not(.\!bg-black) {
+  background: #ffffff;
+  border-color: #e3e8ee;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.pb-mobile-frame #modal-root > div:not(.\!bg-black) > [data-modal-part="header"],
+html.pb-mobile-frame #modal-root > div:not(.\!bg-black) > [data-modal-part="footer"] {
+  background: #ffffff;
+}
+
+html.pb-mobile-frame #modal-root [data-modal-part="close"] {
+  background: #f3f5f8;
+  border-color: #e3e8ee;
+  box-shadow: none;
+}
+
+/* Pilihan yang aktif (mis. merek di Filter Mobil) tetap menonjol di antara
+   pilihan abu muda. */
+html.pb-mobile-frame #modal-root button[data-active="true"] {
+  border-color: color-mix(in srgb, var(--pb-brand-primary) 55%, white);
+  background-color: color-mix(in srgb, var(--pb-brand-primary) 13%, white);
+}
+
+/* Kolom yang sedang diisi kembali putih, dengan garis fokus tema. */
+html.pb-mobile-frame #modal-root input:not([type="checkbox"]):not([type="radio"]):focus,
+html.pb-mobile-frame #modal-root select:focus,
+html.pb-mobile-frame #modal-root textarea:focus {
+  background-color: #ffffff;
+}

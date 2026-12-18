@@ -506,15 +506,17 @@ function ensureCapsuleStyles() {
       width: 100%;
       min-height: 44px;
       padding: 0 16px;
-      border: 1.5px solid #d1d5db;
+      /* Pola modal halaman pembeli (tailwind.src.css, #modal-root): kolom
+         abu muda bergaris tepi di atas panel putih, putih saat diisi. */
+      border: 1.5px solid #d3dae3;
       border-radius: 999px;
-      background: #ffffff;
+      background: #f3f5f8;
       color: #111111;
       font: inherit;
       font-size: 14px;
       outline: none;
     }
-    .byr-wa-form__input:focus { border-color: #1f5b60; box-shadow: 0 0 0 3px rgba(31, 91, 96, 0.15); }
+    .byr-wa-form__input:focus { border-color: #1f5b60; background: #ffffff; box-shadow: 0 0 0 3px rgba(31, 91, 96, 0.15); }
     .byr-wa-form__error { margin: -4px 0 0; font-size: 12px; font-weight: 600; color: #b91c1c; }
     .byr-wa-form__note { margin: -4px 0 0; font-size: 11px; line-height: 1.5; color: #6b7280; }
     .byr-wa-form__submit {
