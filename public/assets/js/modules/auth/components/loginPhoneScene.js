@@ -19,7 +19,7 @@
  * adegannya tampil diam.
  */
 
-const ASSET_BASE = /^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? "/assets/";
+const ASSET_BASE = /^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? "";
 const LANDING = `${ASSET_BASE}images/landing/`;
 const STYLE_ID = "pbauth_scene_style";
 

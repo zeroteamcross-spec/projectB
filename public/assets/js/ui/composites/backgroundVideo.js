@@ -1,6 +1,6 @@
 const STYLE_ID = "pb-background-video-style";
 const DEFAULT_SRC = "assets/images/bg-vid.mp4";
-const ASSET_BASE = /^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? "/assets/";
+const ASSET_BASE = /^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? "";
 
 /**
  * Video mobil yang muncul dari siluet, latar panel kiri halaman masuk di
