@@ -17,20 +17,24 @@ class FavoriteRepository
     }
 
     /**
-     * Active favorites for a user, most recently favorited first.
+     * Active favorites for a user among one showroom's cars, most recently
+     * favorited first. Buyers only see their favorites for the showroom they
+     * are logged in to (App\Modules\Auth\Support\BuyerSessionShowroom).
      *
      * @return array<int, array{car_id: int, created_at: string, updated_at: ?string}>
      */
-    public function listActive(int $userId): array
+    public function listActive(int $userId, int $showroomId): array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT car_id, created_at, updated_at
-             FROM car_favorites
-             WHERE user_id = :user_id
-             AND deleted_at IS NULL
-             ORDER BY COALESCE(updated_at, created_at) DESC, id DESC'
+            'SELECT f.car_id, f.created_at, f.updated_at
+             FROM car_favorites AS f
+             INNER JOIN cars AS c ON c.id = f.car_id
+             WHERE f.user_id = :user_id
+             AND f.deleted_at IS NULL
+             AND c.showroom_id = :showroom_id
+             ORDER BY COALESCE(f.updated_at, f.created_at) DESC, f.id DESC'
         );
-        $stmt->execute(['user_id' => $userId]);
+        $stmt->execute(['user_id' => $userId, 'showroom_id' => $showroomId]);
 
         return array_map(static function (array $row): array {
             return [
@@ -44,11 +48,11 @@ class FavoriteRepository
     /**
      * @return array<int, int>
      */
-    public function activeCarIds(int $userId): array
+    public function activeCarIds(int $userId, int $showroomId): array
     {
         return array_map(
             static fn (array $row): int => $row['car_id'],
-            $this->listActive($userId)
+            $this->listActive($userId, $showroomId)
         );
     }
 

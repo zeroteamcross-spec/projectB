@@ -99,7 +99,26 @@ class TransactionFoundationHardeningTest extends TestCase
         $this->assertSame(2, $sellerFilters['seller_user_id']);
         $this->assertTrue(! isset($sellerFilters['buyer_user_id']));
 
-        TransactionPolicy::ensureCanCompletePayment(['id' => 1, 'role' => 'buyer'], ['buyer_user_id' => 1]);
+        TransactionPolicy::ensureCanCompletePayment(
+            ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1],
+            ['buyer_user_id' => 1, 'showroom_id' => 1]
+        );
+
+        // Akun pembeli terikat per showroom: transaksi showroom lain hanya
+        // setelah login di showroom itu, dan daftar transaksinya ikut disaring.
+        $this->expectException(ForbiddenException::class, static function (): void {
+            TransactionPolicy::ensureCanCompletePayment(
+                ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 2],
+                ['buyer_user_id' => 1, 'showroom_id' => 1]
+            );
+        });
+        $this->expectException(ForbiddenException::class, static function (): void {
+            TransactionPolicy::ensureCanView(['id' => 1, 'role' => 'buyer'], ['buyer_user_id' => 1, 'showroom_id' => 1]);
+        });
+        $buyerFilters = TransactionPolicy::scopeFilters(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 7], ['showroom_id' => 3]);
+        $this->assertSame(1, $buyerFilters['buyer_user_id']);
+        $this->assertSame(7, $buyerFilters['showroom_id'], 'A buyer only lists the transactions of their session showroom.');
+        $this->assertSame(0, TransactionPolicy::scopeFilters(['id' => 1, 'role' => 'buyer'], [])['showroom_id']);
 
         $this->expectException(ForbiddenException::class, static function (): void {
             TransactionPolicy::ensureCanCompletePayment(['id' => 2, 'role' => 'seller'], [

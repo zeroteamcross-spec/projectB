@@ -82,7 +82,7 @@ class TransactionStatusTransitionTest extends TestCase
             'ORDER-TRX-001'
         );
 
-        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         $transaction = $pdo->query('SELECT transaction_status, paid_at FROM transactions WHERE id = 1')->fetch();
         $car = $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetch();
         $log = $pdo->query('SELECT provider_order_id, transaction_status, payload_response_json FROM transaction_payment_logs WHERE transaction_id = 1')->fetch();
@@ -112,7 +112,7 @@ class TransactionStatusTransitionTest extends TestCase
             'ORDER-TRX-002'
         );
 
-        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         $transaction = $pdo->query('SELECT transaction_status, remaining_amount, paid_at FROM transactions WHERE id = 1')->fetch();
         $car = $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetch();
 
@@ -146,7 +146,7 @@ class TransactionStatusTransitionTest extends TestCase
                 'ORDER-CAPTURE-FRAUD'
             );
 
-            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
             $transaction = $pdo->query('SELECT transaction_status, paid_at FROM transactions WHERE id = 1')->fetch();
             $car = $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetch();
 
@@ -175,7 +175,7 @@ class TransactionStatusTransitionTest extends TestCase
             'ORDER-TRX-003'
         );
 
-        $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         $transaction = $pdo->query('SELECT transaction_status, paid_at FROM transactions WHERE id = 1')->fetch();
         $log = $pdo->query('SELECT transaction_status FROM transaction_payment_logs WHERE transaction_id = 1')->fetch();
 
@@ -196,7 +196,7 @@ class TransactionStatusTransitionTest extends TestCase
         );
 
         $this->expectException(PaymentProviderException::class, static function () use ($service): void {
-            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         });
 
         $transaction = $pdo->query('SELECT transaction_status, paid_at FROM transactions WHERE id = 1')->fetch();
@@ -241,7 +241,7 @@ class TransactionStatusTransitionTest extends TestCase
         );
 
         $this->expectException(ValidationException::class, static function () use ($service): void {
-            $service->completePayment(['id' => 1, 'role' => 'buyer'], 1, [
+            $service->completePayment(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
                 'payment_method' => 'bca_va',
             ]);
         }, 'transaction_status');
@@ -268,7 +268,7 @@ class TransactionStatusTransitionTest extends TestCase
         [$pdo, $service] = $this->serviceWithSeedData('full', 'paid', null, 0);
         $this->markChecklistComplete($pdo);
 
-        $result = $service->updateStatus(['id' => 1, 'role' => 'buyer'], 1, [
+        $result = $service->updateStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
             'transaction_status' => 'completed',
         ]);
 
@@ -282,7 +282,7 @@ class TransactionStatusTransitionTest extends TestCase
         [, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
 
         $this->expectException(ValidationException::class, static function () use ($service): void {
-            $service->updateStatus(['id' => 1, 'role' => 'buyer'], 1, [
+            $service->updateStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
                 'transaction_status' => 'completed',
             ]);
         }, 'transaction_status');
@@ -315,7 +315,7 @@ class TransactionStatusTransitionTest extends TestCase
         [$pdo, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
         $pdo->exec("UPDATE cars SET listing_status = 'reserved' WHERE id = 10");
 
-        $result = $service->cancel(['id' => 1, 'role' => 'buyer'], 1, [
+        $result = $service->cancel(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
             'refund_bank_name' => 'BCA',
             'refund_account_number' => '1234567890',
             'refund_account_name' => 'Buyer',
@@ -341,7 +341,7 @@ class TransactionStatusTransitionTest extends TestCase
         [, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
 
         $this->expectException(ValidationException::class, static function () use ($service): void {
-            $service->cancel(['id' => 1, 'role' => 'buyer'], 1, [
+            $service->cancel(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
                 'refund_bank_name' => 'BCA',
             ]);
         }, 'refund_account_number');
@@ -369,7 +369,7 @@ class TransactionStatusTransitionTest extends TestCase
         [, $service] = $this->serviceWithSeedData('full', 'paid', null, 0);
 
         $this->expectException(ValidationException::class, static function () use ($service): void {
-            $service->cancel(['id' => 1, 'role' => 'buyer'], 1, [
+            $service->cancel(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
                 'cancel_reason' => 'Berubah pikiran',
             ]);
         }, 'transaction_status');
@@ -417,8 +417,8 @@ class TransactionStatusTransitionTest extends TestCase
         $pdo->exec("INSERT INTO users (id, role, name, email, account_status, is_approved, deleted_at) VALUES
             (1, 'buyer', 'Buyer', 'buyer@example.test', 'active', 1, NULL),
             (2, 'seller', 'Seller', 'seller@example.test', 'active', 1, NULL)");
-        $pdo->exec("INSERT INTO cars (id, seller_user_id, listing_status, brand_name, model_name, deleted_at)
-            VALUES (10, 2, 'published', 'Toyota', 'Avanza', NULL)");
+        $pdo->exec("INSERT INTO cars (id, seller_user_id, showroom_id, listing_status, brand_name, model_name, deleted_at)
+            VALUES (10, 2, 1, 'published', 'Toyota', 'Avanza', NULL)");
 
         $stmt = $pdo->prepare("INSERT INTO transactions
             (id, transaction_code, buyer_user_id, seller_user_id, car_id, car_price, payment_type,

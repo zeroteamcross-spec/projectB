@@ -19,6 +19,7 @@ import { bindModal } from "../ui/primitives/modal.js";
 import { bindToastContainer } from "../ui/primitives/toast.js";
 import { showToast } from "../ui/primitives/toast.js";
 import { createRoleGuard } from "./roleGuard.js";
+import { pageShowroomSlug } from "../utils/buyerSessionShowroom.js";
 import {
   BUYER_PREVIEW_ROUTE_NAMES,
   installBuyerPreviewFrameGuards,
@@ -81,6 +82,44 @@ const MANIFEST_TERTUNDA = [
   },
 ];
 
+/**
+ * Akun pembeli terikat per showroom (2026-12-18): sebelum setiap halaman
+ * dibuka, pembeli yang login di showroom lain dijadikan tamu untuk halaman
+ * showroom ini (authStore.scopeToShowroom), lalu aturan peran biasa berlaku.
+ * Di halaman showroom sesinya dan halaman pembeli ia kembali terlihat masuk.
+ */
+function showroomScopedGuard(roleGuard) {
+  return (access) => {
+    authStore.scopeToShowroom(pageShowroomSlug({
+      route: access?.route ?? null,
+      params: access?.params ?? {},
+      path: access?.location?.path ?? "",
+      query: access?.location?.query ?? {},
+    }));
+    return roleGuard(access);
+  };
+}
+
+const SESSION_IDENTITY_KEY = "projectB:auth:session-identity";
+
+/**
+ * Data dasbor tersimpan di perangkat per peran, tanpa tanda akun. Begitu
+ * aplikasi dibuka dengan akun lain, atau pembeli yang sama dengan showroom
+ * sesi lain, simpanan itu dibuang supaya data akun atau showroom
+ * sebelumnya tidak sempat tampil. Dipanggil sekali saat aplikasi dimuat.
+ */
+function forgetCachesOfAnotherSession(cache, user) {
+  const identity = user ? `${user.role ?? ""}:${user.id ?? ""}:${user.session_showroom_slug ?? ""}` : "";
+  try {
+    if (window.localStorage.getItem(SESSION_IDENTITY_KEY) !== identity) {
+      cache.forgetByPrefix("");
+    }
+    window.localStorage.setItem(SESSION_IDENTITY_KEY, identity);
+  } catch (error) {
+    // Storage can be unavailable in private browsing or restricted contexts.
+  }
+}
+
 export function createProjectBApp(options = {}) {
   return new ProjectBApp(options);
 }
@@ -107,7 +146,7 @@ export class ProjectBApp {
       preloadManager: this.preloadManager,
       bus: this.bus,
       notFound: (context) => this.renderNotFoundPage(context),
-      guard: createRoleGuard({ auth: authStore }),
+      guard: showroomScopedGuard(createRoleGuard({ auth: authStore })),
       resolveMissing: (path) => this.muatManifestUntukPath(path),
       resolveArea: (path) => this.resolveArea(path),
     });
@@ -404,6 +443,7 @@ export class ProjectBApp {
     try {
       const response = await apiClient.get("/auth/autologin");
       const user = response.data?.user ?? null;
+      forgetCachesOfAnotherSession(this.cache, user);
       authStore.setContext({
         user,
         actor: response.data?.actor ?? null,
@@ -417,6 +457,7 @@ export class ProjectBApp {
       }
       return user;
     } catch (error) {
+      forgetCachesOfAnotherSession(this.cache, null);
       authStore.setContext({ user: null, actor: null, impersonation: null });
       return null;
     } finally {

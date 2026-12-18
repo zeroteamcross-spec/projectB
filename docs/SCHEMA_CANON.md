@@ -171,6 +171,11 @@ Catatan:
   showroom lain. Buyer tetap bebas login ke showroom mana pun bila punya
   link-nya; kolom ini hanya mencatat yang terakhir dipakai, untuk diarahkan
   ke sana lagi saat logout.
+- Sejak 2026-12-18 akun buyer terikat per showroom: setiap sesi login hanya
+  berlaku di satu showroom (`user_auth_tokens.showroom_id`), lihat
+  `app/Modules/Auth/Support/BuyerSessionShowroom.php`. `home_showroom_id` tetap
+  satu per akun dan dipakai untuk login tanpa showroom yang dibuka serta
+  sebagai showroom sesi untuk sesi lama yang belum menyimpan showroom.
 - `email_verified_at` (sejak 2026-12-15, patch `scripts/sql/20261215_email_verification.sql`):
   - hanya pendaftaran showroom mandiri (`POST /api/auth/register` role `seller`) tanpa `email_verification_token` yang menyimpan `NULL`, secara eksplisit. Akun itu tidak bisa login, memilih paket, atau membayar sampai kode 6 angka dari email dimasukkan lewat `POST /api/auth/email-verification/confirm`;
   - pendaftaran showroom mandiri yang membawa `email_verification_token` (tombol "Verifikasi" di formulir, sejak 2026-12-17, lihat `registration_email_codes`) menyimpan waktu pendaftaran di kolom ini: emailnya sudah terbukti sebelum akun dibuat, dan pendaftar langsung masuk;
@@ -224,6 +229,7 @@ Menyimpan token remember-me / autologin.
 Field:
 - `id` bigint unsigned, PK, auto increment
 - `user_id` bigint unsigned, FK -> `users.id`
+- `showroom_id` bigint unsigned, FK -> `showrooms.id`, null, on delete cascade (sejak 2026-12-18, patch `scripts/sql/20261218_buyer_session_showroom.sql`)
 - `selector` char(12) not null unique
 - `hashed_validator` longtext not null
 - `expires_at` datetime not null
@@ -235,6 +241,10 @@ Field:
 Index:
 - index on `user_id`
 - index on `expires_at`
+
+Catatan:
+- `showroom_id` adalah showroom sesi buyer: showroom yang dibuka saat login, atau `users.home_showroom_id` bila tidak ada. Buyer hanya dianggap login di showroom ini; transaksi, favorit, dan notifikasinya hanya dibaca dan diubah untuk showroom ini (`BuyerSessionShowroom`). Login di showroom lain membuat sesi baru; di perangkat yang sama cookie sesi lama ikut diganti.
+- `NULL` untuk role selain buyer. Sesi buyer lama yang masih `NULL` diikat ke `users.home_showroom_id` saat pertama dipakai lagi; bila akun itu tidak punya showroom, atau showroom sesinya sudah dihapus, sesi dicabut dan buyer harus login ulang dari halaman showroom.
 
 ---
 
@@ -463,6 +473,7 @@ Catatan penting:
 - ini menggantikan struktur lama yang ambigu pada `id_transaksi`
 - PK dan kode transaksi dipisahkan secara tegas
 - `dp_amount` disalin dari `cars.dp_amount` saat transaksi dibuat, bukan dari input buyer. Salinan ini menjaga nominal historis tetap utuh bila showroom mengubah Booking Fee mobil di kemudian hari
+- sejak 2026-12-18 buyer hanya membaca dan mengubah transaksi showroom sesinya (`user_auth_tokens.showroom_id`, dicocokkan dengan `cars.showroom_id` transaksi itu), dan hanya bisa memesan mobil showroom itu. Transaksi di showroom lain terbuka setelah buyer login di showroom tersebut.
 - `dp_paid` adalah status terminal transaksi untuk alur baru: Booking Fee sudah lunas, transaksi dianggap selesai, dan tidak ada pelunasan atau langkah fulfillment lanjutan di aplikasi
 - `payment_method = 'offline_payment'` menandai pembayaran yang dicatat langsung oleh owner showroom setelah menerima pembayaran offline. Nilai ini tidak memulai sesi Midtrans dan `expires_at` harus `NULL`; transaksi langsung berakhir di `dp_paid` setelah nominal yang dicatat sama persis dengan `dp_amount`
 - `remaining_amount` bersifat informatif. Sisa harga diselesaikan di luar sistem, bukan melalui transaksi lanjutan di aplikasi
@@ -892,6 +903,7 @@ Field:
 - `id` bigint unsigned, PK, auto increment
 - `user_id` bigint unsigned, FK -> `users.id`
 - `role` enum(`seller`, `buyer`, `affiliate_admin`, `admin`, `super_admin`, `seller_staff`) not null
+- `showroom_id` bigint unsigned, FK -> `showrooms.id`, null, on delete set null (sejak 2026-12-18): showroom yang dibahas notifikasi buyer, yaitu showroom transaksinya. Buyer hanya melihat dan menandai dibaca notifikasi showroom sesinya. `NULL` untuk role lain (tidak dibatasi showroom)
 - `type` varchar(80) not null
 - `title` varchar(160) not null
 - `body` varchar(600) not null
@@ -916,6 +928,7 @@ Index:
 - index on (`source_type`, `source_id`)
 - index on `actor_user_id`
 - unique on (`user_id`, `role`, `type`, `source_type`, `source_id`) for event idempotency
+- index on (`user_id`, `role`, `showroom_id`, `created_at`)
 
 Catatan:
 - endpoint notifikasi user normal wajib scope ke `user_id` dan `role` dari auth context, bukan dari input client.
@@ -1051,6 +1064,7 @@ Catatan:
 - un-favorit memakai soft delete `deleted_at`, bukan hapus baris, agar unique key tetap menahan duplikat saat mobil yang sama difavoritkan ulang.
 - favorit ulang mengosongkan kembali `deleted_at` pada baris yang sama.
 - endpoint favorit wajib scope ke `user_id` dari auth context, bukan dari input client.
+- sejak 2026-12-18 favorit juga dibatasi ke showroom sesi buyer (`user_auth_tokens.showroom_id`) lewat `cars.showroom_id`: daftar hanya memuat mobil showroom itu, dan menambah atau menghapus favorit mobil showroom lain ditolak. Tabel ini tidak menyimpan showroom sendiri.
 
 ---
 

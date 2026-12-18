@@ -4,8 +4,13 @@ import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from ".
  * Alamat showroom untuk halaman buyer: tampilan (logo, nama, warna, judul dan
  * ikon tab), Koleksi Terbaru, menu Katalog, tujuan WhatsApp, dan logout.
  * Semuanya mengikuti showroom yang terakhir dilihat di perangkat ini, bukan
- * akun. Di domain milik showroom selalu showroom itu. Showroom milik akun
- * hanya cadangan bila belum ada showroom yang dilihat.
+ * akun. Di domain milik showroom selalu showroom itu. Bila belum ada
+ * showroom yang dilihat: showroom tempat pembeli login
+ * (session_showroom_slug), lalu showroom milik akun.
+ *
+ * Akun pembeli terikat per showroom: bila showroom yang dilihat bukan
+ * showroom sesinya, halaman pembeli meminta login di showroom itu dulu
+ * (core/roleGuard.js), jadi halaman pembeli selalu tampil untuk showroom sesi.
  */
 export function buyerDesignContextPath(user) {
   const domainSlug = typeof window === "undefined"
@@ -26,6 +31,6 @@ export function buyerDesignShowroomSlug(user) {
 }
 
 function accountPath(user) {
-  const slug = String(user?.home_showroom_slug ?? "").trim().toLowerCase();
+  const slug = String(user?.session_showroom_slug || user?.home_showroom_slug || "").trim().toLowerCase();
   return slug ? `/${slug}` : "";
 }

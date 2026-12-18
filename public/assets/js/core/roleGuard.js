@@ -2,6 +2,8 @@ import { defaultLoginPath, googleLoginPathForRole } from "../config/authUxConfig
 import { roleForCurrentHost } from "./roleHosts.js";
 import { roleLabel } from "./roleLabels.js";
 import { isIncompleteSellerSession } from "../utils/sellerRegistration.js";
+import { buyerDesignShowroomSlug } from "../utils/buyerDesignShowroom.js";
+import { buyerSessionShowroomSlug } from "../utils/buyerSessionShowroom.js";
 
 const PUBLIC_ROLE = "public";
 const SUPER_VIEWER_ROLE = "admin";
@@ -40,6 +42,11 @@ export function createRoleGuard({ auth } = {}) {
           },
         };
       }
+    }
+
+    const showroomLogin = buyerShowroomLoginRedirect({ route, location, isAuthenticated, currentRole, user });
+    if (showroomLogin) {
+      return showroomLogin;
     }
 
     if (location.path === "/google-login") {
@@ -131,6 +138,37 @@ function canViewRole(currentRole, requiredRole) {
   }
 
   return false;
+}
+
+/**
+ * Akun pembeli terikat per showroom (2026-12-18). Halaman pembeli (Beranda,
+ * Favorit, Transaksi, Akun, Notifikasi) mengikuti showroom yang terakhir
+ * dilihat di perangkat ini (buyerDesignShowroom.js). Bila itu bukan showroom
+ * tempat pembeli login, pembeli login dulu di showroom itu.
+ */
+function buyerShowroomLoginRedirect({ route, location, isAuthenticated, currentRole, user }) {
+  if (!route || !isAuthenticated || currentRole !== "buyer") {
+    return null;
+  }
+  if (!route.authRequired && (route.role ?? PUBLIC_ROLE) === PUBLIC_ROLE) {
+    return null;
+  }
+
+  const sessionSlug = buyerSessionShowroomSlug(user);
+  const viewedSlug = buyerDesignShowroomSlug(user);
+  if (!sessionSlug || !viewedSlug || viewedSlug === sessionSlug) {
+    return null;
+  }
+
+  return {
+    type: "redirect",
+    path: `/${encodeURIComponent(viewedSlug)}/login`,
+    meta: {
+      blockedRouteName: route.name,
+      blockedPath: location.path,
+      reason: "buyer-showroom-login",
+    },
+  };
 }
 
 function allow(route) {

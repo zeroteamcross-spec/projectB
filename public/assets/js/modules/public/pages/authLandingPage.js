@@ -568,6 +568,12 @@ async function loginSelectedRole(payload, context, state, root) {
       key: "auth-login-success",
       dedupeMs: 3000,
     });
+    // Pembeli: muat ulang penuh, sama seperti roleSpecificLoginPage.js (akun
+    // pembeli terikat per showroom).
+    if (actualRole === "buyer") {
+      window.location.assign(target);
+      return;
+    }
     context.router.navigate(target);
     // Berhenti di sini. router.navigate() hanya mengganti hash; pergantian
     // halamannya jalan pada tick hashchange berikutnya. Merender ulang halaman

@@ -528,18 +528,21 @@ class AuthService
 
         $this->ensureCanAuthenticate($user);
 
+        $sessionShowroom = null;
         if (($user['role'] ?? null) === 'buyer') {
             $user = $this->recordBuyerOriginShowroom($user, $data['showroom_slug'] ?? null);
+            // Sesi ini hanya berlaku di showroom tempat pembeli login: yang
+            // dibuka, atau showroom akunnya bila tidak ada yang dibuka.
+            $sessionShowroom = $this->buyerAccountShowroom($user);
+            if ($sessionShowroom === null) {
+                throw BuyerOriginShowroom::required();
+            }
         }
 
-        $result = [
-            'user' => $this->serializeUser($user),
-            'remember_token' => null,
+        return [
+            'user' => $this->withSessionShowroom($this->serializeUser($user), $sessionShowroom),
+            'remember_token' => $this->issueRememberToken((int) $user['id'], $sessionShowroom['id'] ?? null),
         ];
-
-        $result['remember_token'] = $this->issueRememberToken((int) $user['id']);
-
-        return $result;
     }
 
     /**
@@ -585,12 +588,78 @@ class AuthService
         }
 
         $this->ensureCanAuthenticate($user);
+
+        $sessionShowroom = null;
+        if (($user['role'] ?? null) === 'buyer') {
+            $sessionShowroom = $this->buyerSessionShowroom($token, $user);
+            if ($sessionShowroom === null) {
+                $this->tokens->revokeBySelector($selector);
+                throw new UnauthorizedException('Sesi pembeli tidak terhubung ke showroom. Silakan masuk lagi dari halaman showroom.');
+            }
+        }
+
         $this->tokens->markLastUsed((int) $token['id']);
 
         // Token rotation can be added here later by returning a replacement token with the user payload.
         return [
-            'user' => $this->serializeUser($user),
+            'user' => $this->withSessionShowroom($this->serializeUser($user), $sessionShowroom),
         ];
+    }
+
+    /**
+     * Showroom sesi pembeli (lihat BuyerSessionShowroom): showroom yang
+     * tersimpan di sesinya. Sesi dari sebelum aturan ini tidak menyimpan
+     * showroom, jadi diikat ke showroom akunnya saat ini. null bila
+     * showroomnya tidak ada lagi: pembeli harus login ulang.
+     *
+     * @return ?array{id: int, slug: string}
+     */
+    private function buyerSessionShowroom(array $token, array $user): ?array
+    {
+        $tokenShowroomId = (int) ($token['showroom_id'] ?? 0);
+        if ($tokenShowroomId <= 0) {
+            $showroom = $this->buyerAccountShowroom($user);
+            if ($showroom !== null) {
+                $this->tokens->setShowroomId((int) $token['id'], $showroom['id']);
+            }
+
+            return $showroom;
+        }
+
+        $slug = $this->users->findShowroomSlugById($tokenShowroomId);
+
+        return $slug !== null ? ['id' => $tokenShowroomId, 'slug' => $slug] : null;
+    }
+
+    /**
+     * Showroom akun pembeli (users.home_showroom_id), bila showroomnya masih
+     * ada. Saat login, ini showroom yang baru saja dicatat dari halaman
+     * showroom yang dibuka.
+     *
+     * @return ?array{id: int, slug: string}
+     */
+    private function buyerAccountShowroom(array $user): ?array
+    {
+        $showroomId = (int) ($user['home_showroom_id'] ?? 0);
+        $slug = $showroomId > 0 ? $this->users->findShowroomSlugById($showroomId) : null;
+
+        return $slug !== null ? ['id' => $showroomId, 'slug' => $slug] : null;
+    }
+
+    /**
+     * Data pengguna untuk tampilan dan aturan akses: pembeli membawa
+     * showroom sesinya (session_showroom_id, session_showroom_slug).
+     */
+    private function withSessionShowroom(array $serialized, ?array $sessionShowroom): array
+    {
+        if (($serialized['role'] ?? null) !== 'buyer') {
+            return $serialized;
+        }
+
+        $serialized['session_showroom_id'] = $sessionShowroom['id'] ?? null;
+        $serialized['session_showroom_slug'] = $sessionShowroom['slug'] ?? null;
+
+        return $serialized;
     }
 
     public function logout(?string $rawToken): void
@@ -620,13 +689,14 @@ class AuthService
 
         $this->users->clearOtp((int) $user['id']);
 
+        $sessionShowroom = ($user['role'] ?? null) === 'buyer' ? $this->buyerAccountShowroom($user) : null;
         $result = [
-            'user' => $this->serializeUser($user),
+            'user' => $this->withSessionShowroom($this->serializeUser($user), $sessionShowroom),
             'remember_token' => null,
         ];
 
         if ($this->canAuthenticate($user)) {
-            $result['remember_token'] = $this->issueRememberToken((int) $user['id']);
+            $result['remember_token'] = $this->issueRememberToken((int) $user['id'], $sessionShowroom['id'] ?? null);
         }
 
         return $result;
@@ -684,7 +754,8 @@ class AuthService
         ];
     }
 
-    private function issueRememberToken(int $userId): array
+    /** @param ?int $showroomId showroom sesi pembeli; null untuk peran lain. */
+    private function issueRememberToken(int $userId, ?int $showroomId = null): array
     {
         $selector = bin2hex(random_bytes(6));
         // Validator ini rahasia acak 256-bit, bukan password manusia yang bisa
@@ -695,7 +766,7 @@ class AuthService
         $validator = bin2hex(random_bytes(32));
         $expiresAt = $this->rememberTokenExpiresAt();
 
-        $this->tokens->create($userId, $selector, hash('sha256', $validator), $expiresAt);
+        $this->tokens->create($userId, $selector, hash('sha256', $validator), $expiresAt, $showroomId);
 
         return [
             'value' => $selector . ':' . $validator,

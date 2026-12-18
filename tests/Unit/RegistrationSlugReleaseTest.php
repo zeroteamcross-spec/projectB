@@ -234,7 +234,7 @@ class RegistrationSlugReleaseTest extends TestCase
             id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER, plan_name TEXT NULL, plan_price REAL NULL, status TEXT
         )');
         $pdo->exec('CREATE TABLE user_auth_tokens (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, selector TEXT NULL, hashed_validator TEXT NULL,
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, showroom_id INTEGER NULL, selector TEXT NULL, hashed_validator TEXT NULL,
             expires_at TEXT NULL, last_used_at TEXT NULL, revoked_at TEXT NULL, created_at TEXT NULL, updated_at TEXT NULL,
             deleted_at TEXT NULL
         )');

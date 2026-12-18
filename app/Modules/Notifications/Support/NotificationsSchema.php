@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NOT NULL,
   role ENUM('seller', 'buyer', 'affiliate_admin', 'admin', 'super_admin', 'seller_staff') NOT NULL,
+  showroom_id BIGINT UNSIGNED NULL,
   type VARCHAR(80) NOT NULL,
   title VARCHAR(160) NOT NULL,
   body VARCHAR(600) NOT NULL,
@@ -60,12 +61,16 @@ CREATE TABLE IF NOT EXISTS notifications (
   KEY idx_notifications_type (type),
   KEY idx_notifications_source (source_type, source_id),
   KEY idx_notifications_actor (actor_user_id),
+  KEY idx_notifications_user_role_showroom (user_id, role, showroom_id, created_at),
   UNIQUE KEY uq_notifications_idempotency (user_id, role, type, source_type, source_id),
   CONSTRAINT fk_notifications_user
     FOREIGN KEY (user_id) REFERENCES users(id)
     ON DELETE CASCADE,
   CONSTRAINT fk_notifications_actor
     FOREIGN KEY (actor_user_id) REFERENCES users(id)
+    ON DELETE SET NULL,
+  CONSTRAINT fk_notifications_showroom_id
+    FOREIGN KEY (showroom_id) REFERENCES showrooms(id)
     ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 SQL;

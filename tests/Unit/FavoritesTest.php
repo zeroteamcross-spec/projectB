@@ -27,6 +27,7 @@ class FavoritesTest extends TestCase
         $this->serviceHidesFavoritesThatLeftTheCatalog();
         $this->serviceRejectsCarThatIsNotPublished();
         $this->serviceHidesInactiveShowroomsAndInternalFields();
+        $this->favoritesFollowTheSessionShowroom();
     }
 
     private function onlyBuyersCanManageFavorites(): void
@@ -61,6 +62,11 @@ class FavoritesTest extends TestCase
     {
         $pdo = $this->sqlite();
         $this->createFavoritesTable($pdo);
+        $this->createCarsTable($pdo);
+        $pdo->exec("INSERT INTO cars
+            (id, seller_user_id, showroom_id, listing_status, stock, brand_name, model_name,
+             has_service_book, key_count, price_cash, inspection_summary_status, created_at, deleted_at)
+            VALUES (10, 7, 5, 'published', 1, 'Toyota', 'Avanza', 0, 1, 150000000, 'not_checked', '2026-01-01 00:00:00', NULL)");
         $repository = new FavoriteRepository($pdo);
 
         $repository->add(1, 10);
@@ -71,11 +77,12 @@ class FavoritesTest extends TestCase
         $repository->remove(1, 10);
         $this->assertSame(1, $this->countRows($pdo), 'Un-favoriting must soft delete, not drop the row.');
         $this->assertTrue(! $repository->isFavorited(1, 10));
-        $this->assertSame([], $repository->activeCarIds(1));
+        $this->assertSame([], $repository->activeCarIds(1, 5));
 
         $repository->add(1, 10);
         $this->assertSame(1, $this->countRows($pdo), 'Re-favoriting must revive the existing row.');
-        $this->assertSame([10], $repository->activeCarIds(1));
+        $this->assertSame([10], $repository->activeCarIds(1, 5));
+        $this->assertSame([], $repository->activeCarIds(1, 6), 'Favorites are listed per showroom.');
     }
 
     private function serviceReturnsFavoritedCarsNewestFirst(): void
@@ -86,14 +93,14 @@ class FavoritesTest extends TestCase
             (1, 2, '2026-01-02 00:00:00', '2026-01-02 00:00:00', NULL),
             (2, 1, '2026-01-03 00:00:00', '2026-01-03 00:00:00', NULL)");
 
-        $state = $service->list(['id' => 1, 'role' => 'buyer']);
+        $state = $service->list(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 5]);
 
         $this->assertSame([2, 1], $state['car_ids'], 'Most recently favorited car comes first.');
         $this->assertSame(2, $state['total']);
         $this->assertSame('Yaris', $state['cars'][0]['model_name']);
         $this->assertSame('Avanza', $state['cars'][1]['model_name']);
 
-        $other = $service->list(['id' => 2, 'role' => 'buyer']);
+        $other = $service->list(['id' => 2, 'role' => 'buyer', 'session_showroom_id' => 5]);
         $this->assertSame([1], $other['car_ids'], 'Favorites are scoped per user.');
     }
 
@@ -103,8 +110,9 @@ class FavoritesTest extends TestCase
         $pdo->exec("INSERT INTO car_favorites (user_id, car_id, created_at, updated_at, deleted_at) VALUES
             (1, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', NULL),
             (1, 3, '2026-01-02 00:00:00', '2026-01-02 00:00:00', NULL)");
+        $pdo->exec('UPDATE cars SET showroom_id = 5 WHERE id = 3');
 
-        $state = $service->list(['id' => 1, 'role' => 'buyer']);
+        $state = $service->list(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 5]);
 
         $this->assertSame([3, 1], $state['car_ids'], 'The favorite row is kept even when the car is unpublished.');
         $this->assertSame(1, $state['total'], 'Only published cars are rendered.');
@@ -114,7 +122,7 @@ class FavoritesTest extends TestCase
     private function serviceRejectsCarThatIsNotPublished(): void
     {
         [, $service] = $this->makeService();
-        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $buyer = ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 5];
 
         $this->expectException(NotFoundException::class, static function () use ($service, $buyer): void {
             $service->add($buyer, 3);
@@ -131,7 +139,7 @@ class FavoritesTest extends TestCase
     private function serviceHidesInactiveShowroomsAndInternalFields(): void
     {
         [$pdo, $service] = $this->makeService();
-        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $buyer = ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 5];
         $pdo->exec("UPDATE cars SET license_plate_number = 'B 1234 XYZ' WHERE id = 1");
 
         $car = $service->add($buyer, 1)['cars'][0];
@@ -142,6 +150,35 @@ class FavoritesTest extends TestCase
         $state = $service->list($buyer);
         $this->assertSame([], $state['cars'], 'Cars of a deactivated showroom are hidden.');
         $this->assertSame([1], $state['car_ids'], 'The favorite itself is kept.');
+    }
+
+    /**
+     * Akun pembeli terikat per showroom: favorit hanya dibaca dan diubah
+     * untuk mobil showroom tempat pembeli login.
+     */
+    private function favoritesFollowTheSessionShowroom(): void
+    {
+        [$pdo, $service] = $this->makeService();
+        $inFirst = ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 5];
+        $inSecond = ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 6];
+        $pdo->exec("INSERT INTO car_favorites (user_id, car_id, created_at, updated_at, deleted_at) VALUES
+            (1, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', NULL),
+            (1, 4, '2026-01-02 00:00:00', '2026-01-02 00:00:00', NULL)");
+
+        $this->assertSame([1], $service->list($inFirst)['car_ids']);
+        $this->assertSame([4], $service->list($inSecond)['car_ids']);
+        $this->assertSame([], $service->list(['id' => 1, 'role' => 'buyer'])['car_ids'], 'No session showroom, no favorites.');
+
+        $this->expectException(ForbiddenException::class, static function () use ($service, $inFirst): void {
+            $service->add($inFirst, 4);
+        });
+        $this->expectException(ForbiddenException::class, static function () use ($service, $inFirst): void {
+            $service->remove($inFirst, 4);
+        });
+        $this->assertSame([4], $service->list($inSecond)['car_ids'], 'A refused removal leaves the favorite in place.');
+
+        $this->assertSame([], $service->remove($inSecond, 4)['car_ids']);
+        $this->assertSame([2, 1], $service->add($inFirst, 2)['car_ids']);
     }
 
     /**
@@ -160,7 +197,8 @@ class FavoritesTest extends TestCase
             VALUES
             (1, 7, 5, 'published', 1, 'Toyota', 'Avanza', 0, 1, 150000000, 'not_checked', '2026-01-01 00:00:00', NULL),
             (2, 7, 5, 'published', 1, 'Toyota', 'Yaris', 0, 1, 120000000, 'not_checked', '2026-01-01 00:00:00', NULL),
-            (3, 8, 6, 'draft', 1, 'Honda', 'Brio', 0, 1, 100000000, 'not_checked', '2026-01-01 00:00:00', NULL)");
+            (3, 8, 6, 'draft', 1, 'Honda', 'Brio', 0, 1, 100000000, 'not_checked', '2026-01-01 00:00:00', NULL),
+            (4, 8, 6, 'published', 1, 'Honda', 'Jazz', 0, 1, 110000000, 'not_checked', '2026-01-01 00:00:00', NULL)");
 
         $service = new FavoriteService(
             new FavoriteRepository($pdo),

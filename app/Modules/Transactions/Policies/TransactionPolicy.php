@@ -6,6 +6,7 @@ namespace App\Modules\Transactions\Policies;
 
 use App\Core\Exceptions\ForbiddenException;
 use App\Modules\Auth\Policies\StaffAccessPolicy;
+use App\Modules\Auth\Support\BuyerSessionShowroom;
 
 class TransactionPolicy
 {
@@ -50,7 +51,24 @@ class TransactionPolicy
         $filters['buyer_user_id'] = (int) $user['id'];
         unset($filters['seller_user_id'], $filters['showroom_id']);
 
+        // Pembeli hanya melihat transaksi showroom tempat ia login
+        // (BuyerSessionShowroom). Tanpa showroom sesi: tidak ada.
+        if (($user['role'] ?? null) === 'buyer') {
+            $filters['showroom_id'] = BuyerSessionShowroom::id($user) ?? 0;
+        }
+
         return $filters;
+    }
+
+    /**
+     * Pembeli pemilik transaksi yang sedang login di showroom transaksi itu.
+     * Transaksi di showroom lain hanya bisa dibuka setelah login di sana.
+     */
+    private static function isBuyerOf(array $user, array $transaction): bool
+    {
+        return ($user['role'] ?? null) === 'buyer'
+            && (int) ($user['id'] ?? 0) === (int) ($transaction['buyer_user_id'] ?? 0)
+            && BuyerSessionShowroom::matches($user, $transaction['showroom_id'] ?? 0);
     }
 
     public static function ensureCanCreate(array $user, int $buyerUserId): void
@@ -72,7 +90,7 @@ class TransactionPolicy
             return;
         }
 
-        if ((int) $user['id'] === (int) $transaction['buyer_user_id']) {
+        if (self::isBuyerOf($user, $transaction)) {
             return;
         }
 
@@ -90,7 +108,7 @@ class TransactionPolicy
     public static function ensureCanUpdateStatus(array $user, array $transaction, string $targetStatus): void
     {
         if ($targetStatus === 'completed') {
-            if (($user['role'] ?? null) === 'buyer' && (int) $user['id'] === (int) $transaction['buyer_user_id']) {
+            if (self::isBuyerOf($user, $transaction)) {
                 return;
             }
 
@@ -161,7 +179,7 @@ class TransactionPolicy
             return;
         }
 
-        if (($user['role'] ?? null) === 'buyer' && (int) $user['id'] === (int) $transaction['buyer_user_id']) {
+        if (self::isBuyerOf($user, $transaction)) {
             return;
         }
 
@@ -174,7 +192,7 @@ class TransactionPolicy
             return;
         }
 
-        if (($user['role'] ?? null) === 'buyer' && (int) $user['id'] === (int) $transaction['buyer_user_id']) {
+        if (self::isBuyerOf($user, $transaction)) {
             return;
         }
 
@@ -209,7 +227,7 @@ class TransactionPolicy
             return;
         }
 
-        if (($user['role'] ?? null) === 'buyer' && (int) $user['id'] === (int) $transaction['buyer_user_id']) {
+        if (self::isBuyerOf($user, $transaction)) {
             return;
         }
 

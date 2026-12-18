@@ -44,7 +44,7 @@ class ManualTransferPaymentTest extends TestCase
     {
         [$pdo, $service] = $this->serviceWithSeedData();
         $book = static function () use ($service): void {
-            $service->create(['id' => 1, 'role' => 'buyer'], [
+            $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
                 'car_id' => 10,
                 'payment_type' => 'dp',
                 'payment_method' => 'manual_transfer',
@@ -67,7 +67,7 @@ class ManualTransferPaymentTest extends TestCase
         $transactionId = $this->paidTransaction($service);
         $service->returnTransaction(['id' => 2, 'role' => 'seller'], $transactionId, ['return_reason' => 'Unit batal dijual.']);
 
-        $rows = $pdo->query("SELECT user_id, role, body, link_url FROM notifications WHERE type = 'transaction_returned'")->fetchAll();
+        $rows = $pdo->query("SELECT user_id, role, showroom_id, body, link_url FROM notifications WHERE type = 'transaction_returned'")->fetchAll();
         $this->assertSame(1, count($rows), 'Only the buyer is told, once.');
         $this->assertSame(1, (int) $rows[0]['user_id']);
         $this->assertSame('buyer', $rows[0]['role']);
@@ -76,6 +76,18 @@ class ManualTransferPaymentTest extends TestCase
             $rows[0]['body']
         );
         $this->assertSame('/buyer/transactions/' . $transactionId, $rows[0]['link_url']);
+        $this->assertSame(1, (int) $rows[0]['showroom_id'], "The buyer's notification records the transaction's showroom.");
+
+        // Akun pembeli terikat per showroom: notifikasinya hanya tampil di
+        // showroom tempat ia login.
+        $notifications = new NotificationService(new NotificationRepository($pdo));
+        $here = $notifications->list(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1]);
+        $elsewhere = $notifications->list(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 2]);
+        $this->assertTrue(count($here['items']) >= 1 && $here['unread_count'] >= 1);
+        $this->assertSame([], $elsewhere['items']);
+        $this->assertSame(0, $elsewhere['unread_count']);
+        $this->assertSame(0, $notifications->markAllRead(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 2])['updated_count']);
+        $this->assertTrue($notifications->snapshot(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1])['unread_count'] >= 1);
     }
 
     private function returnStillSucceedsWhenTheNotificationFails(): void
@@ -92,7 +104,7 @@ class ManualTransferPaymentTest extends TestCase
 
     private function paidTransaction(TransactionService $service): int
     {
-        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $buyer = ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1];
         $transactionId = (int) $service->create($buyer, [
             'car_id' => 10,
             'payment_type' => 'dp',
@@ -111,7 +123,7 @@ class ManualTransferPaymentTest extends TestCase
     {
         [$pdo, $service] = $this->serviceWithSeedData();
         $before = time();
-        $transaction = $service->create(['id' => 1, 'role' => 'buyer'], [
+        $transaction = $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'manual_transfer',
@@ -124,12 +136,12 @@ class ManualTransferPaymentTest extends TestCase
     private function submittedProofIsNeverExpiredAutomatically(): void
     {
         [$pdo, $service] = $this->serviceWithSeedData();
-        $transactionId = (int) $service->create(['id' => 1, 'role' => 'buyer'], [
+        $transactionId = (int) $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'manual_transfer',
         ])['id'];
-        $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer'], $transactionId, [
+        $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], $transactionId, [
             'proof' => ['tmp_name' => 'fake', 'name' => 'bukti.jpg', 'size' => 10, 'error' => 0],
             'note' => '',
         ]);
@@ -170,7 +182,7 @@ class ManualTransferPaymentTest extends TestCase
     {
         [$pdo, $service] = $this->serviceWithSeedData();
 
-        $transaction = $service->create(['id' => 1, 'role' => 'buyer'], [
+        $transaction = $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'manual_transfer',
@@ -191,14 +203,14 @@ class ManualTransferPaymentTest extends TestCase
     {
         [, $service] = $this->serviceWithSeedData();
 
-        $transaction = $service->create(['id' => 1, 'role' => 'buyer'], [
+        $transaction = $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'manual_transfer',
         ]);
 
         $this->expectException(ForbiddenException::class, static function () use ($service, $transaction): void {
-            $service->confirmManualTransfer(['id' => 1, 'role' => 'buyer'], (int) $transaction['id']);
+            $service->confirmManualTransfer(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], (int) $transaction['id']);
         });
     }
 
@@ -206,7 +218,7 @@ class ManualTransferPaymentTest extends TestCase
     {
         [, $service] = $this->serviceWithSeedData();
 
-        $transaction = $service->create(['id' => 1, 'role' => 'buyer'], [
+        $transaction = $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'manual_transfer',
@@ -221,14 +233,14 @@ class ManualTransferPaymentTest extends TestCase
     {
         [$pdo, $service] = $this->serviceWithSeedData();
 
-        $transaction = $service->create(['id' => 1, 'role' => 'buyer'], [
+        $transaction = $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'manual_transfer',
         ]);
         $transactionId = (int) $transaction['id'];
 
-        $withProof = $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer'], $transactionId, [
+        $withProof = $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], $transactionId, [
             'proof' => ['tmp_name' => 'fake', 'name' => 'bukti.jpg', 'size' => 10, 'error' => 0],
             'note' => 'Transfer dari BCA a.n. Buyer Uji',
         ]);
@@ -250,14 +262,14 @@ class ManualTransferPaymentTest extends TestCase
     {
         [, $service] = $this->serviceWithSeedData();
 
-        $transaction = $service->create(['id' => 1, 'role' => 'buyer'], [
+        $transaction = $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'manual_transfer',
         ]);
         $transactionId = (int) $transaction['id'];
 
-        $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer'], $transactionId, [
+        $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], $transactionId, [
             'proof' => ['tmp_name' => 'fake', 'name' => 'bukti.jpg', 'size' => 10, 'error' => 0],
             'note' => '',
         ]);
@@ -271,7 +283,7 @@ class ManualTransferPaymentTest extends TestCase
         $this->assertSame('Nominal tidak sesuai Booking Fee.', $rejected['manual_transfer']['rejected_reason']);
 
         // Buyer bisa unggah ulang setelah ditolak.
-        $resubmitted = $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer'], $transactionId, [
+        $resubmitted = $service->submitManualTransferProof(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], $transactionId, [
             'proof' => ['tmp_name' => 'fake', 'name' => 'bukti-2.jpg', 'size' => 10, 'error' => 0],
             'note' => '',
         ]);
@@ -282,7 +294,7 @@ class ManualTransferPaymentTest extends TestCase
     private function proofPhotoOpensOnlyForPeopleInTheTransaction(): void
     {
         [$pdo, $service] = $this->serviceWithSeedData();
-        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $buyer = ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1];
         $transactionId = (int) $service->create($buyer, [
             'car_id' => 10,
             'payment_type' => 'dp',
@@ -368,7 +380,7 @@ class ManualTransferPaymentTest extends TestCase
         $pdo = $this->sqlite();
         $this->createTables($pdo);
         $pdo->exec('CREATE TABLE notifications (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, role TEXT, type TEXT, title TEXT, body TEXT,
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, role TEXT, showroom_id INTEGER NULL, type TEXT, title TEXT, body TEXT,
             data_json TEXT NULL, link_url TEXT NULL, icon_key TEXT NULL, priority TEXT, source_type TEXT NULL,
             source_id TEXT NULL, actor_user_id INTEGER NULL, is_read INTEGER, read_at TEXT NULL, expires_at TEXT NULL,
             created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL

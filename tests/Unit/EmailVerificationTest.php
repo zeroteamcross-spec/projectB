@@ -479,7 +479,7 @@ class EmailVerificationTest extends TestCase
         )");
         $pdo->exec('CREATE TABLE user_auth_tokens (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL, showroom_id INTEGER NULL,
             selector TEXT NULL,
             hashed_validator TEXT NULL,
             expires_at TEXT NULL,

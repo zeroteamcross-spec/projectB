@@ -38,6 +38,8 @@ class BuyerLoginSecurityTest extends TestCase
             $this->loginReturnPathStaysOnTheSite();
             $this->passwordLoginNeedsAShowroom();
             $this->googleLoginNeedsAShowroom();
+            $this->sessionsBelongToOneShowroom();
+            $this->googleSessionsBelongToTheOpenedShowroom();
         } finally {
             foreach (glob($this->directory . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
                 @unlink($file);
@@ -190,6 +192,81 @@ class BuyerLoginSecurityTest extends TestCase
         $this->assertSame(true, $this->linkGoogle($google, 'buyer', 'baru@example.test', true)['is_new'], 'From a showroom a new buyer is still made.');
     }
 
+    /**
+     * Akun pembeli terikat per showroom: setiap sesi hanya berlaku di
+     * showroom tempat ia login (BuyerSessionShowroom).
+     */
+    private function sessionsBelongToOneShowroom(): void
+    {
+        [$pdo, $auth] = $this->services();
+        $this->insertUser($pdo, 'buyer', 'dua@example.test', 401);
+        $this->insertUser($pdo, 'buyer', 'yatim@example.test', 402, null);
+        $this->insertUser($pdo, 'seller', 'pemilik@example.test', 403, null);
+        $tokenShowroom = static fn (string $raw): ?int => ($value = $pdo->query(
+            "SELECT showroom_id FROM user_auth_tokens WHERE selector = '" . explode(':', $raw)[0] . "'"
+        )->fetchColumn()) === null ? null : (int) $value;
+
+        $first = $auth->login(['email' => 'dua@example.test', 'password' => 'sandi-lama', 'showroom_slug' => 'toko-jaya']);
+        $this->assertSame('toko-jaya', $first['user']['session_showroom_slug']);
+        $this->assertSame(1, $tokenShowroom($first['remember_token']['value']));
+        $firstSession = $auth->authenticateRememberToken($first['remember_token']['value'])['user'];
+        $this->assertSame([1, 'toko-jaya'], [$firstSession['session_showroom_id'], $firstSession['session_showroom_slug']]);
+
+        $second = $auth->login(['email' => 'dua@example.test', 'password' => 'sandi-lama', 'showroom_slug' => 'toko-baru']);
+        $this->assertSame('toko-baru', $auth->authenticateRememberToken($second['remember_token']['value'])['user']['session_showroom_slug']);
+        $this->assertSame(
+            'toko-jaya',
+            $auth->authenticateRememberToken($first['remember_token']['value'])['user']['session_showroom_slug'],
+            'A session elsewhere stays at the showroom it logged in to.'
+        );
+        $this->assertSame('toko-baru', $auth->login(['email' => 'dua@example.test', 'password' => 'sandi-lama'])['user']['session_showroom_slug'], 'Without an opened showroom the account showroom is used.');
+
+        // Sesi dari sebelum aturan ini: diikat ke showroom akun saat dipakai.
+        $legacy = $this->legacyToken($pdo, 401, 'lamaselector');
+        $this->assertSame('toko-baru', $auth->authenticateRememberToken($legacy)['user']['session_showroom_slug']);
+        $this->assertSame(3, $tokenShowroom($legacy));
+        $pdo->exec('UPDATE users SET home_showroom_id = 1 WHERE id = 401');
+        $this->assertSame('toko-baru', $auth->authenticateRememberToken($legacy)['user']['session_showroom_slug'], 'Once bound, a session keeps its showroom.');
+
+        $orphan = $this->legacyToken($pdo, 402, 'yatimselect');
+        $this->expectException(UnauthorizedException::class, static function () use ($auth, $orphan): void {
+            $auth->authenticateRememberToken($orphan);
+        });
+        $closed = $this->legacyToken($pdo, 401, 'tutupselect', 2);
+        $this->expectException(UnauthorizedException::class, static function () use ($auth, $closed): void {
+            $auth->authenticateRememberToken($closed);
+        });
+        $this->assertSame(2, (int) $pdo->query("SELECT COUNT(*) FROM user_auth_tokens WHERE revoked_at IS NOT NULL AND selector IN ('yatimselect', 'tutupselect')")->fetchColumn(), 'Refused sessions are ended.');
+
+        $seller = $auth->login(['email' => 'pemilik@example.test', 'password' => 'sandi-lama']);
+        $this->assertTrue(! array_key_exists('session_showroom_slug', $seller['user']), 'Only buyer sessions carry a showroom.');
+        $this->assertSame(null, $tokenShowroom($seller['remember_token']['value']));
+    }
+
+    private function googleSessionsBelongToTheOpenedShowroom(): void
+    {
+        [, , $google] = $this->services();
+        $sessionShowroom = new ReflectionMethod($google, 'buyerSessionShowroomId');
+        $sessionShowroom->setAccessible(true);
+        $buyer = ['id' => 1, 'role' => 'buyer', 'home_showroom_id' => 1];
+
+        $this->assertSame(3, $sessionShowroom->invoke($google, $buyer, 3), 'The opened showroom wins.');
+        $this->assertSame(1, $sessionShowroom->invoke($google, $buyer, null), 'Otherwise the account showroom.');
+        $this->assertSame(null, $sessionShowroom->invoke($google, ['id' => 2, 'role' => 'seller', 'home_showroom_id' => 1], 3));
+    }
+
+    /** Sesi tanpa showroom seperti yang dibuat sebelum sesi terikat showroom. */
+    private function legacyToken(PDO $pdo, int $userId, string $selector, ?int $showroomId = null): string
+    {
+        $stmt = $pdo->prepare(
+            "INSERT INTO user_auth_tokens (user_id, showroom_id, selector, hashed_validator, expires_at, created_at)
+             VALUES (:user_id, :showroom_id, :selector, :hash, '2099-01-01 00:00:00', '2026-12-01 00:00:00')"
+        );
+        $stmt->execute(['user_id' => $userId, 'showroom_id' => $showroomId, 'selector' => $selector, 'hash' => hash('sha256', 'rahasia')]);
+
+        return $selector . ':rahasia';
+    }
+
     private function refusal(AuthService $auth, string $email, ?string $showroomSlug = null): string
     {
         try {
@@ -272,9 +349,9 @@ class BuyerLoginSecurityTest extends TestCase
         // Dibaca saat pemilik showroom diserialisasi (registration_complete).
         $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, subscription_payment_status TEXT, subscription_confirmed_at TEXT, deleted_at TEXT)');
         // Showroom asal pembeli uji; nomor 2 sudah dihapus.
-        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, deleted_at) VALUES (1, 900, 'toko-jaya', NULL), (2, 901, 'tutup', '2026-12-01 00:00:00')");
+        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, deleted_at) VALUES (1, 900, 'toko-jaya', NULL), (2, 901, 'tutup', '2026-12-01 00:00:00'), (3, 902, 'toko-baru', NULL)");
         $pdo->exec('CREATE TABLE showroom_subscription_payments (id INTEGER PRIMARY KEY, showroom_id INTEGER, status TEXT)');
-        $pdo->exec('CREATE TABLE user_auth_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, selector TEXT, hashed_validator TEXT, expires_at TEXT, last_used_at TEXT, revoked_at TEXT, created_at TEXT, updated_at TEXT)');
+        $pdo->exec('CREATE TABLE user_auth_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, showroom_id INTEGER NULL, selector TEXT, hashed_validator TEXT, expires_at TEXT, last_used_at TEXT, revoked_at TEXT, created_at TEXT, updated_at TEXT)');
         $tokens = new AuthTokenRepository($pdo);
         $showrooms = new ShowroomRepository($pdo);
 

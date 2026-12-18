@@ -13,6 +13,7 @@ use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\Affiliate\Services\AffiliateService;
 use App\Modules\Auth\Services\AuthService;
+use App\Modules\Auth\Support\BuyerSessionShowroom;
 use App\Modules\Email\Services\TransactionPaymentEmailService;
 use App\Modules\MasterData\Services\MasterDataService;
 use App\Modules\Notifications\Services\NotificationService;
@@ -1693,6 +1694,12 @@ class TransactionService
 
         if (! $car || ($car['listing_status'] ?? null) !== 'published') {
             throw new NotFoundException('Mobil tidak tersedia untuk transaksi.');
+        }
+
+        // Pembeli memesan di showroom tempat ia login (BuyerSessionShowroom);
+        // mobil showroom lain dipesan setelah login di showroom itu.
+        if (($user['role'] ?? null) === 'buyer' && ! BuyerSessionShowroom::matches($user, $car['showroom_id'] ?? 0)) {
+            throw BuyerSessionShowroom::mismatch();
         }
 
         if (isset($car['showroom_id']) && ! $this->transactions->isShowroomActive((int) $car['showroom_id'])) {

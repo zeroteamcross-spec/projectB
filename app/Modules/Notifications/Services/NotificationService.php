@@ -6,6 +6,7 @@ namespace App\Modules\Notifications\Services;
 
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Modules\Auth\Support\BuyerSessionShowroom;
 use App\Modules\Notifications\Mappers\NotificationMapper;
 use App\Modules\Notifications\Repositories\NotificationRepository;
 use App\Modules\Showrooms\Support\AddonCatalog;
@@ -94,6 +95,7 @@ class NotificationService
         $payload = [
             'user_id' => $targetUserId,
             'role' => $role,
+            'showroom_id' => $this->notificationShowroomId($data, $role),
             'type' => $type,
             'title' => $this->requiredString($data, 'title', 160),
             'body' => $this->requiredString($data, 'body', 600),
@@ -812,10 +814,10 @@ class NotificationService
         $limit = max(1, min($limit, 10));
 
         return [
-            'unread_count' => $this->notifications->unreadCountForUser($scope['user_id'], $scope['role']),
+            'unread_count' => $this->notifications->unreadCountForUser($scope['user_id'], $scope['role'], $scope['showroom_id']),
             'items' => array_map(
                 static fn (array $row): array => NotificationMapper::snapshotNotification($row),
-                $this->notifications->latestForUser($scope['user_id'], $scope['role'], $limit)
+                $this->notifications->latestForUser($scope['user_id'], $scope['role'], $limit, $scope['showroom_id'])
             ),
         ];
     }
@@ -831,7 +833,8 @@ class NotificationService
             $scope['role'],
             ['status' => $status],
             $limit + 1,
-            $cursor
+            $cursor,
+            $scope['showroom_id']
         );
         $hasNext = count($rows) > $limit;
         $items = array_slice($rows, 0, $limit);
@@ -843,35 +846,35 @@ class NotificationService
                 $items
             ),
             'next_cursor' => $hasNext && $last ? (string) $last['id'] : null,
-            'unread_count' => $this->notifications->unreadCountForUser($scope['user_id'], $scope['role']),
+            'unread_count' => $this->notifications->unreadCountForUser($scope['user_id'], $scope['role'], $scope['showroom_id']),
         ];
     }
 
     public function markRead(array $user, int $notificationId): array
     {
         $scope = $this->scope($user);
-        $notification = $this->notifications->findForUser($notificationId, $scope['user_id'], $scope['role']);
+        $notification = $this->notifications->findForUser($notificationId, $scope['user_id'], $scope['role'], $scope['showroom_id']);
 
         if (! $notification) {
             throw new NotFoundException('Notifikasi tidak ditemukan.');
         }
 
         $readAt = date('Y-m-d H:i:s');
-        $this->notifications->markRead($notificationId, $scope['user_id'], $scope['role'], $readAt);
-        $updated = $this->notifications->findForUser($notificationId, $scope['user_id'], $scope['role']);
+        $this->notifications->markRead($notificationId, $scope['user_id'], $scope['role'], $readAt, $scope['showroom_id']);
+        $updated = $this->notifications->findForUser($notificationId, $scope['user_id'], $scope['role'], $scope['showroom_id']);
 
         return [
             'id' => $notificationId,
             'is_read' => true,
             'read_at' => $updated['read_at'] ?? $readAt,
-            'unread_count' => $this->notifications->unreadCountForUser($scope['user_id'], $scope['role']),
+            'unread_count' => $this->notifications->unreadCountForUser($scope['user_id'], $scope['role'], $scope['showroom_id']),
         ];
     }
 
     public function markAllRead(array $user): array
     {
         $scope = $this->scope($user);
-        $updatedCount = $this->notifications->markAllRead($scope['user_id'], $scope['role'], date('Y-m-d H:i:s'));
+        $updatedCount = $this->notifications->markAllRead($scope['user_id'], $scope['role'], date('Y-m-d H:i:s'), $scope['showroom_id']);
 
         return [
             'updated_count' => $updatedCount,
@@ -891,7 +894,32 @@ class NotificationService
         return [
             'user_id' => $userId,
             'role' => $role,
+            // Pembeli hanya melihat notifikasi showroom tempat ia login
+            // (BuyerSessionShowroom); tanpa showroom sesi: tidak ada.
+            'showroom_id' => $role === 'buyer' ? (BuyerSessionShowroom::id($user) ?? 0) : null,
         ];
+    }
+
+    /**
+     * Showroom sebuah notifikasi, supaya notifikasi pembeli hanya tampil di
+     * showroom tempat ia login. Notifikasi pembeli selalu tentang
+     * transaksinya, jadi showroomnya showroom transaksi itu. Peran lain
+     * tidak dibatasi showroom: null bila tidak disebutkan.
+     */
+    private function notificationShowroomId(array $data, string $role): ?int
+    {
+        if (isset($data['showroom_id']) && (int) $data['showroom_id'] > 0) {
+            return (int) $data['showroom_id'];
+        }
+
+        if ($role !== 'buyer') {
+            return null;
+        }
+
+        $details = is_array($data['data'] ?? null) ? $data['data'] : [];
+        $transactionId = (int) ($details['transaction_id'] ?? 0);
+
+        return $transactionId > 0 ? $this->notifications->findTransactionShowroomId($transactionId) : null;
     }
 
     private function showroomSubscriptionNotificationData(array $showroom): array

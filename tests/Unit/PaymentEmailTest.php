@@ -42,7 +42,7 @@ class PaymentEmailTest extends TestCase
     private function manualTransferBookingSendsEmailForEachStep(): void
     {
         [$pdo, $service, $queue, $mailer] = $this->bookingFixture();
-        $buyer = ['id' => 1, 'role' => 'buyer'];
+        $buyer = ['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1];
         $seller = ['id' => 2, 'role' => 'seller'];
 
         $created = $service->create($buyer, ['car_id' => 10, 'payment_type' => 'dp', 'payment_method' => 'manual_transfer']);

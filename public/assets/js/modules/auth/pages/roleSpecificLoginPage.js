@@ -464,7 +464,16 @@ async function submitRoleLogin(payload, context, config, state, root) {
     // Kembali ke halaman yang tadi diminta (?from=) bila halaman itu ada di
     // area akun yang baru masuk; selain itu ke dasbornya.
     const areas = authStore.role() === "super_admin" ? [result.target, "/admin"] : [result.target];
-    context.router.navigate(requestedPage(context, areas) || result.target);
+    const destination = requestedPage(context, areas) || result.target;
+    // Akun pembeli terikat per showroom: sesi baru ini milik showroom lain
+    // dari data pembeli yang mungkin sudah dimuat di tab ini (sesi
+    // sebelumnya). Muat ulang penuh supaya data itu dibuang dan dimuat lagi
+    // untuk showroom sesi yang baru (lihat core/app.js).
+    if (config.role === "buyer") {
+      window.location.assign(destination);
+      return;
+    }
+    context.router.navigate(destination);
     // Router.navigate() only sets location.hash; the actual page swap runs on
     // the next hashchange tick, and can take a while since it waits for the
     // destination role's dashboard data to preload first. Re-rendering this

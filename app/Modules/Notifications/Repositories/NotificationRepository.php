@@ -19,11 +19,11 @@ class NotificationRepository
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO notifications
-                (user_id, role, type, title, body, data_json, link_url, icon_key, priority,
+                (user_id, role, showroom_id, type, title, body, data_json, link_url, icon_key, priority,
                  source_type, source_id, actor_user_id, is_read, read_at, expires_at,
                  created_at, updated_at, deleted_at)
              VALUES
-                (:user_id, :role, :type, :title, :body, :data_json, :link_url, :icon_key, :priority,
+                (:user_id, :role, :showroom_id, :type, :title, :body, :data_json, :link_url, :icon_key, :priority,
                  :source_type, :source_id, :actor_user_id, :is_read, :read_at, :expires_at,
                  :created_at, :updated_at, :deleted_at)'
         );
@@ -118,8 +118,37 @@ class NotificationRepository
         return $stmt->fetchAll() ?: [];
     }
 
-    public function findForUser(int $notificationId, int $userId, string $role): ?array
+    /**
+     * Showroom transaksi sebuah notifikasi pembeli (lihat
+     * NotificationService::notificationShowroomId()).
+     */
+    public function findTransactionShowroomId(int $transactionId): ?int
     {
+        $stmt = $this->pdo->prepare(
+            'SELECT cars.showroom_id
+             FROM transactions AS t
+             INNER JOIN cars ON cars.id = t.car_id
+             WHERE t.id = :id
+             LIMIT 1'
+        );
+        $stmt->execute(['id' => $transactionId]);
+        $showroomId = $stmt->fetchColumn();
+
+        return $showroomId !== false && $showroomId !== null ? (int) $showroomId : null;
+    }
+
+    /**
+     * $showroomId: notifikasi pembeli hanya untuk showroom tempat ia login
+     * (App\Modules\Auth\Support\BuyerSessionShowroom). null untuk peran lain:
+     * tanpa batas showroom.
+     */
+    public function findForUser(int $notificationId, int $userId, string $role, ?int $showroomId = null): ?array
+    {
+        $params = [
+            'id' => $notificationId,
+            'user_id' => $userId,
+            'role' => $role,
+        ];
         $stmt = $this->pdo->prepare(
             'SELECT id, user_id, role, type, title, body, data_json, link_url, icon_key, priority,
                     source_type, source_id, actor_user_id, is_read, read_at, expires_at,
@@ -128,21 +157,18 @@ class NotificationRepository
              WHERE id = :id
              AND user_id = :user_id
              AND role = :role
-             AND deleted_at IS NULL
+             AND deleted_at IS NULL' . $this->showroomCondition($showroomId, $params) . '
              LIMIT 1'
         );
-        $stmt->execute([
-            'id' => $notificationId,
-            'user_id' => $userId,
-            'role' => $role,
-        ]);
+        $stmt->execute($params);
         $notification = $stmt->fetch();
 
         return $notification ?: null;
     }
 
-    public function latestForUser(int $userId, string $role, int $limit): array
+    public function latestForUser(int $userId, string $role, int $limit, ?int $showroomId = null): array
     {
+        $params = [];
         $stmt = $this->pdo->prepare(
             'SELECT id, user_id, role, type, title, body, data_json, link_url, icon_key, priority,
                     source_type, source_id, actor_user_id, is_read, read_at, expires_at,
@@ -151,7 +177,7 @@ class NotificationRepository
              WHERE user_id = :user_id
              AND role = :role
              AND deleted_at IS NULL
-             AND (expires_at IS NULL OR expires_at > :now)
+             AND (expires_at IS NULL OR expires_at > :now)' . $this->showroomCondition($showroomId, $params) . '
              ORDER BY created_at DESC, id DESC
              LIMIT :limit'
         );
@@ -159,12 +185,15 @@ class NotificationRepository
         $stmt->bindValue(':role', $role);
         $stmt->bindValue(':now', date('Y-m-d H:i:s'));
         $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        foreach ($params as $key => $value) {
+            $stmt->bindValue(':' . $key, $value, PDO::PARAM_INT);
+        }
         $stmt->execute();
 
         return $stmt->fetchAll() ?: [];
     }
 
-    public function listForUser(int $userId, string $role, array $filters, int $limit, ?int $cursor): array
+    public function listForUser(int $userId, string $role, array $filters, int $limit, ?int $cursor, ?int $showroomId = null): array
     {
         $conditions = [
             'user_id = :user_id',
@@ -191,6 +220,11 @@ class NotificationRepository
             $params['cursor'] = $cursor;
         }
 
+        if ($showroomId !== null) {
+            $conditions[] = 'showroom_id = :showroom_id';
+            $params['showroom_id'] = $showroomId;
+        }
+
         $sql = 'SELECT id, user_id, role, type, title, body, data_json, link_url, icon_key, priority,
                        source_type, source_id, actor_user_id, is_read, read_at, expires_at,
                        created_at, updated_at
@@ -210,8 +244,13 @@ class NotificationRepository
         return $stmt->fetchAll() ?: [];
     }
 
-    public function unreadCountForUser(int $userId, string $role): int
+    public function unreadCountForUser(int $userId, string $role, ?int $showroomId = null): int
     {
+        $params = [
+            'user_id' => $userId,
+            'role' => $role,
+            'now' => date('Y-m-d H:i:s'),
+        ];
         $stmt = $this->pdo->prepare(
             'SELECT COUNT(*) AS total
              FROM notifications
@@ -219,19 +258,22 @@ class NotificationRepository
              AND role = :role
              AND is_read = 0
              AND deleted_at IS NULL
-             AND (expires_at IS NULL OR expires_at > :now)'
+             AND (expires_at IS NULL OR expires_at > :now)' . $this->showroomCondition($showroomId, $params)
         );
-        $stmt->execute([
-            'user_id' => $userId,
-            'role' => $role,
-            'now' => date('Y-m-d H:i:s'),
-        ]);
+        $stmt->execute($params);
 
         return (int) ($stmt->fetch()['total'] ?? 0);
     }
 
-    public function markRead(int $notificationId, int $userId, string $role, string $readAt): void
+    public function markRead(int $notificationId, int $userId, string $role, string $readAt, ?int $showroomId = null): void
     {
+        $params = [
+            'id' => $notificationId,
+            'user_id' => $userId,
+            'role' => $role,
+            'read_at' => $readAt,
+            'updated_at' => $readAt,
+        ];
         $stmt = $this->pdo->prepare(
             'UPDATE notifications
              SET is_read = 1,
@@ -240,19 +282,19 @@ class NotificationRepository
              WHERE id = :id
              AND user_id = :user_id
              AND role = :role
-             AND deleted_at IS NULL'
+             AND deleted_at IS NULL' . $this->showroomCondition($showroomId, $params)
         );
-        $stmt->execute([
-            'id' => $notificationId,
+        $stmt->execute($params);
+    }
+
+    public function markAllRead(int $userId, string $role, string $readAt, ?int $showroomId = null): int
+    {
+        $params = [
             'user_id' => $userId,
             'role' => $role,
             'read_at' => $readAt,
             'updated_at' => $readAt,
-        ]);
-    }
-
-    public function markAllRead(int $userId, string $role, string $readAt): int
-    {
+        ];
         $stmt = $this->pdo->prepare(
             'UPDATE notifications
              SET is_read = 1,
@@ -261,15 +303,21 @@ class NotificationRepository
              WHERE user_id = :user_id
              AND role = :role
              AND is_read = 0
-             AND deleted_at IS NULL'
+             AND deleted_at IS NULL' . $this->showroomCondition($showroomId, $params)
         );
-        $stmt->execute([
-            'user_id' => $userId,
-            'role' => $role,
-            'read_at' => $readAt,
-            'updated_at' => $readAt,
-        ]);
+        $stmt->execute($params);
 
         return $stmt->rowCount();
+    }
+
+    private function showroomCondition(?int $showroomId, array &$params): string
+    {
+        if ($showroomId === null) {
+            return '';
+        }
+
+        $params['showroom_id'] = $showroomId;
+
+        return ' AND showroom_id = :showroom_id';
     }
 }

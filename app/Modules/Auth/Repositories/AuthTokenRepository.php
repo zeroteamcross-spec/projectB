@@ -15,17 +15,22 @@ class AuthTokenRepository
         $this->pdo = $pdo;
     }
 
-    public function create(int $userId, string $selector, string $hashedValidator, string $expiresAt): int
+    /**
+     * @param ?int $showroomId showroom sesi pembeli (lihat
+     *   App\Modules\Auth\Support\BuyerSessionShowroom); null untuk peran lain.
+     */
+    public function create(int $userId, string $selector, string $hashedValidator, string $expiresAt, ?int $showroomId = null): int
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO user_auth_tokens
-                (user_id, selector, hashed_validator, expires_at, created_at)
+                (user_id, showroom_id, selector, hashed_validator, expires_at, created_at)
              VALUES
-                (:user_id, :selector, :hashed_validator, :expires_at, :created_at)'
+                (:user_id, :showroom_id, :selector, :hashed_validator, :expires_at, :created_at)'
         );
 
         $stmt->execute([
             'user_id' => $userId,
+            'showroom_id' => $showroomId,
             'selector' => $selector,
             'hashed_validator' => $hashedValidator,
             'expires_at' => $expiresAt,
@@ -52,6 +57,27 @@ class AuthTokenRepository
         $token = $stmt->fetch();
 
         return $token ?: null;
+    }
+
+    /**
+     * Sesi pembeli yang dibuat sebelum sesi terikat showroom diikat ke
+     * showroom akunnya saat pertama dipakai lagi, supaya tetap di showroom
+     * itu walau akunnya kemudian login di showroom lain.
+     */
+    public function setShowroomId(int $id, int $showroomId): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE user_auth_tokens
+             SET showroom_id = :showroom_id,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND showroom_id IS NULL'
+        );
+        $stmt->execute([
+            'id' => $id,
+            'showroom_id' => $showroomId,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
     }
 
     public function markLastUsed(int $id): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Favorites\Services;
 
 use App\Core\Exceptions\NotFoundException;
+use App\Modules\Auth\Support\BuyerSessionShowroom;
 use App\Modules\Cars\Mappers\CarMapper;
 use App\Modules\Cars\Repositories\CarRepository;
 use App\Modules\Favorites\Policies\FavoritePolicy;
@@ -32,24 +33,28 @@ class FavoriteService
     {
         $this->policy->ensureCanManage($user);
 
-        return $this->currentState((int) $user['id']);
+        return $this->currentState($user);
     }
 
     public function add(array $user, int $carId): array
     {
         $this->policy->ensureCanManage($user);
-        $this->assertCarIsFavoritable($carId);
+        $this->assertCarIsFavoritable($user, $carId);
         $this->favorites->add((int) $user['id'], $carId);
 
-        return $this->currentState((int) $user['id']);
+        return $this->currentState($user);
     }
 
     public function remove(array $user, int $carId): array
     {
         $this->policy->ensureCanManage($user);
+        $car = $this->cars->findById($carId);
+        if ($car && ! BuyerSessionShowroom::matches($user, $car['showroom_id'] ?? 0)) {
+            throw BuyerSessionShowroom::mismatch();
+        }
         $this->favorites->remove((int) $user['id'], $carId);
 
-        return $this->currentState((int) $user['id']);
+        return $this->currentState($user);
     }
 
     /**
@@ -57,10 +62,11 @@ class FavoriteService
      * but only cars that are still published are returned to the buyer.
      * view_sold ikut dikembalikan: seperti di katalog, mobil itu sengaja
      * tetap tampil dengan label "Terjual" (halaman Favorit buyer).
+     * Hanya mobil showroom tempat pembeli login (BuyerSessionShowroom).
      */
-    private function currentState(int $userId): array
+    private function currentState(array $user): array
     {
-        $favoriteCarIds = $this->favorites->activeCarIds($userId);
+        $favoriteCarIds = $this->favorites->activeCarIds((int) $user['id'], BuyerSessionShowroom::id($user) ?? 0);
         $cars = $this->cars->listByIds($favoriteCarIds, [
             'listing_status' => ['published', 'view_sold'],
             // Sama seperti katalog: showroom yang dinonaktifkan disembunyikan.
@@ -87,12 +93,16 @@ class FavoriteService
         ];
     }
 
-    private function assertCarIsFavoritable(int $carId): void
+    private function assertCarIsFavoritable(array $user, int $carId): void
     {
         $car = $this->cars->findById($carId);
 
         if (! $car || ($car['listing_status'] ?? null) !== 'published') {
             throw new NotFoundException('Mobil tidak ditemukan atau belum tayang.');
+        }
+
+        if (! BuyerSessionShowroom::matches($user, $car['showroom_id'] ?? 0)) {
+            throw BuyerSessionShowroom::mismatch();
         }
     }
 }

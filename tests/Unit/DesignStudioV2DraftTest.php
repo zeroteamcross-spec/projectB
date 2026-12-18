@@ -38,7 +38,7 @@ class DesignStudioV2DraftTest extends TestCase
         
         $pdo->exec("CREATE TABLE user_auth_tokens (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            user_id INTEGER,
+            user_id INTEGER, showroom_id INTEGER NULL,
             selector TEXT,
             hashed_validator TEXT,
             expires_at TEXT,
@@ -57,7 +57,10 @@ class DesignStudioV2DraftTest extends TestCase
         $superHash = hash('sha256', 'supervalid');
         $expiresAt = date('Y-m-d H:i:s', time() + 86400);
         
-        $pdo->exec("INSERT INTO user_auth_tokens (user_id, selector, hashed_validator, expires_at, created_at) VALUES (2, 'buyerselect', '{$buyerHash}', '{$expiresAt}', '2026-06-11 12:00:00')");
+        // Sesi pembeli selalu terikat ke satu showroom (BuyerSessionShowroom).
+        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, slug TEXT, deleted_at TEXT NULL)');
+        $pdo->exec("INSERT INTO showrooms (id, slug) VALUES (1, 'toko-jaya')");
+        $pdo->exec("INSERT INTO user_auth_tokens (user_id, showroom_id, selector, hashed_validator, expires_at, created_at) VALUES (2, 1, 'buyerselect', '{$buyerHash}', '{$expiresAt}', '2026-06-11 12:00:00')");
         $pdo->exec("INSERT INTO user_auth_tokens (user_id, selector, hashed_validator, expires_at, created_at) VALUES (99, 'superselect', '{$superHash}', '{$expiresAt}', '2026-06-11 12:00:00')");
 
         // Bind mock PDO to container

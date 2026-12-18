@@ -234,7 +234,7 @@ class OfflineBookingPaymentTest extends TestCase
         ]);
 
         $this->expectException(ValidationException::class, static function () use ($service): void {
-            $service->completePayment(['id' => 1, 'role' => 'buyer', 'name' => 'Buyer Existing'], 1, [
+            $service->completePayment(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1, 'name' => 'Buyer Existing'], 1, [
                 'payment_method' => 'gopay',
             ]);
         }, 'transaction_status');
@@ -264,7 +264,7 @@ class OfflineBookingPaymentTest extends TestCase
         $this->expectException(ValidationException::class, static function () use ($service): void {
             // The initial snapshot is pending, but payment becomes dp_paid
             // immediately before the cancellation transaction acquires its lock.
-            $service->cancel(['id' => 1, 'role' => 'buyer'], 1, [
+            $service->cancel(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
                 'cancel_reason' => 'Berubah pikiran',
             ]);
         }, 'refund_bank_name');
@@ -281,7 +281,7 @@ class OfflineBookingPaymentTest extends TestCase
         $operationCountBefore = (int) $pdo->query('SELECT COUNT(*) FROM transaction_payment_operations')->fetchColumn();
 
         $this->expectException(ValidationException::class, static function () use ($service): void {
-            $service->completePayment(['id' => 1, 'role' => 'buyer', 'name' => 'Buyer Existing'], 1, [
+            $service->completePayment(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1, 'name' => 'Buyer Existing'], 1, [
                 'payment_method' => 'gopay',
             ]);
         }, 'transaction_status');
@@ -300,7 +300,7 @@ class OfflineBookingPaymentTest extends TestCase
             $operationCountBefore = (int) $pdo->query('SELECT COUNT(*) FROM transaction_payment_operations')->fetchColumn();
 
             $this->expectException(ValidationException::class, static function () use ($service): void {
-                $service->completePayment(['id' => 1, 'role' => 'buyer', 'name' => 'Buyer Existing'], 1, [
+                $service->completePayment(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1, 'name' => 'Buyer Existing'], 1, [
                     'payment_method' => 'gopay',
                 ]);
             }, 'transaction_status');
@@ -344,7 +344,7 @@ class OfflineBookingPaymentTest extends TestCase
         );
 
         $this->expectException(ValidationException::class, static function () use ($service): void {
-            $service->completePayment(['id' => 1, 'role' => 'buyer', 'name' => 'Buyer Existing'], 1, [
+            $service->completePayment(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1, 'name' => 'Buyer Existing'], 1, [
                 'payment_method' => 'gopay',
             ]);
         }, 'transaction_status');
@@ -418,7 +418,7 @@ class OfflineBookingPaymentTest extends TestCase
             'transaction_id' => 'MID-RECOVERED',
         ]];
 
-        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
         $this->assertSame('dp_paid', $result['transaction_status']);
         $this->assertSame([['check', 'ORDER-TRX-RECOVERED']], $provider->calls);
@@ -438,7 +438,7 @@ class OfflineBookingPaymentTest extends TestCase
         $completedPdo->exec('DELETE FROM transaction_payment_logs WHERE transaction_id = 1');
         $completedProvider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => 'pending']];
 
-        $completedResult = $completedService->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $completedResult = $completedService->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
         $this->assertSame('pending_payment', $completedResult['transaction_status']);
         $this->assertSame([['check', 'ORDER-TRX-049']], $completedProvider->calls);
@@ -455,7 +455,7 @@ class OfflineBookingPaymentTest extends TestCase
             // Re-entering here models a second request arriving while that call is
             // in flight, without sleeps or timing-sensitive threads.
             $provider->statusHook = null;
-            $secondResult = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $secondResult = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
             return [
                 'order_id' => $providerOrderId,
@@ -464,7 +464,7 @@ class OfflineBookingPaymentTest extends TestCase
             ];
         };
 
-        $firstResult = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $firstResult = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
         $this->assertSame('pending_payment', $firstResult['transaction_status']);
         $this->assertSame('pending_payment', $secondResult['transaction_status'] ?? null);
@@ -507,7 +507,7 @@ class OfflineBookingPaymentTest extends TestCase
             };
 
             $this->expectException(HttpException::class, static function () use ($service): void {
-                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
             });
 
             $this->assertSame('pending_payment', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
@@ -536,7 +536,7 @@ class OfflineBookingPaymentTest extends TestCase
             };
 
             $this->expectException(ValidationException::class, static function () use ($service): void {
-                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
             });
 
             $this->assertSame('pending_payment', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
@@ -563,7 +563,7 @@ class OfflineBookingPaymentTest extends TestCase
         ]];
         $logCountBefore = (int) $pdo->query('SELECT COUNT(*) FROM transaction_payment_logs')->fetchColumn();
 
-        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
         $this->assertSame('pending_payment', $result['transaction_status']);
         $this->assertSame('pending_payment', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
@@ -597,7 +597,7 @@ class OfflineBookingPaymentTest extends TestCase
                 ]);
             });
 
-            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
             $this->assertSame('pending_payment', $result['transaction_status']);
             $this->assertSame([], $provider->calls);
@@ -625,7 +625,7 @@ class OfflineBookingPaymentTest extends TestCase
             $insert->execute(['created_at' => date('Y-m-d H:i:s')]);
         });
 
-        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
         $this->assertSame('pending_payment', $result['transaction_status']);
         $this->assertSame([['check', 'ORDER-TRX-049']], $provider->calls);
@@ -653,7 +653,7 @@ class OfflineBookingPaymentTest extends TestCase
         $pdo->beforeBeginTransaction(3, static function () use ($service): void {
             // The first expire response is journaled, then a newer sync settles
             // the order before the old response enters processProviderStatus().
-            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         });
 
         $result = $service->expirePendingTransactions();
@@ -778,7 +778,7 @@ class OfflineBookingPaymentTest extends TestCase
     private function endUnpaidTransaction(TransactionService $service, string $path, string $providerStatus): void
     {
         if ($path === 'sync') {
-            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
             return;
         }
@@ -973,7 +973,7 @@ class OfflineBookingPaymentTest extends TestCase
 
         $thrown = null;
         try {
-            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         } catch (\Throwable $exception) {
             $thrown = $exception;
         }
@@ -1143,7 +1143,7 @@ class OfflineBookingPaymentTest extends TestCase
             WHERE transaction_id = 1 AND operation_type = 'legacy_session'");
         $stmt->execute(['lease_expires_at' => date('Y-m-d H:i:s', time() + 300)]);
 
-        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
         $this->assertSame('pending_payment', $result['transaction_status']);
         $this->assertSame([], $provider->calls);
@@ -1170,7 +1170,7 @@ class OfflineBookingPaymentTest extends TestCase
             ]);
             $provider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => 'expire']];
 
-            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
             $this->assertSame('pending_payment', $result['transaction_status']);
             $this->assertSame([], $provider->calls);
@@ -1206,7 +1206,7 @@ class OfflineBookingPaymentTest extends TestCase
             $provider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => 'expire']];
             $provider->statusesByOrder['ORDER-TRX-NEWER'] = [['transaction_status' => 'pending']];
 
-            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
             $this->assertSame('pending_payment', $result['transaction_status']);
             $this->assertSame([['check', 'ORDER-TRX-NEWER']], $provider->calls);
@@ -1232,7 +1232,7 @@ class OfflineBookingPaymentTest extends TestCase
             $fenceBefore = (int) $pdo->query("SELECT fence FROM transaction_payment_operations
                 WHERE operation_type = 'initial_session'")->fetchColumn();
 
-            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
             $this->assertSame('pending_payment', $result['transaction_status']);
             $this->assertSame([], $provider->calls);
@@ -1259,7 +1259,7 @@ class OfflineBookingPaymentTest extends TestCase
             WHERE transaction_id = 1 AND operation_type = 'legacy_session'");
         $provider->statusesByOrder['ORDER-TRX-049'] = [['transaction_status' => 'challenge']];
 
-        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $result = $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
 
         $this->assertSame('pending_payment', $result['transaction_status']);
         $this->assertSame([['check', 'ORDER-TRX-049']], $provider->calls);
@@ -1277,7 +1277,7 @@ class OfflineBookingPaymentTest extends TestCase
         $failedProvider->statusesByOrder['ORDER-TRX-049'] = [];
 
         $this->expectException(\RuntimeException::class, static function () use ($failedService): void {
-            $failedService->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+            $failedService->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         });
 
         $this->assertSame('pending_payment', $failedPdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
@@ -1915,7 +1915,7 @@ class OfflineBookingPaymentTest extends TestCase
                 $provider->statusesByOrder['ORDER-TRX-049'] = [$providerPayload];
                 $service->handleProviderCallback($providerPayload);
             } else {
-                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
             }
 
             $this->assertSame('pending_payment', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
@@ -1949,7 +1949,7 @@ class OfflineBookingPaymentTest extends TestCase
                 $provider->statusesByOrder['ORDER-TRX-049'] = [$providerPayload];
                 $service->handleProviderCallback($callbackPayload);
             } else {
-                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+                $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
             }
 
             $this->assertSame('pending_payment', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
@@ -1966,7 +1966,7 @@ class OfflineBookingPaymentTest extends TestCase
             WHERE transaction_id = 1 AND operation_type = 'legacy_session'");
         $pdo->exec("UPDATE transaction_payment_logs SET gross_amount = 200000000
             WHERE transaction_id = 1 AND provider_order_id = 'ORDER-TRX-049'");
-        $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer'], 1);
+        $service->syncPaymentStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1);
         $this->assertSame('pending_payment', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
         $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
     }
@@ -2542,7 +2542,7 @@ class OfflineBookingPaymentTest extends TestCase
 
     private function createInitialProviderTransaction(TransactionService $service): array
     {
-        return $service->create(['id' => 1, 'role' => 'buyer', 'name' => 'Buyer Existing'], [
+        return $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1, 'name' => 'Buyer Existing'], [
             'car_id' => 10,
             'payment_type' => 'dp',
             'payment_method' => 'gopay',

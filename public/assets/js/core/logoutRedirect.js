@@ -1,13 +1,15 @@
 import { appStore } from "../state/store.js";
 import { authStore } from "../state/authStore.js";
 import { buyerDesignShowroomSlug } from "../utils/buyerDesignShowroom.js";
+import { buyerSessionShowroomSlug } from "../utils/buyerSessionShowroom.js";
 
 /**
  * Where logout lands, per role.
  *
- * - Buyer: that showroom's buyer login, carlynk.id/{slug}/login (asked for on
- *   2026-12-18). The showroom is the one viewed last on this device; the
- *   account's own showroom is only the fallback (see buyerDesignShowroom.js).
+ * - Buyer: the buyer login of the showroom the buyer is logged in to,
+ *   carlynk.id/{slug}/login (asked for on 2026-12-18; buyer accounts are
+ *   bound per showroom, see utils/buyerSessionShowroom.js). Without it, the
+ *   showroom viewed last on this device, then the account's own showroom.
  * - Showroom owner and staff: the showroom login, which on the showroom host
  *   stays at showroom.carlynk.id/login/seller ("/" there is not a showroom
  *   page, so the host guard used to send it on to carlynk.id/).
@@ -19,7 +21,8 @@ import { buyerDesignShowroomSlug } from "../utils/buyerDesignShowroom.js";
  */
 export function logoutRedirectPath(role = authStore.role()) {
   if (role === "buyer") {
-    const slug = buyerDesignShowroomSlug(authStore.user());
+    const user = authStore.sessionUser();
+    const slug = buyerSessionShowroomSlug(user) || buyerDesignShowroomSlug(user);
     return slug ? `/${encodeURIComponent(slug)}/login` : "/";
   }
 

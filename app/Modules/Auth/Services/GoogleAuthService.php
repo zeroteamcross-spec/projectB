@@ -319,7 +319,10 @@ class GoogleAuthService
             }
 
             if (($session['completion_cookie'] ?? '') === '' && $this->canAuthenticate($user)) {
-                $rememberToken = $this->issueRememberToken((int) $user['id']);
+                $rememberToken = $this->issueRememberToken(
+                    (int) $user['id'],
+                    $this->buyerSessionShowroomId($user, ! empty($session['showroom_id']) ? (int) $session['showroom_id'] : null)
+                );
             }
 
             $this->pdo->commit();
@@ -419,7 +422,10 @@ class GoogleAuthService
                 ? $statePayload['next']
                 : $this->homeForRole($role),
             'completion_cookie' => null,
-            'remember_token' => $this->issueRememberToken((int) $user['id']),
+            'remember_token' => $this->issueRememberToken(
+                (int) $user['id'],
+                $this->buyerSessionShowroomId($user, isset($statePayload['showroom_id']) ? (int) $statePayload['showroom_id'] : null)
+            ),
         ];
     }
 
@@ -1016,7 +1022,28 @@ class GoogleAuthService
         }
     }
 
-    private function issueRememberToken(int $userId): array
+    /**
+     * Showroom sesi pembeli (App\Modules\Auth\Support\BuyerSessionShowroom):
+     * showroom yang dibuka saat login, atau showroom akunnya bila tidak ada.
+     * null untuk peran lain.
+     */
+    private function buyerSessionShowroomId(array $user, ?int $openedShowroomId): ?int
+    {
+        if (($user['role'] ?? null) !== 'buyer') {
+            return null;
+        }
+
+        if ($openedShowroomId !== null && $openedShowroomId > 0) {
+            return $openedShowroomId;
+        }
+
+        $homeShowroomId = (int) ($user['home_showroom_id'] ?? 0);
+
+        return $homeShowroomId > 0 ? $homeShowroomId : null;
+    }
+
+    /** @param ?int $showroomId showroom sesi pembeli; null untuk peran lain. */
+    private function issueRememberToken(int $userId, ?int $showroomId = null): array
     {
         $selector = bin2hex(random_bytes(6));
         // Sama seperti AuthService::issueRememberToken() -- validator acak
@@ -1025,7 +1052,7 @@ class GoogleAuthService
         $validator = bin2hex(random_bytes(32));
         $expiresAt = $this->rememberTokenExpiresAt();
 
-        $this->tokens->create($userId, $selector, hash('sha256', $validator), $expiresAt);
+        $this->tokens->create($userId, $selector, hash('sha256', $validator), $expiresAt, $showroomId);
 
         return [
             'value' => $selector . ':' . $validator,
