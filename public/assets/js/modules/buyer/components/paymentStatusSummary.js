@@ -36,7 +36,7 @@ export function PaymentStatusSummary({ transaction } = {}) {
   grid.append(
     row("Tipe pembayaran", transaction?.payment_type === "dp" ? "DP" : "Full"),
     row("Harga mobil", formatCurrency(transaction?.car_price)),
-    row("Nominal utama", formatCurrency(primaryAmount(transaction))),
+    row("Nominal Booking", formatCurrency(primaryAmount(transaction))),
     row("DP", transaction?.dp_amount ? formatCurrency(transaction.dp_amount) : "-"),
     row("Sisa pembayaran", transaction?.remaining_amount ? formatCurrency(transaction.remaining_amount) : "-")
   );
