@@ -923,6 +923,8 @@ function historyRow(entry) {
 
   if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.va_number) {
     body.append(textNode("p", "", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
+  } else if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.bill_key) {
+    body.append(textNode("p", "", `Mandiri kode ${entry.midtrans_payment_data.biller_code || "-"} / ${entry.midtrans_payment_data.bill_key}`));
   }
 
   if (entry.status === "rejected" && entry.rejected_reason) {

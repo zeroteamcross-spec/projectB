@@ -70,7 +70,7 @@ function primaryAmount(transaction) {
 
 function statusCopy(status) {
   return {
-    pending_payment: "Pembayaran belum selesai. Buka link pembayaran atau ikuti instruksi VA, lalu refresh status setelah membayar.",
+    pending_payment: "Pembayaran belum selesai. Ikuti instruksi pembayaran di atas; status diperiksa otomatis setelah Anda membayar.",
     dp_paid: "Pembayaran sudah diterima dan transaksi ini dianggap selesai.",
     paid: "Pembayaran sudah diterima dan transaksi ini dianggap selesai.",
     expired: "Sesi pembayaran sudah kedaluwarsa. Buat transaksi baru atau hubungi operasional.",

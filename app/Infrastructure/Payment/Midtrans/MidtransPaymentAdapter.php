@@ -155,7 +155,20 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
 
     private function applyPaymentMethod(array &$payload, string $paymentMethod): void
     {
-        if (in_array($paymentMethod, ['bca_va', 'bni_va', 'bri_va', 'mandiri_va'], true)) {
+        // Untuk "bank" => "mandiri" Midtrans membuat VA Permata. Mandiri Bill
+        // Payment (echannel) memberi kode perusahaan (biller_code) dan kode
+        // pembayaran (bill_key); paymentData() menyimpan keduanya.
+        if ($paymentMethod === 'mandiri_va') {
+            $payload['payment_type'] = 'echannel';
+            // bill_info1 paling panjang 10 huruf, bill_info2 30 huruf.
+            $payload['echannel'] = [
+                'bill_info1' => 'Pembayaran',
+                'bill_info2' => 'Booking Fee mobil',
+            ];
+            return;
+        }
+
+        if (in_array($paymentMethod, ['bca_va', 'bni_va', 'bri_va'], true)) {
             $payload['payment_type'] = 'bank_transfer';
             $payload['bank_transfer'] = [
                 'bank' => explode('_', $paymentMethod)[0],
@@ -255,6 +268,11 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
         if (isset($responsePayload['permata_va_number'])) {
             $data['bank'] = 'permata';
             $data['va_number'] = $responsePayload['permata_va_number'];
+        }
+
+        // Mandiri Bill Payment: kode perusahaan + kode pembayaran, tanpa nomor VA.
+        if ($data['bank'] === null && is_string($data['bill_key']) && trim($data['bill_key']) !== '') {
+            $data['bank'] = 'mandiri';
         }
 
         foreach (($responsePayload['actions'] ?? []) as $action) {

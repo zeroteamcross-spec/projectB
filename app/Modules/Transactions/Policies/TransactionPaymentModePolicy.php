@@ -10,7 +10,12 @@ final class TransactionPaymentModePolicy
 {
     private const MODES = ['manual', 'midtrans', 'both'];
 
-    private const PAYMENT_METHODS = ['bca_va', 'gopay', 'qris', 'manual_transfer'];
+    /**
+     * Metode untuk booking baru, sama dengan pembayaran showroom: Virtual
+     * Account BCA, BNI, BRI, Mandiri, QRIS, dan transfer manual. GoPay tidak
+     * lagi ditawarkan (2026-12-18); transaksi GoPay lama tetap tampil.
+     */
+    public const PAYMENT_METHODS = ['bca_va', 'bni_va', 'bri_va', 'mandiri_va', 'qris', 'manual_transfer'];
 
     public static function normalizeMode($value): string
     {
@@ -40,6 +45,12 @@ final class TransactionPaymentModePolicy
         $mode = self::normalizeMode($mode);
         if (self::allows($mode, $paymentMethod)) {
             return;
+        }
+
+        if (! in_array($paymentMethod, self::PAYMENT_METHODS, true)) {
+            throw new ValidationException([
+                'payment_method' => 'Metode pembayaran ini tidak tersedia. Pilih Virtual Account, QRIS, atau transfer manual.',
+            ]);
         }
 
         throw new ValidationException([

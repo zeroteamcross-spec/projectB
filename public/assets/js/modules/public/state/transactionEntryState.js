@@ -5,9 +5,10 @@ const BASE = "runtime.transactionEntry";
 const DEFAULT_FORM = {
   payment_type: "dp",
   dp_amount: "",
-  // Transfer manual adalah pilihan awal pada mode "both"; setPaymentMode
-  // menggantinya ke BCA Virtual Account jika Master Pembayaran hanya otomatis.
-  payment_method: "manual_transfer",
+  // Sama seperti pembayaran showroom: Virtual Account & QRIS lebih dulu pada
+  // mode "both"; setPaymentMode menggantinya ke transfer manual jika Master
+  // Pembayaran hanya manual.
+  payment_method: "bca_va",
 };
 
 export const transactionEntryState = {

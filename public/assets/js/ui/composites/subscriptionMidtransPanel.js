@@ -81,6 +81,16 @@ export function subscriptionPollDelay(elapsedMs) {
  * yang sama, `charge(method)` membuat VA/QRIS-nya, `reload()` membaca ulang
  * datanya, dan `totalLabel(data)` teks baris total. Tanpa ketiganya panel
  * memakai jalur paket showroom seperti biasa.
+ *
+ * `purpose` "booking" untuk Booking Fee pembeli (checkout dan halaman
+ * status pembayaran): data transaksi dibentuk ke kolom subscription_* oleh
+ * modules/transactions/bookingPaymentView.js. Booking tidak bisa ganti
+ * metode setelah dibuat, jadi `allowMethodChange: false`; `processLabel`
+ * mengganti "Proses transaksi", `vaMinutes`/`qrisMinutes` batas waktunya,
+ * dan `showStatusCheck: false` menyembunyikan "Cek status" di checkout.
+ *
+ * Mandiri dibayar dengan kode perusahaan + kode pembayaran (Mandiri Bill
+ * Payment, data `bill_key`/`biller_code`), bukan nomor VA.
  */
 export function SubscriptionMidtransPanel({
   getShowroom,
@@ -91,6 +101,11 @@ export function SubscriptionMidtransPanel({
   charge = null,
   reload = null,
   totalLabel = null,
+  processLabel = "Proses transaksi",
+  vaMinutes = 0,
+  qrisMinutes = QRIS_MINUTES,
+  allowMethodChange = true,
+  showStatusCheck = true,
 } = {}) {
   ensureStyle();
 
@@ -139,11 +154,28 @@ export function SubscriptionMidtransPanel({
       return;
     }
 
+    // Booking yang sudah dibuat: tidak ada daftar metode lagi; yang
+    // kedaluwarsa tidak bisa dibuat ulang di sini.
+    if (!allowMethodChange && showroom?.subscription_midtrans_order_id) {
+      pickedMethod = null;
+      if (vaState === "expired") {
+        root.append(expiredCard(showroom));
+      }
+      return;
+    }
+
     root.append(pickedMethod ? methodDetailCard(showroom, vaState, pickedMethod) : methodChooserCard(showroom, vaState));
   }
 
   /** Teks hasil pembayaran: add-on, pendaftaran, perpanjangan, atau paket biasa. */
   function outcome(showroom) {
+    if (purpose === "booking") {
+      return {
+        short: "booking langsung terkonfirmasi",
+        title: "Booking terkonfirmasi",
+        text: "Begitu pembayaran masuk, halaman ini berubah dan mobil dipesan untuk Anda.",
+      };
+    }
     if (purpose === "addon") {
       return {
         short: "add-on langsung aktif",
@@ -357,14 +389,22 @@ export function SubscriptionMidtransPanel({
     head.append(methodLogo(method), headText);
 
     const result = outcome(showroom);
+    const clickStep = `Klik ${processLabel}`;
+    const vaValidity = vaMinutes > 0 ? ` dan berlaku ${vaMinutes} menit` : "";
     const steps = isQris
       ? [
-        ["Klik Proses transaksi", `Kode QRIS muncul di halaman ini dan berlaku ${QRIS_MINUTES} menit.`],
+        [clickStep, `Kode QRIS muncul di halaman ini dan berlaku ${qrisMinutes} menit.`],
         ["Scan dan bayar", "Scan kode QR dengan aplikasi e-wallet atau m-banking, sesuai total tagihan."],
         [result.title, result.text],
       ]
+      : method === "mandiri"
+      ? [
+        [clickStep, `Kode perusahaan dan kode pembayaran Mandiri muncul di halaman ini${vaValidity}. Catat atau salin kodenya.`],
+        ["Bayar lewat Mandiri", "Lewat Livin' by Mandiri atau ATM Mandiri: pilih menu bayar (Multi Payment), lalu masukkan kode perusahaan dan kode pembayaran, sesuai total tagihan."],
+        [result.title, result.text],
+      ]
       : [
-        ["Klik Proses transaksi", `Nomor VA ${bankLabel} muncul di halaman ini. Catat atau salin nomornya.`],
+        [clickStep, `Nomor VA ${bankLabel} muncul di halaman ini${vaValidity}. Catat atau salin nomornya.`],
         [`Bayar lewat ${bankLabel}`, `Lewat m-banking, internet banking, atau ATM ${bankLabel}, sesuai total tagihan.`],
         [result.title, result.text],
       ];
@@ -389,7 +429,7 @@ export function SubscriptionMidtransPanel({
     appendError(card);
 
     const submit = Button({
-      label: isCharging ? "Memproses..." : "Proses transaksi",
+      label: isCharging ? "Memproses..." : processLabel,
       variant: "primary",
       disabled: isCharging,
       onClick: () => createCharge(method),
@@ -397,6 +437,10 @@ export function SubscriptionMidtransPanel({
     submit.id = "sub_midtrans_create_button";
     submit.classList.add("pbva-submit");
     card.append(submit);
+
+    if (!showStatusCheck) {
+      return card;
+    }
 
     const check = document.createElement("button");
     check.type = "button";
@@ -445,13 +489,17 @@ export function SubscriptionMidtransPanel({
     const missing = () => {
       const text = document.createElement("p");
       text.className = "pbva-qr-missing";
-      text.textContent = "Kode QR tidak bisa ditampilkan. Pilih \"Ganti metode pembayaran\" di bawah untuk membuat kode QRIS baru.";
+      text.textContent = allowMethodChange
+        ? "Kode QR tidak bisa ditampilkan. Pilih \"Ganti metode pembayaran\" di bawah untuk membuat kode QRIS baru."
+        : "Kode QR tidak bisa ditampilkan. Muat ulang halaman ini untuk mencoba lagi.";
       qr.replaceChildren(text);
     };
     if (/^https:\/\//i.test(qrUrl)) {
       const image = document.createElement("img");
       image.src = qrUrl;
-      image.alt = purpose === "addon" ? "Kode QRIS untuk membayar add-on" : "Kode QRIS untuk membayar paket";
+      image.alt = purpose === "booking"
+        ? "Kode QRIS untuk membayar Booking Fee"
+        : purpose === "addon" ? "Kode QRIS untuk membayar add-on" : "Kode QRIS untuk membayar paket";
       image.addEventListener("error", missing, { once: true });
       qr.append(image);
     } else {
@@ -473,8 +521,11 @@ export function SubscriptionMidtransPanel({
 
     const note = document.createElement("p");
     note.className = "text-xs leading-6 text-gray-600";
-    note.textContent = `Scan kode QR di atas dengan aplikasi e-wallet atau m-banking yang mendukung QRIS, lalu bayar tepat sesuai total bayar. Kode ini berlaku ${QRIS_MINUTES} menit.`;
-    card.append(note, watchStatus(showroom), changeMethodLink());
+    note.textContent = `Scan kode QR di atas dengan aplikasi e-wallet atau m-banking yang mendukung QRIS, lalu bayar tepat sesuai total bayar. Kode ini berlaku ${qrisMinutes} menit.`;
+    card.append(note, watchStatus(showroom));
+    if (allowMethodChange) {
+      card.append(changeMethodLink());
+    }
     return card;
   }
 
@@ -491,7 +542,9 @@ export function SubscriptionMidtransPanel({
     const headText = document.createElement("p");
     headText.className = "pbva-head-text";
     const renewal = showroom.subscription_payment_status === "paid" && Boolean(showroom.subscription_is_due);
-    headText.textContent = purpose === "addon"
+    headText.textContent = purpose === "booking"
+      ? "Menunggu pembayaran Anda. Mobil dipesan untuk Anda setelah pembayaran diterima."
+      : purpose === "addon"
       ? "Menunggu pembayaran Anda. Add-on aktif setelah pembayaran diterima."
       : renewal
       ? "Menunggu pembayaran Anda. Masa aktif diperpanjang setelah pembayaran diterima."
@@ -546,13 +599,20 @@ export function SubscriptionMidtransPanel({
     const paymentData = showroom.subscription_midtrans_payment_data || {};
     const bankLabel = String(paymentData.bank || "").toUpperCase();
     const vaNumber = paymentData.va_number || "-";
+    const billKey = String(paymentData.bill_key || "").trim();
 
     const rows = document.createElement("div");
     rows.className = "grid gap-2";
-    rows.append(
-      row("Bank", bankLabel || "-"),
-      copyableRow("Nomor Virtual Account", vaNumber),
-    );
+    rows.append(row("Bank", bankLabel || "-"));
+    if (billKey) {
+      // Mandiri Bill Payment: kode perusahaan + kode pembayaran.
+      rows.append(
+        row("Kode perusahaan", String(paymentData.biller_code || "-"), "sub_midtrans_biller_code_value"),
+        copyableRow("Kode pembayaran", billKey),
+      );
+    } else {
+      rows.append(copyableRow("Nomor Virtual Account", vaNumber));
+    }
     const amount = waitingAmount(showroom);
     if (amount > 0) {
       rows.append(row("Total bayar", formatCurrency(amount), "sub_midtrans_amount_value"));
@@ -564,9 +624,35 @@ export function SubscriptionMidtransPanel({
 
     const note = document.createElement("p");
     note.className = "text-xs leading-6 text-gray-600";
-    note.textContent = "Transfer tepat sesuai total bayar ke nomor Virtual Account di atas lewat ATM, m-banking, atau internet banking.";
-    card.append(note, watchStatus(showroom), changeMethodLink());
+    note.textContent = billKey
+      ? "Bayar lewat Livin' by Mandiri atau ATM Mandiri: pilih menu bayar (Multi Payment), masukkan kode perusahaan lalu kode pembayaran di atas, dan bayar tepat sesuai total bayar."
+      : "Transfer tepat sesuai total bayar ke nomor Virtual Account di atas lewat ATM, m-banking, atau internet banking.";
+    card.append(note, watchStatus(showroom));
+    if (allowMethodChange) {
+      card.append(changeMethodLink());
+    }
 
+    return card;
+  }
+
+  /** Booking yang waktu bayarnya habis: tidak bisa dibuat ulang di sini. */
+  function expiredCard(showroom) {
+    const card = document.createElement("div");
+    card.id = "sub_midtrans_expired_card";
+    card.className = "pbva-card";
+    const head = document.createElement("div");
+    head.className = "pbva-head";
+    const badge = document.createElement("span");
+    badge.className = "pbva-badge";
+    badge.textContent = "Waktu bayar habis";
+    const text = document.createElement("p");
+    text.id = "sub_midtrans_expired_note";
+    text.className = "pbva-head-text";
+    const previous = subscriptionMidtransMethod(showroom);
+    const when = showroom?.subscription_midtrans_expires_at ? ` pada ${formatDateTime(showroom.subscription_midtrans_expires_at)}` : "";
+    text.textContent = `${previous.kind === "qris" ? "Kode QRIS" : previous.label} sudah kedaluwarsa${when} dan belum dibayar. Booking ini dibatalkan otomatis; buat booking baru dari halaman mobil bila masih berminat.`;
+    head.append(badge, text);
+    card.append(head);
     return card;
   }
 

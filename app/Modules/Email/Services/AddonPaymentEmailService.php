@@ -73,8 +73,7 @@ class AddonPaymentEmailService
 
             $data = MidtransChargeData::decode($payment['midtrans_payment_data'] ?? null);
             $rows = $this->rows($payment);
-            $rows['Bank'] = strtoupper(trim((string) ($data['bank'] ?? ''))) ?: '-';
-            $rows['Nomor Virtual Account'] = trim((string) ($data['va_number'] ?? '')) ?: 'lihat di halaman Langganan';
+            $rows += MidtransChargeData::instructionRows($data, 'lihat di halaman Langganan');
             $rows['Bayar sebelum'] = EmailLayout::dateTime($payment['midtrans_expires_at'] ?? null);
 
             $this->sendToOwner($payment, sprintf('Nomor Virtual Account untuk %s', $this->name($payment)), [

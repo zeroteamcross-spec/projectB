@@ -1,28 +1,33 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { PaymentMethodSwitch } from "../../../ui/composites/paymentMethodSwitch.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { paymentMethodOptionsForMode } from "../../transactions/paymentMethodSupport.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
 
 const STYLE_ID = "pb-public-mobile-checkout-style";
 
+/** Keterangan Transfer Manual untuk pembeli: rekeningnya milik showroom. */
+const MANUAL_DESCRIPTION = "Transfer ke rekening showroom, lalu unggah bukti transfer untuk dikonfirmasi showroom.";
+
 /**
- * Halaman Booking versi HP (desain "Checkout"): kartu showroom + mobil,
- * Booking Fee, pilihan metode pembayaran, dan bar bawah Total + tombol.
- * Hanya tampilan; kirim form, pilihan metode, dan login tamu memakai
- * fungsi yang sama dengan tata letak lama. Desktop tetap tata letak lama.
+ * Halaman Booking versi HP (desain "Checkout"): kartu showroom + mobil dan
+ * Booking Fee, lalu pembayaran dengan desain yang sama seperti pembayaran
+ * showroom: kartu metode + "Ganti Metode Pembayaran" (PaymentMethodSwitch),
+ * daftar Virtual Account & QRIS (`midtransPanel`, SubscriptionMidtransPanel
+ * "booking" milik halaman), atau langkah Transfer Manual. Tamu melihat bar
+ * bawah "Login dengan Google". Desktop tetap tata letak lama.
  */
 export function PublicMobileCheckout({
   car,
   banner = null,
-  form = {},
+  method = "midtrans",
   paymentMode = "both",
-  banks = [],
+  midtransPanel = null,
   isGuest = false,
   isSubmitting = false,
   error = "",
   onBack = null,
-  onChange = null,
-  onSubmit = null,
+  onSwitchMethod = null,
+  onSubmitManual = null,
   onGuestLogin = null,
 } = {}) {
   ensureStyles();
@@ -45,7 +50,7 @@ export function PublicMobileCheckout({
   title.textContent = "Checkout";
   header.append(back, title);
 
-  const node = document.createElement("form");
+  const node = document.createElement("div");
   node.id = "pcko_form";
   node.className = "pcko-body";
   if (banner) {
@@ -55,37 +60,92 @@ export function PublicMobileCheckout({
   const orderCard = document.createElement("section");
   orderCard.className = "pcko-card";
   orderCard.append(showroomRow(car), carRow(car), feeRow(fee));
-  if (!isGuest) {
-    orderCard.append(paymentBlock(form.payment_method ?? defaultPaymentMethod(paymentMode), paymentMode, banks, onChange));
+  if (isGuest) {
+    orderCard.append(totalRow(fee));
   }
-  orderCard.append(totalRow(fee));
   node.append(orderCard);
+
+  // Booking Fee belum ditetapkan: catatan di kartu sudah menjelaskannya.
+  if (!isGuest && fee > 0) {
+    const pay = document.createElement("section");
+    pay.id = "pcko_payment_section";
+    pay.className = "pcko-pay-section";
+    pay.setAttribute("aria-label", "Pembayaran Booking Fee");
+    pay.append(PaymentMethodSwitch({
+      idPrefix: "pcko",
+      method,
+      paymentMode,
+      descriptions: { midtrans: "", manual: MANUAL_DESCRIPTION },
+      onSwitch: (next) => onSwitchMethod?.(next),
+    }));
+    if (method === "manual") {
+      pay.append(manualCard({ fee, isSubmitting, error, onSubmit: onSubmitManual }));
+    } else if (midtransPanel) {
+      pay.append(midtransPanel);
+    }
+    node.append(pay);
+  }
+
+  if (isGuest) {
+    node.append(bottomBar({ fee, onGuestLogin }));
+  }
+
+  root.append(header, node);
+  return root;
+}
+
+/** Transfer Manual: langkahnya, lalu "Booking Sekarang". */
+function manualCard({ fee, isSubmitting, error, onSubmit }) {
+  const card = document.createElement("div");
+  card.id = "pcko_manual_card";
+  card.className = "pcko-manual";
+
+  const title = document.createElement("h3");
+  title.className = "pcko-manual__title";
+  title.textContent = "Transfer ke rekening showroom";
+  const sub = document.createElement("p");
+  sub.className = "pcko-manual__sub";
+  sub.textContent = `Total Booking Fee ${rupiah(fee)}. Showroom memeriksa transfer Anda lalu mengonfirmasi booking.`;
+
+  const steps = [
+    ["Klik Booking Sekarang", "Mobil dipesan untuk Anda dan rekening showroom muncul di halaman berikutnya."],
+    ["Transfer dan unggah bukti", "Transfer tepat sesuai Booking Fee dalam 24 jam, lalu unggah bukti transfernya."],
+    ["Showroom mengonfirmasi", "Showroom memeriksa mutasi rekening lalu mengonfirmasi pembayaran Anda."],
+  ];
+  const list = document.createElement("ol");
+  list.className = "pcko-steps";
+  steps.forEach(([stepTitle, stepText], index) => {
+    const item = document.createElement("li");
+    const number = document.createElement("span");
+    number.className = "pcko-steps__no";
+    number.textContent = String(index + 1);
+    const copy = document.createElement("div");
+    const strong = document.createElement("b");
+    strong.textContent = stepTitle;
+    const text = document.createElement("p");
+    text.textContent = stepText;
+    copy.append(strong, text);
+    item.append(number, copy);
+    list.append(item);
+  });
+  card.append(title, sub, list);
 
   if (error) {
     const message = document.createElement("p");
     message.className = "pcko-error";
     message.textContent = error;
-    node.append(message);
+    card.append(message);
   }
 
-  node.append(bottomBar({ fee, isGuest, isSubmitting, onGuestLogin }));
-
-  node.addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (isGuest) {
-      return;
-    }
-    const data = Object.fromEntries(new FormData(node));
-    // Sama seperti TransactionEntryForm: server memakai cars.dp_amount.
-    onSubmit?.({
-      payment_type: "dp",
-      dp_amount: String(fee || 0),
-      payment_method: data.payment_method,
-    });
-  });
-
-  root.append(header, node);
-  return root;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "pubtrx_submit_button";
+  button.className = "pcko-manual__button";
+  button.textContent = isSubmitting ? "Memproses..." : "Booking Sekarang";
+  button.disabled = Boolean(isSubmitting);
+  button.addEventListener("click", () => onSubmit?.());
+  card.append(button);
+  return card;
 }
 
 function showroomRow(car) {
@@ -155,58 +215,6 @@ function feeRow(fee) {
   return row;
 }
 
-function paymentBlock(current, paymentMode, banks, onChange) {
-  const wrap = document.createElement("fieldset");
-  wrap.className = "pcko-pay";
-  const legend = document.createElement("legend");
-  legend.textContent = "Metode Pembayaran";
-  wrap.append(legend);
-
-  paymentMethodOptionsForMode(paymentMode).forEach((option) => {
-    const selected = option.value === current;
-    const card = document.createElement("label");
-    card.className = "pcko-option";
-    card.dataset.selected = String(selected);
-
-    const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "payment_method";
-    input.value = option.value;
-    input.checked = selected;
-    input.className = "pcko-option__input";
-    input.addEventListener("change", () => onChange?.({ payment_method: option.value }));
-
-    const check = document.createElement("span");
-    check.className = "pcko-option__check";
-    check.setAttribute("aria-hidden", "true");
-    const tick = document.createElement("i");
-    tick.className = "fa-solid fa-check";
-    check.append(tick);
-
-    const head = document.createElement("span");
-    head.className = "pcko-option__head";
-    const bank = option.value === "bca_va" ? findBcaIcon(banks) : "";
-    if (bank) {
-      const logo = document.createElement("img");
-      logo.src = bank;
-      logo.alt = "";
-      logo.className = "pcko-option__logo";
-      head.append(logo);
-    }
-    const name = document.createElement("strong");
-    name.textContent = option.label;
-    head.append(name);
-
-    const desc = document.createElement("span");
-    desc.className = "pcko-option__desc";
-    desc.textContent = option.description;
-
-    card.append(input, check, head, desc);
-    wrap.append(card);
-  });
-  return wrap;
-}
-
 function totalRow(fee) {
   const row = document.createElement("div");
   row.className = "pcko-row pcko-row--total";
@@ -218,7 +226,7 @@ function totalRow(fee) {
   return row;
 }
 
-function bottomBar({ fee, isGuest, isSubmitting, onGuestLogin }) {
+function bottomBar({ fee, onGuestLogin }) {
   const bar = document.createElement("div");
   bar.id = "pcko_action_bar";
   bar.className = "pcko-bar";
@@ -233,34 +241,13 @@ function bottomBar({ fee, isGuest, isSubmitting, onGuestLogin }) {
 
   const button = document.createElement("button");
   button.className = "pcko-bar__button";
-  if (isGuest) {
-    button.type = "button";
-    button.id = "pcko_guest_login_button";
-    button.textContent = "Login dengan Google";
-    button.addEventListener("click", () => onGuestLogin?.());
-  } else {
-    button.type = "submit";
-    button.id = "pubtrx_submit_button";
-    button.textContent = isSubmitting ? "Memproses..." : "Booking Sekarang";
-    button.disabled = Boolean(isSubmitting);
-  }
+  button.type = "button";
+  button.id = "pcko_guest_login_button";
+  button.textContent = "Login dengan Google";
+  button.addEventListener("click", () => onGuestLogin?.());
 
   bar.append(total, button);
   return bar;
-}
-
-function findBcaIcon(banks = []) {
-  const bank = banks.find((item) => {
-    const name = String(item?.bank_name ?? item?.name ?? "").trim().toLowerCase();
-    const slug = String(item?.slug ?? "").trim().toLowerCase();
-    const code = String(item?.bank_code ?? item?.code ?? "").trim();
-    return (item?.status ?? "active") === "active" && (name === "bca" || slug === "bca" || code === "014");
-  });
-  return String(bank?.icon_path ?? bank?.icon_url ?? "").trim();
-}
-
-function defaultPaymentMethod(paymentMode) {
-  return paymentMode === "midtrans" ? "bca_va" : "manual_transfer";
 }
 
 function carName(car) {
@@ -287,6 +274,7 @@ function ensureStyles() {
     body:has(.pcko) #byr_mobile_footer_nav { display: none !important; }
     body:has(.pcko) { background: #f3f3f3; }
     .pcko { min-height: 100vh; background: #f3f3f3; color: #1f1f1f; padding-bottom: 100px; }
+    .pcko:not(:has(#pcko_action_bar)) { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
     .pcko-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; background: #fff; padding: 12px 16px; }
     .pcko-back { display: inline-flex; width: 36px; height: 36px; margin-left: -8px; align-items: center; justify-content: center; border: 0; background: none; color: var(--pb-action-text, #0a9a0a); font-size: 20px; }
     .pcko-header h1 { margin: 0; font-size: 18px; font-weight: 600; }
@@ -305,19 +293,29 @@ function ensureStyles() {
     .pcko-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; border-top: 1px solid #f0f0f0; padding: 12px 0; font-size: 14px; }
     .pcko-row strong { font-weight: 600; }
     .pcko-hint { grid-column: 1 / -1; margin: 2px 0 0; font-size: 11px; line-height: 1.5; color: #8a8a8a; }
-    .pcko-pay { display: grid; gap: 8px; margin: 0; border: 0; border-top: 1px solid #f0f0f0; padding: 12px 0 14px; min-width: 0; }
-    .pcko-pay legend { float: left; width: 100%; margin-bottom: 4px; font-size: 14px; padding: 0; }
-    .pcko-option { position: relative; display: grid; gap: 4px; overflow: hidden; border: 1px solid #e6e6e6; border-radius: 10px; padding: 12px 14px; cursor: pointer; }
-    .pcko-option[data-selected="true"] { border-color: var(--pb-action, #0a9a0a); background: var(--pb-action-soft, #f2fbf2); }
-    .pcko-option__input { position: absolute; opacity: 0; pointer-events: none; }
-    .pcko-option__check { position: absolute; top: 0; left: 0; display: none; width: 26px; height: 26px; color: var(--pb-action-on, #fff); font-size: 10px;
-      background: linear-gradient(135deg, var(--pb-action, #0a9a0a) 50%, transparent 50%); }
-    .pcko-option__check svg, .pcko-option__check i { position: absolute; top: 3px; left: 3px; }
-    .pcko-option[data-selected="true"] .pcko-option__check { display: block; }
-    .pcko-option__head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-    .pcko-option__head strong { font-weight: 500; }
-    .pcko-option__logo { height: 16px; width: auto; }
-    .pcko-option__desc { font-size: 12px; color: #6f6f6f; }
+    /* Pembayaran: desain yang sama dengan pembayaran showroom (PaymentMethodSwitch + panel VA/QRIS). */
+    .pcko-pay-section { display: grid; gap: 10px; min-width: 0; }
+    .pcko-manual { display: grid; gap: 1rem; padding: 1.25rem; border-radius: 1.25rem; border: 1px solid var(--pb-card-border, #e7e5e4); background: #fff; }
+    .pcko-manual__title { margin: 0; font-size: 1.125rem; font-weight: 800; line-height: 1.3; color: #17474a; }
+    .pcko-manual__sub { margin: -0.625rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: #57534e; }
+    .pcko-steps { display: grid; margin: 0; padding: 0; list-style: none; }
+    .pcko-steps li { position: relative; display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 1rem; padding-bottom: 1rem; }
+    .pcko-steps li:last-child { padding-bottom: 0; }
+    .pcko-steps li:not(:last-child)::before { content: ""; position: absolute; left: 1rem; top: 2.375rem; bottom: 0.375rem; width: 1px; background: #d3dedf; }
+    .pcko-steps__no { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 999px; background: #eaf2f2; color: #2a6b6e; font-size: 0.8125rem; font-weight: 800; }
+    .pcko-steps b { display: block; padding-top: 0.25rem; font-size: 0.9375rem; font-weight: 700; color: #1c1917; }
+    .pcko-steps p { margin: 0.125rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: #57534e; }
+    .pcko-manual__button {
+      width: 100%; min-height: 3rem; border-radius: 999px; font-size: 0.9375rem; font-weight: 800;
+      background: var(--pb-action, #0a9a0a); color: var(--pb-action-on, #fff); border: 2px solid var(--pb-action, #0a9a0a);
+    }
+    .pcko-manual__button:disabled { background: #d9d9d9; border-color: #d9d9d9; color: #6b6b6b; }
+    /* Tombol "Booking Sekarang" di panel VA & QRIS memakai warna showroom, sama dengan Transfer Manual. */
+    .pcko .pbva-submit:not(:disabled) {
+      background: var(--pb-action, #0a9a0a) !important; background-image: none !important;
+      border-color: var(--pb-action, #0a9a0a) !important; color: var(--pb-action-on, #fff) !important;
+    }
+    .pcko .pbva-submit { border-radius: 999px; }
     .pcko-row--total strong { font-size: 15px; }
     .pcko-error { margin: 0; border-radius: 10px; background: #fdecec; color: #b42318; padding: 10px 12px; font-size: 13px; }
     .pcko-bar {

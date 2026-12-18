@@ -44,6 +44,12 @@ export function TransactionResultPanel({ transaction, onOpenDashboard = null, on
   const paymentData = paymentDetails.paymentData ?? {};
   if (paymentData.va_number) {
     details.append(copyableRow("VA", `${String(paymentData.bank ?? "").toUpperCase()} ${paymentData.va_number}`, paymentData.va_number));
+  } else if (paymentData.bill_key) {
+    // Mandiri Bill Payment: kode perusahaan + kode pembayaran.
+    details.append(
+      row("Kode perusahaan", String(paymentData.biller_code ?? "-")),
+      copyableRow("Kode pembayaran", String(paymentData.bill_key), String(paymentData.bill_key)),
+    );
   }
 
   const instructions = paymentInstructionSummary(paymentDetails);

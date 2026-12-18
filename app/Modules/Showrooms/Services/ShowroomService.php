@@ -1355,18 +1355,12 @@ class ShowroomService
             ];
             $expiresAt = date('Y-m-d H:i:s', strtotime('+' . self::SUBSCRIPTION_QRIS_EXPIRY_MINUTES . ' minutes'));
         } else {
-            $payload['payment_type'] = 'bank_transfer';
-            $payload['bank_transfer'] = [
-                'bank' => $bank,
-            ];
             // Tagihan paket, bukan transaksi mobil yang perlu "sekarang juga" --
             // 24 jam supaya showroom sempat transfer tanpa terburu-buru,
-            // konsisten dengan cara orang membayar tagihan bulanan.
-            $payload['custom_expiry'] = [
-                'expiry_duration' => 24,
-                'unit' => 'hour',
-            ];
-            $expiresAt = date('Y-m-d H:i:s', strtotime('+24 hours'));
+            // konsisten dengan cara orang membayar tagihan bulanan. Mandiri
+            // memakai Mandiri Bill Payment (lihat MidtransChargeData::MANDIRI).
+            [$vaPayload, $expiresAt] = MidtransChargeData::methodPayload($bank, time());
+            $payload = $vaPayload + $payload;
         }
 
         $response = $this->midtransHttp->post('/v2/charge', $payload);

@@ -518,6 +518,8 @@ function historyRow(entry) {
 
   if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.va_number) {
     row.append(textNode("p", "text-gray-500", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
+  } else if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.bill_key) {
+    row.append(textNode("p", "text-gray-500", `Mandiri kode ${entry.midtrans_payment_data.biller_code || "-"} / ${entry.midtrans_payment_data.bill_key}`));
   }
 
   const proofPath = entry.proof_path || entry.proof_url;

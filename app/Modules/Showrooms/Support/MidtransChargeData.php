@@ -21,12 +21,25 @@ final class MidtransChargeData
 
     public const VA_EXPIRY_HOURS = 24;
 
+    /**
+     * Mandiri tidak dibuat lewat bank_transfer: untuk "bank" => "mandiri"
+     * Midtrans membuat VA Permata (dicek di sandbox 2026-12-18). Mandiri Bill
+     * Payment (payment_type echannel) memberi kode perusahaan (biller_code)
+     * dan kode pembayaran (bill_key), yang dibayar lewat menu Mandiri.
+     */
+    public const MANDIRI = 'mandiri';
+
     public static function virtualAccount(array $response): array
     {
         $data = [
             'va_number' => null,
             'bank' => null,
         ];
+
+        $billKey = trim((string) ($response['bill_key'] ?? ''));
+        if ($billKey !== '') {
+            return ['method' => 'va', 'bank' => self::MANDIRI, 'va_number' => null, 'bill_key' => $billKey, 'biller_code' => trim((string) ($response['biller_code'] ?? '')) ?: null];
+        }
 
         if (isset($response['va_numbers'][0])) {
             $data['bank'] = $response['va_numbers'][0]['bank'] ?? null;
@@ -66,6 +79,30 @@ final class MidtransChargeData
         ];
     }
 
+    /**
+     * Baris email untuk Virtual Account yang menunggu dibayar: nomor VA, atau
+     * kode perusahaan dan kode pembayaran untuk Mandiri.
+     *
+     * @return array<string, string>
+     */
+    public static function instructionRows(array $data, string $missingText): array
+    {
+        $bank = strtoupper(trim((string) ($data['bank'] ?? ''))) ?: '-';
+        $billKey = trim((string) ($data['bill_key'] ?? ''));
+        if ($billKey !== '') {
+            return [
+                'Bank' => $bank,
+                'Kode perusahaan' => trim((string) ($data['biller_code'] ?? '')) ?: '-',
+                'Kode pembayaran' => $billKey,
+            ];
+        }
+
+        return [
+            'Bank' => $bank,
+            'Nomor Virtual Account' => trim((string) ($data['va_number'] ?? '')) ?: $missingText,
+        ];
+    }
+
     /** @param mixed $raw */
     public static function decode($raw): array
     {
@@ -92,13 +129,23 @@ final class MidtransChargeData
             ], date('Y-m-d H:i:s', $now + self::QRIS_EXPIRY_MINUTES * 60)];
         }
 
+        $expiry = [
+            'expiry_duration' => self::VA_EXPIRY_HOURS,
+            'unit' => 'hour',
+        ];
+        if ($method === self::MANDIRI) {
+            // bill_info1 paling panjang 10 huruf, bill_info2 30 huruf.
+            return [[
+                'payment_type' => 'echannel',
+                'echannel' => ['bill_info1' => 'Pembayaran', 'bill_info2' => 'Tagihan Carlynk'],
+                'custom_expiry' => $expiry,
+            ], date('Y-m-d H:i:s', $now + self::VA_EXPIRY_HOURS * 3600)];
+        }
+
         return [[
             'payment_type' => 'bank_transfer',
             'bank_transfer' => ['bank' => $method],
-            'custom_expiry' => [
-                'expiry_duration' => self::VA_EXPIRY_HOURS,
-                'unit' => 'hour',
-            ],
+            'custom_expiry' => $expiry,
         ], date('Y-m-d H:i:s', $now + self::VA_EXPIRY_HOURS * 3600)];
     }
 }

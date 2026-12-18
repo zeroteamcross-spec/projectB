@@ -14,6 +14,7 @@ use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Services\ShowroomAddonBilling;
 use App\Modules\Showrooms\Support\AddonCatalog;
+use App\Modules\Showrooms\Support\MidtransChargeData;
 use App\Modules\Showrooms\Support\PromoRenewalPricing;
 use Throwable;
 
@@ -124,8 +125,7 @@ class SubscriptionPaymentEmailService
             $paymentData = is_array($paymentData) ? $paymentData : [];
 
             $rows = $this->planRows($showroom) + $this->addonRows($this->billedAddonLines($showroomId), (float) ($showroom['selected_plan_price'] ?? 0));
-            $rows['Bank'] = strtoupper(trim((string) ($paymentData['bank'] ?? ''))) ?: '-';
-            $rows['Nomor Virtual Account'] = trim((string) ($paymentData['va_number'] ?? '')) ?: 'lihat di halaman Tagihan';
+            $rows += MidtransChargeData::instructionRows($paymentData, 'lihat di halaman Tagihan');
             $rows['Bayar sebelum'] = EmailLayout::dateTime($showroom['subscription_midtrans_expires_at'] ?? null);
 
             $this->sendToOwner(

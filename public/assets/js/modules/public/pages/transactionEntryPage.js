@@ -5,6 +5,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVideo.js";
+import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
@@ -15,6 +16,7 @@ import { PublicMobileCheckout } from "../components/publicMobileCheckout.js";
 import { TransactionEntryForm } from "../components/transactionEntryForm.js";
 import { TransactionResultPanel } from "../components/transactionResultPanel.js";
 import { markGopayAutoOpened, resolvePaymentArtifacts, shouldAutoOpenGopay } from "../../transactions/paymentMethodSupport.js";
+import { BOOKING_PAYMENT_MINUTES, bookingCheckoutView, bookingPaymentMethod, bookingPaymentView } from "../../transactions/bookingPaymentView.js";
 import { publicAffiliateTrackingService } from "../services/publicAffiliateTrackingService.js";
 import { publicContextService } from "../services/publicContextService.js";
 import { syncShowroomActionColor } from "../services/publicShowroomColorService.js";
@@ -43,6 +45,9 @@ export function TransactionEntryPage() {
   let unsubscribe = null;
   let backgroundVideoLayer = null;
   let paymentBanks = [];
+  // Panel Virtual Account & QRIS checkout HP: satu instance selama halaman
+  // tampil supaya bank yang sedang dibuka tidak hilang saat render ulang.
+  const checkout = { panel: null, carId: null };
   const getBackgroundVideoLayer = () => {
     backgroundVideoLayer ??= createBackgroundVideoLayer({
       id: "public_transaction_background_video_layer",
@@ -106,18 +111,18 @@ export function TransactionEntryPage() {
       // "Buat transaksi" di akhir form tidak ketutupan footer nav bawah yang
       // fixed. sm:pb-0 karena footer itu cuma tampil di layar sempit.
       root.className = "min-h-screen pb-24 sm:pb-0";
-      render(root, context, getBackgroundVideoLayer, paymentBanks);
+      render(root, context, getBackgroundVideoLayer, paymentBanks, checkout);
       publicAffiliateTrackingService.trackCurrentPage();
       return root;
     },
     hydrate(context) {
-      render(root, context, getBackgroundVideoLayer, paymentBanks);
+      render(root, context, getBackgroundVideoLayer, paymentBanks, checkout);
     },
     bindEvents(context) {
-      unsubscribe = appStore.subscribe(() => render(root, context, getBackgroundVideoLayer, paymentBanks));
+      unsubscribe = appStore.subscribe(() => render(root, context, getBackgroundVideoLayer, paymentBanks, checkout));
       // Ganti tata letak HP/desktop saat lebar layar berubah.
       const media = typeof window.matchMedia === "function" ? window.matchMedia(MOBILE_QUERY) : null;
-      const onMedia = () => render(root, context, getBackgroundVideoLayer, paymentBanks);
+      const onMedia = () => render(root, context, getBackgroundVideoLayer, paymentBanks, checkout);
       media?.addEventListener?.("change", onMedia);
       return () => {
         unsubscribe?.();
@@ -126,6 +131,7 @@ export function TransactionEntryPage() {
     },
     unmount() {
       unsubscribe?.();
+      releaseCheckoutPanel(checkout);
       transactionEntryState.reset();
     },
     dispose() {
@@ -136,7 +142,7 @@ export function TransactionEntryPage() {
   });
 }
 
-function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
+function render(root, context, getBackgroundVideoLayer, paymentBanks = [], checkout = null) {
   if (!root) {
     return;
   }
@@ -192,6 +198,12 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
   // Hasil transaksi dan akun non-buyer tetap memakai tata letak lama.
   if (isMobileViewport() && !entry.result && (!authStore.isAuthenticated() || isBuyer)) {
     root.classList.remove("pb-24");
+    const paymentMode = transactionEntryState.paymentMode();
+    const method = checkoutMethod(paymentMode, transactionEntryState.form().payment_method);
+    const midtransPanel = isBuyer && method === "midtrans" ? checkoutPanel(checkout, context, car) : null;
+    if (!midtransPanel) {
+      releaseCheckoutPanel(checkout);
+    }
     root.replaceChildren(PublicMobileCheckout({
       car,
       banner: affiliate
@@ -203,15 +215,23 @@ function render(root, context, getBackgroundVideoLayer, paymentBanks = []) {
           },
         })
         : null,
-      form: transactionEntryState.form(),
-      paymentMode: transactionEntryState.paymentMode(),
-      banks: paymentBanks,
+      method,
+      paymentMode,
+      midtransPanel: midtransPanel?.element ?? null,
       isGuest: !authStore.isAuthenticated(),
       isSubmitting: Boolean(entry.isSubmitting),
       error: entry.error ?? "",
       onBack: () => context.router.navigate(publicContextService.carDetailPath(car.id)),
-      onChange: (values) => transactionEntryState.patchForm(values),
-      onSubmit: (values) => submitTransaction(car, values),
+      onSwitchMethod: (next) => {
+        transactionEntryState.setError("");
+        transactionEntryState.patchForm({ payment_method: next === "manual" ? "manual_transfer" : "bca_va" });
+      },
+      // Sama seperti TransactionEntryForm: server memakai cars.dp_amount.
+      onSubmitManual: () => submitTransaction(car, {
+        payment_type: "dp",
+        dp_amount: String(Number(car.dp_amount ?? 0) || 0),
+        payment_method: "manual_transfer",
+      }, { openStatus: context }),
       onGuestLogin: redirectToGoogleLogin,
     }));
     syncShowroomActionColor(root.querySelector("#pcko_page"), car);
@@ -453,7 +473,84 @@ async function redirectToGoogleLogin() {
   });
 }
 
-async function submitTransaction(car, values) {
+/**
+ * Metode checkout HP: "midtrans" (Virtual Account & QRIS) atau "manual",
+ * mengikuti Master Pembayaran lalu pilihan pembeli.
+ */
+function checkoutMethod(paymentMode, paymentMethod) {
+  if (paymentMode === "manual") {
+    return "manual";
+  }
+  if (paymentMode === "midtrans") {
+    return "midtrans";
+  }
+  return paymentMethod === "manual_transfer" ? "manual" : "midtrans";
+}
+
+/** Panel VA & QRIS untuk mobil ini; dibuat sekali, di-refresh saat render ulang. */
+function checkoutPanel(checkout, context, car) {
+  if (!checkout) {
+    return null;
+  }
+  const carId = String(car.id);
+  if (checkout.panel && checkout.carId === carId) {
+    checkout.panel.refresh();
+    return checkout.panel;
+  }
+  releaseCheckoutPanel(checkout);
+  const fee = Number(car.dp_amount ?? 0);
+  checkout.carId = carId;
+  checkout.panel = SubscriptionMidtransPanel({
+    purpose: "booking",
+    getShowroom: () => bookingCheckoutView(fee),
+    charge: (panelMethod) => createAutomaticBooking(context, car, panelMethod),
+    totalLabel: () => "Total Booking Fee",
+    processLabel: "Booking Sekarang",
+    vaMinutes: BOOKING_PAYMENT_MINUTES,
+    qrisMinutes: BOOKING_PAYMENT_MINUTES,
+    allowMethodChange: false,
+    showStatusCheck: false,
+  });
+  return checkout.panel;
+}
+
+function releaseCheckoutPanel(checkout) {
+  checkout?.panel?.dispose();
+  if (checkout) {
+    checkout.panel = null;
+    checkout.carId = null;
+  }
+}
+
+/**
+ * "Booking Sekarang" di layar Virtual Account/QRIS: buat booking dengan
+ * metode itu, lalu buka halaman status pembayarannya (nomor VA / kode QRIS
+ * dan pemeriksaan otomatis). Gagal -> pesan tampil di panel.
+ */
+async function createAutomaticBooking(context, car, panelMethod) {
+  const affiliate = publicContextService.activeAffiliate();
+  const paymentMethod = bookingPaymentMethod(panelMethod);
+  const transaction = await publicTransactionService.create({
+    car_id: car.id,
+    payment_type: "dp",
+    dp_amount: Number(car.dp_amount ?? 0),
+    payment_method: paymentMethod,
+    affiliate_referral_code: affiliate?.slug || undefined,
+  });
+  syncBusinessTransaction(transaction, {
+    primaryRole: "buyer",
+    source: "public-transaction-entry:create",
+  });
+  openBookingStatus(context, transaction);
+  return bookingPaymentView(transaction);
+}
+
+function openBookingStatus(context, transaction) {
+  showToast("Booking dibuat. Selesaikan pembayaran Booking Fee.", { type: "success" });
+  context.router.navigate(`/buyer/transactions/${encodeURIComponent(transaction.id)}`);
+}
+
+async function submitTransaction(car, values, { openStatus = null } = {}) {
   transactionEntryState.patchForm(values);
   const affiliate = publicContextService.activeAffiliate();
   await runAction(async () => {
@@ -468,8 +565,14 @@ async function submitTransaction(car, values) {
       primaryRole: "buyer",
       source: "public-transaction-entry:create",
     });
-    transactionEntryState.setResult(transaction);
     transactionEntryState.setError("");
+    // Checkout HP langsung membuka halaman status pembayaran (rekening
+    // showroom + unggah bukti); desktop tetap menampilkan ringkasan hasil.
+    if (openStatus) {
+      openBookingStatus(openStatus, transaction);
+      return;
+    }
+    transactionEntryState.setResult(transaction);
     showToast("Transaksi berhasil dibuat.", { type: "success" });
   });
 }

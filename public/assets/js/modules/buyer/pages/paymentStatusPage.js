@@ -13,6 +13,10 @@ import { PaymentInstructionPanel } from "../components/paymentInstructionPanel.j
 import { PaymentStatusSummary } from "../components/paymentStatusSummary.js";
 import { downloadBlobFile } from "../../transactions/paymentDownload.js";
 import { markGopayAutoOpened, resolvePaymentArtifacts, shouldAutoOpenGopay } from "../../transactions/paymentMethodSupport.js";
+import { BOOKING_PAYMENT_MINUTES, bookingPaymentView, isBookingPanelMethod } from "../../transactions/bookingPaymentView.js";
+import { PaymentMethodSwitch } from "../../../ui/composites/paymentMethodSwitch.js";
+import { SubscriptionMidtransPanel } from "../../../ui/composites/subscriptionMidtransPanel.js";
+import { subscriptionMidtransMethod, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { tw } from "../../../theme/tailwindClasses.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
@@ -44,6 +48,10 @@ export function PaymentStatusPage() {
     isSubmittingManualTransfer: false,
     hasStartedInitialSync: false,
   };
+  // Panel Virtual Account & QRIS booking ({ id, instance }), satu selama
+  // transaksi ini menunggu dibayar; pemeriksaan otomatisnya ikut panel.
+  // Terpisah dari flags karena flags disalin ke store (setActionState).
+  const booking = { panel: null };
   const poller = {
     timer: null,
     transactionId: null,
@@ -55,19 +63,19 @@ export function PaymentStatusPage() {
       root = document.createElement("div");
       root.className = "grid gap-6 pb-28 sm:pb-6";
       scrollToPageTop();
-      render(root, context, flags);
+      render(root, context, flags, booking);
       syncAutoStatusPolling(context, flags, poller);
       return root;
     },
     hydrate(context) {
       scrollToPageTop();
-      render(root, context, flags);
+      render(root, context, flags, booking);
       syncAutoStatusPolling(context, flags, poller);
       syncInitialPaymentStatus(context, flags);
     },
     bindEvents(context) {
       unsubscribe = appStore.subscribe(() => {
-        render(root, context, flags);
+        render(root, context, flags, booking);
         syncAutoStatusPolling(context, flags, poller);
       });
       visibilityCleanup = bindVisibilityResume(context, flags, poller);
@@ -81,6 +89,7 @@ export function PaymentStatusPage() {
       unsubscribe?.();
       visibilityCleanup?.();
       stopAutoStatusPolling(poller);
+      releaseBookingPanel(booking);
       appStore.destroyRuntimeState("buyerPaymentStatus");
     },
     dispose() {
@@ -96,7 +105,7 @@ function scrollToPageTop() {
   });
 }
 
-function render(root, context, flags) {
+function render(root, context, flags, booking = { panel: null }) {
   if (!root) {
     return;
   }
@@ -116,6 +125,12 @@ function render(root, context, flags) {
     open: false,
     transactionId: null,
   });
+
+  const usesBookingPanel = Boolean(transaction) && isPendingPayment(transaction) && isBookingPanelMethod(transaction)
+    && Boolean(bookingPaymentView(transaction).subscription_midtrans_order_id);
+  if (!usesBookingPanel) {
+    releaseBookingPanel(booking);
+  }
 
   if (!transaction && !hasHydrated) {
     disposeChildren(root);
@@ -160,6 +175,9 @@ function render(root, context, flags) {
         onSubmit: (file, note) => submitManualTransferProof(context, flags, file, note),
         existingForm: root.querySelector("#byrpay_manual_transfer_upload_form"),
       }), "buyer.payment.manual-transfer"));
+    } else if (usesBookingPanel) {
+      // Virtual Account & QRIS: desain yang sama dengan pembayaran showroom.
+      main.append(bookingPaymentSection(booking, transaction));
     } else if (isPendingPayment(transaction)) {
       main.append(applyDesignHook(PaymentInstructionPanel({
         transaction,
@@ -171,7 +189,7 @@ function render(root, context, flags) {
     main.append(isManualTransfer && isPendingPayment(transaction)
       ? manualPaymentStatusSummary(transaction)
       : PaymentStatusSummary({ transaction }));
-    if (isPendingPayment(transaction)) {
+    if (isPendingPayment(transaction) && !usesBookingPanel) {
       main.append(pendingPaymentGuidePanel({
         transaction,
         isRefreshing: flags.isRefreshing,
@@ -256,6 +274,89 @@ function buyerFooter(context) {
     activePath: context?.path ?? "/buyer/transactions",
     items: BUYER_MOBILE_FOOTER_ITEMS,
     onNavigate: (path) => context?.router?.navigate(path),
+  });
+}
+
+/**
+ * Booking Fee lewat Virtual Account/QRIS: kartu metode (tidak bisa diganti
+ * setelah booking dibuat) dan kartu "Belum dibayar" milik
+ * SubscriptionMidtransPanel, yang memeriksa pembayaran secara otomatis.
+ */
+function bookingPaymentSection(booking, transaction) {
+  const view = bookingPaymentView(transaction);
+  const isQris = subscriptionMidtransMethod(view).kind === "qris";
+  const section = document.createElement("section");
+  section.id = "byrpay_booking_payment";
+  section.className = "grid gap-3";
+  section.append(PaymentMethodSwitch({
+    idPrefix: "byrpay",
+    method: "midtrans",
+    paymentMode: "both",
+    descriptions: { midtrans: "" },
+    lockedReason: isQris
+      ? "Metode tidak bisa diganti setelah booking dibuat. Bayar dengan kode QRIS di bawah sebelum batas waktunya."
+      : "Metode tidak bisa diganti setelah booking dibuat. Bayar ke Virtual Account di bawah sebelum batas waktunya.",
+  }));
+  section.append(ensureBookingPanel(booking, transaction).element);
+  return section;
+}
+
+function ensureBookingPanel(booking, transaction) {
+  const id = String(transaction.id);
+  if (booking.panel?.id === id) {
+    booking.panel.instance.refresh();
+    return booking.panel.instance;
+  }
+
+  releaseBookingPanel(booking);
+  const instance = SubscriptionMidtransPanel({
+    purpose: "booking",
+    getShowroom: () => bookingPaymentView(currentStatusTransaction(id) ?? transaction),
+    reload: async () => bookingPaymentView(await buyerTransactionService.syncPaymentStatus(id)),
+    // Metode booking tidak bisa diganti; panel tidak pernah membuat pembayaran di sini.
+    charge: async () => {
+      throw new Error("Metode pembayaran booking tidak bisa diganti.");
+    },
+    onPaid: (view) => applyBookingPanelTransaction(view?.transaction),
+    onPaymentSuccess: (view) => showPaymentSuccessOverlay(view?.transaction),
+    totalLabel: () => "Total Booking Fee",
+    vaMinutes: BOOKING_PAYMENT_MINUTES,
+    qrisMinutes: BOOKING_PAYMENT_MINUTES,
+    allowMethodChange: false,
+  });
+  booking.panel = { id, instance };
+  return instance;
+}
+
+function releaseBookingPanel(booking) {
+  booking?.panel?.instance?.dispose();
+  if (booking) {
+    booking.panel = null;
+  }
+}
+
+function currentStatusTransaction(id) {
+  const data = appStore.get("working.buyerPaymentStatus.transaction", null)?.data ?? null;
+  return String(data?.id ?? "") === String(id) ? data : null;
+}
+
+/** Data baru dari pemeriksaan panel: simpan, dan tampilkan "Pembayaran Berhasil" sekali. */
+function applyBookingPanelTransaction(transaction) {
+  if (!transaction?.id) {
+    return;
+  }
+  const current = currentStatusTransaction(transaction.id);
+  // Sebelum disimpan: render menandai transaksi lunas sebagai "sudah dilihat".
+  if (current && !isPaymentPaid(current) && isPaymentPaid(transaction)) {
+    showPaymentSuccessOverlay(transaction);
+  }
+  appStore.patchState("working.buyerPaymentStatus.transaction", {
+    data: transaction,
+    hydratedAt: Date.now(),
+  }, "buyer-payment-status:booking-panel");
+  syncBusinessTransaction(transaction, {
+    primaryRole: "buyer",
+    source: "buyer-payment-status:booking-panel",
   });
 }
 
@@ -523,7 +624,7 @@ function pendingPaymentGuidePanel({ transaction, isRefreshing = false, onRefresh
         ["3", "Konfirmasi showroom", "Showroom memeriksa transfer sebelum status pembayaran berubah."],
       ]
     : [
-        ["1", "Ikuti instruksi", "Gunakan VA, QRIS, atau GoPay yang aktif."],
+        ["1", "Ikuti instruksi", "Gunakan Virtual Account atau QRIS yang tampil di halaman ini."],
         ["2", "Selesaikan pembayaran", paymentDueCopy(transaction)],
         ["3", "Tunggu konfirmasi", "Halaman akan refresh otomatis; gunakan refresh manual hanya jika perlu."],
       ];
@@ -741,7 +842,11 @@ function shouldAutoPollTransaction(transaction) {
   // Showroom can record a pending manual transfer offline, even before the
   // buyer uploads proof. Keep checking the transaction detail so that the
   // buyer page reflects that status change without requiring a reload.
-  return Boolean(transaction?.id) && isPendingPayment(transaction);
+  if (!transaction?.id || !isPendingPayment(transaction)) {
+    return false;
+  }
+  // Virtual Account/QRIS yang masih bisa dibayar diperiksa oleh panel booking.
+  return !(isBookingPanelMethod(transaction) && subscriptionVaState(bookingPaymentView(transaction)) === "waiting");
 }
 
 function openCompletionFlow() {

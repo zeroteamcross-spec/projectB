@@ -1,6 +1,13 @@
+/**
+ * Metode booking baru, sama dengan pembayaran showroom (TransactionPaymentModePolicy):
+ * Virtual Account BCA/BNI/BRI/Mandiri, QRIS, dan transfer manual. GoPay tidak
+ * lagi ditawarkan; transaksi GoPay lama tetap tampil (label dan langkahnya ada).
+ */
 export const PAYMENT_METHOD_OPTIONS = [
   { value: "bca_va", label: "BCA Virtual Account", description: "Transfer VA BCA" },
-  { value: "gopay", label: "GoPay", description: "Bayar lewat aplikasi GoPay" },
+  { value: "bni_va", label: "BNI Virtual Account", description: "Transfer VA BNI" },
+  { value: "bri_va", label: "BRI Virtual Account", description: "Transfer VA BRI" },
+  { value: "mandiri_va", label: "Mandiri Virtual Account", description: "Bayar dengan kode pembayaran Mandiri" },
   { value: "qris", label: "QRIS", description: "Scan QR dengan e-wallet atau m-banking" },
   { value: "manual_transfer", label: "Transfer Manual", description: "Transfer ke rekening showroom, upload bukti" },
 ];
@@ -139,6 +146,27 @@ export function instructionSteps(method, { hasQr = false, hasDeeplink = false } 
   if (method === "bca_va") {
     return [
       "Buka m-BCA, KlikBCA, atau ATM BCA.",
+      "Pilih menu transfer ke Virtual Account.",
+      "Masukkan nomor VA yang tampil di halaman ini.",
+      "Verifikasi nominal dan merchant sebelum konfirmasi.",
+      "Kembali ke halaman ini. Status akan dicek otomatis.",
+    ];
+  }
+
+  if (method === "mandiri_va") {
+    return [
+      "Buka Livin' by Mandiri atau ATM Mandiri.",
+      "Pilih menu bayar (Multi Payment).",
+      "Masukkan kode perusahaan, lalu kode pembayaran yang tampil di halaman ini.",
+      "Verifikasi nominal dan merchant sebelum konfirmasi.",
+      "Kembali ke halaman ini. Status akan dicek otomatis.",
+    ];
+  }
+
+  if (method === "bni_va" || method === "bri_va") {
+    const bank = method === "bni_va" ? "BNI" : "BRI";
+    return [
+      `Buka m-banking, internet banking, atau ATM ${bank}.`,
       "Pilih menu transfer ke Virtual Account.",
       "Masukkan nomor VA yang tampil di halaman ini.",
       "Verifikasi nominal dan merchant sebelum konfirmasi.",

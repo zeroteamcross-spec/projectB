@@ -2542,10 +2542,11 @@ class OfflineBookingPaymentTest extends TestCase
 
     private function createInitialProviderTransaction(TransactionService $service): array
     {
+        // Booking baru tidak lagi menawarkan GoPay (TransactionPaymentModePolicy).
         return $service->create(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1, 'name' => 'Buyer Existing'], [
             'car_id' => 10,
             'payment_type' => 'dp',
-            'payment_method' => 'gopay',
+            'payment_method' => 'qris',
         ]);
     }
 

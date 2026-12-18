@@ -42,6 +42,8 @@ export function PaymentInstructionPanel({
 
   if (paymentData.va_number) {
     facts.append(vaRow(paymentData));
+  } else if (paymentData.bill_key) {
+    facts.append(row("Kode perusahaan", String(paymentData.biller_code ?? "-")), row("Kode pembayaran", String(paymentData.bill_key)));
   }
 
   if (details.grossAmount) {
