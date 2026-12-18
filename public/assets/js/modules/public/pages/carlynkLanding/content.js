@@ -69,7 +69,10 @@ export const KONTEN = Object.freeze({
     tombolKedua: "Contoh Katalog",
   },
 
+  // Disembunyikan dari landing sejak 2026-12-18 atas permintaan; isinya
+  // disimpan supaya bisa ditampilkan lagi dengan tampil: true.
   masalah: {
+    tampil: false,
     judul: "*Masih Mengandalkan* Jualan Mobil Hanya Lewat Media Sosial & Brosur?",
     subjudul: "Hambatan utama dalam meningkatkan omzet penjualan di era digital",
     latar: `${ASET}bg-showroom-teal.jpg`,

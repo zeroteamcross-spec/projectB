@@ -103,6 +103,11 @@ function gambarHero(h) {
 
 function masalah() {
   const m = KONTEN.masalah;
+
+  if (!m.tampil) {
+    return "";
+  }
+
   const slides = m.slides.map((slide) => slide.map(kartuMasalah).join("")).join("|");
 
   return `
