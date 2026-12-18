@@ -26,9 +26,12 @@ import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { BuyerMobileHome } from "../components/buyerMobileHome.js";
 import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.js";
 import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
+import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
 
-// Di bawah breakpoint md Home memakai tata letak mobile tersendiri
-// (desain "Home Buyer Carlynk"); desktop tetap memakai tata letak lama.
+// Home memakai tata letak mobile tersendiri (desain "Home Buyer Carlynk"):
+// di bawah breakpoint md, dan di kolom HP (layout/mobileFrame.js) yang kini
+// selalu dipakai halaman pembeli. Tata letak lama hanya di layar lebar tanpa
+// kolom HP.
 const MOBILE_QUERY = "(max-width: 767px)";
 
 const CAR_MODAL_KEY = "byr-car-detail-modal";
@@ -69,7 +72,7 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
     showroom: null,
     focusFavorites: false,
   };
-  const mobileMedia = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
+  let stopLayoutWatch = null;
 
   const actions = {
     openCatalog() {
@@ -134,7 +137,7 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
     },
   };
 
-  const rerender = () => render(root, currentContext, actions, uiState, notFound, mobileMedia?.matches ?? false);
+  const rerender = () => render(root, currentContext, actions, uiState, notFound, matchesMobileLayout(MOBILE_QUERY));
   const handleMediaChange = () => rerender();
 
   return createPageLifecycle({
@@ -166,16 +169,19 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
         lastRelevantState = nextRelevantState;
         rerender();
       });
-      mobileMedia?.addEventListener?.("change", handleMediaChange);
+      stopLayoutWatch?.();
+      stopLayoutWatch = watchLayout(MOBILE_QUERY, handleMediaChange);
       return () => {
         unsubscribe?.();
-        mobileMedia?.removeEventListener?.("change", handleMediaChange);
+        stopLayoutWatch?.();
+        stopLayoutWatch = null;
       };
     },
     dispose() {
       closeBuyerCarModal();
       closeBuyerFilterModal();
-      mobileMedia?.removeEventListener?.("change", handleMediaChange);
+      stopLayoutWatch?.();
+      stopLayoutWatch = null;
       unsubscribe = null;
     },
   });
@@ -232,7 +238,7 @@ function render(root, context, actions, uiState, notFound, isMobile = false) {
 
   const page = document.createElement("section");
   page.id = "byr_page";
-  page.className = "mx-auto grid min-w-0 w-full max-w-[430px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
+  page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
   page.dataset.ds = "buyer.dashboard.page";
 
   page.append(

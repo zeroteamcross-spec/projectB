@@ -74,7 +74,7 @@ function render(root, context, actions) {
   const activePath = context?.path ?? "/buyer/account";
   const page = document.createElement("section");
   page.id = "byrac_page";
-  page.className = "mx-auto grid min-w-0 w-full max-w-[430px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
+  page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
   page.dataset.ds = "buyer.account.page";
 
   page.append(

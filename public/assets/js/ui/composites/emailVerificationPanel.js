@@ -2,6 +2,7 @@ import { Button } from "../primitives/button.js";
 import { createIcon } from "../../theme/iconRegistry.js";
 import { emailVerificationService } from "../../modules/auth/services/emailVerificationService.js";
 import { parseServerDateTime } from "../../utils/subscriptionPaymentState.js";
+import { mobileRules } from "../../layout/mobileFrame.js";
 
 const STYLE_ID = "pbev_panel_style";
 const CODE_LENGTH = 6;
@@ -510,7 +511,7 @@ function ensureStyles() {
       padding: 0.6rem 1rem; font-size: 0.75rem; color: #111827; outline: none;
     }
     /* Di bawah 16px, Safari iPhone memperbesar layar saat isian diketuk. */
-    @media (max-width: 639px) { .pbev-input { font-size: 1rem; } }
+    ${mobileRules("(max-width: 639px)", ` .pbev-input { font-size: 1rem; } `)}
     .pbev-note { border-radius: 0.75rem; padding: 0.5rem 0.75rem; font-size: 0.75rem; line-height: 1.5; font-weight: 500; }
     .pbev-note-bad {
       border: 1px solid color-mix(in srgb, var(--pb-danger, #dc2626) 26%, white);

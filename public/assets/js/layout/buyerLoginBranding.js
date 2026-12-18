@@ -1,6 +1,7 @@
 import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorGradient, headerColorText, normalizeHeaderColor } from "../theme/showroomHeaderColor.js";
 import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from "../utils/lastViewedPublicContext.js";
 import { fetchShowroomByContextPath } from "../utils/publicContextShowroom.js";
+import { desktopRules } from "./mobileFrame.js";
 
 const BUYER_LOGIN_PATH = "/google-login/buyer";
 const STYLE_ID = "buyer_login_header_style";
@@ -177,7 +178,7 @@ function ensureHeaderStyles() {
       font-size: 12px;
       font-weight: 700;
     }
-    @media (min-width: 768px) {
+    ${desktopRules("(min-width: 768px)", `
       header[data-buyer-login-header] > div:first-child {
         height: 76px;
         padding: 0 max(32px, calc((100% - 1200px) / 2));
@@ -188,7 +189,7 @@ function ensureHeaderStyles() {
         padding: 0 20px;
         font-size: 13px;
       }
-    }
+    `)}
   `;
   document.head.append(style);
 }

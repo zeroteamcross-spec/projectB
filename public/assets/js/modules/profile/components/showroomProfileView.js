@@ -1,5 +1,6 @@
 import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { desktopRules } from "../../../layout/mobileFrame.js";
 
 const STYLE_ID = "slrp_profile_style";
 const AVATAR_ACCEPT = "image/jpeg,image/png,image/webp";
@@ -530,9 +531,9 @@ function ensureStyle() {
       .slrp-out { grid-template-columns: auto minmax(0, 1fr) auto; }
       .slrp-out > button:not([hidden]) { grid-column: auto; width: auto; }
     }
-    @media (min-width: 768px) {
+    ${desktopRules("(min-width: 768px)", `
       .slrp { gap: 1.25rem; padding-bottom: 1.5rem; }
-    }
+    `)}
     @container slrp (min-width: 640px) {
       .slrp-cover { height: 8rem; }
       .slrp-chip { top: 1rem; right: 1.25rem; max-width: 50%; }

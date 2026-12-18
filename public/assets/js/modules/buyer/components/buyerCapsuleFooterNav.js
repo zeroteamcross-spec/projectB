@@ -6,6 +6,7 @@ import { resolveBuyerWhatsAppTarget } from "../services/buyerHomeShowroomService
 import { customerContactsResource } from "../../../resources/customerContactsResource.js";
 import { isBuyerPreviewFrame, showBuyerPreviewNotice } from "../../../core/buyerPreviewFrame.js";
 import { BUYER_MOBILE_CAPSULE_ITEMS } from "./buyerCapsuleNavItems.js";
+import { desktopRules } from "../../../layout/mobileFrame.js";
 
 export { BUYER_MOBILE_CAPSULE_ITEMS };
 
@@ -400,7 +401,7 @@ function ensureCapsuleStyles() {
   style.id = STYLE_ID;
   style.textContent = `
     /* Tablet: menu atas buyer cukup ikon, tulisannya tidak muat. */
-    @media (min-width: 768px) and (max-width: 1023px) {
+    ${desktopRules("(min-width: 768px) and (max-width: 1023px)", `
       nav[aria-label="Navigasi buyer desktop"] a > span:last-child {
         position: absolute;
         width: 1px;
@@ -408,7 +409,7 @@ function ensureCapsuleStyles() {
         overflow: hidden;
         clip-path: inset(50%);
       }
-    }
+    `)}
 
     .byr-capsule-nav {
       position: fixed;
@@ -491,11 +492,11 @@ function ensureCapsuleStyles() {
       color: #111111;
     }
 
-    @media (min-width: 768px) {
+    ${desktopRules("(min-width: 768px)", `
       .byr-capsule-nav {
         display: none;
       }
-    }
+    `)}
 
     /* Popup tombol Pesan: form Nama + Nmr WA. */
     .byr-wa-form { display: grid; gap: 14px; }

@@ -117,7 +117,7 @@ function render(root, context, actions, uiState) {
 
   const page = document.createElement("section");
   page.id = "byrtx_page";
-  page.className = "mx-auto grid min-w-0 w-full max-w-[430px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
+  page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
   page.dataset.ds = "buyer.transactions.page";
 
   page.append(

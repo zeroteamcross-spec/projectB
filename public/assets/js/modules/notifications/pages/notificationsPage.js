@@ -284,7 +284,7 @@ function updateBuyerNotifications(root, context, state, actions, viewState) {
   const shell = ensureNotificationsShell(root, "buyer", () => {
     const page = document.createElement("section");
     page.id = "byr_notifications_page";
-    page.className = "mx-auto grid min-w-0 w-full max-w-[430px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
+    page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
     page.dataset.ds = "buyer.notifications.page";
 
     const headerHost = hostSection("byr_notifications_header_host");

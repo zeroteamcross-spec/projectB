@@ -2,6 +2,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
+import { desktopRules } from "../../../layout/mobileFrame.js";
 
 const STYLE_ID = "pb-buyer-mobile-home-style";
 const PREVIEW_COUNT = 2;
@@ -695,9 +696,9 @@ function ensureMobileHomeStyles() {
       background: #efefef;
     }
 
-    @media (min-width: 640px) {
+    ${desktopRules("(min-width: 640px)", `
       .byrm { margin-left: -1.25rem; margin-right: -1.25rem; }
-    }
+    `)}
 
     /* Wadah alert shell yang kosong masih memberi padding atas 12px; di Home
        mobile header harus menempel ke tepi atas layar seperti desain. */
@@ -1564,7 +1565,7 @@ function ensureMobileHomeStyles() {
     /* Halaman Favorit dan Riwayat di layar lebar: menu desktop buyer yang
        lama tetap dipakai (desain desktop menyusul), jadi header hijau
        disembunyikan dan isinya ditaruh dalam kartu. */
-    @media (min-width: 768px) {
+    ${desktopRules("(min-width: 768px)", `
       .byrm--app {
         min-height: 0;
         margin: 16px 0 0;
@@ -1576,12 +1577,12 @@ function ensureMobileHomeStyles() {
       .byrm--app .byrm-body { padding-left: 28px; padding-right: 28px; padding-bottom: 28px; }
       .byrm--app .byrm-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
       .byrm--app .byrm-history-list { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
-    }
+    `)}
 
     /* Layar tablet/desktop: gaya yang sama, dilebarkan. Isi dibatasi 1200px
        di tengah lewat --byrm-gutter, kartu 3-4 per baris, dan menu kapsul
        bawah (tersembunyi mulai md) pindah ke header. */
-    @media (min-width: 768px) {
+    ${desktopRules("(min-width: 768px)", `
       .byrm--public {
         --byrm-gutter: max(32px, calc((100% - 1200px) / 2));
       }
@@ -1697,19 +1698,19 @@ function ensureMobileHomeStyles() {
       .byrm--public .byrm-more__button { height: 42px; padding: 0 28px; font-size: 13px; }
       .byrm--public .byrm-more__note { font-size: 12px; }
       .byrm--public .byrm-sort__option { font-size: 13px; }
-    }
+    `)}
 
-    @media (min-width: 768px) and (max-width: 1023px) {
+    ${desktopRules("(min-width: 768px) and (max-width: 1023px)", `
       .byrm--public .byrm-header { gap: 12px; }
       .byrm--public .byrm-brand { max-width: 150px; }
       .byrm--public .byrm-header__nav { gap: 0; }
       .byrm--public .byrm-header__nav .byr-capsule-nav__item { gap: 6px; padding: 0 9px; }
       .byrm--public .byrm-header__nav .byr-capsule-nav__label { font-size: 12px; }
-    }
+    `)}
 
-    @media (min-width: 1100px) {
+    ${desktopRules("(min-width: 1100px)", `
       .byrm--public .byrm-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    }
+    `)}
 
     @media (prefers-reduced-motion: reduce) {
       .byrm-card--skeleton { animation: none; }

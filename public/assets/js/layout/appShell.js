@@ -132,11 +132,8 @@ export class AppShell {
     mountImpersonationBanner(this.bannerHost, this.store, { redirectTo: "/admin" });
   }
 
-  syncBuyerShell() {
-    if (!this.root || !this.sidebarNode) {
-      return;
-    }
-
+  /** Peran dan path yang dipakai shell ini untuk rute yang sedang terbuka. */
+  currentRoleAndPath() {
     const route = this.store?.get("app.currentRoute", null) ?? {};
     const path = route?.path ?? "";
     const rawRouteRole = route?.route?.role ?? "";
@@ -146,6 +143,15 @@ export class AppShell {
       ? appRole
       : this.store?.get("auth.user.role", "") || this.store?.get("working.profilePage.profile.data.role", "");
     const role = routeRole && routeRole !== "public" ? routeRole : activeRole;
+    return { role, path };
+  }
+
+  syncBuyerShell() {
+    if (!this.root || !this.sidebarNode) {
+      return;
+    }
+
+    const { role, path } = this.currentRoleAndPath();
     if (role === "buyer") {
       publicContextService.syncBuyerShowroomBranding(path);
     }
@@ -277,15 +283,7 @@ export class AppShell {
       return;
     }
 
-    const route = this.store?.get("app.currentRoute", null) ?? {};
-    const path = route?.path ?? "";
-    const rawRouteRole = route?.route?.role ?? "";
-    const routeRole = Array.isArray(rawRouteRole) ? rawRouteRole[0] : rawRouteRole;
-    const appRole = this.store?.get("app.activeRole", "");
-    const activeRole = appRole && appRole !== "public"
-      ? appRole
-      : this.store?.get("auth.user.role", "") || this.store?.get("working.profilePage.profile.data.role", "");
-    const role = routeRole && routeRole !== "public" ? routeRole : activeRole;
+    const { role, path } = this.currentRoleAndPath();
     const hasSidebarShell = this.hasSidebarShell(role, path);
     const open = hasSidebarShell && Boolean(this.store?.get("ui.sidebarOpen", false));
     // Tombolnya di header (z-[79]), di bawah overlay modal (z-[80]), jadi

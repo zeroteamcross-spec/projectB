@@ -1175,7 +1175,7 @@ function scrollPaymentSummaryIntoView() {
 
 function paymentSuccessOverlay(onClose = null) {
   const overlay = document.createElement("section");
-  overlay.className = "fixed inset-0 z-[120] grid place-items-center bg-[color-mix(in_srgb,var(--pb-success)_84%,black)] px-4 backdrop-blur-sm";
+  overlay.className = "pb-frame-fixed fixed inset-0 z-[120] grid place-items-center bg-[color-mix(in_srgb,var(--pb-success)_84%,black)] px-4 backdrop-blur-sm";
   overlay.setAttribute("role", "status");
   overlay.setAttribute("aria-live", "polite");
 

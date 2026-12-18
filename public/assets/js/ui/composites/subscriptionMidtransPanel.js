@@ -11,6 +11,7 @@ import {
   subscriptionNeedsPayment,
   subscriptionVaState,
 } from "../../utils/subscriptionPaymentState.js";
+import { desktopRules } from "../../layout/mobileFrame.js";
 
 const BANKS = [
   { value: "bca", label: "BCA" },
@@ -1021,7 +1022,7 @@ function ensureStyle() {
       background: #e6f4ea; color: #1d6b36; font-size: 0.6875rem; font-weight: 800; letter-spacing: 0; text-transform: none;
     }
     .pbva-list { display: grid; gap: 0.625rem; }
-    @media (min-width: 640px) { .pbva-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    ${desktopRules("(min-width: 640px)", ` .pbva-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } `)}
     .pbva-method {
       display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem;
       min-height: 4.75rem; padding: 0.75rem 1rem 0.75rem 0.75rem; border: 1px solid #e3e6e8; border-radius: 0.875rem;

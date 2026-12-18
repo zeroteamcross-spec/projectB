@@ -28,11 +28,13 @@ import { getListingLockStatus, getListingStatusMeta } from "../../../utils/trans
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 
+/** Tata letak HP: layar sempit, atau kolom HP halaman showroom (layout/mobileFrame.js). */
 function isMobileViewport() {
-  return Boolean(window.matchMedia?.(MOBILE_QUERY).matches);
+  return matchesMobileLayout(MOBILE_QUERY);
 }
 
 const PUBLIC_DETAIL_FALLBACK ="bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_18%,transparent),transparent_24%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_48%,var(--pb-public-canvas-end)_100%)]";
@@ -99,11 +101,10 @@ export function PublicCarDetailPage({
       const rerender = () => render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout });
       unsubscribe = appStore.subscribe(rerender);
       // Pindah antara tata letak HP dan desktop saat lebar layar berubah.
-      const media = window.matchMedia?.(MOBILE_QUERY);
-      media?.addEventListener?.("change", rerender);
+      const stopLayoutWatch = watchLayout(MOBILE_QUERY, rerender);
       return () => {
         unsubscribe?.();
-        media?.removeEventListener?.("change", rerender);
+        stopLayoutWatch();
       };
     },
     unmount() {},

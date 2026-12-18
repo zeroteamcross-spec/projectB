@@ -5,6 +5,7 @@ import { currentHost, hostForRole } from "../../../core/roleHosts.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { carlynkLoginPoster, silhouetteCarVideo } from "../../../ui/composites/backgroundVideo.js";
 import { createLoginPhoneScene } from "./loginPhoneScene.js";
+import { desktopRules, matchesDesktopLayout, watchLayout } from "../../../layout/mobileFrame.js";
 
 const STYLE_ID = "pbauth_style";
 
@@ -279,18 +280,7 @@ function createArtPhoto() {
     image.src = src;
     scene.attach();
   };
-  const query = window.matchMedia?.(ART_VIDEO_QUERY);
-  if (!query || query.matches) {
-    attach();
-  } else {
-    const onChange = (event) => {
-      if (event.matches) {
-        query.removeEventListener?.("change", onChange);
-        attach();
-      }
-    };
-    query.addEventListener?.("change", onChange);
-  }
+  whenArtPanelShows(attach);
   return stage;
 }
 
@@ -307,6 +297,23 @@ function createArtPhoto() {
  */
 let sharedArtVideo = null;
 const ART_VIDEO_QUERY = "(min-width: 1024px)";
+
+/**
+ * Menjalankan attach sekali, begitu panel kiri tampil: layar mulai 1024px
+ * dan bukan login pembeli, yang memakai kolom HP (layout/mobileFrame.js).
+ */
+function whenArtPanelShows(attach) {
+  if (typeof window.matchMedia !== "function" || matchesDesktopLayout(ART_VIDEO_QUERY)) {
+    attach();
+    return;
+  }
+  const stop = watchLayout(ART_VIDEO_QUERY, () => {
+    if (matchesDesktopLayout(ART_VIDEO_QUERY)) {
+      stop();
+      attach();
+    }
+  });
+}
 
 function artVideo() {
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
@@ -354,18 +361,7 @@ function createArtVideo() {
     video.src = src;
     video.load();
   };
-  const query = window.matchMedia?.(ART_VIDEO_QUERY);
-  if (!query || query.matches) {
-    attach();
-  } else {
-    const onChange = (event) => {
-      if (event.matches) {
-        query.removeEventListener?.("change", onChange);
-        attach();
-      }
-    };
-    query.addEventListener?.("change", onChange);
-  }
+  whenArtPanelShows(attach);
   return video;
 }
 
@@ -728,13 +724,13 @@ function ensureAuthStyle() {
     .pbauth-foot a { display: inline-flex; align-items: center; min-height: 2rem; color: var(--pbauth-muted); text-decoration: none; }
     .pbauth-foot a:hover { color: var(--pbauth-ink); text-decoration: underline; text-underline-offset: 3px; }
 
-    @media (min-width: 640px) {
+    ${desktopRules("(min-width: 640px)", `
       .pbauth-title { font-size: 2rem; }
-    }
+    `)}
     /* Desktop: latar bergambar mengambil sebagian besar layar (sekitar dua
        pertiga), kartu login kolom ramping di kanan dengan bayangan halus di
        tepinya, seolah diletakkan di atas latar. */
-    @media (min-width: 1024px) {
+    ${desktopRules("(min-width: 1024px)", `
       .pbauth { grid-template-columns: minmax(0, 1fr) clamp(25rem, 32vw, 32rem); background: #f4f7f7; }
       .pbauth-art {
         position: sticky; top: 0; display: grid; place-items: center; height: 100vh; height: 100dvh;
@@ -755,7 +751,7 @@ function ensureAuthStyle() {
       }
       .pbauth-inner { max-width: 23rem; gap: 1.25rem; }
       .pbauth-title { font-size: 1.875rem; }
-    }
+    `)}
     /* Panel lebih tinggi daripada lebarnya: poster utuh selebar panel di
        tengah, tepi atas dan bawahnya memudar ke warna latar panel supaya
        tidak tampak garis sambungan. */

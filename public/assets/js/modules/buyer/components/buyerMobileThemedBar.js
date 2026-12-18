@@ -2,6 +2,7 @@ import { authStore } from "../../../state/authStore.js";
 import { buyerDesignContextPath } from "../../../utils/buyerDesignShowroom.js";
 import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import { MobileHomeHeader } from "./buyerMobileHome.js";
+import { desktopRules } from "../../../layout/mobileFrame.js";
 
 const STYLE_ID = "pb-buyer-mobile-themed-bar-style";
 
@@ -53,18 +54,19 @@ function ensureStyles() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    /* Selebar layar walau halamannya dibatasi 430px di tengah. */
+    /* Selebar layar walau isi halamannya dibatasi di tengah. Di kolom HP
+       (layout/mobileFrame.js) "layar" berarti kolomnya: --pb-vw. */
     .byrm.byrm-bar {
-      width: 100vw;
+      width: var(--pb-vw, 100vw);
       min-width: 0;
       min-height: 0;
-      margin: -1rem calc(50% - 50vw) 0;
+      margin: -1rem calc(50% - var(--pb-vw, 100vw) / 2) 0;
       background: transparent;
     }
     .byrm.byrm-bar--flush { margin-top: 0; }
-    @media (min-width: 768px) {
+    ${desktopRules("(min-width: 768px)", `
       .byrm.byrm-bar { display: none; }
-    }
+    `)}
   `;
   document.head.append(style);
 }

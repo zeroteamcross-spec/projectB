@@ -41,3 +41,76 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * Kolom HP (public/assets/js/layout/mobileFrame.js).
+ *
+ * Halaman pembeli dan halaman showroom selalu memakai tampilan HP. Di layar
+ * lebar halamannya tampil sebagai kolom paling lebar 520px di tengah, sisi
+ * kiri dan kanannya putih kosong. Di HP (sampai 520px) kolomnya selebar
+ * layar, jadi aturan di dalam @media di bawah tidak berlaku di sana.
+ *
+ * Elemen fixed tidak ikut kolom dengan sendirinya: posisinya dihitung dari
+ * layar. Yang tampil di halaman-halaman itu didaftar di sini satu per satu;
+ * elemen fixed baru cukup diberi kelas pb-frame-fixed.
+ */
+html.pb-mobile-frame,
+html.pb-mobile-frame body {
+  background-color: #ffffff;
+}
+
+html.pb-mobile-frame {
+  /* Lebar "layar" bagi isi kolom, pengganti 100vw di komponen. */
+  --pb-vw: min(100vw, 520px);
+}
+
+@media (min-width: 521px) {
+  html.pb-mobile-frame {
+    /* Jarak tepi layar ke tepi kolom. Persen di sini dihitung di elemen
+       fixed yang memakainya, yaitu dari lebar layar tanpa scrollbar --
+       sama dengan lebar body tempat kolomnya ditengahkan. */
+    --pb-frame-gutter: max(0px, calc((100% - 520px) / 2));
+  }
+
+  html.pb-mobile-frame #app {
+    position: relative;
+    max-width: 520px;
+    min-height: 100vh;
+    margin-left: auto;
+    margin-right: auto;
+    /* clip, bukan hidden: header sticky di dalamnya tetap menempel. */
+    overflow-x: clip;
+    /* Sama dengan latar body (bg-gray-50) di luar kolom HP. */
+    background-color: #f9fafb;
+  }
+
+  html.pb-mobile-frame #modal-root:not([hidden]),
+  html.pb-mobile-frame .pb-frame-fixed,
+  html.pb-mobile-frame .pb-background-video,
+  html.pb-mobile-frame .byr-capsule-nav,
+  html.pb-mobile-frame #notification_overlay_root,
+  html.pb-mobile-frame .pb-notification-popover__backdrop,
+  html.pb-mobile-frame #pb-profile-menu-root,
+  html.pb-mobile-frame .pb-profile-menu__backdrop {
+    left: var(--pb-frame-gutter);
+    right: var(--pb-frame-gutter);
+    width: auto;
+  }
+
+  html.pb-mobile-frame #toast-root {
+    left: calc(var(--pb-frame-gutter) + 0.75rem);
+    right: calc(var(--pb-frame-gutter) + 0.75rem);
+  }
+
+  /* Tombol bawah detail mobil dan checkout: 14px dari tepi kolom. */
+  html.pb-mobile-frame .pcdm-actions,
+  html.pb-mobile-frame .pcko-bar {
+    left: calc(var(--pb-frame-gutter) + 14px);
+    right: calc(var(--pb-frame-gutter) + 14px);
+  }
+
+  /* Foto layar penuh: selebar kolom, bukan selebar layar. */
+  html.pb-mobile-frame #modal-root > .\!w-screen {
+    width: 100% !important;
+  }
+}

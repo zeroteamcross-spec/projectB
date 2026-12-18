@@ -24,9 +24,11 @@ import {
   MobileHomeTitle,
 } from "../components/buyerMobileHome.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
+import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
 
-// Di HP halaman ini menjadi "Riwayat Pembelian" (desain "UI Buyer
-// Carlynk"); layar lebar tetap memakai halaman Portofolio lama.
+// Di HP, dan di kolom HP (layout/mobileFrame.js) yang kini selalu dipakai
+// halaman pembeli, halaman ini menjadi "Riwayat Pembelian" (desain "UI Buyer
+// Carlynk"); halaman Portofolio lama hanya di layar lebar tanpa kolom HP.
 const MOBILE_QUERY = "(max-width: 767px)";
 
 export function BuyerPortfolioPage() {
@@ -34,8 +36,8 @@ export function BuyerPortfolioPage() {
   let unsubscribe = null;
   let currentContext = null;
   const view = { showroom: null };
-  const mobileMedia = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(MOBILE_QUERY) : null;
-  const rerender = () => render(root, currentContext, actions, { view, isMobile: mobileMedia?.matches ?? false });
+  let stopLayoutWatch = null;
+  const rerender = () => render(root, currentContext, actions, { view, isMobile: matchesMobileLayout(MOBILE_QUERY) });
 
   const actions = {
     navigate(path) {
@@ -86,10 +88,12 @@ export function BuyerPortfolioPage() {
         }
         rerender();
       });
-      mobileMedia?.addEventListener?.("change", rerender);
+      stopLayoutWatch?.();
+      stopLayoutWatch = watchLayout(MOBILE_QUERY, rerender);
       return () => {
         unsubscribe?.();
-        mobileMedia?.removeEventListener?.("change", rerender);
+        stopLayoutWatch?.();
+        stopLayoutWatch = null;
       };
     },
     dispose() {
@@ -119,7 +123,7 @@ function render(root, context, actions, { view = {}, isMobile = false } = {}) {
 
   const page = document.createElement("section");
   page.id = "byrpf_page";
-  page.className = "mx-auto grid min-w-0 w-full max-w-[430px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
+  page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
   page.dataset.ds = "buyer.portfolio.page";
 
   page.append(

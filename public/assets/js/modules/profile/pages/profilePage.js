@@ -224,7 +224,7 @@ function renderBuyerProfile(root, context, profile, actions) {
   const activePath = context?.path ?? "/profile";
   const page = document.createElement("section");
   page.id = "byr_profile_page";
-  page.className = "mx-auto grid min-w-0 w-full max-w-[430px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
+  page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
   page.dataset.ds = "buyer.profile.page";
 
   const isGoogle = Boolean(profile.has_google_identity);

@@ -4,6 +4,7 @@ import { enableThousandsSeparator, rawNumericValue } from "../../../ui/primitive
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { appStore } from "../../../state/store.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
+import { mobileRules } from "../../../layout/mobileFrame.js";
 
 const FILTER_MODAL_KEY = "pub-local-filter-modal";
 
@@ -132,7 +133,7 @@ function ensureFilterSheetStyles() {
       background: rgba(255, 255, 255, 0.94);
       border-top: 1px solid var(--pb-border);
     }
-    @media (max-width: 767px) {
+    ${mobileRules("(max-width: 767px)", `
       #pub_filter_modal_header { padding-top: 14px; padding-bottom: 12px; }
       #pub_filter_modal_header p { line-height: 1.45; }
       #pub_filter_modal_body { padding-top: 14px; }
@@ -140,7 +141,7 @@ function ensureFilterSheetStyles() {
       #pub_filter_modal_content > section { gap: 8px; }
       #pub_filter_modal_content button[data-active] { min-height: 40px; padding-top: 4px; padding-bottom: 4px; }
       #pub_filter_modal_content button[data-active] > span:first-child { width: 24px; height: 24px; }
-    }
+    `)}
   `;
   document.head.append(style);
 }

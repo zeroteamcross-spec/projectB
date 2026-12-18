@@ -1,4 +1,5 @@
 import { apiClient } from '../core/apiClient.js';
+import { DESKTOP_SCOPE } from '../layout/mobileFrame.js';
 
 const SHADOWS = {
     none: 'none',
@@ -55,7 +56,8 @@ function generateCss(elements = {}) {
                     decls += `${camelToKebab(prop)}:${formatted}!important;`;
                 }
             });
-            if (decls) tabletRules += `${selector}{${decls}}\n`;
+            // Aturan tablet/desktop tidak berlaku di kolom HP (layout/mobileFrame.js).
+            if (decls) tabletRules += `${DESKTOP_SCOPE} ${selector}{${decls}}\n`;
         }
 
         // Desktop
@@ -67,7 +69,7 @@ function generateCss(elements = {}) {
                     decls += `${camelToKebab(prop)}:${formatted}!important;`;
                 }
             });
-            if (decls) desktopRules += `${selector}{${decls}}\n`;
+            if (decls) desktopRules += `${DESKTOP_SCOPE} ${selector}{${decls}}\n`;
         }
     });
 

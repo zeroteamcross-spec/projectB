@@ -31,13 +31,15 @@ import { CAR_BODY_TYPE_OTHER } from "../../../core/carBodyTypes.js";
 import { BuyerCapsuleNavLinks } from "../../buyer/components/buyerCapsuleFooterNav.js";
 import { EXAMPLE_CATALOG_PATH, isExampleCatalogPath, publicLoginPath } from "../../../layout/publicShell.js";
 import { brandConfig } from "../../../theme/brandConfig.js";
+import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
 
-// Di bawah breakpoint md, katalog showroom/marketing memakai tampilan yang
-// sama dengan Home buyer (desain "Home Buyer Carlynk").
+// Di bawah breakpoint md, dan di kolom HP (layout/mobileFrame.js) yang kini
+// selalu dipakai halaman showroom, katalog showroom/marketing memakai
+// tampilan yang sama dengan Home buyer (desain "Home Buyer Carlynk").
 const MOBILE_QUERY = "(max-width: 767px)";
 
 function isMobileViewport() {
-  return typeof window !== "undefined" && Boolean(window.matchMedia?.(MOBILE_QUERY).matches);
+  return matchesMobileLayout(MOBILE_QUERY);
 }
 
 // Logo Carlynk putih yang sama dengan footer landing, untuk header katalog
@@ -102,12 +104,11 @@ export function PublicCatalogPage({ notFound = false } = {}) {
         }
         render(root, context, { notFound, isLoadingMore, isRefreshing, getBackgroundVideoLayer });
       });
-      const media = window.matchMedia?.(MOBILE_QUERY);
       const onMediaChange = () => render(root, context, { notFound, isLoadingMore, isRefreshing, getBackgroundVideoLayer });
-      media?.addEventListener?.("change", onMediaChange);
+      const stopLayoutWatch = watchLayout(MOBILE_QUERY, onMediaChange);
       return () => {
         unsubscribe?.();
-        media?.removeEventListener?.("change", onMediaChange);
+        stopLayoutWatch();
       };
     },
     unmount() {

@@ -31,11 +31,13 @@ import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
 
 const MOBILE_QUERY = "(max-width: 767px)";
 
+/** Tata letak HP: layar sempit, atau kolom HP halaman showroom (layout/mobileFrame.js). */
 function isMobileViewport() {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(MOBILE_QUERY).matches;
+  return matchesMobileLayout(MOBILE_QUERY);
 }
 
 const PUBLIC_TRANSACTION_FALLBACK = "bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_18%,transparent),transparent_24%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_48%,var(--pb-public-canvas-end)_100%)]";
@@ -121,12 +123,11 @@ export function TransactionEntryPage() {
     bindEvents(context) {
       unsubscribe = appStore.subscribe(() => render(root, context, getBackgroundVideoLayer, paymentBanks, checkout));
       // Ganti tata letak HP/desktop saat lebar layar berubah.
-      const media = typeof window.matchMedia === "function" ? window.matchMedia(MOBILE_QUERY) : null;
       const onMedia = () => render(root, context, getBackgroundVideoLayer, paymentBanks, checkout);
-      media?.addEventListener?.("change", onMedia);
+      const stopLayoutWatch = watchLayout(MOBILE_QUERY, onMedia);
       return () => {
         unsubscribe?.();
-        media?.removeEventListener?.("change", onMedia);
+        stopLayoutWatch();
       };
     },
     unmount() {
