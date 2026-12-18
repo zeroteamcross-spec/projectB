@@ -659,7 +659,6 @@ function openTransactionModal({ transaction, actions }) {
   openModal(content, {
     key: "slrtx-detail-modal",
     title: "Detail transaksi",
-    description: "Ringkasan buyer, mobil, pembayaran, dan riwayatnya.",
     size: "xl",
     footer: null,
     panelId: "slrtx_detail_modal",
@@ -703,7 +702,6 @@ function pageHeader(onHome) {
   header.append(
     crumb,
     textNode("h1", "slrs-title", "Transaksi"),
-    textNode("p", "slrs-sub", "Pantau pembayaran dan status setiap transaksi pembeli di showroom Anda."),
   );
   return header;
 }

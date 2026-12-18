@@ -227,7 +227,6 @@ function pageHeader(onHome) {
   header.append(
     crumb,
     textNode("h1", "slrs-title", "Data Pelanggan"),
-    textNode("p", "slrs-sub", "Nama dan nomor WhatsApp yang diisi pengunjung saat menekan tombol Pesan di katalog Anda."),
   );
   return header;
 }

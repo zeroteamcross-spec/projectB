@@ -228,10 +228,15 @@ function statusCard(transaction, statusMeta, { isCancelling = false, onCancel = 
   const title = document.createElement("h2");
   title.className = "text-lg font-bold tracking-normal text-gray-950";
   title.textContent = transaction.transaction_code ?? `Transaksi #${transaction.id ?? "-"}`;
-  const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = statusMeta.description;
-  copy.append(title, body);
+  copy.append(title);
+  // Transaksi diretur tidak diberi keterangan di bawah kodenya; status
+  // lain tetap.
+  if (statusMeta.description && transaction.transaction_status !== "returned") {
+    const body = document.createElement("p");
+    body.className = "text-xs leading-6 text-gray-600";
+    body.textContent = statusMeta.description;
+    copy.append(body);
+  }
 
   const actions = document.createElement("div");
   actions.className = "flex flex-wrap items-center gap-2 sm:justify-end";

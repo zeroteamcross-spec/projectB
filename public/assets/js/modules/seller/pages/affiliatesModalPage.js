@@ -420,7 +420,7 @@ function openAffiliateModal({ mode, selectedAffiliate, runtime, actions }) {
     key: MODAL_KEY,
     title: isCreate ? "Tambah Marketing" : isEdit ? "Edit Marketing" : "Detail Marketing",
     description: isCreate
-      ? "Isi data marketing dan buat link khusus untuknya."
+      ? ""
       : isEdit
         ? "Ubah data, link, status, atau password marketing ini."
         : "Data dan link marketing ini.",
@@ -543,7 +543,6 @@ function pageHead(router, actions) {
   header.append(
     crumb,
     textNode("h1", "slrs-title", "Marketing"),
-    textNode("p", "slrs-sub", "Kelola marketing showroom, link yang mereka bagikan, dan hasilnya."),
   );
 
   wrap.append(header, createButton(actions.createNew));
@@ -573,7 +572,6 @@ function summarySection({ affiliates, counts, marketingLimit = null }) {
     id: "slraf_summary_section",
     icon: "chart",
     title: "Ringkasan",
-    note: "Hasil dari link semua marketing showroom Anda.",
   });
 
   const stats = node("dl", "slraf_summary_stats", "slraf-stats");
@@ -632,7 +630,6 @@ function listSection({ affiliates, counts, query, sourceTotal, loading, runtime,
     id: "slraf_list_section",
     icon: "affiliate",
     title: "Daftar marketing",
-    note: "Bagikan link tiap marketing ke calon pembeli.",
     aside: countPill,
   });
 

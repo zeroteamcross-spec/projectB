@@ -58,7 +58,6 @@ export function SellerTransactionsList({
     id: "slrtx_transactions_table",
     icon: "transaction",
     title: "Daftar transaksi",
-    note: "Pilih transaksi untuk melihat detail dan mengurus pembayarannya.",
     aside: loading ? null : countPill,
   });
 

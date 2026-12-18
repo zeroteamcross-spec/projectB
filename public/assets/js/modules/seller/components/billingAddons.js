@@ -112,10 +112,7 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
 
     const head = document.createElement("header");
     head.className = "grid gap-1";
-    head.append(
-      textNode("h2", "text-base font-black text-gray-950", "Add-on"),
-      textNode("p", "text-xs leading-5 text-gray-600", "Tambah batas listing atau marketing tanpa ganti paket. Add-on aktif sampai masa aktif paket berakhir, lalu ikut ditagih saat paket diperpanjang."),
-    );
+    head.append(textNode("h2", "text-base font-black text-gray-950", "Add-on"));
     section.append(head);
 
     if (limitWarning) {
@@ -218,13 +215,13 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
     const copy = document.createElement("div");
     copy.className = "grid min-w-0 gap-0.5";
     copy.append(textNode("h3", "text-sm font-black text-gray-950", type.label));
-    if (type.plan_limit !== null && type.plan_limit !== undefined) {
+    // Batas paket saja tidak ditulis; rinciannya muncul setelah ada add-on.
+    if (current && type.plan_limit !== null && type.plan_limit !== undefined) {
       const unit = TYPE_UNIT[type.type] ?? "";
-      const total = Number(type.plan_limit) + Number(current?.quantity ?? 0);
-      copy.append(textNode("p", "text-[11px] leading-5 text-gray-500", current
-        ? `Batas paket ${type.plan_limit} + add-on ${current.quantity} = ${total} ${unit}`
-        : `Batas paket Anda ${type.plan_limit} ${unit}`));
+      const total = Number(type.plan_limit) + Number(current.quantity ?? 0);
+      copy.append(textNode("p", "text-[11px] leading-5 text-gray-500", `Batas paket ${type.plan_limit} + add-on ${current.quantity} = ${total} ${unit}`));
     }
+    top.classList.replace("items-start", copy.childElementCount > 1 ? "items-start" : "items-center");
     top.append(chip, copy);
     card.append(top);
 
@@ -479,6 +476,7 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
       method,
       paymentMode,
       lockedReason,
+      descriptions: { midtrans: "" },
       onSwitch: (next) => {
         state.method = next;
         state.formError = "";

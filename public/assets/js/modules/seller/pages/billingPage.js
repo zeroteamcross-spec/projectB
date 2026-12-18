@@ -362,7 +362,6 @@ function hero() {
   copy.append(
     icon,
     textNode("h1", "text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Langganan"),
-    textNode("p", "max-w-xl text-xs leading-6 text-gray-600", "Status pembayaran paket showroom Anda dan tagihan siklus berikutnya."),
   );
 
   section.append(copy);
@@ -404,6 +403,7 @@ function paymentForm(showroom, state, actions, destinationMaster) {
       method: activePaymentTab,
       paymentMode,
       lockedReason: vaStarted ? automaticPaymentLockedReason(showroom, vaState) : "",
+      descriptions: { midtrans: "" },
       onSwitch: (method) => actions.switchPaymentMethodTab(method),
     }),
   );

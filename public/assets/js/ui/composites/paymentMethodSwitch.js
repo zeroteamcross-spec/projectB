@@ -28,8 +28,14 @@ export function availablePaymentMethods(paymentMode = "both") {
   return ["midtrans", "manual"].filter((method) => paymentMode === "both" || paymentMode === method);
 }
 
-export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lockedReason = "", onSwitch = null } = {}) {
+/**
+ * `descriptions` mengganti keterangan metode per halaman; "" berarti tanpa
+ * keterangan (mis. Langganan tidak menulis keterangan Virtual Account & QRIS).
+ */
+export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lockedReason = "", descriptions = {}, onSwitch = null } = {}) {
   const current = PAYMENT_METHODS[method] ?? PAYMENT_METHODS.midtrans;
+  const currentKey = PAYMENT_METHODS[method] ? method : "midtrans";
+  const descriptionText = Object.prototype.hasOwnProperty.call(descriptions ?? {}, currentKey) ? descriptions[currentKey] : current.description;
   const others = availablePaymentMethods(paymentMode).filter((value) => value !== method);
 
   const section = document.createElement("section");
@@ -51,10 +57,13 @@ export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lo
   name.id = `${idPrefix}_payment_method_name`;
   name.className = "text-sm font-black text-gray-950";
   name.textContent = current.label;
-  const description = document.createElement("p");
-  description.className = "text-xs leading-5 text-gray-600";
-  description.textContent = current.description;
-  copy.append(kicker, name, description);
+  copy.append(kicker, name);
+  if (descriptionText) {
+    const description = document.createElement("p");
+    description.className = "text-xs leading-5 text-gray-600";
+    description.textContent = descriptionText;
+    copy.append(description);
+  }
   row.append(badge, copy);
   section.append(row);
 

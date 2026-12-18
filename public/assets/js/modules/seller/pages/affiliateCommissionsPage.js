@@ -288,7 +288,6 @@ function pageHead(router, actions) {
   header.append(
     crumb,
     textNode("h1", "slrs-title", "Komisi Marketing"),
-    textNode("p", "slrs-sub", "Atur komisi marketing untuk transaksi yang datang dari link mereka."),
   );
 
   wrap.append(header, createOverrideButton(() => actions.createOverride()));
@@ -307,7 +306,6 @@ function summarySection({ summary, globalRule, actions }) {
     id: "slrafc_summary_section",
     icon: "commission",
     title: "Ringkasan komisi",
-    note: "Aturan umum dipakai untuk mobil yang tidak punya aturan khusus aktif.",
   });
 
   const globalType = summary.hasGlobalRule ? sellerAffiliateCommissionService.typeMeta(globalRule?.commission_type).label : "";
@@ -352,7 +350,6 @@ function overridesSection({ overrides, allOverrides, query, loading, actions }) 
     id: "slrafc_list_section",
     icon: "car",
     title: "Aturan khusus per mobil",
-    note: "Komisi berbeda untuk mobil tertentu. Dipakai lebih dulu daripada aturan umum.",
     aside: countPill,
   });
 
