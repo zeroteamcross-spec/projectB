@@ -126,7 +126,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-nav__aksi{display:flex;align-items:center;gap:12px}
 #carlynk_landing_root .ck-nav .ck-tombol{padding:13px 30px;font-size:15px}
 /* Tautan teks di navbar (Fitur Lengkap / Beranda). Layar sempit tidak punya
-   ruang untuknya; di sana tautan yang sama ada di footer. */
+   ruang untuknya, jadi di sana tautan ini tidak ditampilkan. */
 #carlynk_landing_root .ck-nav__tautan{
   font-weight:700;font-size:15px;color:var(--ck-teal-judul);padding:10px 12px;border-radius:8px;
   transition:background .2s ease,color .2s ease;

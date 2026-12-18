@@ -13,11 +13,13 @@ const semuaFitur = KONTEN_PRODUK.bab.flatMap((bab) => bab.fitur);
 test("/produk is a public route, reserved as a showroom address, and linked from the landing", async () => {
   const routes = await read("../public/assets/js/modules/public/routes.js");
   const landingContent = await read("../public/assets/js/modules/public/pages/carlynkLanding/content.js");
+  const landingMarkup = await read("../public/assets/js/modules/public/pages/carlynkLanding/markup.js");
 
   assert.match(routes, /name: "public\.product",\s*path: "\/produk",\s*shell: "public",\s*role: "public",\s*page: CarlynkProdukPage/);
   assert.ok(publicReservedRoutePrefixes.includes("produk"));
   assert.equal(bangunRute().produk, "/produk");
-  assert.match(landingContent, /\{ label: "Fitur Lengkap", kunci: "produk" \}/);
+  assert.match(landingContent, /produk: "Fitur Lengkap"/);
+  assert.match(landingMarkup, /tautan: \{ label: KONTEN\.nav\.produk, href: rute\.produk \}/);
 });
 
 test("every feature has a unique id, a chapter color, and a preview that renders", () => {

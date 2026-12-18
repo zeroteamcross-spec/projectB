@@ -200,7 +200,6 @@ export const KONTEN = Object.freeze({
       [
         { label: "Tentang Carlynk", kunci: "tentang" },
         { label: "Fitur", kunci: "fitur" },
-        { label: "Fitur Lengkap", kunci: "produk" },
         { label: "Harga", kunci: "harga" },
       ],
       [
