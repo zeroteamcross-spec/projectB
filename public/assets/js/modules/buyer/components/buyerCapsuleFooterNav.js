@@ -5,45 +5,63 @@ import { authStore } from "../../../state/authStore.js";
 import { resolveBuyerWhatsAppTarget } from "../services/buyerHomeShowroomService.js";
 import { customerContactsResource } from "../../../resources/customerContactsResource.js";
 import { isBuyerPreviewFrame, showBuyerPreviewNotice } from "../../../core/buyerPreviewFrame.js";
+import { BUYER_MOBILE_CAPSULE_ITEMS } from "./buyerCapsuleNavItems.js";
+
+export { BUYER_MOBILE_CAPSULE_ITEMS };
 
 const STYLE_ID = "pb-buyer-capsule-footer-style";
-
-// Menu bawah buyer versi mobile (desain "UI Buyer Carlynk"). Pesan tidak
-// punya halaman sendiri: tombolnya membuka WhatsApp showroom buyer.
-export const BUYER_MOBILE_CAPSULE_ITEMS = [
-  { id: "home", label: "Home", icon: "home", path: "/buyer" },
-  { id: "catalog", label: "Katalog", icon: "carFront", path: "/" },
-  { id: "favorites", label: "Favorit", icon: "heart", path: "/buyer/favorites" },
-  { id: "history", label: "Riwayat", icon: "listCard", path: "/buyer/portfolio" },
-  { id: "message", label: "Pesan", icon: "whatsapp", action: "whatsapp" },
-];
 
 export const BUYER_FAVORITES_SECTION_ID = "byr_favorites_section";
 
 export function BuyerCapsuleFooterNav({ activePath = "/buyer", onNavigate = null, resolveCatalogTarget = () => "/" } = {}) {
+  return CapsuleFooterNav({
+    items: BUYER_MOBILE_CAPSULE_ITEMS,
+    isActive: (item) => isActiveCapsuleItem(item, activePath, resolveCatalogTarget),
+    resolveTarget: (item) => buyerItemTarget(item, resolveCatalogTarget),
+    onNavigate,
+  });
+}
+
+/**
+ * Menu kapsul dengan daftar menu sendiri. Akun marketing memakai desain yang
+ * sama dengan buyer; hanya menu, id, dan menu aktifnya yang berbeda.
+ */
+export function CapsuleFooterNav({
+  items = [],
+  isActive = () => false,
+  resolveTarget = (item) => item.path,
+  onNavigate = null,
+  navId = "byr_mobile_footer_nav",
+  containerId = "byr_mobile_footer_nav_container",
+  idPrefix = "byr_nav_mobile",
+  ariaLabel = "Navigasi buyer mobile",
+  ds = "buyer.mobile.footer",
+} = {}) {
   ensureCapsuleStyles();
 
   const nav = document.createElement("nav");
-  nav.id = "byr_mobile_footer_nav";
+  nav.id = navId;
   nav.className = "byr-capsule-nav";
-  nav.dataset.ds = "buyer.mobile.footer";
-  nav.setAttribute("aria-label", "Navigasi buyer mobile");
+  nav.dataset.ds = ds;
+  nav.setAttribute("aria-label", ariaLabel);
 
   const bar = document.createElement("section");
-  bar.id = "byr_mobile_footer_nav_container";
+  bar.id = containerId;
   bar.className = "byr-capsule-nav__bar";
 
-  BUYER_MOBILE_CAPSULE_ITEMS.forEach((item) => {
-    bar.append(capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget }));
+  items.forEach((item) => {
+    bar.append(capsuleLink({ item, active: isActive(item), getTarget: () => resolveTarget(item), onNavigate, idPrefix }));
   });
 
   nav.append(bar);
   return nav;
 }
 
-function capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPrefix = "byr_nav_mobile" }) {
-  const active = isActiveCapsuleItem(item, activePath, resolveCatalogTarget);
-  const getTarget = () => (item.id === "catalog" ? resolveCatalogTarget() : item.path);
+function buyerItemTarget(item, resolveCatalogTarget) {
+  return item.id === "catalog" ? resolveCatalogTarget() : item.path;
+}
+
+function capsuleLink({ item, active, getTarget, onNavigate, idPrefix = "byr_nav_mobile" }) {
   const link = item.action ? document.createElement("button") : document.createElement("a");
   link.id = `${idPrefix}_${item.id}`;
   link.className = active ? "byr-capsule-nav__item byr-capsule-nav__item--active" : "byr-capsule-nav__item";
@@ -99,7 +117,13 @@ export function BuyerCapsuleNavLinks({ activePath = "", onNavigate = null, resol
   nav.className = className;
   nav.setAttribute("aria-label", "Navigasi buyer");
   BUYER_MOBILE_CAPSULE_ITEMS.forEach((item) => {
-    nav.append(capsuleLink({ item, activePath, onNavigate, resolveCatalogTarget, idPrefix: "byr_nav_header" }));
+    nav.append(capsuleLink({
+      item,
+      active: isActiveCapsuleItem(item, activePath, resolveCatalogTarget),
+      getTarget: () => buyerItemTarget(item, resolveCatalogTarget),
+      onNavigate,
+      idPrefix: "byr_nav_header",
+    }));
   });
   return nav;
 }
