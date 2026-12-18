@@ -30,7 +30,7 @@ import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
-import { sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
+import { registrationPaymentOpen, sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 import { registrationSlugLocked, registrationSlugRecheck } from "../../../utils/registrationSlugRecheck.js";
 
@@ -487,6 +487,24 @@ export function ShowroomRegisterPage() {
         if (sellerRegistrationComplete(user)) {
           state.isCheckingStatus = false;
           context?.router?.navigate("/seller");
+          return;
+        }
+        // Status bukti ada di data showroom, bukan di akun. Kalau Admin
+        // menolaknya, kembali ke langkah bayar seperti saat halaman dibuka
+        // lagi: alasannya tampil di sana dan bukti baru bisa langsung dikirim
+        // lewat cara bayar yang sama.
+        const showroom = await showroomsResource.mine();
+        if (showroom) {
+          state.savedShowroom = showroom;
+          state.midtransShowroom = showroom;
+        }
+        if (registrationPaymentOpen(showroom)) {
+          state.paymentSubmitted = false;
+          state.paymentProofFile = null;
+          state.paymentNote = "";
+          state.paymentError = "";
+          state.isCheckingStatus = false;
+          rerender(context);
           return;
         }
         state.statusMessage = "Pembayaran masih diperiksa Admin. Dasbor showroom terbuka setelah pembayaran dikonfirmasi.";
@@ -3109,7 +3127,7 @@ async function resumeExistingRegistration(state) {
   state.savedShowroom = showroom;
   state.midtransShowroom = showroom;
   // Bukti yang ditolak harus dibayar ulang, jadi kembali ke langkah bayar.
-  state.paymentSubmitted = ["pending_verification", "paid"].includes(showroom.subscription_payment_status);
+  state.paymentSubmitted = !registrationPaymentOpen(showroom);
   forgetPendingPlan();
 }
 

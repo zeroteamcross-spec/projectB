@@ -20,3 +20,17 @@ export function sellerRegistrationComplete(user) {
 export function isIncompleteSellerSession({ isAuthenticated = false, role = "public", user = null } = {}) {
   return Boolean(isAuthenticated) && role === "seller" && !sellerRegistrationComplete(user);
 }
+
+/**
+ * Pendaftar perlu membayar (lagi) di langkah bayar: paketnya belum dibayar
+ * atau bukti transfernya ditolak Admin. Selama bukti diperiksa Admin
+ * ("pending_verification") atau paketnya sudah lunas, tidak ada yang dibayar.
+ * Dipakai saat Daftar Showroom dibuka lagi dan saat "Periksa status" ditekan,
+ * supaya keduanya selalu menunjukkan langkah yang sama.
+ */
+export function registrationPaymentOpen(showroom) {
+  if (!showroom) {
+    return false;
+  }
+  return !["pending_verification", "paid"].includes(showroom.subscription_payment_status);
+}
