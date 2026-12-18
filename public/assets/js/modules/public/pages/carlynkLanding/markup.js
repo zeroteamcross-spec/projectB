@@ -24,9 +24,9 @@ export function landingMarkup({ rute, plans = [], pricingLoading = false, pricin
   return [
     nav(rute, { tautan: { label: KONTEN.nav.produk, href: rute.produk } }),
     hero(rute),
+    kenapa(),
     masalah(),
     menuFitur(),
-    kenapa(),
     testimoni(),
     partner(),
     pricing(plans, rute, { loading: pricingLoading, error: pricingError }),

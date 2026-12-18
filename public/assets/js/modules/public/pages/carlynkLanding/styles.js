@@ -644,8 +644,9 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
      perbatasan dan sepertiga bawahnya menembus ke bagian berikutnya.
      Tinggi pita dihitung dari lebar gambar (rasio gambarnya 894:745), jadi
      potongannya tetap di tempat yang sama di semua lebar layar. Pitanya
-     hanya ada selama bagian "masalah" tampil tepat sesudah hero; tanpa itu
-     ponselnya berdiri di lantai showroom hero, seperti di layar lebar. */
+     hanya ada selama bagian sesudah hero berlatar teal ("Kenapa" atau
+     "masalah"), dengan warna awal bagian itu; tanpa itu ponselnya berdiri
+     di lantai showroom hero, seperti di layar lebar. */
   #carlynk_landing_root .ck-hero{
     --ck-hero-lebar-gambar:min(540px,100vw - 48px);
     --ck-hero-bawah:44px;
@@ -657,11 +658,12 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-hero::before{
     background:radial-gradient(92% 34% at 50% 30%,rgba(255,255,255,.96) 0%,rgba(255,255,255,.8) 44%,rgba(255,255,255,0) 82%);
   }
-  #carlynk_landing_root .ck-hero:has(+ .ck-masalah)::after{
+  #carlynk_landing_root .ck-hero:is(:has(+ .ck-kenapa),:has(+ .ck-masalah))::after{
     content:"";position:absolute;left:0;right:0;bottom:0;z-index:-1;pointer-events:none;
     height:calc(var(--ck-hero-bawah) + var(--ck-hero-lebar-gambar) * .3);
     background:#004f56;
   }
+  #carlynk_landing_root .ck-hero:has(+ .ck-kenapa)::after{background:#22646a}
   /* Bayangan lantai di bawah ponsel, supaya ponselnya tampak berdiri di atas
      pita teal, bukan tertempel. isolation menahan z-index -1 di dalam wadah
      gambar; tanpa itu bayangannya tertutup pita. */
