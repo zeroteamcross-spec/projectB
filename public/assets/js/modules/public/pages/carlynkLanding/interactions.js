@@ -7,11 +7,13 @@
  */
 
 import { pasangKorsel } from "./carousel.js";
+import { pasangLatarHero } from "./latarHero.js";
 
 export function pasangInteraksi(akar) {
   const pembersih = [
     pasangReveal(akar),
     pasangGambarHero(akar),
+    pasangLatarHero(akar),
     pasangMenuFitur(akar),
     pasangNavMenyusut(akar),
     pasangKorsel(akar),

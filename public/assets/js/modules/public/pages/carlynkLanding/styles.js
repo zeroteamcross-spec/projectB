@@ -137,14 +137,25 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 
 /* --- Hero ------------------------------------------------------------ */
 /* Latar bergradasi biru langit ke teal muda dengan cahaya emas di tepi
-   kanan (terinspirasi hero mymasjeed.id). Putih hanya membulat di sekitar
-   judul, deskripsi, dan tombol, supaya teksnya tetap tenang dibaca. */
+   kanan (terinspirasi hero mymasjeed.id). Di atasnya kanvas ubin bintang
+   yang bergerak (latarHero.js), lalu kabut putih yang hanya membulat di
+   sekitar judul, deskripsi, dan tombol, supaya teksnya tetap tenang dibaca.
+   Tanpa WebGL kanvasnya tidak ada dan gradasinya saja yang terlihat. */
 #carlynk_landing_root .ck-hero{
+  position:relative;isolation:isolate;
   background:
-    radial-gradient(44% 60% at 27% 56%,rgba(255,255,255,.96) 0%,rgba(255,255,255,.78) 40%,rgba(255,255,255,0) 76%),
     radial-gradient(40% 62% at 100% 40%,rgba(189,166,126,.45),rgba(189,166,126,0) 70%),
     linear-gradient(118deg,#e2f0f4 0%,#c8e2e9 52%,#acd2dc 100%);
   padding:calc(var(--ck-nav) + clamp(40px,5vw,72px)) 0 clamp(48px,6vw,88px);
+}
+#carlynk_landing_root .ck-hero__kanvas{
+  position:absolute;inset:0;z-index:-2;display:block;width:100%;height:100%;pointer-events:none;
+  opacity:0;transition:opacity 1.4s ease;
+}
+#carlynk_landing_root .ck-hero__kanvas--siap{opacity:1}
+#carlynk_landing_root .ck-hero::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(44% 60% at 27% 56%,rgba(255,255,255,.96) 0%,rgba(255,255,255,.78) 40%,rgba(255,255,255,0) 76%);
 }
 #carlynk_landing_root .ck-hero__kisi{
   display:grid;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);
@@ -630,11 +641,13 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-hero{
     --ck-hero-lebar-gambar:min(540px,100vw - 48px);
     --ck-hero-bawah:44px;
-    position:relative;isolation:isolate;padding-bottom:var(--ck-hero-bawah);
+    padding-bottom:var(--ck-hero-bawah);
     background:
-      radial-gradient(92% 34% at 50% 30%,rgba(255,255,255,.96) 0%,rgba(255,255,255,.8) 44%,rgba(255,255,255,0) 82%),
       radial-gradient(70% 30% at 100% 62%,rgba(189,166,126,.42),rgba(189,166,126,0) 70%),
       linear-gradient(180deg,#e2f0f4 0%,#c8e2e9 55%,#acd2dc 100%);
+  }
+  #carlynk_landing_root .ck-hero::before{
+    background:radial-gradient(92% 34% at 50% 30%,rgba(255,255,255,.96) 0%,rgba(255,255,255,.8) 44%,rgba(255,255,255,0) 82%);
   }
   #carlynk_landing_root .ck-hero::after{
     content:"";position:absolute;left:0;right:0;bottom:0;z-index:-1;pointer-events:none;
