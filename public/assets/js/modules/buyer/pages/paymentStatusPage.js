@@ -403,10 +403,8 @@ function carSummary(transaction) {
   const name = document.createElement("p");
   name.className = "text-xs leading-6 text-gray-700";
   name.textContent = [transaction?.car?.brand_name, transaction?.car?.model_name].filter(Boolean).join(" ") || `Mobil #${transaction?.car_id ?? "-"}`;
-  const seller = document.createElement("p");
-  seller.className = "text-xs text-gray-500";
-  seller.textContent = transaction?.seller?.name ? `Seller: ${transaction.seller.name}` : "Showroom terdaftar";
-  section.append(title, name, seller);
+  // Baris "Seller: {nama showroom}" dihapus atas permintaan.
+  section.append(title, name);
   return section;
 }
 

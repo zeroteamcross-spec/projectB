@@ -21,10 +21,14 @@ export function PaymentStatusSummary({ transaction } = {}) {
   const title = document.createElement("h1");
   title.className = "break-words text-xl font-bold tracking-normal text-gray-950 sm:text-2xl";
   title.textContent = transaction?.transaction_code ?? `Transaksi #${transaction?.id ?? "-"}`;
-  const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = statusCopy(transaction?.transaction_status);
-  copy.append(eyebrow, title, body);
+  copy.append(eyebrow, title);
+  const bodyText = statusCopy(transaction?.transaction_status);
+  if (bodyText) {
+    const body = document.createElement("p");
+    body.className = "text-xs leading-6 text-gray-600";
+    body.textContent = bodyText;
+    copy.append(body);
+  }
 
   const statusMeta = getTransactionStatusMeta(transaction?.transaction_status);
   const badge = Badge({ label: statusMeta.label, variant: statusMeta.variant });
@@ -74,7 +78,8 @@ function statusCopy(status) {
     dp_paid: "Pembayaran sudah diterima dan transaksi ini dianggap selesai.",
     paid: "Pembayaran sudah diterima dan transaksi ini dianggap selesai.",
     expired: "Sesi pembayaran sudah kedaluwarsa. Buat transaksi baru atau hubungi operasional.",
-    cancelled: "Transaksi dibatalkan. Tidak ada pembayaran yang perlu dilanjutkan.",
+    // Dibatalkan: tanpa keterangan (teks lama dihapus atas permintaan).
+    cancelled: "",
     returned: "Transaksi diretur oleh showroom. Hubungi showroom untuk informasi lebih lanjut.",
   }[status] ?? "Status transaksi sedang diproses.";
 }
