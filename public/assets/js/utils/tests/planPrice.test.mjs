@@ -114,3 +114,14 @@ test("badge yang sudah menyebut hemat persen menggantikan label Hemat bawaan", a
     assert.equal(badgeStatesSaving(badge), false, String(badge));
   }
 });
+
+test("badge hemat tidak tampil untuk showroom yang membayar harga perpanjangan", async () => {
+  const { optionBadgeForShowroom } = await import("../planPrice.js");
+  const sixMonths = { price: 540000, original_price: 600000, renewal_base_price: 600000, billing_period: "/6 bulan" };
+  assert.equal(optionBadgeForShowroom(sixMonths, "Hemat 10%"), "Hemat 10%", "A new showroom pays the option price.");
+  assert.equal(optionBadgeForShowroom(sixMonths, "Hemat 10%", { hasPaidBefore: true }), "", "A showroom that paid before pays the normal price.");
+  assert.equal(optionBadgeForShowroom(sixMonths, "Terlaris", { hasPaidBefore: true }), "Terlaris");
+  // Harga opsi = harga perpanjangan: badge tetap benar.
+  assert.equal(optionBadgeForShowroom({ price: 100000, renewal_base_price: 100000 }, "Hemat 5%", { hasPaidBefore: true }), "Hemat 5%");
+  assert.equal(optionBadgeForShowroom(sixMonths, ""), "");
+});

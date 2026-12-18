@@ -9,7 +9,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/planOriginalPrice.js";
-import { planPriceForShowroom } from "../../../utils/planPrice.js";
+import { optionBadgeForShowroom, planPriceForShowroom } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { ADDON_TYPES, limitAfterPlanSwitch, limitDropSentence } from "../../../utils/planAddons.js";
 import { billingOptionLabel, featuredBillingOption, findPlanBillingOption, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
@@ -654,8 +654,9 @@ function planChangeCard(plan, showroom, state, actions) {
     const copy = document.createElement("div");
     copy.className = "slrbil-option-copy";
     const optionLabel = textNode("p", "slrbil-option-label", billingOptionLabel(option));
-    if (option.badge) {
-      optionLabel.append(textNode("span", "slrbil-option-badge", option.badge));
+    const badge = optionBadgeForShowroom(planWithBillingOption(plan, option), option.badge, { hasPaidBefore });
+    if (badge) {
+      optionLabel.append(textNode("span", "slrbil-option-badge", badge));
     }
     copy.append(optionLabel, ...planChoicePrice(plan, option, hasPaidBefore, { besar: false }));
     row.append(copy, planChoiceAction(plan, option, showroom, state, actions, isCurrent, { ringkas: true }));

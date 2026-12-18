@@ -96,3 +96,18 @@ export function firstPaymentNote(plan = {}, { hasPaidBefore = false } = {}) {
 export function badgeStatesSaving(badge) {
   return /hemat\s*\d+(?:[.,]\d+)?\s*%/i.test(String(badge ?? ""));
 }
+
+/**
+ * Badge opsi harga untuk showroom tertentu. Showroom yang sudah pernah
+ * membayar langsung membayar harga perpanjangan (harga normal), jadi badge
+ * "Hemat 10%" milik harga opsi tidak berlaku untuknya dan tidak ditampilkan.
+ * Badge lain (mis. "Terlaris") tetap tampil.
+ */
+export function optionBadgeForShowroom(plan = {}, badge = "", { hasPaidBefore = false } = {}) {
+  const text = String(badge ?? "").trim();
+  if (!text) {
+    return "";
+  }
+  const pricing = planPriceForShowroom(plan, { hasPaidBefore });
+  return pricing.payNow !== pricing.price && badgeStatesSaving(text) ? "" : text;
+}
