@@ -152,11 +152,8 @@ function render(root, context, flags, booking = { panel: null }) {
   maybeAutoOpenGopay(transaction);
   markInitialPaidSeen(transaction);
 
-  const back = Button({ label: "Kembali ke transaksi", variant: "secondary", onClick: () => context.router.navigate("/buyer/transactions") });
-  back.classList.add("w-fit");
-  // Tanpa ini tombolnya ikut meregang tinggi saat isi halaman pendek.
-  back.style.alignSelf = "start";
-
+  // Tombol "Kembali ke transaksi" di atas detail dihapus atas permintaan;
+  // kembali ke daftar lewat menu bawah (Riwayat) atau tombol kembali.
   const layout = document.createElement("div");
   layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start xl:gap-6";
 
@@ -246,7 +243,7 @@ function render(root, context, flags, booking = { panel: null }) {
     layout.append(main);
   }
   disposeChildren(root);
-  const children = [buyerTopNavigation(context), buyerMobileBar(context), back, layout, buyerFooter(context)];
+  const children = [buyerTopNavigation(context), buyerMobileBar(context), layout, buyerFooter(context)];
   if (successOverlay.open && String(successOverlay.transactionId ?? "") === String(transaction.id ?? "")) {
     children.push(paymentSuccessOverlay(() => closePaymentSuccessOverlay()));
   }
