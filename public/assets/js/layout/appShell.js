@@ -25,6 +25,7 @@ export class AppShell {
     this.mobileSidebarContentNode = null;
     this.mobileBackdropNode = null;
     this.mobileToggleNode = null;
+    this.desktopToggleNode = null;
     this.headerNode = null;
     this.mainNode = null;
     this.backgroundVideoNode = null;
@@ -52,7 +53,9 @@ export class AppShell {
       this.mobileBackdropNode = this.mobileBackdrop();
       this.mobileSidebarNode = this.mobileDrawer();
       this.mobileToggleNode = this.mobileToggle();
-      // Tombol menu mobile ada di header (pojok kiri atas), lihat main().
+      this.desktopToggleNode = this.desktopToggle();
+      // Tombol menu (HP: buka laci; laptop: ciutkan/lebarkan) ada di header
+      // (pojok kiri atas), lihat main().
       this.root.append(this.backgroundVideoNode, this.sidebarNode, this.main(), this.mobileBackdropNode, this.mobileSidebarNode);
       this.disposeSellerHeaderColor = createSellerHeaderColorSync(this.store);
       this.unsubscribe = this.store?.subscribe?.(() => {
@@ -74,7 +77,10 @@ export class AppShell {
     const main = document.createElement("main");
     main.className = `${tw.layout.main} ${tw.layout.contentBackdrop}`;
     this.mainNode = main;
-    this.headerNode = header(this.store, { leading: this.mobileToggleNode });
+    const leading = document.createElement("div");
+    leading.className = "flex shrink-0 items-center";
+    leading.append(this.mobileToggleNode, this.desktopToggleNode);
+    this.headerNode = header(this.store, { leading });
     main.append(this.headerNode, this.bannerHost, this.alertHost, this.content);
     this.observeHeaderHeight();
     return main;
@@ -170,6 +176,7 @@ export class AppShell {
 
     this.sidebarNode.hidden = !hasSidebarShell;
     this.sidebarNode.style.display = hasSidebarShell ? "" : "none";
+    this.syncDesktopToggle(hasSidebarShell, sidebarCollapsed);
     this.sidebarNode.setAttribute("aria-hidden", hasSidebarShell ? "false" : "true");
     this.content.className = isAccountShell
       ? "pb-bgv-buyer-content relative mx-auto grid min-w-0 w-full max-w-[1180px] flex-1 gap-[var(--pb-space-xl)] overflow-x-clip px-3 py-4 pb-28 sm:px-5 md:px-6 md:py-6 md:pb-8 xl:px-8"
@@ -239,6 +246,32 @@ export class AppShell {
     return button;
   }
 
+  /**
+   * Tombol ciutkan/lebarkan sidebar di pojok kiri atas header, mulai md
+   * (di bawah md tombol ☰ yang membuka laci). Ikonnya empat kotak, khas
+   * tombol menu; warnanya mengikuti teks header seperti tombol ☰.
+   */
+  desktopToggle() {
+    const button = document.createElement("button");
+    button.id = "global_sidebar_collapse_button";
+    button.type = "button";
+    button.className = "-ml-2 hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl text-current transition hover:bg-black/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)]";
+    button.append(menuGridIcon());
+    button.addEventListener("click", () => uiStore.toggleSidebarCollapsed());
+    return button;
+  }
+
+  syncDesktopToggle(hasSidebarShell, collapsed) {
+    if (!this.desktopToggleNode) {
+      return;
+    }
+    this.desktopToggleNode.classList.toggle("md:inline-flex", hasSidebarShell);
+    const label = collapsed ? "Tampilkan menu" : "Sembunyikan menu";
+    this.desktopToggleNode.setAttribute("aria-label", label);
+    this.desktopToggleNode.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    this.desktopToggleNode.title = label;
+  }
+
   syncMobileSidebar() {
     if (!this.mobileToggleNode || !this.mobileSidebarNode || !this.mobileBackdropNode) {
       return;
@@ -303,4 +336,24 @@ export class AppShell {
       || path === "/admin/release-versions"
       || path === "/admin/migrations";
   }
+}
+
+/** Empat kotak (2 x 2), ikon khas tombol menu. */
+function menuGridIcon() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "block h-5 w-5");
+  [[2, 2], [11, 2], [2, 11], [11, 11]].forEach(([x, y]) => {
+    const rect = document.createElementNS(ns, "rect");
+    rect.setAttribute("x", String(x));
+    rect.setAttribute("y", String(y));
+    rect.setAttribute("width", "7");
+    rect.setAttribute("height", "7");
+    rect.setAttribute("rx", "1.75");
+    svg.append(rect);
+  });
+  return svg;
 }

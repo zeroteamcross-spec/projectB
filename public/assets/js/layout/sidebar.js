@@ -169,8 +169,6 @@ export function sidebar(store = null, options = {}) {
   nav.setAttribute("aria-label", "Menu utama");
   renderLinks(nav, store, { ...options, store });
 
-  const compactToggle = mode === "drawer" ? null : compactSidebarToggle(store);
-
   const syncBrand = () => {
     const collapsed = isSidebarCollapsed(store, mode);
     aside.className = mode === "drawer" ? drawerSidebarClassName() : desktopSidebarClassName(collapsed);
@@ -179,7 +177,6 @@ export function sidebar(store = null, options = {}) {
     brandCopy.className = mode === "drawer" ? "grid min-w-0 flex-1 gap-1" : brandCopyClassName(collapsed);
     brandName.className = mode === "drawer" ? brandNameClassName(false) : brandNameClassName(collapsed);
     tagline.className = mode === "drawer" ? taglineClassName(false) : taglineClassName(collapsed);
-    syncCompactToggle(compactToggle, collapsed);
     brandName.textContent = brandConfig.appName;
     tagline.textContent = brandConfig.appTagline;
     syncBrandLink(brandCopy, resolveSidebarRole(store));
@@ -198,7 +195,8 @@ export function sidebar(store = null, options = {}) {
     renderLinks(nav, store, { ...options, store });
   }) ?? null;
 
-  aside.append(...[brand, compactToggle, nav].filter(Boolean));
+  // Tombol ciutkan/lebarkan menu ada di header (appShell.desktopToggle).
+  aside.append(brand, nav);
   aside.dispose = () => unsubscribe?.();
   return aside;
 }
@@ -311,41 +309,6 @@ function taglineClassName(collapsed = false) {
 
 function compactMarkClassName(collapsed = false) {
   return collapsed ? "pbsb-brand-mark" : "hidden";
-}
-
-function compactSidebarToggle(store) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.id = "global_sidebar_collapse_button";
-  button.className = "pbsb-tool mb-[var(--pb-space-lg)] hidden md:inline-flex";
-  button.addEventListener("click", () => uiStore.toggleSidebarCollapsed());
-  syncCompactToggle(button, Boolean(store?.get("ui.sidebarCollapsed", false)));
-  return button;
-}
-
-function syncCompactToggle(button, collapsed = false) {
-  if (!button) {
-    return;
-  }
-
-  button.classList.toggle("w-12", collapsed);
-  button.classList.toggle("w-full", !collapsed);
-  const label = collapsed ? "Tampilkan menu" : "Sembunyikan menu";
-  button.setAttribute("aria-label", label);
-  button.title = label;
-  button.replaceChildren(
-    createIcon(collapsed ? "arrowRight" : "arrowLeft", { className: "block h-4 w-4 leading-none" }),
-    compactToggleLabel(collapsed),
-  );
-}
-
-function compactToggleLabel(collapsed = false) {
-  const label = document.createElement("span");
-  // Saat diciutkan hanya icon yang tersisa, jadi teksnya cuma untuk pembaca
-  // layar -- kalau ditampilkan ia yang justru melebarkan kembali rail-nya.
-  label.className = collapsed ? "sr-only" : "min-w-0 truncate";
-  label.textContent = collapsed ? "Tampilkan menu" : "Sembunyikan menu";
-  return label;
 }
 
 /**
