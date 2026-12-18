@@ -14,6 +14,7 @@ import { buyerState } from "../state/buyerState.js";
 import { buyerTransactionService } from "../services/buyerTransactionService.js";
 import { buyerTransactionDetailPreloadService } from "../services/buyerTransactionDetailPreloadService.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
+import { buyerCancelDialog } from "../components/buyerCancelDialog.js";
 import { getTransactionStatusMeta, titleizeStatus } from "../../../utils/transactionStatus.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
@@ -469,7 +470,7 @@ async function cancelBuyerTransaction(transaction) {
     return;
   }
 
-  const payload = collectBuyerCancelPayload(transaction);
+  const payload = await buyerCancelDialog(transaction);
   if (payload === null) {
     return;
   }
@@ -486,46 +487,6 @@ async function cancelBuyerTransaction(transaction) {
   } catch (error) {
     showToast(error.message || "Gagal membatalkan transaksi.", { type: "error" });
   }
-}
-
-function collectBuyerCancelPayload(transaction) {
-  const status = String(transaction?.transaction_status ?? "").toLowerCase();
-  const isDpPaid = status === "dp_paid";
-  const message = isDpPaid
-    ? "Batalkan transaksi ini? Refund DP akan dipotong 10%."
-    : "Batalkan transaksi ini?";
-
-  if (!window.confirm(message)) {
-    return null;
-  }
-
-  const payload = {
-    cancel_reason: window.prompt("Alasan pembatalan", "") ?? "",
-  };
-
-  if (!isDpPaid) {
-    return payload;
-  }
-
-  const refundBankName = window.prompt("Nama bank untuk refund DP", "");
-  if (refundBankName === null) {
-    return null;
-  }
-  const refundAccountNumber = window.prompt("Nomor rekening untuk refund DP", "");
-  if (refundAccountNumber === null) {
-    return null;
-  }
-  const refundAccountName = window.prompt("Nama pemilik rekening", "");
-  if (refundAccountName === null) {
-    return null;
-  }
-
-  return {
-    ...payload,
-    refund_bank_name: refundBankName.trim(),
-    refund_account_number: refundAccountNumber.trim(),
-    refund_account_name: refundAccountName.trim(),
-  };
 }
 
 function canBuyerCancel(transaction) {
