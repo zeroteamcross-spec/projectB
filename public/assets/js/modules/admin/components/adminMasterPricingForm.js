@@ -268,8 +268,8 @@ export function AdminMasterPricingForm({
   const segarkanPratinjau = () => {
     antre = 0;
     const paket = bacaPaket();
-    durations.refresh(paket);
-    previewHolder.replaceChildren(AdminMasterPricingCard({ plan: paket, id: "admstpr_form_preview_card" }));
+    const badgeChanged = durations.refresh(paket);
+    previewHolder.replaceChildren(AdminMasterPricingCard({ plan: badgeChanged ? bacaPaket() : paket, id: "admstpr_form_preview_card" }));
   };
   const jadwalkanPratinjau = () => {
     if (!antre) {
@@ -772,6 +772,17 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     enableThousandsSeparator(strike.input);
     const badge = inputField(`${idPrefix}_badge_input`, `${namePrefix}badge`, "Badge (opsional)", option.badge ?? "", "Contoh: Hemat 10%");
     badge.input.maxLength = MAX_BILLING_OPTION_BADGE_LENGTH;
+    const badgeBox = hintedField(badge, `${idPrefix}_badge_hint`, "Terisi otomatis \"Hemat X%\" saat diskon atau harga diubah. Teks yang diketik sendiri tidak ditimpa.");
+    // Badge otomatis: mengikuti besar hemat opsi ini setiap kali angkanya
+    // berubah, selama isinya kosong atau masih teks otomatis terakhir.
+    // Saat form dibuka badge tidak diubah, jadi menyimpan paket tanpa
+    // mengubah diskon tidak mengubah badge yang sudah ada.
+    let lastAutoBadge = null;
+    let autoBadge = true;
+    badge.input.addEventListener("input", () => {
+      const current = badge.input.value.trim();
+      autoBadge = current === "" || current === lastAutoBadge;
+    });
 
     const active = checkField(`${idPrefix}_active_input`, `${namePrefix}active`, "Aktif: bisa dipilih showroom", option.status !== "inactive");
     const featuredInput = featuredRadio(`${idPrefix}_featured_input`, String(number), featured && option.status !== "inactive");
@@ -808,7 +819,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     };
 
     const result = resultBox(`${idPrefix}_result`);
-    card.append(head.head, kisi(period.wrap, label.wrap, mode.wrap, amount.wrap, percent.wrap, strike.wrap, badge.wrap, toggles, promoBox), result.box);
+    card.append(head.head, kisi(period.wrap, label.wrap, mode.wrap, amount.wrap, percent.wrap, strike.wrap, badgeBox, toggles, promoBox), result.box);
 
     const syncMode = () => {
       const percentMode = mode.select.value === "percent";
@@ -878,9 +889,23 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
           renewal_discount_percent: promo.input.checked ? readRenewal() : 0,
         };
       },
+      /** true kalau badge otomatisnya baru saja diganti. */
       refresh: (plan, readOption) => {
         const months = period.months();
         const found = months ? readOption(months) : null;
+        const saving = mode.select.value === "percent"
+          ? percent.read()
+          : (found?.original_price && found.price > 0 ? Math.floor(((found.original_price - found.price) / found.original_price) * 100) : 0);
+        const autoText = saving > 0 ? `Hemat ${percentText(saving)}%` : "";
+        let badgeChanged = false;
+        if (lastAutoBadge === null) {
+          const current = badge.input.value.trim();
+          autoBadge = current === "" || current === autoText;
+        } else if (autoText !== lastAutoBadge && autoBadge && badge.input.value.trim() !== autoText) {
+          badge.input.value = autoText;
+          badgeChanged = true;
+        }
+        lastAutoBadge = autoText;
         result.render(found ? { ...found, status: active.input.checked ? "active" : "inactive" } : null);
         label.input.placeholder = defaultBillingOptionLabel(months || initialMonths);
         const normal = months ? normalPriceFor(plan, months) : 0;
@@ -889,6 +914,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
         strike.input.setCustomValidity(found && strikeRaw !== "" && Number(strikeRaw) <= found.price
           ? "Harga coret harus lebih tinggi dari harga opsi ini. Kosongkan untuk otomatis."
           : "");
+        return badgeChanged;
       },
     };
     rows.push(row);
@@ -989,7 +1015,8 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
         additional_billing_options: (plan.additional_billing_options ?? []).map((option) => ({ ...option, status: "active" })),
       }, { includeInactive: true }).filter((option) => !option.is_main);
       const readOption = (months) => forced.find((option) => option.months === months) ?? null;
-      rows.forEach((row) => row.refresh(plan, readOption));
+      // true kalau ada badge otomatis yang berubah (pratinjau perlu dibaca ulang).
+      return rows.map((row) => row.refresh(plan, readOption)).some(Boolean);
     },
   };
 }
