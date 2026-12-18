@@ -809,7 +809,7 @@ function transactionsFilterBar({ query, transactions, keywordDraft = null, onDra
       dot.setAttribute("aria-hidden", "true");
       chip.append(dot);
     }
-    chip.append(document.createTextNode(label), textNode("span", "slrtx-chip-count", String(counts[value] ?? 0)));
+    chip.append(textNode("span", "slrtx-chip-label", label), textNode("span", "slrtx-chip-count", String(counts[value] ?? 0)));
     // Kolom cari menerapkan ketikan saat kehilangan fokus, dan itu menggambar
     // ulang halaman sebelum ketukan pada pil sampai. Jadi selama ada ketikan
     // yang belum diterapkan, kolom cari tidak dilepas fokusnya; klik pil

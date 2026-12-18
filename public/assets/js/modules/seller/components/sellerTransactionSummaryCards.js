@@ -3,12 +3,13 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { ShowroomSectionCard } from "./sellerShowroomView.js";
 
-// tone = warna ikon (lihat .slrtx-stat-icon di sellerTransactionsStyle.js).
+// tone = warna petak (lihat .slrtx-stat di sellerTransactionsStyle.js).
+// Total nilai transaksi di depan: tampil sebagai kartu utama berwarna showroom.
 const ITEMS = [
+  { key: "totalValue", label: "Total nilai transaksi", id: "slrtx_summary_value", icon: "wallet", tone: "value" },
   { key: "total", label: "Total transaksi", id: "slrtx_summary_total", icon: "transaction", tone: "total" },
   { key: "pending", label: "Menunggu pembayaran", id: "slrtx_summary_pending", icon: "clock", tone: "pending" },
   { key: "paid", label: "Pembayaran lunas", id: "slrtx_summary_paid", icon: "circleCheck", tone: "paid" },
-  { key: "totalValue", label: "Total nilai transaksi", id: "slrtx_summary_value", icon: "wallet", tone: "value" },
 ];
 
 /**
