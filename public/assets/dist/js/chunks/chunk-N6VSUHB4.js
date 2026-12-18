@@ -1,1 +1,0 @@
-import{y as n}from"./chunk-H6BA3PKN.js";import{e as t,f as a}from"./chunk-BTQEQ7WJ.js";function c({label:o,variant:d="default",designHook:r=null}={}){let e=document.createElement("span");return e.className=a(t.badge.base,t.badge[d]??t.badge.default),e.textContent=o??"-",n(e,r),e}export{c as a};
