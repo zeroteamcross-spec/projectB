@@ -32,21 +32,21 @@ class PlanBillingOptionsTest extends TestCase
 
     public function run(): void
     {
-        $this->optionsListTheMainDurationFirstAndSkipDuplicates();
+        $this->optionsSkipDuplicatesAndKeepTheNormalPriceForExistingShowrooms();
         $this->chosenDurationIsSnapshotted();
-        $this->planNameAloneUsesTheMainDuration();
+        $this->planNameAloneUsesTheFeaturedOption();
         $this->planNameAloneKeepsTheCurrentDuration();
         $this->changingOnlyTheDurationNeedsANewPayment();
-        $this->firstPaymentPromoOfADurationMovesToItsOriginalPrice();
+        $this->firstPaymentPromoOfADurationRenewsAtTheNormalPrice();
         $this->unknownDurationIsRejected();
         $this->durationNeedsAPlanName();
         $this->emailAvailabilityMatchesRegistration();
         $this->filledHoneypotRejectsTheRegistration();
     }
 
-    private function optionsListTheMainDurationFirstAndSkipDuplicates(): void
+    private function optionsSkipDuplicatesAndKeepTheNormalPriceForExistingShowrooms(): void
     {
-        $options = PlanBillingOptions::all([
+        $plan = [
             'price' => 200000,
             'billing_period' => '/bulan',
             'additional_billing_options' => [
@@ -55,13 +55,18 @@ class PlanBillingOptionsTest extends TestCase
                 ['price' => 500000, 'billing_period' => ''],
                 'bukan durasi',
             ],
-        ]);
+        ];
+        $options = PlanBillingOptions::all($plan);
 
-        $this->assertSame(2, count($options), 'Same months twice and a duration without a period are skipped.');
-        $this->assertSame('/bulan', $options[0]['billing_period'], 'The main duration comes first.');
-        $this->assertSame(2000000.0, $options[1]['price'], 'The first duration with 12 months wins.');
-        $this->assertSame(2400000.0, $options[1]['original_price']);
-        $this->assertSame(12, $options[1]['months']);
+        $this->assertSame(1, count($options), 'Same months twice and an option without a period are skipped.');
+        $this->assertSame(2000000.0, $options[0]['price'], 'The first option with 12 months wins.');
+        $this->assertSame(2400000.0, $options[0]['original_price']);
+        $this->assertSame(12, $options[0]['months']);
+
+        $every = PlanBillingOptions::all($plan, true);
+        $this->assertSame(2, count($every));
+        $this->assertSame(true, $every[1]['is_main'], 'The normal price stays, inactive, for showrooms already on it.');
+        $this->assertSame('inactive', $every[1]['status']);
         $this->assertSame(null, PlanBillingOptions::find(['price' => 1, 'billing_period' => '/bulan'], '/tahun'));
     }
 
@@ -87,7 +92,7 @@ class PlanBillingOptionsTest extends TestCase
         );
     }
 
-    private function planNameAloneUsesTheMainDuration(): void
+    private function planNameAloneUsesTheFeaturedOption(): void
     {
         [, $service] = $this->fixture();
 
@@ -120,16 +125,16 @@ class PlanBillingOptionsTest extends TestCase
         $this->assertSame(null, $this->column($pdo, 'subscription_next_due_at'));
     }
 
-    private function firstPaymentPromoOfADurationMovesToItsOriginalPrice(): void
+    private function firstPaymentPromoOfADurationRenewsAtTheNormalPrice(): void
     {
         [$pdo, $service] = $this->fixture();
 
         $chosen = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Hemat', 'selected_plan_billing_period' => '/tahun']);
         $this->assertSame(3000000.0, $chosen['selected_plan_price'], 'The first yearly bill is the promo price.');
-        $this->assertSame(5000000.0, $chosen['selected_plan_renewal_price']);
+        $this->assertSame(6000000.0, $chosen['selected_plan_renewal_price']);
 
         $this->payAndConfirm($pdo, $service);
-        $this->assertSame(5000000.0, (float) $this->column($pdo, 'selected_plan_price'), 'Yearly renewals use the yearly original price.');
+        $this->assertSame(6000000.0, (float) $this->column($pdo, 'selected_plan_price'), 'Yearly renewals are 12 x the normal monthly price.');
         $this->assertSame('/tahun', $this->column($pdo, 'selected_plan_billing_period'));
     }
 
@@ -249,6 +254,7 @@ class PlanBillingOptionsTest extends TestCase
                     [
                         'name' => 'Pro', 'price' => 200000, 'billing_period' => '/bulan', 'listing_limit' => 25, 'status' => 'active',
                         'additional_billing_options' => [
+                            ['price' => 200000, 'billing_period' => '/bulan'],
                             ['price' => 2000000, 'billing_period' => '/tahun'],
                         ],
                     ],

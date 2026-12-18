@@ -21,10 +21,10 @@ use ReflectionClass;
 use Tests\TestCase;
 
 /**
- * Master Harga ala Master Paket appdigital: durasi berlabel dan berbadge,
- * harga diskon % dari durasi utama, durasi nonaktif, diskon perpanjangan
- * promo masa pertama yang dibaca saat tagihan dibuat, dan paket/durasi yang
- * masih dipakai showroom tidak bisa dihapus.
+ * Master Harga ala Master Paket appdigital: harga normal sebagai acuan, opsi
+ * harga berlabel dan berbadge (diskon % dari harga normal atau nominal),
+ * opsi nonaktif, promo perpanjangan paket yang diskonnya dibaca saat tagihan
+ * dibuat, dan paket/opsi yang masih dipakai showroom tidak bisa dihapus.
  */
 class PricingPlanMasterTest extends TestCase
 {
@@ -34,6 +34,7 @@ class PricingPlanMasterTest extends TestCase
     public function run(): void
     {
         $this->percentModeUsesTheMainMonthlyPriceAndShowsTheNormalPrice();
+        $this->normalPriceIsOnlySoldWithoutActiveOptions();
         $this->inactiveDurationsAreHiddenUnlessAsked();
         $this->featuredDurationMustBeActive();
         $this->renewalDiscountIsReadWhenTheRenewalIsBilled();
@@ -51,21 +52,61 @@ class PricingPlanMasterTest extends TestCase
         $options = PlanBillingOptions::all([
             'price' => 300000,
             'billing_period' => '/bulan',
-            'billing_label' => '<b>Bulanan</b>',
             'additional_billing_options' => [
+                ['billing_period' => '/bulan', 'price_mode' => 'percent', 'discount_percent' => 0, 'label' => '<b>Bulanan</b>'],
                 ['billing_period' => '/6 bulan', 'price_mode' => 'percent', 'discount_percent' => 10, 'badge' => 'Hemat 10%'],
                 ['billing_period' => '/tahun', 'price' => 3000000, 'label' => 'Setahun penuh'],
                 ['billing_period' => '/3 bulan', 'price' => 950000],
             ],
         ]);
 
+        $this->assertSame(4, count($options), 'Only the price options are sold.');
         $this->assertSame('Bulanan', $options[0]['label'], 'Labels are plain text.');
-        $this->assertSame(1620000.0, $options[1]['price'], '10% off 6 x the main monthly price.');
+        $this->assertSame(300000.0, $options[0]['price'], '0% off is the normal price.');
+        $this->assertSame(false, $options[0]['is_main']);
+        $this->assertSame(1620000.0, $options[1]['price'], '10% off 6 x the normal monthly price.');
         $this->assertSame(1800000.0, $options[1]['original_price'], 'The normal price for those months is shown struck through.');
         $this->assertSame('Hemat 10%', $options[1]['badge']);
         $this->assertSame(3600000.0, $options[2]['original_price'], 'A nominal price below the normal price also gets it.');
-        $this->assertSame(null, $options[3]['original_price'], 'No strike price when the duration costs more than normal.');
-        $this->assertSame(true, $options[0]['is_main']);
+        $this->assertSame(null, $options[3]['original_price'], 'No strike price when the option costs more than normal.');
+    }
+
+    private function normalPriceIsOnlySoldWithoutActiveOptions(): void
+    {
+        $plain = PlanBillingOptions::all(['price' => 500000, 'billing_period' => '/bulan']);
+        $this->assertSame(1, count($plain), 'A plan without price options sells its normal price.');
+        $this->assertSame(true, $plain[0]['is_main']);
+        $this->assertSame(500000.0, $plain[0]['price']);
+
+        $plan = [
+            'price' => 500000,
+            'billing_period' => '/bulan',
+            'additional_billing_options' => [['billing_period' => '/tahun', 'price_mode' => 'percent', 'discount_percent' => 20]],
+        ];
+        $this->assertSame(['/tahun'], array_column(PlanBillingOptions::all($plan), 'billing_period'), 'The normal price is not sold next to the options.');
+        $this->assertSame('/tahun', PlanBillingOptions::featured($plan)['billing_period']);
+        $this->assertSame(null, PlanBillingOptions::find($plan, '/bulan'));
+        $kept = PlanBillingOptions::find($plan, '/bulan', true);
+        $this->assertSame('inactive', $kept['status'], 'Showrooms already on the normal price keep it as an inactive option.');
+        $this->assertSame(500000.0, $kept['price']);
+
+        $plan['additional_billing_options'][0]['status'] = 'inactive';
+        $this->assertSame(['/bulan'], array_column(PlanBillingOptions::all($plan), 'billing_period'), 'No active option: the normal price is sold again.');
+
+        $promo = PlanBillingOptions::all([
+            'price' => 500000,
+            'billing_period' => '/bulan',
+            'additional_billing_options' => [[
+                'billing_period' => '/6 bulan',
+                'price' => 1500000,
+                'original_price' => 2800000,
+                'discount_first_payment_only' => true,
+                'renewal_discount_percent' => 10,
+            ]],
+        ])[0];
+        $this->assertSame(3000000.0, $promo['renewal_base_price'], 'A promo renews at the normal price x its months, not the strike price.');
+        $this->assertSame(2700000.0, $promo['renewal_price']);
+        $this->assertSame(2800000.0, $promo['original_price'], 'The strike price is only shown.');
     }
 
     private function inactiveDurationsAreHiddenUnlessAsked(): void
@@ -87,7 +128,7 @@ class PricingPlanMasterTest extends TestCase
         $this->assertSame('/6 bulan', PlanBillingOptions::featured($plan)['billing_period']);
 
         $plan['featured_billing_period'] = '/tahun';
-        $this->assertSame('/bulan', PlanBillingOptions::featured($plan)['billing_period'], 'An inactive featured duration falls back to the main one.');
+        $this->assertSame('/bulan', PlanBillingOptions::featured($plan)['billing_period'], 'An inactive featured option falls back to the first active one.');
     }
 
     private function renewalDiscountIsReadWhenTheRenewalIsBilled(): void
@@ -96,26 +137,33 @@ class PricingPlanMasterTest extends TestCase
 
         $chosen = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro', 'selected_plan_billing_period' => '/6 bulan']);
         $this->assertSame(1200000.0, $chosen['selected_plan_price'], 'The first period is the promo price.');
-        $this->assertSame(1600000.0, $chosen['selected_plan_renewal_price'], 'Renewals are the normal price less the 20% renewal discount.');
-        $this->assertSame(2000000.0, (float) $this->column($pdo, 'selected_plan_renewal_base_price'));
+        $this->assertSame(1920000.0, $chosen['selected_plan_renewal_price'], 'Renewals are 6 x the normal price less the 20% renewal discount.');
+        $this->assertSame(2400000.0, (float) $this->column($pdo, 'selected_plan_renewal_base_price'));
 
         $this->payAndConfirm($pdo, $service);
         $this->assertSame(1200000.0, $this->lastPaidPrice($pdo));
-        $this->assertSame(1600000.0, (float) $this->column($pdo, 'selected_plan_price'), 'The next bill takes the renewal discount.');
+        $this->assertSame(1920000.0, (float) $this->column($pdo, 'selected_plan_price'), 'The next bill takes the renewal discount.');
 
         // Admin menurunkan diskon perpanjangan menjadi 10%: tagihan
         // perpanjangan berikutnya ikut berubah.
         $master->upsert('pricing.plans', ['data' => ['plans' => $this->plans(10)]]);
-        $this->assertSame(1800000.0, (float) $this->column($pdo, 'selected_plan_price'));
+        $this->assertSame(2160000.0, (float) $this->column($pdo, 'selected_plan_price'));
 
         $this->payAndConfirm($pdo, $service);
-        $this->assertSame(1800000.0, $this->lastPaidPrice($pdo));
-        $this->assertSame(1800000.0, (float) $this->column($pdo, 'selected_plan_price'));
+        $this->assertSame(2160000.0, $this->lastPaidPrice($pdo));
+        $this->assertSame(2160000.0, (float) $this->column($pdo, 'selected_plan_price'));
 
         // Saving the same plan again keeps the discounted renewal.
         $again = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro', 'selected_plan_billing_period' => '/6 bulan']);
-        $this->assertSame(1800000.0, $again['selected_plan_price']);
+        $this->assertSame(2160000.0, $again['selected_plan_price']);
         $this->assertSame(null, $again['selected_plan_renewal_price']);
+
+        // A showroom that has paid before gets the renewal price, not the promo.
+        $again = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro', 'selected_plan_billing_period' => '/bulan']);
+        $this->assertSame(400000.0, $again['selected_plan_price']);
+        $back = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro', 'selected_plan_billing_period' => '/6 bulan']);
+        $this->assertSame(2160000.0, $back['selected_plan_price']);
+        $this->assertSame(2400000.0, (float) $this->column($pdo, 'selected_plan_renewal_base_price'));
     }
 
     private function savedMasterChangesOnlyBillsNotStartedYet(): void
@@ -127,17 +175,17 @@ class PricingPlanMasterTest extends TestCase
         // Bukti transfer perpanjangan sedang diperiksa Admin.
         $pdo->exec("UPDATE showrooms SET subscription_payment_status = 'pending_verification' WHERE id = 1");
         $master->upsert('pricing.plans', ['data' => ['plans' => $this->plans(50)]]);
-        $this->assertSame(1600000.0, (float) $this->column($pdo, 'selected_plan_price'), 'A bill under review keeps its amount.');
+        $this->assertSame(1920000.0, (float) $this->column($pdo, 'selected_plan_price'), 'A bill under review keeps its amount.');
 
         // Virtual Account yang masih bisa dibayar.
         $pdo->exec("UPDATE showrooms SET subscription_payment_status = 'unpaid', subscription_midtrans_order_id = 'SUB-1',
             subscription_midtrans_expires_at = '2999-01-01 00:00:00' WHERE id = 1");
         $master->upsert('pricing.plans', ['data' => ['plans' => $this->plans(50)]]);
-        $this->assertSame(1600000.0, (float) $this->column($pdo, 'selected_plan_price'), 'A waiting Virtual Account keeps its amount.');
+        $this->assertSame(1920000.0, (float) $this->column($pdo, 'selected_plan_price'), 'A waiting Virtual Account keeps its amount.');
 
         $pdo->exec("UPDATE showrooms SET subscription_midtrans_expires_at = '2000-01-01 00:00:00' WHERE id = 1");
         $master->upsert('pricing.plans', ['data' => ['plans' => $this->plans(50)]]);
-        $this->assertSame(1000000.0, (float) $this->column($pdo, 'selected_plan_price'), 'Once it expired the next bill follows the master.');
+        $this->assertSame(1200000.0, (float) $this->column($pdo, 'selected_plan_price'), 'Once it expired the next bill follows the master.');
     }
 
     private function startingAPaymentBillsTheLatestRenewalDiscount(): void
@@ -152,10 +200,10 @@ class PricingPlanMasterTest extends TestCase
             ->execute(['data' => json_encode(['plans' => $this->plans(50)])]);
 
         $service->submitSubscriptionProof(self::OWNER, ['proof' => ['name' => 'bukti.png'], 'note' => '']);
-        $this->assertSame(1000000.0, (float) $this->column($pdo, 'selected_plan_price'), 'The renewal bill is made with the latest discount.');
+        $this->assertSame(1200000.0, (float) $this->column($pdo, 'selected_plan_price'), 'The renewal bill is made with the latest discount.');
 
         $service->confirmSubscriptionPayment(self::ADMIN, 1);
-        $this->assertSame(1000000.0, $this->lastPaidPrice($pdo));
+        $this->assertSame(1200000.0, $this->lastPaidPrice($pdo));
     }
 
     private function inactiveDurationKeepsRunningForItsShowroom(): void
@@ -223,19 +271,19 @@ class PricingPlanMasterTest extends TestCase
         }, 'plans');
 
         $moved = $this->plans();
-        $moved[0]['additional_billing_options'][1]['billing_period'] = '/2 tahun';
+        $moved[0]['additional_billing_options'][2]['billing_period'] = '/2 tahun';
         $this->expectException(ValidationException::class, function () use ($master, $moved): void {
             $master->upsert('pricing.plans', ['data' => ['plans' => $moved]]);
         }, 'plans');
 
-        // The duration still in use stays even when inactive; another can go.
+        // The option still in use stays even when inactive; another can go.
         $other = $this->plans();
         array_shift($other[0]['additional_billing_options']);
         $master->upsert('pricing.plans', ['data' => ['plans' => $other]]);
-        $this->assertSame(1, count($master->get('pricing.plans')['data']['plans'][0]['additional_billing_options']));
+        $this->assertSame(2, count($master->get('pricing.plans')['data']['plans'][0]['additional_billing_options']));
 
-        // Showroom lama tanpa periode memakai durasi utama: tidak menahan
-        // perubahan jumlah bulan durasi utama.
+        // Showroom lama tanpa periode memakai durasi harga normal: tidak
+        // menahan perubahan durasi harga normal.
         $pdo->exec("UPDATE showrooms SET selected_plan_billing_period = NULL WHERE id = 1");
         $mainMoved = $this->plans();
         $mainMoved[0]['billing_period'] = '/3 bulan';
@@ -323,10 +371,10 @@ class PricingPlanMasterTest extends TestCase
                 'display_order' => 1,
                 'featured_billing_period' => '/6 bulan',
                 'additional_billing_options' => [
+                    ['billing_period' => '/bulan', 'price_mode' => 'percent', 'discount_percent' => 0, 'label' => 'Bulanan'],
                     [
                         'billing_period' => '/6 bulan',
                         'price' => 1200000,
-                        'original_price' => 2000000,
                         'discount_first_payment_only' => true,
                         'renewal_discount_percent' => $renewalDiscount,
                         'label' => '6 Bulan',

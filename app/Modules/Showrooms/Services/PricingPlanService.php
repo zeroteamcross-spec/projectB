@@ -88,15 +88,15 @@ final class PricingPlanService
             $monthsBefore = $this->monthsOf($before);
 
             foreach ($usage['billing_periods'] as $period) {
-                // Showroom lama tanpa periode memakai durasi utama, yang
-                // selalu ada.
+                // Showroom lama tanpa periode memakai durasi harga normal,
+                // yang selalu ikut (PlanBillingOptions).
                 if ($period['billing_period'] === null || trim($period['billing_period']) === '') {
                     continue;
                 }
 
                 if (in_array($period['months'], $monthsBefore, true) && ! in_array($period['months'], $months, true)) {
                     $errors['plans'] = sprintf(
-                        "Durasi %s paket '%s' masih dipakai %d showroom, jadi tidak bisa dihapus atau diganti jumlah bulannya. Nonaktifkan durasinya saja.",
+                        "Opsi harga %s paket '%s' masih dipakai %d showroom, jadi tidak bisa dihapus atau diganti durasinya. Nonaktifkan opsinya saja.",
                         $period['billing_period'] ?? ($period['months'] . ' bulan'),
                         $name,
                         $period['showroom_count']
@@ -224,8 +224,9 @@ final class PricingPlanService
                 is_array($plan['additional_billing_options'] ?? null) ? array_values($plan['additional_billing_options']) : []
             );
 
-            if (count($durations) > PlanBillingOptions::MAX_OPTIONS) {
-                $errors[$key . '.additional_billing_options'] = "{$label}: maksimal " . PlanBillingOptions::MAX_OPTIONS . ' durasi.';
+            // Baris pertama = kolom harga normal (paket lama tanpa opsi harga).
+            if (count($durations) - 1 > PlanBillingOptions::MAX_OPTIONS) {
+                $errors[$key . '.additional_billing_options'] = "{$label}: opsi harga maksimal " . PlanBillingOptions::MAX_OPTIONS . '.';
             }
 
             foreach ($durations as $position => $option) {
@@ -233,7 +234,7 @@ final class PricingPlanService
                     continue;
                 }
 
-                $prefix = $position === 0 ? "{$label}, durasi utama" : "{$label}, durasi " . ($position + 1);
+                $prefix = $position === 0 ? "{$label}, harga normal" : "{$label}, opsi harga " . $position;
                 $field = $position === 0 ? $key : $key . '.additional_billing_options.' . ($position - 1);
 
                 if ($this->tooLong($option['label'] ?? null, PlanBillingOptions::MAX_LABEL_LENGTH)) {

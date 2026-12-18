@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace App\Modules\Showrooms\Support;
 
 /**
- * Tagihan perpanjangan showroom yang mendapat promo masa pertama.
+ * Tagihan perpanjangan showroom yang memilih opsi "Promo perpanjangan paket".
  *
- * Saat showroom memilih durasi berpromo, harga normal perpanjangannya (harga
- * coret durasi itu) disalin ke `showrooms.selected_plan_renewal_base_price`.
+ * Saat showroom memilih opsi itu, harga normal perpanjangannya (harga normal
+ * per bulan x durasi opsi, PlanBillingOptions) disalin ke
+ * `showrooms.selected_plan_renewal_base_price`.
  * Diskon perpanjangan TIDAK disalin: dibaca dari Master Harga setiap kali
  * tagihan perpanjangan dibuat, jadi Admin bisa menggantinya kapan pun dan
  * berlaku untuk tagihan perpanjangan berikutnya. Tagihan yang sudah mulai

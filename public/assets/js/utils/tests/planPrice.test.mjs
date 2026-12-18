@@ -11,6 +11,7 @@ test("paket berdiskon: price tetap harga yang dibayar, harga asli untuk dicoret"
     originalPrice: 1000000,
     hasDiscount: true,
     firstPaymentOnly: false,
+    renewalBasePrice: null,
     renewalDiscountPercent: 0,
     renewalPrice: 600000,
     discountPercent: 40,
@@ -76,4 +77,17 @@ test("keterangan promo dengan diskon perpanjangan", () => {
   const plan = { price: 600000, original_price: 1000000, discount_first_payment_only: true, renewal_discount_percent: 12.5, billing_period: "/6 bulan" };
   assert.equal(planPriceView(plan).renewalPrice, 875000);
   assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 875.000 /6 bulan (diskon 12,5% dari Rp 1.000.000).");
+});
+
+test("promo perpanjangan opsi harga: perpanjangan dari harga normal x durasi, bukan harga coret", () => {
+  const plan = { price: 1500000, original_price: 2800000, discount_first_payment_only: true, renewal_base_price: 3000000, renewal_discount_percent: 10, billing_period: "/6 bulan" };
+  const view = planPriceView(plan);
+  assert.equal(view.firstPaymentOnly, true);
+  assert.equal(view.renewalBasePrice, 3000000);
+  assert.equal(view.renewalPrice, 2700000);
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 2.700.000 /6 bulan (diskon 10% dari Rp 3.000.000).");
+  // Showroom yang sudah pernah membayar langsung membayar harga perpanjangannya.
+  assert.equal(planPriceForShowroom(plan, { hasPaidBefore: true }).payNow, 2700000);
+  // Promo tanpa harga coret pun tetap promo kalau ada harga normal perpanjangan.
+  assert.equal(planPriceView({ price: 3000000, discount_first_payment_only: true, renewal_base_price: 3000000, renewal_discount_percent: 20 }).renewalPrice, 2400000);
 });

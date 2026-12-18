@@ -1,23 +1,23 @@
 import { billingCycleMonths, billingCycleText } from "./billingCycle.js";
 
 /**
- * Pilihan durasi langganan satu paket Master Harga (mis. Bulanan dan Tahunan
- * dengan harga berbeda).
+ * Opsi harga satu paket Master Harga, seperti Master Paket appdigital.
  *
- * Durasi utama tetap dibaca dari kolom paket yang sudah ada (`price`,
- * `original_price`, `discount_first_payment_only`, `billing_period`), jadi
- * bagian aplikasi yang hanya mengenal satu harga tetap memakai durasi itu.
- * Durasi utama adalah "harga normal" paket: selalu dijual, harganya nominal,
- * dan harga per bulannya menjadi acuan diskon % dan harga coret otomatis
- * durasi lain. Label dan badge durasi utama ada di `billing_label` dan
- * `billing_badge`.
+ * Kolom paket `price` + `billing_period` adalah HARGA NORMAL: acuan dasar,
+ * tidak tampil dan tidak dijual selama paket punya opsi harga aktif. Harga
+ * normal per bulannya menjadi acuan diskon %, harga coret otomatis, dan
+ * harga perpanjangan promo. Paket tanpa opsi harga aktif (juga paket lama)
+ * menjual harga normal itu apa adanya.
  *
- * Durasi tambahan ada di `additional_billing_options`, masing-masing dengan
- * `label`, `badge`, `status` (active|inactive), `price_mode` (`nominal` atau
- * `percent` dengan `discount_percent`), harga coret (`original_price`; kosong
- * = otomatis), promo masa pertama (`discount_first_payment_only`) dan
- * `renewal_discount_percent`. `featured_billing_period` di paket memilih
- * durasi yang harganya tampil paling besar di kartu paket.
+ * Opsi harga ada di `additional_billing_options`, masing-masing dengan
+ * `label`, `badge`, `status` (active|inactive), `price_mode` (`percent`
+ * dengan `discount_percent`, atau `nominal`), harga coret (`original_price`;
+ * kosong = harga normal x durasi), dan "Promo perpanjangan paket"
+ * (`discount_first_payment_only` + `renewal_discount_percent`: perpanjangan =
+ * harga normal x durasi dikurangi diskon perpanjangan). Showroom yang memakai
+ * durasi harga normal tetap berjalan: harga normal ikut sebagai opsi
+ * nonaktif selama tidak ada opsi dengan durasi yang sama.
+ * `featured_billing_period` di paket = opsi utama, yang tampil di kartu paket.
  *
  * Satu durasi dikenali dari jumlah bulannya, jadi jumlah bulan yang sama tidak
  * boleh muncul dua kali: yang pertama dipakai. Aturan ini harus sama persis
@@ -30,8 +30,9 @@ export const MAX_BILLING_OPTION_LABEL_LENGTH = 50;
 export const MAX_BILLING_OPTION_BADGE_LENGTH = 30;
 
 /**
- * Durasi paket, durasi utama lebih dulu. Tanpa `includeInactive` hanya durasi
- * yang masih dijual (aktif).
+ * Durasi yang dijual paket: opsi harga, atau harga normal kalau tidak ada
+ * opsi aktif. Dengan `includeInactive` juga opsi nonaktif (dan harga normal
+ * untuk showroom yang sudah memakainya). `is_main` = baris harga normal.
  */
 export function planBillingOptions(plan = {}, { includeInactive = false } = {}) {
   const options = everyOption(plan ?? {});
@@ -47,19 +48,25 @@ export function findPlanBillingOption(plan = {}, period = "", { includeInactive 
   return planBillingOptions(plan, { includeInactive }).find((option) => option.months === months) ?? null;
 }
 
-/** Durasi yang tampil sebagai harga utama di kartu paket. */
+/** Opsi utama: harganya tampil di kartu paket. */
 export function featuredBillingOption(plan = {}) {
   const options = planBillingOptions(plan);
   return options.find((option) => option.is_featured) ?? options[0] ?? null;
 }
 
 /**
- * Harga normal per bulan durasi utama, acuan diskon % dan harga coret
- * otomatis. Durasi utama dengan promo masa pertama: harga perpanjangannya.
+ * Harga normal per bulan, acuan diskon %, harga coret otomatis, dan
+ * perpanjangan promo.
  */
 export function mainMonthlyPrice(plan = {}) {
-  const main = everyOption(plan ?? {})[0];
-  return main ? mainRegularPrice(main) / Math.max(1, main.months) : 0;
+  const main = normalizeMain(plan ?? {});
+  return mainRegularPrice(main) / Math.max(1, main.months);
+}
+
+/** Harga normal untuk sejumlah bulan, dibulatkan ke rupiah. */
+export function normalPriceFor(plan = {}, months = 1) {
+  const main = normalizeMain(plan ?? {});
+  return Math.round(mainRegularPrice(main) * (Math.max(1, Math.trunc(Number(months)) || 1)) / Math.max(1, main.months));
 }
 
 /** `base` dikurangi `percent` persen, dibulatkan ke rupiah. */
@@ -83,6 +90,7 @@ export function planWithBillingOption(plan = {}, option = null) {
     original_price: option.original_price,
     discount_first_payment_only: option.discount_first_payment_only,
     renewal_discount_percent: option.renewal_discount_percent,
+    renewal_base_price: option.renewal_base_price,
     billing_period: option.billing_period,
   };
 }
@@ -112,35 +120,32 @@ export function monthlyEquivalent(option = {}) {
 }
 
 function everyOption(plan) {
-  const candidates = [
-    plan,
-    ...(Array.isArray(plan?.additional_billing_options) ? plan.additional_billing_options : []),
-  ];
+  const main = normalizeMain(plan);
+  const extras = [];
   const seenMonths = new Set();
-  const options = [];
-  let main = null;
 
-  for (let index = 0; index < candidates.length; index += 1) {
-    const candidate = candidates[index];
+  for (const candidate of Array.isArray(plan?.additional_billing_options) ? plan.additional_billing_options : []) {
     if (!candidate || typeof candidate !== "object") {
       continue;
     }
-    const option = index === 0 ? normalizeMain(candidate) : normalizeExtra(candidate, main);
-    // Durasi tambahan tanpa periode tidak bisa dibedakan dari durasi utama.
-    if (index > 0 && !option.billing_period) {
-      continue;
-    }
-    if (seenMonths.has(option.months)) {
+    const option = normalizeExtra(candidate, main);
+    // Opsi tanpa durasi dilewati; durasi kembar: yang pertama dipakai.
+    if (!option.billing_period || seenMonths.has(option.months)) {
       continue;
     }
     seenMonths.add(option.months);
-    options.push(option);
-    if (index === 0) {
-      main = option;
-    }
-    if (options.length >= MAX_PLAN_BILLING_OPTIONS) {
+    extras.push(option);
+    if (extras.length >= MAX_PLAN_BILLING_OPTIONS) {
       break;
     }
+  }
+
+  let options;
+  if (!extras.some((option) => option.status === "active")) {
+    // Tanpa opsi harga aktif: harga normal yang dijual.
+    options = [main, ...extras.filter((option) => option.months !== main.months)];
+  } else {
+    options = seenMonths.has(main.months) ? extras : [...extras, { ...main, status: "inactive" }];
   }
 
   const featuredMonths = featuredMonthsOf(plan, options);
@@ -155,16 +160,19 @@ function featuredMonthsOf(plan, options) {
       return months;
     }
   }
-  return options[0]?.months ?? 1;
+  return options.find((option) => option.status === "active")?.months ?? options[0]?.months ?? 1;
 }
 
 function normalizeMain(plan) {
   const price = Math.max(0, Number(plan.price) || 0);
   const billingPeriod = periodText(plan.billing_period);
+  const originalPrice = manualOriginalPrice(plan.original_price, price);
+  const promo = originalPrice !== null && Boolean(plan.discount_first_payment_only);
   return finish({
     price,
-    original_price: manualOriginalPrice(plan.original_price, price),
-    promo: Boolean(plan.discount_first_payment_only),
+    original_price: originalPrice,
+    // Aturan lama harga normal: perpanjangan promo = harga asli.
+    renewal_base_price: promo ? originalPrice : null,
     renewal_discount_percent: plan.renewal_discount_percent,
     billing_period: billingPeriod,
     months: billingCycleMonths(billingPeriod ?? ""),
@@ -193,10 +201,12 @@ function normalizeExtra(option, main) {
   if (originalPrice === null && normal > price) {
     originalPrice = normal;
   }
+  const promo = Boolean(option.discount_first_payment_only) && normal > 0;
   return finish({
     price,
     original_price: originalPrice,
-    promo: Boolean(option.discount_first_payment_only),
+    // Promo perpanjangan paket: perpanjangan = harga normal x durasi.
+    renewal_base_price: promo ? normal : null,
     renewal_discount_percent: option.renewal_discount_percent,
     billing_period: billingPeriod,
     months,
@@ -210,15 +220,17 @@ function normalizeExtra(option, main) {
 }
 
 function finish(option) {
-  const promo = option.original_price !== null && option.promo;
+  const promo = option.renewal_base_price !== null;
   const renewalDiscount = promo ? clampPercent(option.renewal_discount_percent) : 0;
   return {
     price: option.price,
     original_price: option.original_price,
     discount_first_payment_only: promo,
     renewal_discount_percent: renewalDiscount,
+    // Harga normal perpanjangan (sebelum diskon perpanjangan).
+    renewal_base_price: option.renewal_base_price,
     // Harga perpanjangan setelah masa pertama.
-    renewal_price: promo ? discountedPrice(option.original_price, renewalDiscount) : option.price,
+    renewal_price: promo ? discountedPrice(option.renewal_base_price, renewalDiscount) : option.price,
     billing_period: option.billing_period,
     months: option.months,
     label: cleanText(option.label, MAX_BILLING_OPTION_LABEL_LENGTH),
@@ -232,7 +244,7 @@ function finish(option) {
 }
 
 function mainRegularPrice(main) {
-  return main.discount_first_payment_only && main.original_price !== null ? main.original_price : main.price;
+  return main.renewal_base_price !== null ? main.renewal_base_price : main.price;
 }
 
 /** Harga coret isian hanya berlaku kalau lebih besar dari harga bayar. */

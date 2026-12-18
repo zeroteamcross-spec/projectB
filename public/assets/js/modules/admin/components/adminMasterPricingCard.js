@@ -4,7 +4,6 @@ import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/
 import { marketingLimitText } from "../../../utils/marketingLimit.js";
 import {
   billingOptionLabel,
-  featuredBillingOption,
   planBillingOptions,
   planWithBillingOption,
 } from "../../../utils/planBillingOptions.js";
@@ -12,14 +11,14 @@ import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainText, planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
 
 /**
- * Kartu satu paket di Master Harga. Susunannya mengikuti kartu yang dilihat
- * showroom saat mendaftar (nama, harga, durasi lain, batas, isi paket),
- * supaya Admin langsung tahu tampilan paketnya di sisi showroom.
+ * Kartu satu paket di Master Harga, seperti kartu Master Paket appdigital:
+ * nama dan penanda, harga normal (acuan), daftar opsi harga (opsi utama
+ * berbintang, opsi nonaktif redup), batas, dan isi paket.
  *
  * Dipakai di daftar paket (dengan `actions` dan `usage`) dan sebagai
- * pratinjau langsung di formulir paket (tanpa keduanya). Harga besar adalah
- * durasi unggulan; durasi nonaktif tetap terlihat di sini (redup), tetapi
- * tidak tampil untuk showroom.
+ * pratinjau langsung di formulir paket (tanpa keduanya). Showroom hanya
+ * melihat opsi harga aktif; harga normal hanya dijual kalau paket belum
+ * punya opsi harga aktif (utils/planBillingOptions.js).
  *
  * `usage`: { showroom_count, billing_periods: [{ months, showroom_count }] }
  * atau null kalau tidak diketahui.
@@ -81,63 +80,82 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null
     body.append(used);
   }
 
-  // Harga besar: durasi unggulan (bawaan: durasi utama).
-  const featured = featuredBillingOption(plan);
-  const featuredPlan = planWithBillingOption(plan, featured);
+  // Harga besar: harga normal, acuan opsi harga.
+  const cardId = id || "admstpr_plan_card";
+  const every = planBillingOptions(plan, { includeInactive: true });
+  const mainOption = every.find((option) => option.is_main) ?? null;
+  const normalSold = mainOption?.status === "active";
+  const options = every
+    .filter((option) => !option.is_main)
+    .sort((left, right) => Number(right.is_featured) - Number(left.is_featured));
   const price = document.createElement("div");
   price.className = "grid gap-1";
-  if (featured.label || featured.badge) {
-    const caption = document.createElement("p");
-    caption.className = "flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-gray-600";
-    caption.append(document.createTextNode(billingOptionLabel(featured)));
-    if (featured.badge) {
-      caption.append(optionBadge(featured.badge));
+  price.append(priceLine({ price: plan.price, billing_period: plan.billing_period }, { besar: true, active }));
+  const normalNote = textNode("p", "text-[11px] font-semibold leading-5 text-gray-500", normalSold
+    ? `Harga normal · dijual karena belum ada opsi harga${options.length ? " aktif" : ""}`
+    : "Harga normal · acuan opsi harga, tidak tampil untuk showroom");
+  normalNote.id = `${cardId}_normal_text`;
+  price.append(normalNote);
+  if (normalSold) {
+    const mainPlan = planWithBillingOption(plan, mainOption);
+    [PlanOriginalPrice(mainPlan), PlanFirstPaymentNote(mainPlan)].filter(Boolean).forEach((node) => price.append(node));
+  } else if (mainOption) {
+    // Showroom yang sudah memakai durasi harga normal tetap berjalan.
+    const usedNormal = usageForMonths(usage, mainOption.months);
+    if (usedNormal) {
+      price.append(textNode("p", "text-[11px] font-semibold leading-5 text-[#2952a3]", `Masih dipakai ${usedNormal} showroom dengan harga normal.`));
     }
-    price.append(caption);
   }
-  price.append(priceLine(featuredPlan, { besar: true, active }));
-  [PlanOriginalPrice(featuredPlan), PlanFirstPaymentNote(featuredPlan)].filter(Boolean).forEach((node) => price.append(node));
   body.append(price);
 
-  // Durasi lain, masing-masing dengan harganya sendiri. Nonaktif = redup.
-  const others = planBillingOptions(plan, { includeInactive: true }).filter((option) => option.months !== featured.months);
-  if (others.length) {
-    const list = document.createElement("div");
-    list.className = "grid gap-1.5 rounded-2xl bg-[#f5f8fa] p-3";
-    list.append(textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", "Pilihan durasi lain"));
-    others.forEach((option) => {
-      const optionPlan = planWithBillingOption(plan, option);
-      const optionActive = active && option.status === "active";
-      const row = document.createElement("div");
-      row.className = `flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 ${option.status === "active" ? "" : "opacity-60"}`;
-      const label = document.createElement("span");
-      label.className = "flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-gray-600";
-      label.append(document.createTextNode(billingOptionLabel(option)));
-      if (option.badge) {
-        label.append(optionBadge(option.badge));
-      }
-      if (option.status !== "active") {
-        label.append(textNode("span", "rounded-full bg-gray-200 px-1.5 py-0.5 text-[9px] font-black text-gray-600", "Nonaktif"));
-      }
-      const usedHere = usageForMonths(usage, option.months);
-      if (usedHere) {
-        label.append(textNode("span", "text-[10px] font-semibold text-[#2952a3]", `· ${usedHere} showroom`));
-      }
-      row.append(label, priceLine(optionPlan, { besar: false, active: optionActive }));
-      list.append(row);
-      const original = PlanOriginalPrice(optionPlan);
-      if (original) {
-        original.classList.add("justify-end");
-        list.append(original);
-      }
-      const note = PlanFirstPaymentNote(optionPlan);
-      if (note) {
-        note.classList.add("text-right");
-        list.append(note);
-      }
-    });
-    body.append(list);
+  // Opsi harga: yang dipilih showroom. Opsi utama tampil di kartu paket.
+  const list = document.createElement("div");
+  list.id = `${cardId}_options_list`;
+  list.className = "grid gap-1.5 rounded-2xl bg-[#f5f8fa] p-3";
+  list.append(textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", "Opsi harga"));
+  if (!options.length) {
+    list.append(textNode("p", "text-xs leading-5 text-gray-500", "Belum ada opsi harga: showroom membayar harga normal."));
   }
+  options.forEach((option) => {
+    const optionPlan = planWithBillingOption(plan, option);
+    const optionActive = active && option.status === "active";
+    const row = document.createElement("div");
+    row.className = `flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 ${option.status === "active" ? "" : "opacity-60"}`;
+    const label = document.createElement("span");
+    label.className = "flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-gray-600";
+    if (option.is_featured && !normalSold) {
+      const star = createIcon("star", { className: "text-[10px] text-[#0b5c68]" });
+      star.setAttribute("title", "Opsi utama: tampil di kartu paket");
+      label.append(star);
+    }
+    label.append(document.createTextNode(billingOptionLabel(option)));
+    if (option.badge) {
+      label.append(optionBadge(option.badge));
+    }
+    if (option.discount_first_payment_only) {
+      label.append(textNode("span", "rounded-full bg-[#fff4e5] px-1.5 py-0.5 text-[9px] font-black text-[#b45309]", "Promo perpanjangan"));
+    }
+    if (option.status !== "active") {
+      label.append(textNode("span", "rounded-full bg-gray-200 px-1.5 py-0.5 text-[9px] font-black text-gray-600", "Nonaktif"));
+    }
+    const usedHere = usageForMonths(usage, option.months);
+    if (usedHere) {
+      label.append(textNode("span", "text-[10px] font-semibold text-[#2952a3]", `· ${usedHere} showroom`));
+    }
+    row.append(label, priceLine(optionPlan, { besar: false, active: optionActive }));
+    list.append(row);
+    const original = PlanOriginalPrice(optionPlan);
+    if (original) {
+      original.classList.add("justify-end");
+      list.append(original);
+    }
+    const note = PlanFirstPaymentNote(optionPlan);
+    if (note) {
+      note.classList.add("text-right");
+      list.append(note);
+    }
+  });
+  body.append(list);
 
   // Batas paket
   const limits = document.createElement("div");

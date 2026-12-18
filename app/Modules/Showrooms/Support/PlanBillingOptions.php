@@ -5,35 +5,38 @@ declare(strict_types=1);
 namespace App\Modules\Showrooms\Support;
 
 /**
- * Pilihan durasi langganan satu paket Master Harga (mis. Bulanan dan
- * Tahunan dengan harga berbeda).
+ * Opsi harga satu paket Master Harga, seperti Master Paket appdigital.
  *
- * Durasi utama tetap dibaca dari kolom paket yang sudah ada (`price`,
- * `original_price`, `discount_first_payment_only`, `billing_period`), jadi
- * paket lama dan bagian aplikasi yang hanya mengenal satu harga tetap
- * memakai durasi itu. Durasi utama adalah "harga normal" paket: selalu
- * dijual, harganya nominal, dan harga per bulannya menjadi acuan diskon %
- * dan harga coret otomatis durasi lain. Label dan badge durasi utama ada di
- * `billing_label` dan `billing_badge` (karena `badge` milik paket).
+ * Kolom paket `price` + `billing_period` adalah HARGA NORMAL: acuan dasar,
+ * tidak tampil dan tidak dijual selama paket punya opsi harga aktif. Harga
+ * normal per bulannya menjadi acuan diskon %, harga coret otomatis, dan
+ * harga perpanjangan promo opsi harga. Paket tanpa opsi harga aktif (juga
+ * paket lama) menjual harga normal itu apa adanya, dengan kolom lamanya
+ * (`original_price`, `discount_first_payment_only`, `billing_label`,
+ * `billing_badge`).
  *
- * Durasi tambahan ada di `additional_billing_options`, masing-masing dengan:
- * - `billing_period`, `price`, `original_price` (harga coret manual),
- *   `discount_first_payment_only` (promo masa pertama);
- * - `label`, `badge`, `status` (active|inactive: durasi nonaktif tidak bisa
- *   dipilih lagi, showroom yang sudah memakainya tetap berjalan);
- * - `price_mode`: `nominal` (harga tetap untuk durasinya) atau `percent`
- *   (`discount_percent` dari harga per bulan durasi utama x jumlah bulan;
- *   `price` dihitung ulang di sini, nilai tersimpan tidak dipercaya).
+ * Opsi harga ada di `additional_billing_options` (paling banyak
+ * MAX_OPTIONS), masing-masing dengan:
+ * - `billing_period` (durasi), `label`, `badge`;
+ * - `status` (active|inactive: opsi nonaktif tidak bisa dipilih lagi,
+ *   showroom yang sudah memakainya tetap berjalan);
+ * - `price_mode`: `percent` (`discount_percent` dari harga normal per
+ *   bulan x durasi; `price` dihitung ulang di sini) atau `nominal`
+ *   (`price` tetap untuk durasinya);
+ * - `original_price`: harga coret manual; kosong = harga normal x durasi,
+ *   kalau lebih mahal dari harga opsi;
+ * - `discount_first_payment_only` ("Promo perpanjangan paket") dengan
+ *   `renewal_discount_percent`: harga opsi hanya untuk pembayaran pertama,
+ *   perpanjangannya harga normal x durasi dikurangi diskon perpanjangan.
+ *   Diskon itu dibaca saat tagihan perpanjangan dibuat (PromoRenewalPricing),
+ *   jadi bisa diganti kapan pun.
  *
- * Harga coret: isian manual kalau lebih mahal dari harga bayar; kosong =
- * harga per bulan durasi utama x jumlah bulan (hanya durasi tambahan, dan
- * hanya kalau lebih mahal). Promo masa pertama: harga durasi hanya untuk
- * pembayaran pertama, perpanjangan = harga coret dikurangi
- * `renewal_discount_percent`. Diskon perpanjangan dibaca saat tagihan
- * perpanjangan dibuat (PromoRenewalPricing), jadi bisa diganti kapan pun.
+ * Showroom yang memakai durasi harga normal tetap berjalan setelah paketnya
+ * diberi opsi harga: harga normal ikut sebagai opsi nonaktif selama tidak
+ * ada opsi harga dengan durasi yang sama.
  *
- * `featured_billing_period` di paket: durasi aktif yang harganya tampil
- * paling besar di kartu paket; kosong atau tidak cocok = durasi utama.
+ * `featured_billing_period` di paket: opsi utama, yang harganya tampil di
+ * kartu paket; kosong atau tidak cocok = opsi aktif pertama.
  *
  * Batas listing, marketing, dan isi paket berlaku sama untuk semua durasi.
  * Satu durasi dikenali dari jumlah bulannya (BillingCycle::months()), jadi
@@ -43,7 +46,7 @@ namespace App\Modules\Showrooms\Support;
  */
 final class PlanBillingOptions
 {
-    /** Semua durasi satu paket, termasuk durasi utama. */
+    /** Opsi harga satu paket (harga normal tidak dihitung). */
     public const MAX_OPTIONS = 12;
 
     public const MAX_LABEL_LENGTH = 50;
@@ -59,10 +62,12 @@ final class PlanBillingOptions
     public const PRICE_MODE_PERCENT = 'percent';
 
     /**
-     * Durasi paket, durasi utama lebih dulu. Tanpa $includeInactive hanya
-     * durasi yang masih dijual (aktif).
+     * Durasi yang dijual paket: opsi harga, atau harga normal kalau tidak ada
+     * opsi harga aktif. Dengan $includeInactive juga opsi nonaktif (dan
+     * harga normal untuk showroom yang sudah memakainya). is_main = baris
+     * harga normal.
      *
-     * @return list<array{price: float, original_price: float|null, discount_first_payment_only: bool, renewal_discount_percent: float, renewal_price: float, billing_period: string|null, months: int, label: string|null, badge: string|null, status: string, price_mode: string, discount_percent: float, is_main: bool, is_featured: bool}>
+     * @return list<array{price: float, original_price: float|null, discount_first_payment_only: bool, renewal_discount_percent: float, renewal_base_price: float|null, renewal_price: float, billing_period: string|null, months: int, label: string|null, badge: string|null, status: string, price_mode: string, discount_percent: float, is_main: bool, is_featured: bool}>
      */
     public static function all(array $plan, bool $includeInactive = false): array
     {
@@ -98,7 +103,7 @@ final class PlanBillingOptions
         return null;
     }
 
-    /** Durasi yang tampil sebagai harga utama di kartu paket. */
+    /** Opsi utama: harganya tampil di kartu paket. */
     public static function featured(array $plan): array
     {
         foreach (self::all($plan) as $option) {
@@ -111,13 +116,13 @@ final class PlanBillingOptions
     }
 
     /**
-     * Harga normal per bulan durasi utama, acuan diskon % dan harga coret
-     * otomatis. Durasi utama dengan promo masa pertama: harga perpanjangannya
-     * (harga asli), bukan harga promonya.
+     * Harga normal per bulan, acuan diskon %, harga coret otomatis, dan
+     * perpanjangan promo. Harga normal lama dengan promo masa pertama: harga
+     * perpanjangannya (harga asli), bukan harga promonya.
      */
     public static function mainMonthlyPrice(array $plan): float
     {
-        $main = self::all($plan, true)[0];
+        $main = self::normalizeMain($plan);
 
         return self::mainRegularPrice($main) / max(1, $main['months']);
     }
@@ -133,41 +138,45 @@ final class PlanBillingOptions
     /** @return list<array> */
     private static function everyOption(array $plan): array
     {
-        $options = [];
+        $main = self::normalizeMain($plan);
+        $extras = [];
         $seenMonths = [];
-        $candidates = array_merge(
-            [$plan],
-            is_array($plan['additional_billing_options'] ?? null) ? $plan['additional_billing_options'] : []
-        );
-        $main = null;
 
-        foreach ($candidates as $index => $candidate) {
+        foreach (is_array($plan['additional_billing_options'] ?? null) ? $plan['additional_billing_options'] : [] as $candidate) {
             if (! is_array($candidate)) {
                 continue;
             }
 
-            $option = $index === 0 ? self::normalizeMain($candidate) : self::normalizeExtra($candidate, $main);
+            $option = self::normalizeExtra($candidate, $main);
 
-            // Durasi tambahan tanpa periode tidak bisa dibedakan dari durasi
-            // utama, jadi dilewati. Durasi utama tetap dipakai apa adanya
-            // (paket lama boleh tanpa periode: dibaca 1 bulan).
-            if ($index > 0 && $option['billing_period'] === null) {
-                continue;
-            }
-
-            if (isset($seenMonths[$option['months']])) {
+            // Opsi tanpa durasi dilewati; durasi kembar: yang pertama dipakai.
+            if ($option['billing_period'] === null || isset($seenMonths[$option['months']])) {
                 continue;
             }
 
             $seenMonths[$option['months']] = true;
-            $options[] = $option;
+            $extras[] = $option;
 
-            if ($index === 0) {
-                $main = $option;
-            }
-
-            if (count($options) >= self::MAX_OPTIONS) {
+            if (count($extras) >= self::MAX_OPTIONS) {
                 break;
+            }
+        }
+
+        $hasActive = (bool) array_filter($extras, static function (array $option): bool {
+            return $option['status'] === self::STATUS_ACTIVE;
+        });
+
+        if (! $hasActive) {
+            // Tanpa opsi harga aktif: harga normal yang dijual.
+            $options = array_merge([$main], array_values(array_filter($extras, static function (array $option) use ($main): bool {
+                return $option['months'] !== $main['months'];
+            })));
+        } else {
+            $options = $extras;
+
+            if (! isset($seenMonths[$main['months']])) {
+                $main['status'] = self::STATUS_INACTIVE;
+                $options[] = $main;
             }
         }
 
@@ -194,6 +203,12 @@ final class PlanBillingOptions
             }
         }
 
+        foreach ($options as $option) {
+            if ($option['status'] === self::STATUS_ACTIVE) {
+                return $option['months'];
+            }
+        }
+
         return $options[0]['months'];
     }
 
@@ -202,11 +217,13 @@ final class PlanBillingOptions
         $price = max(0.0, (float) ($plan['price'] ?? 0));
         $originalPrice = self::manualOriginalPrice($plan['original_price'] ?? null, $price);
         $billingPeriod = self::billingPeriod($plan['billing_period'] ?? null);
+        $promo = $originalPrice !== null && (bool) ($plan['discount_first_payment_only'] ?? false);
 
         return self::finish([
             'price' => $price,
             'original_price' => $originalPrice,
-            'promo' => (bool) ($plan['discount_first_payment_only'] ?? false),
+            // Aturan lama harga normal: perpanjangan promo = harga asli.
+            'renewal_base_price' => $promo ? $originalPrice : null,
             'renewal_discount_percent' => $plan['renewal_discount_percent'] ?? 0,
             'billing_period' => $billingPeriod,
             'months' => BillingCycle::months($billingPeriod),
@@ -238,10 +255,13 @@ final class PlanBillingOptions
             $originalPrice = $normal;
         }
 
+        $promo = (bool) ($option['discount_first_payment_only'] ?? false) && $normal > 0;
+
         return self::finish([
             'price' => $price,
             'original_price' => $originalPrice,
-            'promo' => (bool) ($option['discount_first_payment_only'] ?? false),
+            // Promo perpanjangan paket: perpanjangan = harga normal x durasi.
+            'renewal_base_price' => $promo ? $normal : null,
             'renewal_discount_percent' => $option['renewal_discount_percent'] ?? 0,
             'billing_period' => $billingPeriod,
             'months' => $months,
@@ -256,7 +276,7 @@ final class PlanBillingOptions
 
     private static function finish(array $option): array
     {
-        $promo = $option['original_price'] !== null && $option['promo'];
+        $promo = $option['renewal_base_price'] !== null;
         $renewalDiscount = $promo ? self::percent($option['renewal_discount_percent']) : 0.0;
 
         return [
@@ -264,8 +284,10 @@ final class PlanBillingOptions
             'original_price' => $option['original_price'],
             'discount_first_payment_only' => $promo,
             'renewal_discount_percent' => $renewalDiscount,
+            // Harga normal perpanjangan (sebelum diskon perpanjangan).
+            'renewal_base_price' => $option['renewal_base_price'],
             // Harga perpanjangan setelah masa pertama.
-            'renewal_price' => $promo ? self::discounted((float) $option['original_price'], $renewalDiscount) : $option['price'],
+            'renewal_price' => $promo ? self::discounted((float) $option['renewal_base_price'], $renewalDiscount) : $option['price'],
             'billing_period' => $option['billing_period'],
             'months' => $option['months'],
             'label' => self::text($option['label'], self::MAX_LABEL_LENGTH),
@@ -278,11 +300,11 @@ final class PlanBillingOptions
         ];
     }
 
-    /** Harga yang biasa dibayar showroom untuk durasi utama. */
+    /** Harga normal untuk satu periode harga normal. */
     private static function mainRegularPrice(array $main): float
     {
-        return $main['discount_first_payment_only'] && $main['original_price'] !== null
-            ? (float) $main['original_price']
+        return $main['renewal_base_price'] !== null
+            ? (float) $main['renewal_base_price']
             : (float) $main['price'];
     }
 

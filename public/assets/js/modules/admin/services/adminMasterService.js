@@ -684,23 +684,20 @@ function normalizePlans(plans = []) {
       badge: cleanPlanText(plan.badge, MAX_PLAN_BADGE_LENGTH),
       // Urutan tampil di semua halaman paket: kecil dulu.
       display_order: normalizeDisplayOrder(plan.display_order),
+      // Harga normal: acuan dasar opsi harga, dijual hanya kalau paket tidak
+      // punya opsi harga aktif (utils/planBillingOptions.js).
       price,
-      // Harga asli sebelum diskon, tampil dicoret (utils/planPrice.js).
+      billing_period: billingPeriod,
+      // Kolom lama harga normal, hanya untuk paket tanpa opsi harga:
+      // harga asli (dicoret), promo pembayaran pertama, label, dan badge.
       original_price: originalPrice,
-      // Opsi "Promo masa pertama": harga diskon hanya untuk pembayaran
-      // pertama; perpanjangan memakai harga asli dikurangi
-      // renewal_discount_percent. Tanpa diskon tidak berarti.
       discount_first_payment_only: firstPaymentOnly,
       renewal_discount_percent: main.renewal_discount_percent,
-      billing_period: billingPeriod,
-      // Label dan badge durasi utama (mis. "Bulanan", "Paling fleksibel").
       billing_label: cleanPlanText(plan.billing_label, MAX_BILLING_OPTION_LABEL_LENGTH),
       billing_badge: cleanPlanText(plan.billing_badge, MAX_BILLING_OPTION_BADGE_LENGTH),
-      // Durasi lain paket ini (mis. Tahunan di samping Bulanan), lihat
-      // utils/planBillingOptions.js. Durasi utama tetap kolom di atas.
+      // Opsi harga: yang dijual dan tampil di kartu paket.
       additional_billing_options: additionalBillingOptions,
-      // Durasi yang harganya tampil paling besar di kartu paket; kosong =
-      // durasi utama.
+      // Opsi utama, yang tampil di kartu paket; kosong = opsi aktif pertama.
       featured_billing_period: featuredBillingPeriod(plan.featured_billing_period, { ...main, additional_billing_options: additionalBillingOptions }),
       features: normalizePlanFeatures(plan.features),
       is_recommended: Boolean(plan.is_recommended),
@@ -739,20 +736,19 @@ function normalizeDisplayOrder(value) {
 }
 
 /**
- * Durasi tambahan satu paket (utils/planBillingOptions.js): periode, label,
- * badge, status aktif/nonaktif, harga nominal atau diskon % dari harga per
- * bulan durasi utama, harga coret (kosong = otomatis), dan promo masa pertama
- * dengan diskon perpanjangannya. Periode kosong, atau jumlah bulan yang sama
- * dengan durasi utama atau durasi lain di atasnya, dibuang; paling banyak
- * MAX_PLAN_BILLING_OPTIONS durasi termasuk durasi utama (aturan yang sama
- * dengan PlanBillingOptions.php). Harga durasi diskon % ikut disimpan,
- * dihitung dari durasi utama, supaya pembaca lama tetap benar.
+ * Opsi harga satu paket (utils/planBillingOptions.js): durasi, label, badge,
+ * status aktif/nonaktif, harga diskon % dari harga normal per bulan atau
+ * nominal, harga coret (kosong = otomatis), dan promo perpanjangan paket
+ * dengan diskon perpanjangannya. Durasi kosong, atau jumlah bulan yang sama
+ * dengan opsi di atasnya, dibuang; paling banyak MAX_PLAN_BILLING_OPTIONS
+ * opsi (aturan yang sama dengan PlanBillingOptions.php). Harga opsi diskon %
+ * ikut disimpan, dihitung dari harga normal, supaya pembaca lama tetap benar.
  */
 function normalizeAdditionalBillingOptions(options, main) {
   if (!Array.isArray(options)) {
     return [];
   }
-  const seenMonths = new Set([billingCycleMonths(main.billing_period)]);
+  const seenMonths = new Set();
   const extras = options.map((option) => {
     const billingPeriod = String(option?.billing_period ?? "").trim();
     const months = billingCycleMonths(billingPeriod);
@@ -773,10 +769,11 @@ function normalizeAdditionalBillingOptions(options, main) {
       discount_first_payment_only: Boolean(option?.discount_first_payment_only),
       renewal_discount_percent: option?.renewal_discount_percent ?? 0,
     };
-  }).filter(Boolean).slice(0, MAX_PLAN_BILLING_OPTIONS - 1);
+  }).filter(Boolean).slice(0, MAX_PLAN_BILLING_OPTIONS);
 
-  // Harga akhir, harga coret, dan promo dibaca persis seperti saat ditagih.
-  const derived = planBillingOptions({ ...main, additional_billing_options: extras }, { includeInactive: true });
+  // Harga akhir, harga coret, dan promo dibaca persis seperti saat ditagih
+  // (semua dibaca sebagai aktif, supaya opsi nonaktif juga terhitung).
+  const derived = planBillingOptions({ ...main, additional_billing_options: extras.map((extra) => ({ ...extra, status: "active" })) }, { includeInactive: true });
   return extras.map((extra) => {
     const option = derived.find((item) => !item.is_main && item.months === billingCycleMonths(extra.billing_period));
     const price = option?.price ?? extra.price;

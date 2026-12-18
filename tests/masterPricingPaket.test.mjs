@@ -4,7 +4,7 @@ import { adminMasterService } from "../public/assets/js/modules/admin/services/a
 import { activeSubscriptionPlans } from "../public/assets/js/modules/public/services/subscriptionPricing.js";
 import { landingPricingCardsMarkup } from "../public/assets/js/modules/public/pages/carlynkLanding/markup.js";
 
-// Master Harga ala Master Paket appdigital: kolom baru paket dan durasi.
+// Master Harga ala Master Paket appdigital: harga normal (acuan) dan opsi harga.
 
 const pro = {
   id: "p-pro",
@@ -35,7 +35,7 @@ test("saving keeps the new plan and duration fields", () => {
 
   const [half, year, quarter] = plan.additional_billing_options;
   assert.equal(half.price_mode, "percent");
-  assert.equal(half.price, 2160000, "The percent price is stored, priced from the main monthly price.");
+  assert.equal(half.price, 2160000, "The percent price is stored, priced from the normal monthly price.");
   assert.equal(half.original_price, null, "The automatic strike price is not stored.");
   assert.equal(half.label, "Setengah tahun");
   assert.equal(half.status, "active");
@@ -44,11 +44,11 @@ test("saving keeps the new plan and duration fields", () => {
   assert.equal(year.discount_first_payment_only, true);
   assert.equal(year.renewal_discount_percent, 20);
 
-  // Harga coret isian lebih rendah dari harga diabaikan; harga normal 3 x
-  // Rp400.000 juga lebih rendah, jadi promonya tidak berlaku.
+  // Harga coret isian lebih rendah dari harga diabaikan. Promo perpanjangan
+  // tetap berlaku: perpanjangannya 3 x Rp400.000 dikurangi 50%.
   assert.equal(quarter.original_price, null);
-  assert.equal(quarter.discount_first_payment_only, false);
-  assert.equal(quarter.renewal_discount_percent, 0);
+  assert.equal(quarter.discount_first_payment_only, true);
+  assert.equal(quarter.renewal_discount_percent, 50);
 });
 
 test("a featured duration that is inactive or unknown is cleared", () => {
@@ -58,7 +58,7 @@ test("a featured duration that is inactive or unknown is cleared", () => {
 
   assert.equal(inactive.featured_billing_period, "");
   assert.equal(unknown.featured_billing_period, "");
-  assert.equal(main.featured_billing_period, "", "The main duration is the default.");
+  assert.equal(main.featured_billing_period, "", "The normal price is not an option.");
 });
 
 test("plans are ordered by display order, then saved order", () => {
@@ -78,10 +78,11 @@ test("plans are ordered by display order, then saved order", () => {
   assert.deepEqual(shown.map((plan) => plan.name), ["Murah", "Mahal", "Akhir"], "Same order: cheapest first.");
 });
 
-test("at most 12 durations per plan including the main one", () => {
-  const extras = Array.from({ length: 15 }, (_, index) => ({ billing_period: `/${index + 2} bulan`, price: 1 }));
+test("at most 12 price options per plan, the normal price not counted", () => {
+  const extras = Array.from({ length: 15 }, (_, index) => ({ billing_period: `/${index + 1} bulan`, price: 1 }));
   const [plan] = adminMasterService.normalizePlans([{ name: "Banyak", price: 1, billing_period: "/bulan", additional_billing_options: extras }]);
-  assert.equal(plan.additional_billing_options.length, 11);
+  assert.equal(plan.additional_billing_options.length, 12);
+  assert.equal(plan.additional_billing_options[0].billing_period, "/1 bulan", "An option may have the months of the normal price.");
 });
 
 test("landing cards show the badge, description and featured duration", () => {
@@ -92,6 +93,7 @@ test("landing cards show the badge, description and featured duration", () => {
   assert.match(markup, /class="ck-harga__keterangan">Untuk showroom yang sedang tumbuh\.</);
   assert.match(markup, /class="ck-harga__nominal">Rp\s?2\.160\.000</, "The featured duration is the big price.");
   assert.match(markup, /class="ck-harga__periode">\/6 bulan <span class="ck-harga__badge-durasi">Hemat 10%<\/span>/);
-  assert.match(markup, /<strong>Bulanan<\/strong> Rp\s?400\.000/, "The main duration moves to the other durations.");
+  assert.doesNotMatch(markup, /Bulanan|Rp\s?400\.000/, "The normal price is only a reference and is not shown.");
+  assert.match(markup, /<strong>3 bulan<\/strong> Rp\s?1\.500\.000/);
   assert.doesNotMatch(markup, /4\.000\.000/, "Inactive durations are hidden.");
 });

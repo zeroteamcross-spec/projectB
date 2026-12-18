@@ -23,26 +23,31 @@ const plan = {
   status: "active",
   additional_billing_options: [
     { billing_period: "/tahun", price: 3000000, original_price: 3600000, discount_first_payment_only: false },
-    // Jumlah bulan sama dengan durasi utama: diabaikan.
-    { billing_period: "/1 bulan", price: 1 },
+    // Jumlah bulan sama dengan opsi di atasnya: diabaikan.
+    { billing_period: "/12 bulan", price: 1 },
     // Tanpa periode: tidak bisa dibedakan, diabaikan.
     { billing_period: "", price: 2 },
     { billing_period: "/6 bulan", price: 1600000, original_price: 1000 },
   ],
 };
 
-test("durations list the main one first and skip repeated or blank periods", () => {
+test("only the price options are sold; repeated or blank periods are skipped", () => {
   const options = planBillingOptions(plan);
 
   assert.deepEqual(options.map((option) => [option.billing_period, option.months, option.is_main]), [
-    ["/bulan", 1, true],
     ["/tahun", 12, false],
     ["/6 bulan", 6, false],
   ]);
   // Harga coret isian yang tidak lebih tinggi dari harga bayar diabaikan;
-  // yang dicoret harga normalnya: 6 x harga bulanan biasa durasi utama.
-  assert.equal(options[2].original_price, 2400000);
-  assert.equal(options[2].discount_first_payment_only, false);
+  // yang dicoret harga normalnya: 6 x harga normal per bulan.
+  assert.equal(options[1].original_price, 2400000);
+  assert.equal(options[1].discount_first_payment_only, false);
+  // Harga normal tetap ada, nonaktif, untuk showroom yang sudah memakainya.
+  const every = planBillingOptions(plan, { includeInactive: true });
+  assert.deepEqual(every.map((option) => [option.billing_period, option.is_main, option.status]).at(-1), ["/bulan", true, "inactive"]);
+  // Tanpa opsi aktif, harga normal yang dijual.
+  const allInactive = { ...plan, additional_billing_options: plan.additional_billing_options.map((option) => ({ ...option, status: "inactive" })) };
+  assert.deepEqual(planBillingOptions(allInactive).map((option) => option.billing_period), ["/bulan"]);
 });
 
 test("a percent duration is priced from the main monthly price", () => {
@@ -50,9 +55,9 @@ test("a percent duration is priced from the main monthly price", () => {
     name: "Hemat",
     price: 300000,
     billing_period: "/bulan",
-    billing_label: "<b>Bulanan</b>",
     featured_billing_period: "/6 bulan",
     additional_billing_options: [
+      { billing_period: "/bulan", price_mode: "percent", discount_percent: 0, label: "<b>Bulanan</b>" },
       { billing_period: "/6 bulan", price_mode: "percent", discount_percent: 10, badge: "Hemat 10%" },
       { billing_period: "/tahun", price: 3000000, status: "inactive" },
       { billing_period: "/3 bulan", price: 950000 },
@@ -71,7 +76,9 @@ test("a percent duration is priced from the main monthly price", () => {
   assert.equal(findPlanBillingOption(percentPlan, "/tahun"), null);
   assert.equal(findPlanBillingOption(percentPlan, "/tahun", { includeInactive: true })?.status, "inactive");
   assert.equal(featuredBillingOption(percentPlan).billing_period, "/6 bulan");
-  assert.equal(featuredBillingOption({ ...percentPlan, featured_billing_period: "/tahun" }).billing_period, "/bulan", "An inactive featured duration falls back to the main one.");
+  assert.equal(featuredBillingOption({ ...percentPlan, featured_billing_period: "/tahun" }).billing_period, "/bulan", "An inactive featured option falls back to the first active one.");
+  assert.equal(options[0].is_main, false, "The 1-month option is an option, not the normal price.");
+  assert.equal(options[0].price, 300000);
 });
 
 test("a first-period promo renews at the normal price less the renewal discount", () => {
@@ -86,7 +93,10 @@ test("a first-period promo renews at the normal price less the renewal discount"
 
   assert.equal(promo.discount_first_payment_only, true);
   assert.equal(promo.renewal_discount_percent, 20);
-  assert.equal(promo.renewal_price, 1600000);
+  // Perpanjangan = harga normal x durasi (6 x 400.000), bukan harga coret.
+  assert.equal(promo.renewal_base_price, 2400000);
+  assert.equal(promo.renewal_price, 1920000);
+  assert.equal(promo.original_price, 2000000, "The strike price is only shown.");
   assert.equal(discountedPrice(2000000, 12.5), 1750000);
   assert.equal(discountedPrice(2000000, 150), 0);
 });
@@ -119,7 +129,8 @@ test("a chosen duration replaces the plan's price fields only", () => {
 });
 
 test("duration labels and monthly equivalents", () => {
-  const [monthly, yearly, halfYear] = planBillingOptions(plan);
+  const [yearly, halfYear] = planBillingOptions(plan);
+  const monthly = findPlanBillingOption(plan, "/bulan", { includeInactive: true });
 
   assert.equal(billingOptionLabel(monthly), "Bulanan");
   assert.equal(billingOptionLabel(yearly), "Tahunan");
@@ -134,7 +145,10 @@ test("landing cards mention the other durations of a plan", () => {
   const single = landingPricingCardsMarkup([{ ...plan, additional_billing_options: [] }], { daftar: "/daftar-showroom" });
 
   assert.match(markup, /class="ck-harga__durasi">Tersedia juga:/);
-  assert.match(markup, /<strong>Tahunan<\/strong> Rp\s?3\.000\.000/);
-  assert.match(markup, /<strong>6 bulan<\/strong>/);
+  assert.match(markup, /<strong>6 bulan<\/strong> Rp\s?1\.600\.000/);
+  // Harga normal (Rp 300.000 /bulan) hanya acuan: tidak tampil.
+  assert.doesNotMatch(markup, /Bulanan/);
+  assert.doesNotMatch(markup, /Rp\s?300\.000/);
+  assert.match(markup, /3\.000\.000/);
   assert.doesNotMatch(single, /ck-harga__durasi/);
 });
