@@ -2,7 +2,7 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { defaultLoginPath } from "../../../config/authUxConfig.js";
 import { googleLoginService } from "../services/googleLoginService.js";
-import { buyerLoginBrand, buyerLoginShowroomSlug, loadBuyerLoginLogo } from "../../../layout/buyerLoginBranding.js";
+import { buyerLoginBrand, buyerLoginShowroomField, loadBuyerLoginLogo } from "../../../layout/buyerLoginBranding.js";
 import { AuthSplitLayout, authDivider, authHeading, authMessage, authSecondaryButton, authSubmitButton } from "../components/authSplitLayout.js";
 
 /**
@@ -213,9 +213,11 @@ async function beginGoogleLogin(root, context, config, state, options = {}) {
 
   try {
     // /google-login/buyer tidak membawa slug: pakai showroom yang tampil di
-    // halaman ini, supaya showroom asal pembeli tersimpan di akunnya.
+    // halaman ini, supaya showroom asal pembeli tersimpan di akunnya. Data
+    // showroomnya ditunggu bila belum selesai dimuat: tanpa showroom, server
+    // menolak pembeli yang akunnya belum punya showroom.
     const showroomSlug = options.showroomSlug
-      || (config.slug === "buyer" ? buyerLoginShowroomSlug(window.location.pathname) : "");
+      || (config.slug === "buyer" ? (await buyerLoginShowroomField(window.location.pathname)).showroom_slug ?? "" : "");
     const authUrl = await googleLoginService.begin(config, options.next, showroomSlug);
     window.location.assign(authUrl);
   } catch (error) {

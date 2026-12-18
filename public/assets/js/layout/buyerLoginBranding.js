@@ -26,9 +26,45 @@ export function buyerLoginContextPath(currentPath) {
     return "";
   }
 
+  return originFromQueryOrLastViewed();
+}
+
+function originFromQueryOrLastViewed() {
   const from = new URLSearchParams(window.location.search).get("from");
   return publicContextPathFromRedirect(from)
     || publicContextPathFromRedirect(getLastViewedPublicContextPath());
+}
+
+/**
+ * Isian showroom asal untuk permintaan login pembeli: { showroom_slug } atau
+ * {} bila tidak ada. Server menolak pembeli tanpa showroom yang dibuka bila
+ * akunnya belum punya showroom (app/Modules/Auth/Support/BuyerOriginShowroom.php),
+ * jadi data showroomnya ditunggu dulu bila masih dimuat: login yang ditekan
+ * cepat tidak boleh berangkat tanpa showroom.
+ *
+ * Sumbernya: domain milik showroom; lalu alamat halaman login
+ * (buyerLoginContextPath); di halaman login lain (/login/buyer, /auth)
+ * ?from= lalu showroom yang terakhir dibuka di perangkat ini.
+ */
+export async function buyerLoginShowroomField(currentPath) {
+  const domainSlug = typeof window === "undefined"
+    ? ""
+    : String(window.__PROJECTB_CUSTOM_DOMAIN_SHOWROOM_SLUG__ ?? "").trim().toLowerCase();
+  if (domainSlug) {
+    return { showroom_slug: domainSlug };
+  }
+
+  const contextPath = buyerLoginContextPath(currentPath) || originFromQueryOrLastViewed();
+  if (!contextPath) {
+    return {};
+  }
+  await new Promise((resolve) => {
+    if (!loadShowroom(contextPath, resolve)) {
+      resolve();
+    }
+  });
+  const result = results.get(contextPath);
+  return result?.valid && result.slug ? { showroom_slug: result.slug } : {};
 }
 
 /** Logo showroom sedang diambil: header menahan logo supaya tidak berkedip. */
@@ -179,12 +215,16 @@ export function buyerLoginShowroomSlug(currentPath) {
  */
 export function loadBuyerLoginLogo(currentPath, onReady) {
   const contextPath = buyerLoginContextPath(currentPath);
-  if (!contextPath) {
-    return;
+  if (contextPath) {
+    loadShowroom(contextPath, onReady);
   }
+}
+
+/** true bila onReady masih akan dipanggil; false bila hasilnya sudah ada. */
+function loadShowroom(contextPath, onReady) {
   const known = results.get(contextPath);
   if (known && !known.loading) {
-    return;
+    return false;
   }
   if (typeof onReady === "function") {
     if (!waiting.has(contextPath)) {
@@ -193,7 +233,7 @@ export function loadBuyerLoginLogo(currentPath, onReady) {
     waiting.get(contextPath).add(onReady);
   }
   if (known) {
-    return;
+    return true;
   }
 
   results.set(contextPath, { loading: true, valid: false, logoUrl: "" });
@@ -212,4 +252,5 @@ export function loadBuyerLoginLogo(currentPath, onReady) {
       waiting.delete(contextPath);
       callbacks.forEach((callback) => callback());
     });
+  return true;
 }

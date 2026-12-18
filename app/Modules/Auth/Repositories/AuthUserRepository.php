@@ -264,7 +264,8 @@ class AuthUserRepository
         ?string $phoneNumber,
         ?string $buyerUsername,
         string $passwordHash,
-        ?string $email = null
+        ?string $email = null,
+        ?int $homeShowroomId = null
     ): int {
         $name = trim($name);
         $phoneNumber = $phoneNumber !== null ? trim($phoneNumber) : null;
@@ -306,10 +307,10 @@ class AuthUserRepository
         $stmt = $this->pdo->prepare(
             'INSERT INTO users
                 (role, name, phone_number, email, buyer_username, password_hash,
-                 account_status, is_approved, created_at)
+                 home_showroom_id, account_status, is_approved, created_at)
              VALUES
                 (:role, :name, :phone_number, :email, :buyer_username, :password_hash,
-                 :account_status, :is_approved, :created_at)'
+                 :home_showroom_id, :account_status, :is_approved, :created_at)'
         );
 
         try {
@@ -320,6 +321,7 @@ class AuthUserRepository
                 'email' => $email,
                 'buyer_username' => $buyerUsername,
                 'password_hash' => $passwordHash,
+                'home_showroom_id' => $homeShowroomId,
                 'account_status' => 'active',
                 'is_approved' => 1,
                 'created_at' => $now,
@@ -401,6 +403,34 @@ class AuthUserRepository
         $stmt->execute(['slug' => $slug]);
 
         return (bool) $stmt->fetch();
+    }
+
+    public function findShowroomIdBySlug(string $slug): ?int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id FROM showrooms WHERE slug = :slug AND deleted_at IS NULL LIMIT 1'
+        );
+        $stmt->execute(['slug' => $slug]);
+        $id = $stmt->fetchColumn();
+
+        return $id !== false ? (int) $id : null;
+    }
+
+    /** Showroom asal pembeli; ditimpa setiap kali masuk dari showroom lain. */
+    public function setHomeShowroomId(int $userId, int $showroomId): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE users
+             SET home_showroom_id = :showroom_id,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            'id' => $userId,
+            'showroom_id' => $showroomId,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
     }
 
     public function findShowroomSlugById(int $showroomId): ?string

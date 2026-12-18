@@ -1,6 +1,7 @@
 import { apiClient } from "../../../core/apiClient.js";
 import { authService } from "../../../core/auth.js";
 import { authStore } from "../../../state/authStore.js";
+import { buyerLoginShowroomField } from "../../../layout/buyerLoginBranding.js";
 
 const ROLE_CONFIG = Object.freeze({
   buyer: {
@@ -90,7 +91,11 @@ export const roleSpecificLoginService = {
       throw new Error("Level User login tidak valid.");
     }
 
-    await authService.login(credentials);
+    // Pembeli: showroom yang sedang dibuka ikut dikirim (lihat
+    // buyerLoginShowroomField).
+    await authService.login(config.role === "buyer"
+      ? { ...credentials, ...(await buyerLoginShowroomField(window.location.pathname)) }
+      : credentials);
 
     if (!acceptedRoles(config).includes(authStore.role())) {
       await this.cleanupMismatchSession();

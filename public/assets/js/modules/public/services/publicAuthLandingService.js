@@ -1,5 +1,6 @@
 import { authService } from "../../../core/auth.js";
 import { roleLabel as labelPeran } from "../../../core/roleLabels.js";
+import { buyerLoginShowroomField } from "../../../layout/buyerLoginBranding.js";
 
 const ROLE_HOMES = {
   public: "/",
@@ -26,8 +27,10 @@ export const publicAuthLandingService = {
     return response;
   },
 
-  login(credentials) {
-    return authService.login(credentials);
+  // Perannya baru diketahui setelah masuk: showroom yang sedang dibuka ikut
+  // dikirim, dan server hanya memakainya untuk akun pembeli.
+  async login(credentials) {
+    return authService.login({ ...credentials, ...(await buyerLoginShowroomField(window.location.pathname)) });
   },
 
   async registerForRole(selectedRole, payload) {

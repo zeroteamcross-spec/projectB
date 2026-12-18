@@ -122,11 +122,12 @@ class OfflineBookingPaymentTest extends TestCase
             'note' => 'Pembayaran Booking Fee diterima langsung di showroom.',
         ]);
 
-        $buyer = $pdo->query("SELECT role, name, phone_number, email, buyer_username, password_hash, account_status, is_approved FROM users WHERE buyer_username = 'rina.pratama_01'")->fetch(PDO::FETCH_ASSOC);
+        $buyer = $pdo->query("SELECT role, name, phone_number, email, buyer_username, password_hash, home_showroom_id, account_status, is_approved FROM users WHERE buyer_username = 'rina.pratama_01'")->fetch(PDO::FETCH_ASSOC);
         $transaction = $pdo->query('SELECT payment_method, transaction_status, dp_amount, remaining_amount, expires_at, paid_at FROM transactions LIMIT 1')->fetch(PDO::FETCH_ASSOC);
         $car = $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetch(PDO::FETCH_ASSOC);
 
         $this->assertSame('buyer', $buyer['role']);
+        $this->assertSame(1, (int) $buyer['home_showroom_id'], 'The showroom that made the booking is the buyer account\'s showroom.');
         $this->assertSame('Rina Pratama', $buyer['name']);
         $this->assertSame(null, $buyer['email']);
         $this->assertSame('active', $buyer['account_status']);
@@ -2558,6 +2559,7 @@ class OfflineBookingPaymentTest extends TestCase
             email TEXT NULL UNIQUE,
             buyer_username TEXT NULL UNIQUE,
             password_hash TEXT NULL,
+            home_showroom_id INTEGER NULL,
             address TEXT NULL,
             account_status TEXT NULL,
             is_approved INTEGER NULL,

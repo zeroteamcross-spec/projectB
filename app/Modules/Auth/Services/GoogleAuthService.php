@@ -12,6 +12,7 @@ use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Auth\Repositories\GoogleAuthRepository;
 use App\Modules\Showrooms\Services\SystemRouteSlugRegistry;
 use App\Modules\Auth\Repositories\GoogleOAuthSessionRepository;
+use App\Modules\Auth\Support\BuyerOriginShowroom;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use DateInterval;
 use DateTimeImmutable;
@@ -240,7 +241,7 @@ class GoogleAuthService
 
         $role = $this->normalizeRole((string) $session['role']);
         $profile = $this->fetchProfile($code, (string) $session['redirect_uri']);
-        $resolved = $this->resolveUser($role, $profile);
+        $resolved = $this->resolveUser($role, $profile, ! empty($session['showroom_id']));
         $user = $resolved['user'];
 
         if ($role === 'buyer' && ! empty($session['showroom_id'])) {
@@ -383,7 +384,7 @@ class GoogleAuthService
         $this->ensureStateHostMatches($statePayload, $host);
         $role = (string) $statePayload['role'];
         $profile = $this->fetchProfile($code, (string) ($statePayload['redirect_uri'] ?? $this->redirectUri()));
-        $resolved = $this->resolveUser($role, $profile);
+        $resolved = $this->resolveUser($role, $profile, isset($statePayload['showroom_id']));
         $user = $resolved['user'];
 
         if ($this->profileCompletionRequired($user)) {
@@ -575,7 +576,12 @@ class GoogleAuthService
         );
     }
 
-    private function resolveUser(string $role, array $profile): array
+    /**
+     * @param bool $buyerOpenedShowroom pembeli masuk dari showroom yang ada
+     *   (showroom_id di state/sesi Google). Tanpa itu pembeli hanya boleh
+     *   masuk ke akun yang sudah punya showroom (BuyerOriginShowroom).
+     */
+    private function resolveUser(string $role, array $profile, bool $buyerOpenedShowroom = false): array
     {
         $identity = $this->repository->findIdentity(self::PROVIDER, $profile['provider_user_id']);
 
@@ -592,6 +598,7 @@ class GoogleAuthService
 
             $this->ensureRoleMatches($user, $role);
             $this->ensureMarketingCanSignIn($user);
+            $this->ensureBuyerHasShowroom($user, $buyerOpenedShowroom);
             $this->repository->upsertIdentity((int) $user['id'], $profile);
 
             return ['user' => $user, 'is_new' => false];
@@ -620,6 +627,9 @@ class GoogleAuthService
         if ($existing) {
             $this->ensureRoleMatches($existing, $role);
             $this->ensureMarketingCanSignIn($existing);
+            // Sebelum disambungkan ke Google dan sesi lamanya diakhiri, supaya
+            // penolakan tidak mengubah apa pun pada akun itu.
+            $this->ensureBuyerHasShowroom($existing, $buyerOpenedShowroom);
             $existingIdentity = $this->repository->findIdentityByUserProvider((int) $existing['id'], self::PROVIDER);
 
             if ($existingIdentity && (string) $existingIdentity['provider_user_id'] !== (string) $profile['provider_user_id']) {
@@ -658,7 +668,24 @@ class GoogleAuthService
             );
         }
 
+        // Akun pembeli baru selalu lahir dari showroom yang dibuka; tanpa itu
+        // akunnya tidak dibuat.
+        if ($role === 'buyer' && ! $buyerOpenedShowroom) {
+            throw BuyerOriginShowroom::required();
+        }
+
         return ['user' => $this->autoRegister($role, $profile), 'is_new' => true];
+    }
+
+    private function ensureBuyerHasShowroom(array $user, bool $buyerOpenedShowroom): void
+    {
+        if (($user['role'] ?? null) !== 'buyer' || $buyerOpenedShowroom) {
+            return;
+        }
+
+        if ($this->repository->findHomeShowroomSlug((int) $user['id']) === null) {
+            throw BuyerOriginShowroom::required();
+        }
     }
 
     private function autoRegister(string $role, array $profile): array

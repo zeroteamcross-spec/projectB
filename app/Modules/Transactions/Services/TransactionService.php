@@ -107,7 +107,9 @@ class TransactionService
                 isset($data['buyer_phone_number']) ? (string) $data['buyer_phone_number'] : null,
                 (string) ($data['buyer_username'] ?? ''),
                 (string) ($data['buyer_password'] ?? ''),
-                isset($data['buyer_email']) ? (string) $data['buyer_email'] : null
+                isset($data['buyer_email']) ? (string) $data['buyer_email'] : null,
+                // Showroom pembuat booking = showroom asal akun pembeli ini.
+                isset($car['showroom_id']) ? (int) $car['showroom_id'] : null
             );
             $transactionId = $this->transactions->create([
                 'transaction_code' => $this->generateTransactionCode(),

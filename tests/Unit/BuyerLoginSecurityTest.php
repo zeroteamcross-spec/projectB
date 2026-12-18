@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\HttpException;
 use App\Core\Exceptions\UnauthorizedException;
 use App\Modules\Auth\Repositories\AuthTokenRepository;
@@ -13,6 +14,7 @@ use App\Modules\Auth\Repositories\GoogleOAuthSessionRepository;
 use App\Modules\Auth\Services\AuthService;
 use App\Modules\Auth\Services\GoogleAuthService;
 use App\Modules\Auth\Services\LoginThrottle;
+use App\Modules\Auth\Support\BuyerOriginShowroom;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use PDO;
 use ReflectionMethod;
@@ -34,6 +36,8 @@ class BuyerLoginSecurityTest extends TestCase
             $this->correctPasswordResetsTheCounter();
             $this->lockEndsAfterTheWaitingTime();
             $this->loginReturnPathStaysOnTheSite();
+            $this->passwordLoginNeedsAShowroom();
+            $this->googleLoginNeedsAShowroom();
         } finally {
             foreach (glob($this->directory . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
                 @unlink($file);
@@ -141,6 +145,73 @@ class BuyerLoginSecurityTest extends TestCase
         }
     }
 
+    /**
+     * Pembeli tanpa showroom yang dibuka hanya boleh masuk bila akunnya sudah
+     * punya showroom (yang masih ada); masuk dari showroom mencatatnya.
+     */
+    private function passwordLoginNeedsAShowroom(): void
+    {
+        [$pdo, $auth] = $this->services();
+        $this->insertUser($pdo, 'buyer', 'tanpa@example.test', 201, null);
+        $this->insertUser($pdo, 'buyer', 'punya@example.test', 202);
+        $this->insertUser($pdo, 'buyer', 'tutup@example.test', 203, 2);
+        $this->insertUser($pdo, 'seller', 'pemilik@example.test', 204, null);
+
+        $this->assertSame(BuyerOriginShowroom::MESSAGE, $this->refusal($auth, 'tanpa@example.test'));
+        $this->assertSame(BuyerOriginShowroom::MESSAGE, $this->refusal($auth, 'tanpa@example.test', 'tidak-ada'), 'An unknown showroom does not count.');
+        $this->assertSame(BuyerOriginShowroom::MESSAGE, $this->refusal($auth, 'tutup@example.test'), 'A deleted showroom does not count.');
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM user_auth_tokens')->fetchColumn(), 'A refused login gets no session.');
+
+        $result = $auth->login(['email' => 'tanpa@example.test', 'password' => 'sandi-lama', 'showroom_slug' => ' Toko-Jaya ']);
+        $this->assertSame('toko-jaya', $result['user']['home_showroom_slug'], 'Logging in from a showroom records it.');
+        $this->assertSame(1, (int) $pdo->query('SELECT home_showroom_id FROM users WHERE id = 201')->fetchColumn());
+        $this->assertSame(200, $this->loginStatus($auth, 'tanpa@example.test', 'sandi-lama'), 'Afterwards it may log in without a showroom.');
+
+        $this->assertSame(200, $this->loginStatus($auth, 'punya@example.test', 'sandi-lama'));
+        $this->assertSame('seller', $auth->login(['email' => 'pemilik@example.test', 'password' => 'sandi-lama'])['user']['role'], 'Only buyers need a showroom.');
+        $this->assertSame(401, $this->loginStatus($auth, 'tanpa@example.test', 'sandi-salah'), 'A wrong password still says only that.');
+    }
+
+    private function googleLoginNeedsAShowroom(): void
+    {
+        [$pdo, , $google] = $this->services();
+        $this->insertUser($pdo, 'buyer', 'lama@example.test', 301, null);
+        $this->insertUser($pdo, 'buyer', 'pelanggan@example.test', 302);
+
+        $refused = $this->googleRefusal($google, 'baru@example.test', false);
+        $this->assertSame([BuyerOriginShowroom::MESSAGE, ['google_reason' => BuyerOriginShowroom::REASON]], $refused);
+        $this->assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM users WHERE email = 'baru@example.test'")->fetchColumn(), 'No account is made without a showroom.');
+
+        $this->assertSame(BuyerOriginShowroom::MESSAGE, $this->googleRefusal($google, 'lama@example.test', false)[0]);
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM user_oauth_identities WHERE user_id = 301')->fetchColumn(), 'A refused account is not linked to Google.');
+
+        $this->assertSame(302, (int) $this->linkGoogle($google, 'buyer', 'pelanggan@example.test', false)['user']['id'], 'An account with a showroom may log in from anywhere.');
+        $this->assertSame(301, (int) $this->linkGoogle($google, 'buyer', 'lama@example.test', true)['user']['id']);
+        $this->assertSame(true, $this->linkGoogle($google, 'buyer', 'baru@example.test', true)['is_new'], 'From a showroom a new buyer is still made.');
+    }
+
+    private function refusal(AuthService $auth, string $email, ?string $showroomSlug = null): string
+    {
+        try {
+            $auth->login(['email' => $email, 'password' => 'sandi-lama'] + ($showroomSlug !== null ? ['showroom_slug' => $showroomSlug] : []));
+        } catch (ForbiddenException $exception) {
+            return $exception->getMessage();
+        }
+
+        return '(masuk)';
+    }
+
+    private function googleRefusal(GoogleAuthService $google, string $email, bool $fromShowroom): array
+    {
+        try {
+            $this->linkGoogle($google, 'buyer', $email, $fromShowroom);
+        } catch (ForbiddenException $exception) {
+            return [$exception->getMessage(), $exception->meta()];
+        }
+
+        return ['(masuk)', []];
+    }
+
     /** @return list<int> */
     private function wrongLogins(AuthService $auth, string $email, int $times): array
     {
@@ -163,40 +234,45 @@ class BuyerLoginSecurityTest extends TestCase
         }
     }
 
-    private function linkGoogle(GoogleAuthService $google, string $role, string $email): void
+    private function linkGoogle(GoogleAuthService $google, string $role, string $email, bool $fromShowroom = false): array
     {
         $resolve = new ReflectionMethod($google, 'resolveUser');
         $resolve->setAccessible(true);
-        $resolve->invoke($google, $role, [
+
+        return $resolve->invoke($google, $role, [
             'provider' => 'google',
             'provider_user_id' => 'sub-' . $email,
             'provider_email' => $email,
             'provider_name' => 'Pemilik Email',
             'avatar_url' => null,
-        ]);
+        ], $fromShowroom);
     }
 
-    private function insertUser(PDO $pdo, string $role, string $email, int $id = 1): void
+    /** Pembeli uji punya showroom 1 (toko-jaya) kecuali $homeShowroomId diberi null. */
+    private function insertUser(PDO $pdo, string $role, string $email, int $id = 1, ?int $homeShowroomId = 1): void
     {
         $stmt = $pdo->prepare(
-            "INSERT INTO users (id, role, name, email, password_hash, account_status, is_approved)
-             VALUES (:id, :role, 'Uji', :email, :password_hash, 'active', 1)"
+            "INSERT INTO users (id, role, name, email, password_hash, home_showroom_id, account_status, is_approved)
+             VALUES (:id, :role, 'Uji', :email, :password_hash, :home_showroom_id, 'active', 1)"
         );
         $stmt->execute([
             'id' => $id,
             'role' => $role,
             'email' => $email,
             'password_hash' => password_hash('sandi-lama', PASSWORD_BCRYPT, ['cost' => 4]),
+            'home_showroom_id' => $role === 'buyer' ? $homeShowroomId : null,
         ]);
     }
 
     private function services(): array
     {
         $pdo = $this->sqlite();
-        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, name TEXT, phone_number TEXT, email TEXT, buyer_username TEXT, password_hash TEXT, address TEXT, account_status TEXT, is_approved INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT)');
+        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT, name TEXT, phone_number TEXT, email TEXT, buyer_username TEXT, password_hash TEXT, home_showroom_id INTEGER, address TEXT, account_status TEXT, otp_code TEXT, otp_expires_at TEXT, security_key TEXT, is_approved INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT)');
         $pdo->exec('CREATE TABLE user_oauth_identities (id INTEGER PRIMARY KEY, user_id INTEGER, provider TEXT, provider_user_id TEXT, provider_email TEXT, provider_name TEXT, avatar_url TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT)');
         // Dibaca saat pemilik showroom diserialisasi (registration_complete).
-        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, user_id INTEGER, subscription_payment_status TEXT, subscription_confirmed_at TEXT, deleted_at TEXT)');
+        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, subscription_payment_status TEXT, subscription_confirmed_at TEXT, deleted_at TEXT)');
+        // Showroom asal pembeli uji; nomor 2 sudah dihapus.
+        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, deleted_at) VALUES (1, 900, 'toko-jaya', NULL), (2, 901, 'tutup', '2026-12-01 00:00:00')");
         $pdo->exec('CREATE TABLE showroom_subscription_payments (id INTEGER PRIMARY KEY, showroom_id INTEGER, status TEXT)');
         $pdo->exec('CREATE TABLE user_auth_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, selector TEXT, hashed_validator TEXT, expires_at TEXT, last_used_at TEXT, revoked_at TEXT, created_at TEXT, updated_at TEXT)');
         $tokens = new AuthTokenRepository($pdo);

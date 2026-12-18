@@ -103,13 +103,15 @@ class SellerGoogleLoginTest extends TestCase
     private function buyerStillRegistersWithGoogle(): void
     {
         [$pdo, $google] = $this->services();
-        $resolved = $this->resolve($google, 'buyer', 'pembeli@example.test');
+        // Dari halaman showroom: tanpa showroom akun pembeli baru tidak dibuat
+        // (lihat BuyerLoginSecurityTest).
+        $resolved = $this->resolve($google, 'buyer', 'pembeli@example.test', true);
 
         $this->assertSame(true, $resolved['is_new']);
         $this->assertSame('buyer', (string) $pdo->query("SELECT role FROM users WHERE email = 'pembeli@example.test'")->fetchColumn());
     }
 
-    private function resolve(GoogleAuthService $google, string $role, string $email): array
+    private function resolve(GoogleAuthService $google, string $role, string $email, bool $fromShowroom = false): array
     {
         $method = new ReflectionMethod($google, 'resolveUser');
         $method->setAccessible(true);
@@ -120,7 +122,7 @@ class SellerGoogleLoginTest extends TestCase
             'provider_email' => $email,
             'provider_name' => 'Pemilik Email',
             'avatar_url' => null,
-        ]);
+        ], $fromShowroom);
     }
 
     private function completionRequired(GoogleAuthService $google, array $user): bool

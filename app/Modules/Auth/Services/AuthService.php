@@ -10,6 +10,7 @@ use App\Core\Exceptions\ValidationException;
 use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Auth\Policies\AuthPolicy;
+use App\Modules\Auth\Support\BuyerOriginShowroom;
 use App\Modules\Email\Services\ShowroomRegistrationEmailService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Services\RegistrationSlugReleaseService;
@@ -461,12 +462,17 @@ class AuthService
      * Internal booking integration only. The caller authorizes the owner and
      * owns the database transaction; this method sends no email or credentials.
      */
+    /**
+     * @param ?int $homeShowroomId showroom yang membuat booking-nya, dicatat
+     *   sebagai showroom asal akun (lihat BuyerOriginShowroom).
+     */
     public function createBuyerForOfflineBooking(
         string $name,
         ?string $phoneNumber,
         string $buyerUsername,
         string $password,
-        ?string $email = null
+        ?string $email = null,
+        ?int $homeShowroomId = null
     ): int {
         if (strlen($password) < 6 || strlen($password) > 72) {
             throw new ValidationException([
@@ -484,7 +490,8 @@ class AuthService
             $phoneNumber,
             $buyerUsername,
             password_hash($password, PASSWORD_DEFAULT),
-            $email
+            $email,
+            $homeShowroomId
         );
     }
 
@@ -521,6 +528,10 @@ class AuthService
 
         $this->ensureCanAuthenticate($user);
 
+        if (($user['role'] ?? null) === 'buyer') {
+            $user = $this->recordBuyerOriginShowroom($user, $data['showroom_slug'] ?? null);
+        }
+
         $result = [
             'user' => $this->serializeUser($user),
             'remember_token' => null,
@@ -529,6 +540,31 @@ class AuthService
         $result['remember_token'] = $this->issueRememberToken((int) $user['id']);
 
         return $result;
+    }
+
+    /**
+     * Pembeli yang masuk dengan password: showroom yang sedang dibuka dicatat
+     * sebagai showroom asalnya, sama seperti login Google dari showroom.
+     * Tanpa showroom yang dibuka, hanya akun yang sudah punya showroom yang
+     * boleh masuk. Dipanggil setelah password terbukti benar, jadi
+     * penolakannya tidak membocorkan akun mana yang ada.
+     */
+    private function recordBuyerOriginShowroom(array $user, mixed $showroomSlug): array
+    {
+        $slug = BuyerOriginShowroom::slugFrom($showroomSlug);
+        $showroomId = $slug !== '' ? $this->users->findShowroomIdBySlug($slug) : null;
+
+        if ($showroomId !== null) {
+            $this->users->setHomeShowroomId((int) $user['id'], $showroomId);
+
+            return $this->users->findById((int) $user['id']) ?? $user;
+        }
+
+        if ($this->homeShowroomSlug($user) === null) {
+            throw BuyerOriginShowroom::required();
+        }
+
+        return $user;
     }
 
     public function authenticateRememberToken(?string $rawToken): array

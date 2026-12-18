@@ -15,6 +15,8 @@ class LoginRequest extends FormRequest
             'buyer_username' => 'nullable|string|min:3|max:50',
             'password' => 'required|string|min:6|max:255',
             'remember' => 'nullable|boolean',
+            // Showroom yang sedang dibuka pembeli (lihat BuyerOriginShowroom).
+            'showroom_slug' => 'nullable|string|max:100',
         ];
     }
 
