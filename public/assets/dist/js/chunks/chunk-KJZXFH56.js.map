@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/modules/affiliate/components/affiliateNavItems.js"],
+  "sourcesContent": ["/**\r\n * Menu akun marketing (menu bawah HP dan menu atas desktop). Berkas sendiri\r\n * tanpa impor lain, supaya contoh tampilan di halaman Produk dan Beranda bisa\r\n * memakai daftar yang sama tanpa ikut memuat halaman marketing.\r\n */\r\nexport const AFFILIATE_ACCOUNT_NAV_ITEMS = [\r\n  { id: \"dashboard\", label: \"Dashboard\", icon: \"home\", path: \"/affiliate\" },\r\n  { id: \"ledger\", label: \"Komisi\", icon: \"wallet\", path: \"/affiliate/ledger\" },\r\n  { id: \"settlements\", label: \"Settlement\", icon: \"transaction\", path: \"/affiliate/settlements\" },\r\n  { id: \"profile\", label: \"Profil\", icon: \"user\", path: \"/profile\" },\r\n  { id: \"notifications\", label: \"Notifikasi\", icon: \"bell\", path: \"/notifications\" },\r\n];\r\n"],
+  "mappings": "AAKO,IAAMA,EAA8B,CACzC,CAAE,GAAI,YAAa,MAAO,YAAa,KAAM,OAAQ,KAAM,YAAa,EACxE,CAAE,GAAI,SAAU,MAAO,SAAU,KAAM,SAAU,KAAM,mBAAoB,EAC3E,CAAE,GAAI,cAAe,MAAO,aAAc,KAAM,cAAe,KAAM,wBAAyB,EAC9F,CAAE,GAAI,UAAW,MAAO,SAAU,KAAM,OAAQ,KAAM,UAAW,EACjE,CAAE,GAAI,gBAAiB,MAAO,aAAc,KAAM,OAAQ,KAAM,gBAAiB,CACnF",
+  "names": ["AFFILIATE_ACCOUNT_NAV_ITEMS"]
+}

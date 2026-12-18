@@ -1,0 +1,1 @@
+var i=[{id:"dashboard",label:"Dashboard",icon:"home",path:"/affiliate"},{id:"ledger",label:"Komisi",icon:"wallet",path:"/affiliate/ledger"},{id:"settlements",label:"Settlement",icon:"transaction",path:"/affiliate/settlements"},{id:"profile",label:"Profil",icon:"user",path:"/profile"},{id:"notifications",label:"Notifikasi",icon:"bell",path:"/notifications"}];export{i as a};
