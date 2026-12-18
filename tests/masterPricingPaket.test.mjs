@@ -97,3 +97,17 @@ test("landing cards show the badge, description and featured duration", () => {
   assert.match(markup, /<strong>3 bulan<\/strong> Rp\s?1\.500\.000/);
   assert.doesNotMatch(markup, /4\.000\.000/, "Inactive durations are hidden.");
 });
+
+test("only one Hemat label when the option badge already says it", () => {
+  const plan = {
+    name: "Basic", price: 500000, billing_period: "/bulan", status: "active", featured_billing_period: "/tahun",
+    additional_billing_options: [{ billing_period: "/tahun", price_mode: "percent", discount_percent: 20, price: 4800000, badge: "Hemat 20%" }],
+  };
+  const markup = landingPricingCardsMarkup([plan], { daftar: "/daftar-showroom" });
+  assert.equal((markup.match(/Hemat 20%/g) ?? []).length, 1);
+  assert.match(markup, /class="ck-harga__badge-durasi">Hemat 20%</);
+  assert.doesNotMatch(markup, /ck-harga__hemat/);
+
+  const own = landingPricingCardsMarkup([{ ...plan, additional_billing_options: [{ ...plan.additional_billing_options[0], badge: "Promo" }] }], { daftar: "/daftar-showroom" });
+  assert.match(own, /class="ck-harga__hemat">Hemat 20%</, "A badge without a saving keeps the built-in label.");
+});

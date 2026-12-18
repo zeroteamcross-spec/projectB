@@ -23,7 +23,7 @@ import { subscriptionMidtransMethod, subscriptionVaPaidAmount, subscriptionVaSta
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { activeSubscriptionPlans, selectedSubscriptionPlan } from "../services/subscriptionPricing.js";
 import { billingOptionLabel, featuredBillingOption, findPlanBillingOption, monthlyEquivalent, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
-import { planPriceView } from "../../../utils/planPrice.js";
+import { badgeStatesSaving, planPriceView } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { billingCycleMonths } from "../../../utils/billingCycle.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
@@ -1017,7 +1017,7 @@ function durationBadge(text) {
 /** Harga dicoret + hemat, harga dibayar dengan periodenya, perkiraan per bulan, catatan promo. */
 function priceBlock(optionPlan, option) {
   const nodes = [];
-  const original = PlanOriginalPrice(optionPlan);
+  const original = PlanOriginalPrice(optionPlan, { badge: option?.badge });
   if (original) {
     nodes.push(original);
   }
@@ -1299,7 +1299,7 @@ function billingOptionCard(option, index, plan, checked, onSelect) {
     line.textContent = `≈ ${formatCurrency(perMonth)}/bulan`;
     label.append(line);
   }
-  if (view.hasDiscount && view.discountPercent >= 1) {
+  if (view.hasDiscount && view.discountPercent >= 1 && !badgeStatesSaving(option.badge)) {
     const saving = document.createElement("span");
     saving.className = "w-fit rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700";
     saving.textContent = `Hemat ${view.discountPercent}%`;

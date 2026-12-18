@@ -91,3 +91,13 @@ test("promo perpanjangan opsi harga: perpanjangan dari harga normal x durasi, bu
   // Promo tanpa harga coret pun tetap promo kalau ada harga normal perpanjangan.
   assert.equal(planPriceView({ price: 3000000, discount_first_payment_only: true, renewal_base_price: 3000000, renewal_discount_percent: 20 }).renewalPrice, 2400000);
 });
+
+test("badge yang sudah menyebut hemat persen menggantikan label Hemat bawaan", async () => {
+  const { badgeStatesSaving } = await import("../planPrice.js");
+  for (const badge of ["Hemat 10%", "hemat 12,5%", "HEMAT 20 %", "Promo Hemat 25%"]) {
+    assert.equal(badgeStatesSaving(badge), true, badge);
+  }
+  for (const badge of ["", null, undefined, "Hemat", "Hemat 2 bulan", "Terlaris", "Diskon 10%"]) {
+    assert.equal(badgeStatesSaving(badge), false, String(badge));
+  }
+});

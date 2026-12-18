@@ -14,7 +14,7 @@
 
 import { KONTEN } from "./content.js";
 import { formatCurrency } from "../../../../utils/formatCurrency.js";
-import { firstPaymentNote, planPriceView } from "../../../../utils/planPrice.js";
+import { badgeStatesSaving, firstPaymentNote, planPriceView } from "../../../../utils/planPrice.js";
 import { registrationPackageUrl } from "../../services/subscriptionPricing.js";
 import { billingOptionLabel, featuredBillingOption, planBillingOptions, planWithBillingOption } from "../../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../../utils/planRecommendedLabel.js";
@@ -295,7 +295,7 @@ export function landingPricingCardsMarkup(plans, rute, { loading = false, error 
           ${tags ? `<div class="ck-harga__tanda">${tags}</div>` : ""}
           <h3>${teks(plan.name)}</h3>
           ${plan.description ? `<p class="ck-harga__keterangan">${teks(plan.description)}</p>` : ""}
-          ${originalPriceMarkup(shown)}
+          ${originalPriceMarkup(shown, featured?.badge)}
           <p class="ck-harga__nominal">${teks(formatCurrency(shown.price))}</p>
           <p class="ck-harga__periode">${teks(shown.billing_period || "per bulan")}${featured.badge ? ` <span class="ck-harga__badge-durasi">${teks(featured.badge)}</span>` : ""}</p>
           ${firstPaymentMarkup(shown)}
@@ -309,13 +309,13 @@ export function landingPricingCardsMarkup(plans, rute, { loading = false, error 
     : '<p class="ck-harga__belum">Paket aktif sedang disiapkan. Hubungi tim Carlynk untuk informasi harga terbaru.</p>';
 }
 
-/** Harga asli dicoret + "Hemat 40%" untuk paket yang punya diskon. */
-function originalPriceMarkup(plan) {
+/** Harga asli dicoret + "Hemat 40%" untuk paket yang punya diskon (tanpa "Hemat" kalau badge opsinya sudah menyebutnya). */
+function originalPriceMarkup(plan, badge = "") {
   const view = planPriceView(plan);
   if (!view.hasDiscount) {
     return "";
   }
-  const saving = view.discountPercent >= 1 ? `<span class="ck-harga__hemat">Hemat ${view.discountPercent}%</span>` : "";
+  const saving = view.discountPercent >= 1 && !badgeStatesSaving(badge) ? `<span class="ck-harga__hemat">Hemat ${view.discountPercent}%</span>` : "";
   return `<p class="ck-harga__asli"><span class="ck-harga__sr">Harga asli</span><s>${teks(formatCurrency(view.originalPrice))}</s>${saving}</p>`;
 }
 

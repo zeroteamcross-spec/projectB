@@ -144,7 +144,7 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null
     }
     row.append(label, priceLine(optionPlan, { besar: false, active: optionActive }));
     list.append(row);
-    const original = PlanOriginalPrice(optionPlan);
+    const original = PlanOriginalPrice(optionPlan, { badge: option.badge });
     if (original) {
       original.classList.add("justify-end");
       list.append(original);

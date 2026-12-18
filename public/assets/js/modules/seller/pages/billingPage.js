@@ -748,7 +748,9 @@ function planChoicePrice(plan, option, hasPaidBefore, { besar = false, catatan =
   const optionPlan = option ? planWithBillingOption(plan, option) : plan;
   const pricing = planPriceForShowroom(optionPlan, { hasPaidBefore });
   const nodes = [];
-  const originalPrice = pricing.promoApplies ? PlanOriginalPrice(optionPlan) : null;
+  // Harga besar di atas kartu: badge opsi tidak tampil di sana (hanya di daftar
+  // durasi yang tertutup), jadi label hemat bawaannya tetap tampil.
+  const originalPrice = pricing.promoApplies ? PlanOriginalPrice(optionPlan, { badge: besar ? "" : option?.badge }) : null;
   if (originalPrice) {
     nodes.push(originalPrice);
   }

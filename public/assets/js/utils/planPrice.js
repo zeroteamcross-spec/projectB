@@ -75,3 +75,12 @@ export function firstPaymentNote(plan = {}, { hasPaidBefore = false } = {}) {
     : "";
   return `Harga promo untuk pembayaran pertama. Perpanjangan ${formatCurrency(view.renewalPrice)}${period}${discount}.`;
 }
+
+/**
+ * Badge opsi harga yang sudah menyebut hemat persen ("Hemat 10%", termasuk
+ * badge otomatis Master Harga). Label "Hemat X%" bawaan di samping harga
+ * coret tidak ditampilkan lagi, supaya tulisannya tidak dobel.
+ */
+export function badgeStatesSaving(badge) {
+  return /hemat\s*\d+(?:[.,]\d+)?\s*%/i.test(String(badge ?? ""));
+}

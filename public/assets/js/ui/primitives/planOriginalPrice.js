@@ -1,12 +1,14 @@
 import { formatCurrency } from "../../utils/formatCurrency.js";
-import { firstPaymentNote, planPriceView } from "../../utils/planPrice.js";
+import { badgeStatesSaving, firstPaymentNote, planPriceView } from "../../utils/planPrice.js";
 
 /**
  * Baris harga asli yang dicoret (+ "Hemat 40%") di kartu paket Master Harga.
  * Mengembalikan null kalau paket tidak punya diskon, jadi aman dipakai
  * langsung di append(...[node].filter(Boolean)).
+ * badge: badge opsi harga yang tampil di kartu yang sama; kalau isinya sudah
+ * "Hemat X%", label hemat di sini tidak ditampilkan (badgeStatesSaving).
  */
-export function PlanOriginalPrice(plan, { id = "" } = {}) {
+export function PlanOriginalPrice(plan, { id = "", badge = "" } = {}) {
   const view = planPriceView(plan);
   if (!view.hasDiscount) {
     return null;
@@ -25,7 +27,7 @@ export function PlanOriginalPrice(plan, { id = "" } = {}) {
   struck.textContent = formatCurrency(view.originalPrice);
   line.append(label, struck);
 
-  if (view.discountPercent >= 1) {
+  if (view.discountPercent >= 1 && !badgeStatesSaving(badge)) {
     const saving = document.createElement("span");
     saving.className = "rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-black text-emerald-700";
     saving.textContent = `Hemat ${view.discountPercent}%`;
