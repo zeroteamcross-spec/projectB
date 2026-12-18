@@ -42,7 +42,7 @@ export function daftarMenuFitur() {
     .filter(Boolean);
 }
 
-export function menuFitur(rute) {
+export function menuFitur() {
   const m = KONTEN.menu;
   const fitur = daftarMenuFitur();
   // Urutan layar mengikuti kemunculan pertamanya di daftar; layar pertama
@@ -80,7 +80,6 @@ export function menuFitur(rute) {
             <svg class="ck-menu__panah" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5.5l6.5 6.5L9 18.5"/></svg>
           </li>`).join("")}
         </ol>
-        ${rute?.produk ? `<div class="ck-menu__lanjut" data-reveal><a class="ck-tombol ck-tombol--teal" href="${rute.produk}">${teks(m.tombolSemua)}</a></div>` : ""}
       </div>
     </div>
   </div>

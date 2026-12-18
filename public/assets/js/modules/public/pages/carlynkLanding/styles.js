@@ -399,11 +399,12 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
    ponselnya masih menempel saat fitur terakhir terpilih. */
 @media (min-width:901px){
   #carlynk_landing_root .ck-menu__item.is-aktif{border-color:rgba(176,155,119,.75)}
-  #carlynk_landing_root .ck-menu__kanan{padding-bottom:48px}
+  /* Lajur daftar sengaja lebih panjang dari daftarnya (dulu diisi tombol
+     "Lihat Semua Fitur", ~50px + jaraknya): tanpa itu kisi ini berakhir
+     lebih cepat dan ponsel yang menempel sudah terdorong naik ke bawah
+     navbar saat fitur terakhir disorot. */
+  #carlynk_landing_root .ck-menu__kanan{padding-bottom:calc(98px + clamp(28px,3vw,40px))}
 }
-/* Tombolnya di lajur daftar, bukan di bawah kedua lajur: lajurnya jadi
-   lebih panjang sehingga ponsel tetap menempel saat fitur terakhir lewat. */
-#carlynk_landing_root .ck-menu__lanjut{display:flex;justify-content:center;margin-top:clamp(28px,3vw,40px)}
 /* Bagian ini di luar layar: ponselnya berhenti melayang. */
 #carlynk_landing_root .ck-menu--diam .ck-menu__apung{animation-play-state:paused}
 @keyframes ck-menu-apung{50%{transform:translateY(-10px)}}
@@ -684,7 +685,6 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-nav__logo{height:clamp(25px,4.4vw,34px)}
   #carlynk_landing_root .ck-nav__aksi{gap:8px}
   #carlynk_landing_root .ck-nav__tautan{display:none}
-  #carlynk_landing_root .ck-menu__lanjut .ck-tombol{white-space:normal;text-align:center;line-height:1.35}
   #carlynk_landing_root .ck-lajur{padding:0 18px}
   #carlynk_landing_root .ck-hero{--ck-hero-lebar-gambar:min(540px,100vw - 36px)}
   #carlynk_landing_root .ck-nav .ck-tombol{padding:9px 14px;font-size:13px}

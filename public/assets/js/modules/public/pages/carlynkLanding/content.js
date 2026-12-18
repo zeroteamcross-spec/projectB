@@ -96,7 +96,6 @@ export const KONTEN = Object.freeze({
   // carlynkProduk/previews.js; beberapa fitur boleh berbagi satu layar.
   menu: {
     judul: "Menu & Fitur",
-    tombolSemua: "Lihat Semua Fitur & Contoh Tampilannya",
     fitur: [
       { id: "katalog", judul: "Katalog Online", layar: "katalog" },
       { id: "detail-mobil", judul: "Halaman Detail Mobil", layar: "detail" },

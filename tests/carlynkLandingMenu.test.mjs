@@ -23,9 +23,9 @@ test("every phone screen renders as a phone preview without broken values", () =
   }
 });
 
-test("the section replaces the old feature cards, keeps the #fitur target and the /produk button", () => {
+test("the section replaces the old feature cards, keeps the #fitur target and has no button under the list", () => {
   const rute = bangunRute("https://wa.me/6281", "/login/seller");
-  const html = menuFitur(rute);
+  const html = menuFitur();
   const layarDipakai = new Set(KONTEN.menu.fitur.map((m) => m.layar));
 
   assert.match(html, /<section class="ck-menu" id="fitur"/);
@@ -34,7 +34,7 @@ test("the section replaces the old feature cards, keeps the #fitur target and th
   assert.equal((html.match(/ck-menu__lapis is-aktif/g) ?? []).length, 1, "one screen shows first");
   assert.match(html, /<div class="ck-menu__panggung" aria-hidden="true">/, "the decorative phone is hidden from screen readers");
   assert.match(html, /class="ck-menu__paket">Paket tertentu</);
-  assert.ok(html.includes(`href="${rute.produk}"`), "links to the full feature page");
+  assert.doesNotMatch(html, /ck-menu__lanjut|Lihat Semua Fitur/, "the button under the list was removed");
   assert.doesNotMatch(html, /undefined|NaN/);
 
   const landing = landingMarkup({ rute });
