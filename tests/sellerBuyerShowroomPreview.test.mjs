@@ -35,6 +35,38 @@ test("preview mode only inside a frame with the buyer preview name", () => {
   withWindow(top, () => assert.equal(frame.isBuyerPreviewFrame(), false, "A tab with that name is still a normal page."));
 });
 
+test("inside the frame the preview note goes to the seller page, which answers", async () => {
+  const sent = [];
+  const timers = new Map();
+  const listeners = [];
+  let seq = 0;
+  const self = framed();
+  self.parent = { postMessage: (data, target) => sent.push({ data, target }) };
+  self.setTimeout = (fn) => {
+    timers.set(++seq, fn);
+    return seq;
+  };
+  self.clearTimeout = (id) => timers.delete(id);
+  self.addEventListener = (type, fn) => {
+    if (type === "message") listeners.push(fn);
+  };
+  withWindow(self, () => {
+    frame.showBuyerPreviewNotice();
+    assert.equal(sent.length, 1, "note is sent to the seller page");
+    assert.equal(sent[0].data.type, frame.BUYER_PREVIEW_NOTICE_MESSAGE);
+    assert.equal(Object.keys(sent[0].data).sort().join(","), "id,type", "only kind and number, no text");
+    assert.equal(timers.size, 1, "in-frame fallback waits for the answer");
+    listeners.forEach((fn) => fn({ source: {}, data: { type: frame.BUYER_PREVIEW_NOTICE_ACK, id: sent[0].data.id } }));
+    assert.equal(timers.size, 1, "an answer from another window is ignored");
+    listeners.forEach((fn) => fn({ source: self.parent, data: { type: frame.BUYER_PREVIEW_NOTICE_ACK, id: sent[0].data.id } }));
+    assert.equal(timers.size, 0, "the seller page's answer cancels the fallback");
+  });
+
+  const preview = await read("../public/assets/js/modules/seller/components/sellerBuyerShowroomPreview.js");
+  assert.match(preview, /receiveBuyerPreviewNotices\(\(\) => originOf\(src\)\)/);
+  assert.match(preview, /stopNotices\(\);/);
+});
+
 test("only showroom and car detail pages can be opened inside the frame", () => {
   frame.setBuyerPreviewPathFilter((path) => path === "/toko-jaya" || path.startsWith("/toko-jaya/"));
   try {

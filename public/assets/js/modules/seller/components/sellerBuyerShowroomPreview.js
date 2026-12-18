@@ -4,7 +4,7 @@ import { appStore } from "../../../state/store.js";
 import { PhonePreviewFrame } from "../../../ui/composites/phonePreviewFrame.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { hostForRole } from "../../../core/roleHosts.js";
-import { BUYER_PREVIEW_FRAME_NAME } from "../../../core/buyerPreviewFrame.js";
+import { BUYER_PREVIEW_FRAME_NAME, receiveBuyerPreviewNotices } from "../../../core/buyerPreviewFrame.js";
 
 export const BUYER_SHOWROOM_PREVIEW_MODAL_KEY = "seller-cars-buyer-preview-modal";
 const STYLE_ID = "slrcat-buyer-preview-style";
@@ -29,7 +29,8 @@ export function buyerShowroomPreviewUrl(slug, {
  * - Halaman sempit dan HP: tombol "Lihat tampilan pembeli" membukanya di
  *   jendela sepenuh layar, ditutup lewat tombol Tutup.
  * Isi bingkai boleh dijelajahi; Booking, pesan, WhatsApp dan halaman akun
- * pembeli hanya memunculkan catatan pratinjau (core/buyerPreviewFrame.js).
+ * pembeli hanya memunculkan catatan pratinjau (core/buyerPreviewFrame.js),
+ * sebagai toast halaman ini, bukan di layar HP bingkainya.
  */
 export function createSellerBuyerShowroomPreview() {
   ensureStyles();
@@ -37,6 +38,7 @@ export function createSellerBuyerShowroomPreview() {
   let dockFrame = null;
   let modalFrame = null;
   let destroyed = false;
+  const stopNotices = receiveBuyerPreviewNotices(() => originOf(src));
 
   const dock = document.createElement("aside");
   dock.id = "slrc_buyer_preview_dock";
@@ -196,6 +198,7 @@ export function createSellerBuyerShowroomPreview() {
     reload,
     destroy() {
       destroyed = true;
+      stopNotices();
       visibility?.disconnect();
       closeOverlay();
       dockFrame?.destroy();
@@ -204,6 +207,14 @@ export function createSellerBuyerShowroomPreview() {
       bar.remove();
     },
   };
+}
+
+function originOf(url) {
+  try {
+    return url ? new URL(url).origin : "";
+  } catch {
+    return "";
+  }
 }
 
 function ensureStyles() {

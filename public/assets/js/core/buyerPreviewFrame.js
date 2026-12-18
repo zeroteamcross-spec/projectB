@@ -18,9 +18,18 @@ export const BUYER_PREVIEW_NOTICE = "Ini hanya pratinjau. Booking, pesan, dan ha
 /** Halaman yang boleh dibuka di dalam bingkai: halaman showroom dan detail mobilnya. */
 export const BUYER_PREVIEW_ROUTE_NAMES = Object.freeze(["public.showroom.catalog", "public.showroom.car-detail"]);
 
+/** Pesan antara bingkai dan halaman Katalog seller, lihat showBuyerPreviewNotice(). */
+export const BUYER_PREVIEW_NOTICE_MESSAGE = "pb-buyer-preview-notice";
+export const BUYER_PREVIEW_NOTICE_ACK = "pb-buyer-preview-notice-ack";
+/** Selama ini ditunggu balasan halaman seller sebelum catatan tampil di bingkai. */
+const NOTICE_ACK_TIMEOUT_MS = 600;
+
 const STYLE_ID = "pb-buyer-preview-frame-style";
 let pathAllowed = () => true;
 let installed = false;
+let noticeSeq = 0;
+let ackListening = false;
+const pendingNotices = new Map();
 
 export function isBuyerPreviewFrame() {
   try {
@@ -47,8 +56,77 @@ export function buyerPreviewAllowsPath(path) {
   }
 }
 
+/**
+ * Catatan pratinjau. Di dalam bingkai, catatannya tampil sebagai toast
+ * halaman Katalog seller (di luar bingkai HP), bukan di layar HP-nya:
+ * bingkai mengirim pesan ke halaman seller, yang memunculkan toast dan
+ * membalas. Tanpa balasan (mis. halaman seller versi lama yang masih
+ * terbuka), catatan tampil di bingkai seperti dulu supaya tidak hilang.
+ * Pesannya hanya berisi jenis dan nomor urut, bukan teks.
+ */
 export function showBuyerPreviewNotice() {
+  if (!isBuyerPreviewFrame()) {
+    showLocalBuyerPreviewNotice();
+    return;
+  }
+  listenForNoticeAck();
+  const id = `${Date.now()}-${++noticeSeq}`;
+  pendingNotices.set(id, window.setTimeout(() => {
+    pendingNotices.delete(id);
+    showLocalBuyerPreviewNotice();
+  }, NOTICE_ACK_TIMEOUT_MS));
+  try {
+    window.parent.postMessage({ type: BUYER_PREVIEW_NOTICE_MESSAGE, id }, "*");
+  } catch {
+    window.clearTimeout(pendingNotices.get(id));
+    pendingNotices.delete(id);
+    showLocalBuyerPreviewNotice();
+  }
+}
+
+function showLocalBuyerPreviewNotice() {
   showToast(BUYER_PREVIEW_NOTICE, { type: "info", key: "buyer-preview-only" });
+}
+
+function listenForNoticeAck() {
+  if (ackListening) {
+    return;
+  }
+  ackListening = true;
+  window.addEventListener("message", (event) => {
+    const data = event.data;
+    if (event.source !== window.parent || data?.type !== BUYER_PREVIEW_NOTICE_ACK || !pendingNotices.has(data.id)) {
+      return;
+    }
+    window.clearTimeout(pendingNotices.get(data.id));
+    pendingNotices.delete(data.id);
+  });
+}
+
+/**
+ * Untuk halaman Katalog seller: pasang penerima catatan dari bingkai
+ * pratinjaunya. Hanya pesan dari bingkai bernama BUYER_PREVIEW_FRAME_NAME
+ * di halaman ini dan dari alamat `origin`() yang diterima; teks toast-nya
+ * selalu BUYER_PREVIEW_NOTICE milik halaman ini sendiri.
+ *
+ * @param {() => string} origin asal (origin) halaman yang dimuat bingkai.
+ * @returns {() => void} pelepas penerima.
+ */
+export function receiveBuyerPreviewNotices(origin) {
+  const onMessage = (event) => {
+    const data = event.data;
+    if (data?.type !== BUYER_PREVIEW_NOTICE_MESSAGE || !event.source || event.origin !== origin()) {
+      return;
+    }
+    const frames = document.querySelectorAll(`iframe[name="${BUYER_PREVIEW_FRAME_NAME}"]`);
+    if (![...frames].some((frame) => frame.contentWindow === event.source)) {
+      return;
+    }
+    showLocalBuyerPreviewNotice();
+    event.source.postMessage({ type: BUYER_PREVIEW_NOTICE_ACK, id: data.id }, event.origin);
+  };
+  window.addEventListener("message", onMessage);
+  return () => window.removeEventListener("message", onMessage);
 }
 
 /**
