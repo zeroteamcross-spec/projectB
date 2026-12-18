@@ -505,19 +505,20 @@ function ensureAuthStyle() {
     .pbauth-art-name { color: var(--pbauth-on-c, #ffffff); font-size: clamp(2rem, 3.4vw, 3.25rem); line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
     .pbauth-art-tagline { color: #e9d3ad; font-size: 1.125rem; line-height: 1.5; font-weight: 500; letter-spacing: 0.01em; }
 
-    /* Video mobil siluet (artVideo): latar gelap studio menutupi SVG, dengan
-       bayangan di atas supaya logo terbaca. Belum dipasang atau gagal dimuat
-       = video dan bayangannya hilang, SVG tampil lagi. */
+    /* Video mobil siluet (artVideo): latar gelap studio menutupi SVG. Di
+       atasnya lapisan hitam rata yang menggelapkan seluruh video, ditambah
+       bayangan di bagian atas supaya logo terbaca. Belum dipasang atau gagal
+       dimuat = video dan lapisannya hilang, SVG tampil lagi. */
     .pbauth-art-video {
       position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%;
       object-fit: cover; object-position: 58% center; background: #04080a;
     }
     .pbauth-art-shade { position: absolute; inset: 0; z-index: -1; pointer-events: none;
-      background: linear-gradient(180deg, rgba(0, 10, 12, 0.66) 0%, rgba(0, 10, 12, 0.22) 38%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.32) 100%);
+      background: linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.42)), linear-gradient(180deg, rgba(0, 10, 12, 0.66) 0%, rgba(0, 10, 12, 0.22) 38%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.32) 100%);
     }
     /* Showroom asal pembeli: bayangan atasnya memakai warna header showroom. */
     .pbauth[data-brand="showroom"] .pbauth-art-shade, .pbauth[data-brand="loading"] .pbauth-art-shade {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--pbauth-c) 80%, transparent) 0%, color-mix(in srgb, var(--pbauth-c) 32%, transparent) 38%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.32) 100%);
+      background: linear-gradient(rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.42)), linear-gradient(180deg, color-mix(in srgb, var(--pbauth-c) 80%, transparent) 0%, color-mix(in srgb, var(--pbauth-c) 32%, transparent) 38%, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.32) 100%);
     }
     .pbauth-art-video:not([src]), .pbauth-art-video.is-error,
     .pbauth-art-video:not([src]) + .pbauth-art-shade, .pbauth-art-video.is-error + .pbauth-art-shade { display: none; }
@@ -635,6 +636,9 @@ function ensureAuthStyle() {
          kecil, supaya mobilnya terlihat di tengah dan bawah. */
       .pbauth-art.has-video { align-content: start; padding-top: clamp(3rem, 10vh, 6.5rem); }
       .pbauth-art.has-video .pbauth-art-brand { width: min(46%, 26rem); gap: 0.875rem; }
+      /* Tulisan dibagi rata per baris, supaya tidak tersisa satu kata
+         sendirian di baris kedua yang membuatnya tampak tidak di tengah. */
+      .pbauth-art.has-video .pbauth-art-tagline { text-wrap: balance; }
       .pbauth-panel {
         position: relative; z-index: 1; padding: 2.5rem clamp(1.75rem, 3vw, 3rem);
         background: #f4f7f7; box-shadow: -28px 0 56px -36px rgba(0, 20, 24, 0.55);
