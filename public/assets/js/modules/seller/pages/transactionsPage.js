@@ -12,6 +12,7 @@ import { SellerTransactionSummaryCards } from "../components/sellerTransactionSu
 import { SellerTransactionsList, transactionStatusLabel, transactionStatusTone } from "../components/sellerTransactionsList.js";
 import { SellerTransactionDetailPanel } from "../components/sellerTransactionDetailPanel.js";
 import { localPaidAtValue } from "../components/sellerOfflinePaymentFields.js";
+import { isSellerTransactionDialogOpen, sellerCancelDialog, sellerConfirmTransferDialog, sellerRejectTransferDialog, sellerReturnDialog } from "../components/sellerTransactionDialogs.js";
 import { ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerTransactionsStyle } from "../components/sellerTransactionsStyle.js";
 
@@ -224,12 +225,10 @@ export function SellerTransactionsPage() {
         return;
       }
 
-      const cancelReason = window.prompt("Alasan pembatalan transaksi", "");
+      const cancelReason = await sellerCancelDialog();
       if (cancelReason === null) {
-        return;
-      }
-
-      if (!window.confirm("Batalkan transaksi ini? Listing mobil akan kembali published.")) {
+        // Popup memakai slot modal yang sama: buka lagi modal detailnya.
+        rerender();
         return;
       }
 
@@ -254,12 +253,9 @@ export function SellerTransactionsPage() {
         return;
       }
 
-      const reason = window.prompt("Alasan retur transaksi (minimal 5 karakter)", "");
+      const reason = await sellerReturnDialog();
       if (reason === null) {
-        return;
-      }
-
-      if (!window.confirm("Retur transaksi ini? Mobil kembali dijual dan komisi marketing dibatalkan.")) {
+        rerender();
         return;
       }
 
@@ -284,7 +280,8 @@ export function SellerTransactionsPage() {
         return;
       }
 
-      if (!window.confirm("Konfirmasi transfer manual ini sudah dicek di mutasi rekening showroom?")) {
+      if (!(await sellerConfirmTransferDialog())) {
+        rerender();
         return;
       }
 
@@ -309,8 +306,9 @@ export function SellerTransactionsPage() {
         return;
       }
 
-      const reason = window.prompt("Alasan penolakan bukti transfer (minimal 5 karakter)", "");
+      const reason = await sellerRejectTransferDialog();
       if (reason === null) {
+        rerender();
         return;
       }
 
@@ -525,7 +523,11 @@ function render(root, context, state, actions) {
   }
 
   if (query.transactionId) {
-    openTransactionModal({ transaction: selectedTransaction, actions });
+    // Popup aksi (Batalkan/Retur/Konfirmasi/Tolak) sedang memakai slot modal:
+    // jangan ditimpa modal detail saat data diperbarui berkala.
+    if (!isSellerTransactionDialogOpen()) {
+      openTransactionModal({ transaction: selectedTransaction, actions });
+    }
   } else {
     closeTransactionModal();
   }

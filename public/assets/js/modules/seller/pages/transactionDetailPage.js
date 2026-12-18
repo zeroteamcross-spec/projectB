@@ -9,6 +9,7 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerTransactionDetailPanel } from "../components/sellerTransactionDetailPanel.js";
 import { localPaidAtValue } from "../components/sellerOfflinePaymentFields.js";
+import { sellerCancelDialog, sellerConfirmTransferDialog, sellerRejectTransferDialog, sellerReturnDialog } from "../components/sellerTransactionDialogs.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 
 export function SellerTransactionDetailPage() {
@@ -161,12 +162,8 @@ async function cancelTransaction(root, context, flags, transaction) {
     return;
   }
 
-  const cancelReason = window.prompt("Alasan pembatalan transaksi", "");
+  const cancelReason = await sellerCancelDialog();
   if (cancelReason === null) {
-    return;
-  }
-
-  if (!window.confirm("Batalkan transaksi ini? Listing mobil akan kembali published.")) {
     return;
   }
 
@@ -201,7 +198,7 @@ async function confirmManualTransfer(root, context, flags, transaction) {
     return;
   }
 
-  if (!window.confirm("Konfirmasi transfer manual ini sudah dicek di mutasi rekening showroom?")) {
+  if (!(await sellerConfirmTransferDialog())) {
     return;
   }
 
@@ -234,7 +231,7 @@ async function rejectManualTransfer(root, context, flags, transaction) {
     return;
   }
 
-  const reason = window.prompt("Alasan penolakan bukti transfer (minimal 5 karakter)", "");
+  const reason = await sellerRejectTransferDialog();
   if (reason === null) {
     return;
   }
@@ -276,12 +273,8 @@ async function returnTransaction(root, context, flags, transaction) {
     return;
   }
 
-  const reason = window.prompt("Alasan retur transaksi (minimal 5 karakter)", "");
+  const reason = await sellerReturnDialog();
   if (reason === null) {
-    return;
-  }
-
-  if (!window.confirm("Retur transaksi ini? Mobil kembali dijual dan komisi marketing dibatalkan.")) {
     return;
   }
 
