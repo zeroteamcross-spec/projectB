@@ -7,6 +7,7 @@ import { mergeActiveUserIdentity } from "../../../state/sync/authUserSync.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { Badge } from "../../../ui/primitives/badge.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
+import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { DataTable } from "../../../ui/composites/dataTable.js";
 import { SliderBanner } from "../../../ui/composites/sliderBanner.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
@@ -241,7 +242,7 @@ function render(root, context, actions, uiState, notFound, isMobile = false) {
     slider,
     buyerCategoryMenu({ activePath, actions }),
     latestTransactionsSection({ transactions, actions }),
-    recommendationsSection({ cars: filteredCars, actions, hasFavorites }),
+    recommendationsSection({ cars: filteredCars, actions, hasFavorites, loading: favoritesLoading(), failed: favoritesFailed() }),
     creditPromoBanner(actions),
     buyerBottomNavigation({ activePath, actions }),
   );
@@ -279,10 +280,11 @@ function renderMobile(root, context, actions, uiState) {
     favorites: filterCars(favorites, searchState),
     favoritesTotal: favorites.length,
     favoritesExpanded: uiState.favoritesExpanded,
+    favoritesLoading: favoritesLoading(),
     latest: filterCars(latest, searchState),
     latestLoading: !latestEntry?.data,
     latestFailed: Boolean(latestEntry?.data?.loadFailed),
-    favoritesFailed: Boolean(favoritesStore.state().error) && !favoritesStore.state().loadedAt,
+    favoritesFailed: favoritesFailed(),
     search: uiState.search,
     actions,
   });
@@ -589,13 +591,27 @@ function latestTransactionsSection({ transactions, actions }) {
   });
 }
 
-function recommendationsSection({ cars, actions, hasFavorites = false }) {
+function recommendationsSection({ cars, actions, hasFavorites = false, loading = false, failed = false }) {
   const section = document.createElement("section");
   section.id = "byr_recommendations_section";
   section.className = "grid min-w-0 gap-4";
   section.dataset.ds = "buyer.dashboard.recommendations";
 
   section.append(recommendationsToolbar({ count: cars.length, actions }));
+
+  if (!hasFavorites && loading) {
+    section.setAttribute("aria-busy", "true");
+    section.append(Skeleton({ lines: 3 }));
+    return section;
+  }
+
+  if (!hasFavorites && failed) {
+    section.append(EmptyState({
+      title: "Favorit gagal dimuat",
+      description: "Periksa koneksi Anda, lalu muat ulang halaman ini.",
+    }));
+    return section;
+  }
 
   if (!hasFavorites) {
     section.append(EmptyState({
@@ -1172,6 +1188,22 @@ function resolveLocationOptions() {
 
 function normalizeCars(cars) {
   return Array.isArray(cars) ? cars.filter(Boolean) : [];
+}
+
+/**
+ * Daftar favorit pembeli belum pernah datang (belum dimuat dan belum gagal).
+ * Selama itu Home menampilkan kotak tunggu, bukan "Belum ada mobil favorit":
+ * di jaringan lambat jawabannya bisa beberapa detik.
+ */
+function favoritesLoading() {
+  const state = favoritesStore.state();
+  return canUseFavorites() && !state.loadedAt && !state.error;
+}
+
+/** Daftar favorit gagal dimuat dan belum pernah berhasil. */
+function favoritesFailed() {
+  const state = favoritesStore.state();
+  return Boolean(state.error) && !state.loadedAt;
 }
 
 function marketableCars(cars = []) {

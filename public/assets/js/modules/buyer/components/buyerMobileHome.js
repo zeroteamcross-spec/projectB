@@ -21,6 +21,7 @@ export function BuyerMobileHome({
   favoritesExpanded = false,
   latest = [],
   latestLoading = false,
+  favoritesLoading = false,
   favoritesFailed = false,
   latestFailed = false,
   search = "",
@@ -46,7 +47,7 @@ export function BuyerMobileHome({
   const body = document.createElement("section");
   body.className = "byrm-body";
   body.append(
-    favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), failed: favoritesFailed, actions }),
+    favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), loading: favoritesLoading, failed: favoritesFailed, actions }),
     latestSection({ cars: latest, loading: latestLoading, searching: Boolean(search), failed: latestFailed, actions }),
   );
 
@@ -76,6 +77,10 @@ export function MobileHomeCardGrid(id, cars, actions) {
 
 export function MobileHomeSkeletonGrid(count = PREVIEW_COUNT) {
   ensureMobileHomeStyles();
+  return skeletonGrid(count);
+}
+
+function skeletonGrid(count) {
   const grid = document.createElement("section");
   grid.className = "byrm-grid";
   for (let index = 0; index < count; index += 1) {
@@ -417,7 +422,7 @@ function searchBar({ search, actions, filterCount = 0, placeholder = "Cari mobil
   return form;
 }
 
-function favoritesSection({ cars, total, expanded, searching, failed = false, actions }) {
+function favoritesSection({ cars, total, expanded, searching, loading = false, failed = false, actions }) {
   const section = sectionShell({
     id: BUYER_FAVORITES_SECTION_ID,
     title: "Mobil Favoritmu",
@@ -429,6 +434,13 @@ function favoritesSection({ cars, total, expanded, searching, failed = false, ac
     onLink: actions.openFavorites ?? actions.toggleFavorites,
   });
 
+  // Selama daftar favorit belum datang, jangan bilang "Belum ada": tampilkan
+  // kotak tunggu seperti Koleksi Terbaru.
+  if (!total && loading) {
+    section.setAttribute("aria-busy", "true");
+    section.append(skeletonGrid(PREVIEW_COUNT));
+    return section;
+  }
   if (!total && failed) {
     section.append(emptyNote(LOAD_FAILED_NOTE));
     return section;
@@ -456,15 +468,7 @@ function latestSection({ cars, loading, searching, failed = false, actions }) {
   });
 
   if (loading && !cars.length) {
-    const grid = document.createElement("section");
-    grid.className = "byrm-grid";
-    for (let index = 0; index < PREVIEW_COUNT; index += 1) {
-      const skeleton = document.createElement("span");
-      skeleton.className = "byrm-card byrm-card--skeleton";
-      skeleton.setAttribute("aria-hidden", "true");
-      grid.append(skeleton);
-    }
-    section.append(grid);
+    section.append(skeletonGrid(PREVIEW_COUNT));
     return section;
   }
 
