@@ -1,1 +1,0 @@
-import{n,r as t}from"./chunk-3SA6QVLG.js";import{b as r}from"./chunk-ERCI7Y3N.js";function f(e=t.role()){if(e==="buyer"){let o=n(t.user());return o?`/${encodeURIComponent(o)}`:"/"}if(e==="affiliate_admin"){let o=r.get("snapshot.affiliate_admin.affiliateProfile.data.showroom.slug",null);return o?`/${encodeURIComponent(o)}`:"/"}return"/"}export{f as a};
