@@ -24,6 +24,15 @@ export function syncShowroomActionColor(page, car) {
   }).catch(() => {});
 }
 
+/**
+ * Warna tombol dari warna header showroom tertentu, tanpa mencari showroom
+ * dari konteks pembeli -- dipakai pratinjau seller, yang showroom-nya sudah
+ * diketahui.
+ */
+export function applyShowroomActionColor(page, headerColor) {
+  applyActionColor(page, headerColor);
+}
+
 /** Di warna terang, tulisannya dibuat gelap supaya tetap terbaca. */
 function applyActionColor(page, value) {
   const color = normalizeHeaderColor(value);

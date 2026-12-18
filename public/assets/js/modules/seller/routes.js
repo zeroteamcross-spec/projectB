@@ -11,6 +11,8 @@ import { SellerAffiliateCommissionsPage } from "./pages/affiliateCommissionsPage
 import { SellerAffiliatesModalPage } from "./pages/affiliatesModalPage.js";
 import { SellerCarsPage, loadAllSellerCars } from "./pages/carsPage.js";
 import { PublicCarDetailPage } from "../public/pages/carDetailPage.js";
+import { SellerCarLivePreviewPage } from "./pages/carLivePreviewPage.js";
+import { LIVE_PREVIEW_PATH } from "../public/services/carPreviewFrame.js";
 import { SellerCarImagesPage } from "./pages/carImagesPage.js";
 import { SellerCarInspectionPage } from "./pages/carInspectionPage.js";
 import { SellerInspectionPage } from "./pages/inspectionPage.js";
@@ -137,11 +139,24 @@ export const sellerRoutes = [
     },
   },
   {
+    // Isi bingkai HP di formulir Tambah/Edit mobil (lihat
+    // components/sellerCarLivePreview.js). Didaftarkan sebelum
+    // "/seller/cars/:id/preview" supaya tidak dibaca sebagai id mobil.
+    name: "seller.car-live-preview",
+    path: LIVE_PREVIEW_PATH,
+    shell: "public",
+    role: ["seller", "seller_staff"],
+    page: SellerCarLivePreviewPage,
+    workingStateKey: null,
+  },
+  {
     name: "seller.car-preview",
     path: "/seller/cars/:id/preview",
     shell: "public",
     role: ["seller", "seller_staff"],
-    page: () => PublicCarDetailPage({ preview: true }),
+    // Sama persis dengan halaman mobil di HP pembeli (di layar lebar: di
+    // dalam bingkai HP).
+    page: () => PublicCarDetailPage({ preview: true, mobileBuyerLayout: true }),
     workingStateKey: "sellerCarPreview",
     preload: {
       working: [

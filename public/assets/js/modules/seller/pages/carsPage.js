@@ -12,6 +12,8 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerCarForm } from "../components/sellerCarForm.js";
+import { LIVE_PREVIEW_ROOT_CLASS, createSellerCarLivePreview } from "../components/sellerCarLivePreview.js";
+import { activeShowroom } from "../state/activeShowroom.js";
 import { SellerCatalogCarRow } from "../components/sellerCatalogList.js";
 import { ensureSellerCatalogStyle } from "../components/sellerCatalogStyle.js";
 import { ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
@@ -21,6 +23,10 @@ import { sellerTransactionService } from "../services/sellerTransactionService.j
 
 const RUNTIME_KEY = "sellerCars";
 const CAR_FORM_MODAL_KEY = "seller-cars-form-modal";
+// Pratinjau di HP pembeli selama formulir Tambah/Edit mobil terbuka (satu
+// per formulir; dibuang saat formulir ditutup).
+let livePreview = null;
+let livePreviewKey = "";
 const OFFLINE_BOOKING_MODAL_KEY = "seller-offline-booking-modal";
 export const OFFLINE_BOOKING_REFRESH_WARNING = "Booking berhasil dicatat, tetapi daftar mobil gagal diperbarui. Mobil telah ditandai terjual agar tidak bisa dibooking ulang. Muat ulang halaman untuk memeriksa status terbaru.";
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -355,10 +361,23 @@ function restoreFocus(root, focus) {
 
 function openCarFormModal({ runtime, brandOptions, cityOptions, router }) {
   const isEdit = runtime.mode === "edit" && runtime.selectedCar?.id;
+  const previewKey = isEdit ? `edit:${runtime.selectedCar.id}` : "create";
+  if (livePreview && livePreviewKey !== previewKey) {
+    livePreview.destroy();
+    livePreview = null;
+  }
+  if (!livePreview) {
+    livePreview = createSellerCarLivePreview({
+      car: isEdit ? runtime.selectedCar : null,
+      showroomId: activeShowroom.id(),
+      brandOptions,
+    });
+    livePreviewKey = previewKey;
+  }
   const content = document.createElement("section");
   content.id = "slrc_car_form_modal_content_section";
   content.className = "grid min-w-0 gap-4";
-  content.append(SellerCarForm({
+  content.append(livePreview.openButton(), SellerCarForm({
     car: isEdit ? runtime.selectedCar : null,
     draft: runtime.form,
     saving: runtime.saving,
@@ -381,7 +400,7 @@ function openCarFormModal({ runtime, brandOptions, cityOptions, router }) {
     footer: "custom",
     footerNode: createCarFormFooter(runtime),
     panelId: "slrc_car_form_modal_section",
-    rootClassName: "p-0 sm:p-4",
+    rootClassName: `p-0 sm:p-4 ${LIVE_PREVIEW_ROOT_CLASS}`,
     panelClassName: "h-screen max-h-screen rounded-none sm:h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-2rem)] sm:!max-w-[900px] sm:rounded-[1.5rem] md:min-w-[900px]",
     bodyClassName: "modal-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6",
     headerId: "slrc_car_form_modal_header_section",
@@ -391,6 +410,8 @@ function openCarFormModal({ runtime, brandOptions, cityOptions, router }) {
     preserveContentOnSameSignature: true,
     contentSignature: carFormModalSignature(runtime),
   });
+  livePreview.mount(document.querySelector("#modal-root"));
+  livePreview.update(runtime.form ?? (isEdit ? runtime.selectedCar : null));
 }
 
 function createCarFormFooter(runtime) {
@@ -468,6 +489,9 @@ function setFooterButtonVisibility(button, visible) {
 }
 
 function closeCarFormModal() {
+  livePreview?.destroy();
+  livePreview = null;
+  livePreviewKey = "";
   const modal = appStore.get("ui.modal", null);
   if (modal?.key === CAR_FORM_MODAL_KEY) {
     closeModal({ notify: false });
@@ -689,6 +713,7 @@ function setRuntime(patch = {}) {
 }
 
 function setFormState(form) {
+  livePreview?.update(form);
   appStore.patchState(`runtime.${RUNTIME_KEY}.form`, form, "seller:cars-form");
 }
 

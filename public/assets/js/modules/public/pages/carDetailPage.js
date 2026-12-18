@@ -14,7 +14,9 @@ import { PublicSellerSummary } from "../components/publicSellerSummary.js";
 import { PublicSpecSummary } from "../components/publicSpecSummary.js";
 import { PublicStickyCta } from "../components/publicStickyCta.js";
 import { PublicMobileCarDetail } from "../components/publicMobileCarDetail.js";
-import { syncShowroomActionColor } from "../services/publicShowroomColorService.js";
+import { applyShowroomActionColor, syncShowroomActionColor } from "../services/publicShowroomColorService.js";
+import { isPreviewFrame, loadPreviewShowroomColor, markPreviewFrame, previewFrameSrc, previewOnlyNotice } from "../services/carPreviewFrame.js";
+import { PhonePreviewFrame } from "../../../ui/composites/phonePreviewFrame.js";
 import { publicAffiliateTrackingService } from "../services/publicAffiliateTrackingService.js";
 import { publicContactService } from "../services/publicContactService.js";
 import { publicContextService } from "../services/publicContextService.js";
@@ -35,10 +37,16 @@ function isMobileViewport() {
 
 const PUBLIC_DETAIL_FALLBACK ="bg-[radial-gradient(circle_at_top_left,color-mix(in_srgb,var(--pb-brand-accent)_18%,transparent),transparent_24%),linear-gradient(180deg,var(--pb-public-canvas-start)_0%,var(--pb-public-canvas-mid)_48%,var(--pb-public-canvas-end)_100%)]";
 
+/**
+ * mobileBuyerLayout (pratinjau seller): tampil persis seperti halaman mobil
+ * di HP pembeli. Di HP langsung tampilan HP pembeli; di layar lebar halaman
+ * yang sama dimuat di bingkai HP selebar layar HP.
+ */
 export function PublicCarDetailPage({
   preview = false,
   previewStateKey = "sellerCarPreview",
   previewBasePath = "/seller/cars",
+  mobileBuyerLayout = false,
 } = {}) {
   let root = null;
   let unsubscribe = null;
@@ -73,19 +81,22 @@ export function PublicCarDetailPage({
       }
     },
     mount(context) {
+      if (preview && mobileBuyerLayout && isPreviewFrame(context)) {
+        markPreviewFrame();
+      }
       root = document.createElement("div");
       root.className = "min-h-screen pb-24 sm:pb-0";
-      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath });
+      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout });
       if (!preview) {
         publicAffiliateTrackingService.trackCurrentPage();
       }
       return root;
     },
     hydrate(context) {
-      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath });
+      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout });
     },
     bindEvents(context) {
-      const rerender = () => render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath });
+      const rerender = () => render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout });
       unsubscribe = appStore.subscribe(rerender);
       // Pindah antara tata letak HP dan desktop saat lebar layar berubah.
       const media = window.matchMedia?.(MOBILE_QUERY);
@@ -97,6 +108,7 @@ export function PublicCarDetailPage({
     },
     unmount() {},
     dispose() {
+      releasePhoneFrame(root);
       backgroundVideoLayer?.dispose?.();
       backgroundVideoLayer = null;
       unsubscribe = null;
@@ -109,7 +121,7 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
     return;
   }
 
-  const { preview, previewStateKey, previewBasePath } = previewOptions;
+  const { preview, previewStateKey, previewBasePath, mobileBuyerLayout } = previewOptions;
   const routeCarId = String(context.params?.id ?? "");
   const detailStatePath = preview ? `working.${previewStateKey}.detail` : "working.publicCarDetail.detail";
   const detailNode = appStore.get(detailStatePath, null);
@@ -168,8 +180,29 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
     return;
   }
 
-  // HP: desain detail mobil baru. Pratinjau seller/admin dan desktop tetap
-  // memakai tata letak lama di bawah.
+  // Pratinjau seller: komponen yang sama dengan HP pembeli. Tombolnya tetap
+  // terlihat, tapi hanya memberi tahu bahwa ini pratinjau.
+  if (preview && mobileBuyerLayout) {
+    if (isMobileViewport()) {
+      releasePhoneFrame(root);
+      const inFrame = isPreviewFrame(context);
+      root.replaceChildren(PublicMobileCarDetail({
+        car,
+        images,
+        inspection,
+        onBack: inFrame ? previewOnlyNotice : () => context.router.navigate(previewBasePath),
+        onBook: previewOnlyNotice,
+        onInfo: previewOnlyNotice,
+      }));
+      applySellerPreviewColor(root.querySelector("#pcdm_page"), car.showroom_id);
+      return;
+    }
+    renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previewBasePath);
+    return;
+  }
+
+  // HP: desain detail mobil baru. Pratinjau admin dan desktop tetap memakai
+  // tata letak lama di bawah.
   if (!preview && isMobileViewport()) {
     root.replaceChildren(PublicMobileCarDetail({
       car,
@@ -228,6 +261,91 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
       onConsult: (selectedCar) => publicContactService.openWhatsAppConsultation(selectedCar),
     }),
   ));
+}
+
+const previewColors = new Map();
+const previewFrames = new WeakMap();
+
+function releasePhoneFrame(root) {
+  if (!root) {
+    return;
+  }
+  previewFrames.get(root)?.destroy();
+  previewFrames.delete(root);
+}
+
+/** Warna tombol showroom pemilik mobil, dimuat sekali per showroom. */
+function applySellerPreviewColor(page, showroomId) {
+  const key = String(showroomId ?? "");
+  const cached = previewColors.get(key);
+  if (cached && "color" in cached) {
+    applyShowroomActionColor(page, cached.color);
+    return;
+  }
+  if (cached) {
+    return;
+  }
+  const entry = {};
+  previewColors.set(key, entry);
+  loadPreviewShowroomColor(showroomId).then((color) => {
+    entry.color = color;
+    applyShowroomActionColor(document.querySelector("#pcdm_page"), color);
+  });
+}
+
+/**
+ * Layar lebar: halaman ini juga dimuat di bingkai HP (lebar 390) supaya isinya
+ * tampilan HP pembeli. Bingkai tidak digambar ulang selama alamat dan status
+ * mobilnya sama, supaya halaman di dalamnya tidak dimuat ulang.
+ */
+function renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previewBasePath) {
+  const src = previewFrameSrc(window.location.pathname, context.query);
+  const status = getListingStatusMeta(car?.listing_status).label;
+  const key = `${src}|${car?.listing_status ?? ""}`;
+  if (root.firstElementChild?.dataset.previewFrameKey === key) {
+    return;
+  }
+
+  const layout = document.createElement("main");
+  layout.id = "slrc_car_preview_layout";
+  layout.className = "mx-auto grid w-full max-w-[1100px] items-start gap-8 px-6 py-6 lg:grid-cols-[minmax(0,1fr)_auto]";
+
+  const info = document.createElement("section");
+  info.className = "grid content-start gap-4";
+  const card = document.createElement("section");
+  card.id = "slrc_car_preview_note";
+  card.className = "grid gap-2 rounded-[24px] border border-[var(--pb-border)] bg-white/95 px-5 py-4 shadow-card";
+  const title = document.createElement("h1");
+  title.className = "text-base font-bold text-gray-950";
+  title.textContent = "Pratinjau seperti di HP pembeli";
+  const body = document.createElement("p");
+  body.className = "text-sm leading-6 text-gray-600";
+  body.textContent = "Bingkai di samping menampilkan halaman mobil ini persis seperti yang dilihat pembeli di HP. Tombol Booking Sekarang dan Informasi tidak mengirim apa pun.";
+  const statusLine = document.createElement("p");
+  statusLine.id = "slrc_car_preview_status";
+  statusLine.className = "text-sm leading-6 text-gray-600";
+  statusLine.textContent = car?.listing_status === "published"
+    ? `Status listing: ${status}. Pembeli sudah bisa melihat mobil ini.`
+    : `Status listing: ${status}. Pembeli baru bisa melihat mobil ini setelah statusnya Published.`;
+  card.append(title, body, statusLine);
+  info.append(backButton(context, true, previewBasePath), card);
+
+  const holder = document.createElement("div");
+  holder.className = "flex justify-center lg:sticky lg:top-6";
+  const frame = PhonePreviewFrame({
+    id: "slrc_car_preview_phone",
+    src,
+    title: "Pratinjau halaman mobil di HP pembeli",
+    available: () => ({ width: 440, height: Math.max(420, window.innerHeight - 48) }),
+  });
+  holder.append(frame.element);
+  layout.append(info, holder);
+
+  const shell = backgroundShell(backgroundVideoLayer, layout);
+  shell.dataset.previewFrameKey = key;
+  releasePhoneFrame(root);
+  previewFrames.set(root, frame);
+  root.replaceChildren(shell);
 }
 
 function backgroundShell(backgroundVideoLayer, ...children) {

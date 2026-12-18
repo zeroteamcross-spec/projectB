@@ -6,6 +6,7 @@ const RELEASE_STORAGE_KEY = "projectB.releaseVersion";
 
 export function createReleaseUpdateButton(store) {
   const button = document.createElement("button");
+  button.id = "global_release_update_button";
   button.type = "button";
   button.className = [
     "fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-[95]",
