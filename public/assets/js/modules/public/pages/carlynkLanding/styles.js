@@ -137,8 +137,8 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 
 /* --- Hero ------------------------------------------------------------ */
 /* Latar bergradasi biru langit ke teal muda dengan cahaya emas di tepi
-   kanan (terinspirasi hero mymasjeed.id). Di atasnya kanvas ubin bintang
-   yang bergerak (latarHero.js), lalu kabut putih yang hanya membulat di
+   kanan (terinspirasi hero mymasjeed.id). Di atasnya kanvas lantai ruang
+   pamer yang disorot lampu (latarHero.js), lalu kabut putih yang hanya membulat di
    sekitar judul, deskripsi, dan tombol, supaya teksnya tetap tenang dibaca.
    Tanpa WebGL kanvasnya tidak ada dan gradasinya saja yang terlihat. */
 #carlynk_landing_root .ck-hero{
