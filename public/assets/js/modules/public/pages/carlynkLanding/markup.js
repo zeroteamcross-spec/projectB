@@ -176,12 +176,16 @@ const IKON_KENAPA = {
     <circle cx="19.8" cy="15.4" r="3.2" fill="#f8f4ea"/>
     <circle cx="28.6" cy="14.6" r="3.2" fill="#1d5f66"/>
     <circle cx="34" cy="21.8" r="3.2" fill="url(#ck_kenapa_teal)"/>`,
-  bookingFee: `
-    <rect x="5" y="11" width="31" height="22" rx="4" fill="url(#ck_kenapa_emas)" stroke="#6f5530" stroke-width=".9"/>
-    <rect x="5" y="16.5" width="31" height="4.2" fill="#6f5530" opacity=".55"/>
-    <rect x="9.5" y="25" width="10" height="3.2" rx="1.6" fill="#fff" opacity=".75"/>
-    <circle cx="34.5" cy="32.5" r="9" fill="url(#ck_kenapa_teal)" stroke="#0f3033" stroke-width="1.6"/>
-    <path d="M30.4 32.7l2.8 2.8 5.3-5.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  // Laptop di belakang, tablet di tengah, HP di depan.
+  perangkat: `
+    <rect x="4.5" y="8.5" width="27" height="18.5" rx="2.6" fill="url(#ck_kenapa_emas)" stroke="#6f5530" stroke-width=".9"/>
+    <rect x="7.2" y="11.2" width="21.6" height="13.1" rx="1.2" fill="url(#ck_kenapa_teal)"/>
+    <path d="M3.5 27.6h29l-2.2 3.6H5.7z" fill="url(#ck_kenapa_emas)" stroke="#6f5530" stroke-width=".9" stroke-linejoin="round"/>
+    <rect x="23.5" y="15.5" width="15.5" height="21.5" rx="2.6" fill="url(#ck_kenapa_emas)" stroke="#0f3033" stroke-width="1.3"/>
+    <rect x="25.8" y="18" width="10.9" height="16.3" rx="1" fill="url(#ck_kenapa_teal)"/>
+    <rect x="33" y="22.5" width="10.5" height="19" rx="2.4" fill="url(#ck_kenapa_emas)" stroke="#0f3033" stroke-width="1.3"/>
+    <rect x="34.8" y="25.4" width="6.9" height="12.8" rx=".8" fill="url(#ck_kenapa_teal)"/>
+    <rect x="36.9" y="23.6" width="2.7" height=".9" rx=".45" fill="#6f5530"/>`,
   tim: `
     <circle cx="11.5" cy="18.5" r="4.6" fill="url(#ck_kenapa_teal)"/>
     <path d="M3.5 35c0-5.4 3.6-9 8-9s8 3.6 8 9z" fill="url(#ck_kenapa_teal)"/>

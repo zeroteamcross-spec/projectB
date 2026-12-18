@@ -131,14 +131,14 @@ export const KONTEN = Object.freeze({
         deskripsi: "Tampilkan logo, warna dan tautan khusus agar showroom digital sepenuhnya mencerminkan identitas bisnis Anda.",
       },
       {
-        ikon: "bookingFee",
-        judul: "Auto Booking Fee",
-        deskripsi: "Terima tanda jadi (booking fee) secara otomatis, aman dan langsung tercatat di sistem.",
-      },
-      {
         ikon: "tim",
         judul: "Marketing & Affiliate",
         deskripsi: "Kelola tim marketing dan jaringan affiliate untuk memperluas jangkauan serta mempercepat penjualan unit.",
+      },
+      {
+        ikon: "perangkat",
+        judul: "Multi-Device",
+        deskripsi: "Dapat diakses melalui berbagai device seperti laptop, HP dan tab.",
       },
       {
         ikon: "ponsel",
