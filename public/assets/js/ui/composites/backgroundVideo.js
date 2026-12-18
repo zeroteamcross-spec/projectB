@@ -17,8 +17,8 @@ export function silhouetteCarVideo() {
 
 /**
  * Poster login Carlynk: logo, tagline, dan mobil sudah ada di dalam gambar.
- * Latar panel kiri halaman login Carlynk, menggantikan video mobil siluet
- * (lihat auth/components/authSplitLayout.js). Dua ukuran webp dari berkas asli
+ * Latar panel kiri halaman login Carlynk; dengan ?r=1 video mobil siluet
+ * yang tampil (lihat auth/components/authSplitLayout.js). Dua ukuran webp dari berkas asli
  * 4050x3240; browser memilih sesuai lebar panel dan kerapatan layar.
  */
 export function carlynkLoginPoster() {

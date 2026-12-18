@@ -23,8 +23,9 @@ const STYLE_ID = "pbauth_style";
  * @param {boolean} options.enter animasi masuk; hanya untuk gambar pertama,
  *   bukan setiap kali halaman digambar ulang (mis. saat "Memproses...").
  *
- * Login merek Carlynk memakai poster Carlynk sebagai latar panel kiri,
- * menggantikan video; lihat wantsLoginPoster().
+ * Login merek Carlynk memakai poster Carlynk sebagai latar panel kiri. Alamat
+ * dengan ?r=1 (mis. /login/seller?r=1) memakai video mobil siluet; lihat
+ * wantsLoginPoster().
  */
 export function AuthSplitLayout({ id = "", brand = null, back = null, content = [], enter = false } = {}) {
   ensureAuthStyle();
@@ -225,12 +226,15 @@ function artPanel(look) {
 }
 
 /**
- * Latar panel kiri login merek Carlynk: poster Carlynk, menggantikan video.
- * Login pembeli dari showroom tetap memakai video berwarna showroom itu,
- * karena posternya berlogo Carlynk.
+ * Latar panel kiri login merek Carlynk: poster Carlynk, kecuali alamatnya
+ * memakai ?r=1 (video mobil siluet). Login pembeli dari showroom tetap
+ * memakai video berwarna showroom itu, karena posternya berlogo Carlynk.
  */
 function wantsLoginPoster(look) {
-  return look.kind === "app";
+  if (look.kind !== "app") {
+    return false;
+  }
+  return new URLSearchParams(window.location.search).get("r") !== "1";
 }
 
 /**
@@ -585,7 +589,7 @@ function ensureAuthStyle() {
     .pbauth-art-video:not([src]), .pbauth-art-video.is-error,
     .pbauth-art-video:not([src]) + .pbauth-art-shade, .pbauth-art-video.is-error + .pbauth-art-shade { display: none; }
 
-    /* Poster Carlynk (artPhoto): logo dan tagline sudah ada di
+    /* Poster Carlynk (artPhoto; ?r=1 = video): logo dan tagline sudah ada di
        gambarnya, jadi milik panel disembunyikan. Latar panel = warna tepi
        poster (atas #016f79, bawah #00464e), jadi selama dimuat dan di sisa
        ruang saat poster dikecilkan tidak terlihat sambungan. Panel yang
