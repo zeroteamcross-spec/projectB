@@ -178,10 +178,9 @@ async function setPaymentMode(mode) {
   await page.waitForTimeout(900);
   const savedValue = await page.locator("#admstpm_payment_mode_input").inputValue();
   if (savedValue !== mode) throw new Error(`Mode ${mode} tidak bertahan setelah save: ${savedValue}`);
-  const hint = await visible(page.locator("#admstpm_payment_mode_hint"), `hint mode ${mode}`);
-  const hintText = await hint.innerText();
+  // Penjelasan di bawah pilihan mode sudah dihapus; ringkasan di atas halaman yang dicek.
   const summary = await page.locator("#admstpm_hero_stats_section").innerText();
-  const modeResult = { mode, savedValue, hint: hintText, summary };
+  const modeResult = { mode, savedValue, summary };
   report.modes.push(modeResult);
   await screenshot(`admin-mode-${mode}`);
   record(`Master Pembayaran menyimpan mode ${mode} melalui form visible`, "PASS", modeResult);

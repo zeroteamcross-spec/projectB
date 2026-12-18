@@ -1039,16 +1039,7 @@ function subscriptionPaymentModeCard({ destination, saving, onSave }) {
     });
   });
 
-  const hint = document.createElement("p");
-  hint.id = "admstpm_payment_mode_hint";
-  hint.className = "text-[11px] leading-5 text-gray-500";
-  hint.textContent = mode === "manual"
-    ? "Pembayaran manual saja tersedia untuk paket showroom dan Booking Fee transaksi baru."
-    : mode === "midtrans"
-    ? "Pembayaran otomatis saja tersedia; transfer manual tidak dapat dipilih."
-    : "";
-
-  section.append(form, ...(hint.textContent ? [hint] : []));
+  section.append(form);
   return section;
 }
 
@@ -1247,7 +1238,6 @@ function openBrandModal({ mode, brand, brands, actions }) {
   openModal(isi, {
     key: `admst-brand-${mode}-${brand?.id ?? "new"}`,
     title: mode === "edit" ? "Edit Brand" : "Tambah Brand",
-    description: "Brand dan model disimpan dalam payload JSON master cars.brands.",
     size: "xl",
     panelId: "admst_brand_modal_section",
     headerId: "admst_brand_modal_header_section",
