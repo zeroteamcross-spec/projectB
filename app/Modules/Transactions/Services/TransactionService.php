@@ -2558,90 +2558,123 @@ class TransactionService
     {
         $now = date('Y-m-d H:i:s');
         $expiredTransactionIds = [];
+        $failedTransactionIds = [];
 
         foreach ($this->transactions->listStalePending($now) as $transaction) {
             $transactionId = (int) $transaction['id'];
-            $statusContext = $this->pendingProviderStatusContext($transactionId, $transaction);
-            if ($statusContext['blocked']) {
-                continue;
-            }
 
-            $providerOrderId = $statusContext['provider_order_id'];
-
-            if ($providerOrderId !== '') {
-                $providerStatus = $this->runUnparentedProviderOperation(
-                    $transactionId,
-                    $providerOrderId,
-                    $statusContext['session_operation']
-                );
-                if ($providerStatus === null) {
-                    // Another status sync owns a live lease, or this transaction
-                    // changed while the expiry scan was in progress. Never treat
-                    // the absence of a fresh provider response as an expiry.
-                    continue;
-                }
-
-                $processed = $this->processProviderStatus(
-                    $transaction,
-                    $providerOrderId,
-                    $providerStatus['provider_payload'],
-                    'response',
-                    true,
-                    $providerStatus
-                );
-
-                if (($processed['ignored'] ?? false) !== true && $processed['next_status'] === 'expired') {
-                    $expiredTransactionIds[] = (int) $transaction['id'];
-                }
-
-                continue;
-            }
-
+            // Satu pesanan yang tidak bisa diproses (misalnya Midtrans bilang
+            // lunas padahal mobilnya sudah dikunci pesanan lain) dicatat lalu
+            // dilewati, supaya pesanan lain di putaran yang sama tetap jalan.
             try {
-                $this->pdo->beginTransaction();
-                $current = $this->transactions->lockById($transactionId);
-                $lockedNow = date('Y-m-d H:i:s');
-                if ($current === null
-                    || ($current['transaction_status'] ?? null) !== 'pending_payment'
-                    || ($current['payment_method'] ?? null) === 'offline_payment'
-                    || ($current['expires_at'] ?? null) === null
-                    || (string) ($current['expires_at'] ?? '') > $lockedNow) {
-                    $this->pdo->commit();
-                    continue;
+                if ($this->expireStalePendingTransaction($transaction)) {
+                    $expiredTransactionIds[] = $transactionId;
                 }
-
-                $lockedStatusContext = $this->pendingProviderStatusContext($transactionId, $current);
-                if ($lockedStatusContext['blocked'] || $lockedStatusContext['provider_order_id'] !== '') {
-                    $this->pdo->commit();
-                    continue;
-                }
-
-                $expiredCount = $this->transactions->expirePendingByIds([$transactionId], $lockedNow);
-                if ($expiredCount > 0) {
-                    $this->transactions->publishReservedCarsByIds([(int) $current['car_id']]);
-                }
-                $this->pdo->commit();
             } catch (Throwable $exception) {
                 if ($this->pdo->inTransaction()) {
                     $this->pdo->rollBack();
                 }
 
-                throw $exception;
-            }
-
-            if ($expiredCount > 0) {
-                $expiredTransactionIds[] = (int) $transaction['id'];
-
-                if ($this->paymentEmails !== null) {
-                    $this->paymentEmails->queueStatusChanged($transactionId, 'expired');
-                }
+                $failedTransactionIds[] = $transactionId;
+                $details = $exception instanceof HttpException ? $exception->errors() : [];
+                error_log(sprintf(
+                    '[cron] transaksi %d dilewati saat proses kedaluwarsa: %s%s',
+                    $transactionId,
+                    $exception->getMessage(),
+                    $details === [] ? '' : ' ' . json_encode($details, JSON_UNESCAPED_UNICODE)
+                ));
             }
         }
 
         return [
             'expired_count' => count($expiredTransactionIds),
             'expired_transaction_ids' => $expiredTransactionIds,
+            'failed_count' => count($failedTransactionIds),
+            'failed_transaction_ids' => $failedTransactionIds,
         ];
+    }
+
+    /**
+     * @return bool true jika pesanan ini baru saja menjadi expired
+     */
+    private function expireStalePendingTransaction(array $transaction): bool
+    {
+        $transactionId = (int) $transaction['id'];
+        $statusContext = $this->pendingProviderStatusContext($transactionId, $transaction);
+        if ($statusContext['blocked']) {
+            return false;
+        }
+
+        $providerOrderId = $statusContext['provider_order_id'];
+
+        if ($providerOrderId !== '') {
+            $providerStatus = $this->runUnparentedProviderOperation(
+                $transactionId,
+                $providerOrderId,
+                $statusContext['session_operation']
+            );
+            if ($providerStatus === null) {
+                // Another status sync owns a live lease, or this transaction
+                // changed while the expiry scan was in progress. Never treat
+                // the absence of a fresh provider response as an expiry.
+                return false;
+            }
+
+            $processed = $this->processProviderStatus(
+                $transaction,
+                $providerOrderId,
+                $providerStatus['provider_payload'],
+                'response',
+                true,
+                $providerStatus
+            );
+
+            return ($processed['ignored'] ?? false) !== true && $processed['next_status'] === 'expired';
+        }
+
+        try {
+            $this->pdo->beginTransaction();
+            $current = $this->transactions->lockById($transactionId);
+            $lockedNow = date('Y-m-d H:i:s');
+            if ($current === null
+                || ($current['transaction_status'] ?? null) !== 'pending_payment'
+                || ($current['payment_method'] ?? null) === 'offline_payment'
+                || ($current['expires_at'] ?? null) === null
+                || (string) ($current['expires_at'] ?? '') > $lockedNow) {
+                $this->pdo->commit();
+
+                return false;
+            }
+
+            $lockedStatusContext = $this->pendingProviderStatusContext($transactionId, $current);
+            if ($lockedStatusContext['blocked'] || $lockedStatusContext['provider_order_id'] !== '') {
+                $this->pdo->commit();
+
+                return false;
+            }
+
+            $expiredCount = $this->transactions->expirePendingByIds([$transactionId], $lockedNow);
+            if ($expiredCount > 0) {
+                $this->transactions->publishReservedCarsByIds([(int) $current['car_id']]);
+            }
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $exception;
+        }
+
+        if ($expiredCount === 0) {
+            return false;
+        }
+
+        if ($this->paymentEmails !== null) {
+            $this->paymentEmails->queueStatusChanged($transactionId, 'expired');
+        }
+
+        return true;
     }
 
     private function processProviderStatus(

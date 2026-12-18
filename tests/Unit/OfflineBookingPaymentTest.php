@@ -65,6 +65,7 @@ class OfflineBookingPaymentTest extends TestCase
         $this->expiryScanIgnoresAmbiguousOrderSettlement();
         $this->expiryScanKeepsPendingAndUnknownResponsesReserved();
         $this->expiryScanExpiresOnlyExplicitTerminalUnpaidResponses();
+        $this->expiryScanSkipsFailingTransactionAndContinues();
         $this->unpaidEndFromProviderReleasesCar();
         $this->unpaidEndKeepsCarHeldByAnotherTransaction();
         $this->expiryScanDoesNotExpireBeforeActualSessionExpiry();
@@ -731,6 +732,48 @@ class OfflineBookingPaymentTest extends TestCase
             $this->assertSame('published', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
             $this->assertSame([['check', 'ORDER-TRX-049']], $provider->calls);
         }
+    }
+
+    private function expiryScanSkipsFailingTransactionAndContinues(): void
+    {
+        // #1: Midtrans melaporkan lunas, tetapi mobilnya sudah dikunci pesanan #3.
+        [$pdo, $service, $provider] = $this->pendingTransactionService([]);
+        $pdo->exec("UPDATE cars SET listing_status = 'sold' WHERE id = 10");
+        $pdo->exec("INSERT INTO transactions
+            (id, transaction_code, buyer_user_id, seller_user_id, car_id, car_price, payment_type,
+             payment_method, dp_amount, remaining_amount, transaction_status, midtrans_order_id,
+             expires_at, paid_at, created_at, updated_at, deleted_at)
+            VALUES (3, 'TRX-PAID', 1, 2, 10, 200000000, 'dp', 'gopay', 5000000, 195000000,
+             'dp_paid', 'ORDER-TRX-PAID', '2026-10-20 11:00:00', '2026-10-20 10:30:00',
+             '2026-10-20 10:00:00', NULL, NULL)");
+        // #2: transfer manual biasa yang lewat batas waktu, di mobil lain.
+        $pdo->exec("INSERT INTO cars
+            (id, seller_user_id, showroom_id, listing_status, brand_name, model_name, price_cash, dp_amount, deleted_at)
+            VALUES (11, 2, 1, 'reserved', 'Honda', 'Brio', 150000000, 3000000, NULL)");
+        $pdo->exec("INSERT INTO transactions
+            (id, transaction_code, buyer_user_id, seller_user_id, car_id, car_price, payment_type,
+             payment_method, dp_amount, remaining_amount, transaction_status, midtrans_order_id,
+             expires_at, paid_at, created_at, updated_at, deleted_at)
+            VALUES (2, 'TRX-MANUAL', 1, 2, 11, 150000000, 'dp', 'manual_transfer', 3000000, 147000000,
+             'pending_payment', NULL, '2026-10-21 11:00:00', NULL, '2026-10-21 10:00:00', NULL, NULL)");
+        $provider->statusesByOrder['ORDER-TRX-049'] = [[
+            'transaction_status' => 'settlement',
+            'gross_amount' => '5000000.00',
+            'transaction_id' => 'MID-LATE-SETTLEMENT',
+        ]];
+
+        $result = $service->expirePendingTransactions();
+
+        $this->assertSame([2], $result['expired_transaction_ids'], 'the scan must go on after a failing transaction');
+        $this->assertSame(1, $result['expired_count']);
+        $this->assertSame([1], $result['failed_transaction_ids']);
+        $this->assertSame(1, $result['failed_count']);
+        $this->assertSame('pending_payment', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
+        $this->assertSame('dp_paid', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 3')->fetchColumn());
+        $this->assertSame('sold', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+        $this->assertSame('expired', $pdo->query('SELECT transaction_status FROM transactions WHERE id = 2')->fetchColumn());
+        $this->assertSame('published', $pdo->query('SELECT listing_status FROM cars WHERE id = 11')->fetchColumn());
+        $this->assertTrue(! $pdo->inTransaction(), 'no database transaction may stay open');
     }
 
     private function unpaidEndFromProviderReleasesCar(): void
