@@ -164,7 +164,6 @@ function pageHeader(router) {
   header.append(
     crumb,
     textNode("h1", "slrs-title", "Inspeksi Kendaraan"),
-    textNode("p", "slrs-sub", "Periksa kondisi tiap mobil dengan checklist showroom, lalu terbitkan laporannya untuk pembeli."),
   );
   return header;
 }
@@ -244,7 +243,6 @@ function carQueueSection({ overview, filters, router }) {
     id: "slrinsp_queue_section",
     icon: "car",
     title: "Daftar mobil",
-    note: "Pilih mobil untuk mulai atau melanjutkan inspeksi.",
     aside: countPill,
   });
   card.dataset.ds = "seller.inspection.queue";

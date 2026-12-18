@@ -49,7 +49,6 @@ function pageHeader() {
   header.append(
     text("p", "slrp-crumb", "Home / Profil"),
     text("h1", "slrp-title", "Profil Saya"),
-    text("p", "slrp-sub", "Data akun Anda dan showroom yang Anda kelola."),
   );
   return header;
 }
@@ -160,9 +159,9 @@ function photoNote(avatar, actions) {
     return row;
   }
 
-  row.append(text("span", "", avatar.src
-    ? "Tekan ikon kamera untuk mengganti foto."
-    : "Tekan ikon kamera untuk menambah foto. JPG, PNG, atau WEBP, maks. 2 MB."));
+  if (!avatar.src) {
+    row.append(text("span", "", "Tekan ikon kamera untuk menambah foto. JPG, PNG, atau WEBP, maks. 2 MB."));
+  }
 
   if (avatar.src) {
     const remove = document.createElement("button");
@@ -237,7 +236,6 @@ function personalCard(view) {
     id: "profile_personal_card",
     icon: "user",
     title: "Data Pribadi",
-    note: "Ubah lewat tombol Edit Profil. Email tidak bisa diubah.",
     rows: [
       ["user", "Nama lengkap", view.name],
       ["envelope", "Email", view.email],
@@ -295,10 +293,7 @@ function logoutCard(actions, hiddenNodes) {
 
   const copy = document.createElement("div");
   copy.className = "slrp-out-copy";
-  copy.append(
-    text("h2", "slrp-sec-title", "Keluar dari Akun"),
-    text("p", "slrp-sec-note", "Gunakan saat Anda selesai memakai akun di perangkat ini."),
-  );
+  copy.append(text("h2", "slrp-sec-title", "Keluar dari Akun"));
 
   const logout = Button({ label: "Logout", variant: "danger", onClick: actions.logout, designHook: "shared.button.danger" });
   logout.id = "profile_role_specific_logout_button";
@@ -318,7 +313,10 @@ function section({ id, icon = "", logo = null, title, note, rows, paired = false
   const mark = logo ? showroomLogo(logo, "slrp-sec-icon is-logo") : iconTile(icon);
   const copy = document.createElement("div");
   copy.className = "slrp-sec-copy";
-  copy.append(text("h2", "slrp-sec-title", title), text("p", "slrp-sec-note", note));
+  copy.append(text("h2", "slrp-sec-title", title));
+  if (note) {
+    copy.append(text("p", "slrp-sec-note", note));
+  }
   head.append(mark, copy);
 
   const list = document.createElement("dl");

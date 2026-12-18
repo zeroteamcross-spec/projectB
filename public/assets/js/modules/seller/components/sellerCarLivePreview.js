@@ -94,10 +94,7 @@ export function createSellerCarLivePreview({ car = null, showroomId = null, bran
   const captionTitle = document.createElement("p");
   captionTitle.className = "slrc-lp-caption__title";
   captionTitle.textContent = "Pratinjau di HP pembeli";
-  const captionText = document.createElement("p");
-  captionText.className = "slrc-lp-caption__text";
-  captionText.textContent = "Berubah otomatis saat Anda mengisi formulir.";
-  caption.append(captionTitle, captionText);
+  caption.append(captionTitle);
 
   const stage = document.createElement("div");
   stage.className = "slrc-lp-stage";
@@ -242,7 +239,6 @@ function ensureStyles() {
     .slrc-lp-topbar__title { margin: 0; font-size: 14px; font-weight: 800; color: #111827; }
     .slrc-lp-caption { display: none; text-align: center; }
     .slrc-lp-caption__title { margin: 0; font-size: 13px; font-weight: 800; color: #fff; }
-    .slrc-lp-caption__text { margin: 2px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.82); }
     .slrc-lp-stage { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
 
     /* Layar sempit: dibuka sepenuh layar lewat tombol, ditutup lewat tombolnya. */

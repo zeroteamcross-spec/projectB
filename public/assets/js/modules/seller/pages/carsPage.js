@@ -230,7 +230,6 @@ function catalogLayout(root, router) {
   header.append(
     crumb,
     textNode("h1", "slrs-title", "Katalog"),
-    textNode("p", "slrs-sub", "Kelola mobil yang Anda jual: data, foto, inspeksi, dan status iklannya."),
   );
   head.append(header, buttonWithIcon({ id: "slrc_add_car_button", label: "Tambah mobil", icon: "plus", onClick: () => view.openCreate?.() }));
 
@@ -428,7 +427,6 @@ function openCarFormModal({ runtime, brandOptions, cityOptions, router }) {
   openModal(content, {
     key: CAR_FORM_MODAL_KEY,
     title: isEdit ? "Edit mobil" : "Tambah mobil",
-    description: "Pilih brand dan model dari Master Brand, lalu lengkapi detail listing.",
     size: "xl",
     footer: "custom",
     footerNode: createCarFormFooter(runtime),
@@ -625,7 +623,6 @@ function openOfflineBookingModal(car) {
   openModal(content, {
     key: OFFLINE_BOOKING_MODAL_KEY,
     title: "Booking Offline",
-    description: "Catat buyer baru dan Booking Fee yang sudah diterima showroom.",
     size: "lg",
     footer: null,
     panelId: "slrc_offline_booking_modal",

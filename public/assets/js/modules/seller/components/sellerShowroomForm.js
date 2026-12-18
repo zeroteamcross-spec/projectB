@@ -21,10 +21,7 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
   title.className = tw.text.sectionTitle;
   title.textContent = showroom ? "Edit showroom" : "Buat showroom";
 
-  const helper = document.createElement("p");
-  helper.className = `max-w-2xl text-xs leading-6 ${tw.text.muted}`;
-  helper.textContent = "Isi data utama showroom dan rekening showroom untuk kebutuhan transaksi.";
-  header.append(eyebrow, title, helper);
+  header.append(eyebrow, title);
 
   const errorNode = document.createElement("p");
   errorNode.id = "slrsr_error_section";

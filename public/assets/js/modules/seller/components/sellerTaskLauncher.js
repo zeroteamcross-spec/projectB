@@ -70,10 +70,7 @@ export function SellerTaskLauncher({ router = null } = {}) {
   const header = document.createElement("header");
   header.id = "slr_tasks_header_section";
   header.className = "grid gap-0.5";
-  header.append(
-    textNode("h2", "text-sm font-bold text-gray-950", "Aksi cepat"),
-    textNode("p", "text-xs text-gray-500", "Pintasan ke pekerjaan utama showroom."),
-  );
+  header.append(textNode("h2", "text-sm font-bold text-gray-950", "Aksi cepat"));
 
   const grid = document.createElement("div");
   grid.id = "slr_tasks_grid_section";

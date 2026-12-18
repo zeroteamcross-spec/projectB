@@ -304,7 +304,6 @@ function customDomainCard(showroom, runtime, router) {
     id: "slrsr_custom_domain_card",
     icon: "globe",
     title: "Domain Custom",
-    note: "Pakai domain Anda sendiri untuk membuka showroom ini, alih-alih hanya lewat carlynk.id.",
     aside: status ? ShowroomPill(CUSTOM_DOMAIN_STATUS_LABEL[status] ?? status, CUSTOM_DOMAIN_STATUS_TONE[status] ?? "info") : null,
   });
 
@@ -437,7 +436,6 @@ function lockedCustomDomainCard(showroom, runtime, router) {
     id: "slrsr_custom_domain_card",
     icon: "globe",
     title: "Domain Custom",
-    note: "Pakai domain Anda sendiri untuk membuka showroom ini, alih-alih hanya lewat carlynk.id.",
     aside: ShowroomPill("Tidak termasuk paket", "warn"),
   });
 

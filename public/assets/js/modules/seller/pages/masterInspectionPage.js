@@ -296,7 +296,6 @@ function pageHeader(router) {
   header.append(
     crumb,
     textNode("h1", "slrs-title", "Master Inspeksi"),
-    textNode("p", "slrs-sub", "Atur checklist showroom yang dipakai saat memeriksa setiap mobil."),
   );
   return header;
 }
@@ -884,7 +883,6 @@ function openEditor(template, actions) {
   openModal(form, {
     key: EDITOR_MODAL_KEY,
     title: template?.id ? "Ubah item checklist" : "Tambah item checklist",
-    description: `Hanya berlaku untuk checklist ${currentShowroom()?.name || "cabang ini"}.`,
     size: "lg",
     panelId: "slrminsp_editor_modal_section",
     bodyId: "slrminsp_editor_modal_body_section",

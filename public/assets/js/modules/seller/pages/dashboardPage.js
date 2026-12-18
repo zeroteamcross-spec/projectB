@@ -167,7 +167,6 @@ function sellerHero({ router, summary = {}, showroom = null, notFound = false })
   copy.append(
     textNode("p", "text-xs font-semibold text-gray-500", notFound ? "Dashboard" : `Dashboard · ${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`),
     textNode("h1", "truncate text-lg font-bold tracking-tight text-gray-950 sm:text-2xl", notFound ? "Halaman showroom tidak ditemukan" : (summary.showroomName ?? "Showroom")),
-    textNode("p", "text-xs text-gray-500", "Ringkasan penjualan, transaksi, dan stok mobil showroom Anda."),
   );
   identity.append(logo, copy);
 

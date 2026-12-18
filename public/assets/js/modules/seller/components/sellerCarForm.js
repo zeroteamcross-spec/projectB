@@ -158,7 +158,7 @@ export function SellerCarForm({
       label: "Lokasi",
       value: values.location_name ?? "",
       options: sellerCarLocationOptions(cityOptions, values.location_name),
-      helper: cityOptions.length ? "Ketik untuk mencari kota." : "Master Lokasi belum tersedia.",
+      helper: cityOptions.length ? "" : "Master Lokasi belum tersedia.",
       emptyLabel: "Kota tidak ditemukan",
       labelClass: "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700",
       controlClass: fieldClass(),

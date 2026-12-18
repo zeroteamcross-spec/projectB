@@ -64,7 +64,6 @@ export function ShowroomPageHeader({ onHome = null } = {}) {
   header.append(
     crumb,
     text("h1", "slrs-title", "Showroom Saya"),
-    text("p", "slrs-sub", "Identitas, kontak, dan rekening showroom yang Anda kelola."),
   );
   return header;
 }
@@ -293,7 +292,6 @@ function contactCard(showroom) {
     id: "slrsr_contact_card",
     icon: "location",
     title: "Kontak & Lokasi",
-    note: "Ubah lewat tombol Edit Showroom.",
   });
   body.append(rows([
     ["Kota", showroom.city_name, "city_name"],

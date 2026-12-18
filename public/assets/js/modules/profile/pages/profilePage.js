@@ -750,7 +750,6 @@ function openEditProfileModal(profile, onSaved) {
     openModal(form, {
       key: PROFILE_MODAL_KEY,
       title: "Edit Profil",
-      description: "Perbarui informasi akun pribadi.",
       size: "lg",
       footer: null,
       panelId: "profile_edit_modal",
