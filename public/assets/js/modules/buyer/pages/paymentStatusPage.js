@@ -208,10 +208,11 @@ function render(root, context, flags, booking = { panel: null }) {
 
   const aside = document.createElement("aside");
   aside.className = "grid min-w-0 gap-4 lg:sticky lg:top-6 xl:top-8";
-  // Transaksi yang dibatalkan tidak punya langkah berikutnya: kartu
-  // "Langkah berikutnya" tidak ditampilkan (atas permintaan).
-  const isCancelled = String(transaction?.transaction_status ?? "").toLowerCase() === "cancelled";
-  if (!isPaymentPaid(transaction) && !isPendingPayment(transaction) && !isCancelled) {
+  // Transaksi yang dibatalkan atau kedaluwarsa tidak punya langkah
+  // berikutnya: kartu "Langkah berikutnya" tidak ditampilkan (atas permintaan).
+  const closedStatus = String(transaction?.transaction_status ?? "").toLowerCase();
+  const isClosedUnpaid = closedStatus === "cancelled" || closedStatus === "expired";
+  if (!isPaymentPaid(transaction) && !isPendingPayment(transaction) && !isClosedUnpaid) {
     aside.append(applyDesignHook(PaymentActionPanel({
       transaction,
       isRefreshing: flags.isRefreshing,
