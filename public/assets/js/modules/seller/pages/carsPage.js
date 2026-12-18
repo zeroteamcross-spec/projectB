@@ -13,6 +13,7 @@ import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerCarForm } from "../components/sellerCarForm.js";
 import { LIVE_PREVIEW_ROOT_CLASS, createSellerCarLivePreview } from "../components/sellerCarLivePreview.js";
+import { createSellerBuyerShowroomPreview } from "../components/sellerBuyerShowroomPreview.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { SellerCatalogCarRow } from "../components/sellerCatalogList.js";
 import { ensureSellerCatalogStyle } from "../components/sellerCatalogStyle.js";
@@ -74,6 +75,7 @@ export function SellerCarsPage() {
       return () => unsubscribe?.();
     },
     dispose() {
+      root?.__slrcatView?.buyerPreview?.destroy();
       closeCarFormModal();
       closeOfflineBookingModal();
       unsubscribe = null;
@@ -121,6 +123,17 @@ function render(root, router) {
   view.notice.hidden = !runtime.notice;
   view.error.textContent = runtime.error;
   view.error.hidden = !runtime.error || isForm;
+
+  // Tampilan pembeli di sisi kanan: showroom yang sama, dimuat ulang bila
+  // mobil berubah (disimpan, diarsipkan, dipublikasikan).
+  view.buyerPreview.setShowroom(showroom);
+  if (isLoaded) {
+    const carsSignature = buyerPreviewCarsSignature(cars);
+    if (view.carsSignature !== undefined && view.carsSignature !== carsSignature) {
+      view.buyerPreview.reload();
+    }
+    view.carsSignature = carsSignature;
+  }
 
   view.count.textContent = `${filteredCars.length} mobil`;
   if (document.activeElement !== view.search && view.search.value !== String(runtime.filters.keyword ?? "")) {
@@ -191,6 +204,7 @@ function catalogLayout(root, router) {
   if (root.__slrcatView && root.contains(root.__slrcatView.layout)) {
     return root.__slrcatView;
   }
+  root.__slrcatView?.buyerPreview?.destroy();
 
   const layout = document.createElement("section");
   layout.id = "slrc_page_section";
@@ -273,10 +287,29 @@ function catalogLayout(root, router) {
   view.pager.id = "slrc_pagination_slot";
   body.append(view.tools, view.list, view.pager);
 
-  layout.append(head, view.notice, view.error, card);
+  // Isi Katalog di kiri, tampilan pembeli di sisi kanan halaman bila cukup
+  // lebar; di layar sempit tampilan pembeli dibuka lewat tombolnya.
+  view.buyerPreview = createSellerBuyerShowroomPreview();
+  const main = document.createElement("div");
+  main.id = "slrc_main_column";
+  main.className = "slrcat-main";
+  main.append(head, view.notice, view.error, view.buyerPreview.bar, card);
+  const split = document.createElement("div");
+  split.id = "slrc_split_section";
+  split.className = "slrcat-split";
+  split.append(main, view.buyerPreview.element);
+
+  layout.append(split);
   root.replaceChildren(layout);
   root.__slrcatView = view;
   return view;
+}
+
+/** Yang terlihat pembeli dari daftar mobil; berubah = tampilan pembeli dimuat ulang. */
+function buyerPreviewCarsSignature(cars) {
+  return (Array.isArray(cars) ? cars : [])
+    .map((car) => [car?.id, car?.listing_status, car?.updated_at, car?.price_cash, car?.price_discount, car?.cover_image_url].join(":"))
+    .join("|");
 }
 
 function statusChips(cars, filters) {

@@ -1,8 +1,13 @@
 import { showToast } from "../../../ui/primitives/toast.js";
 import { publicContextService } from "./publicContextService.js";
+import { isBuyerPreviewFrame, showBuyerPreviewNotice } from "../../../core/buyerPreviewFrame.js";
 
 export const publicContactService = {
   openWhatsAppConsultation(car = null) {
+    if (isBuyerPreviewFrame()) {
+      showBuyerPreviewNotice();
+      return;
+    }
     const target = publicContextService.resolveWhatsAppTarget(car);
 
     if (!target.phone) {

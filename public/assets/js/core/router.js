@@ -1,4 +1,5 @@
 import { resolveCrossDomainTarget } from "./domainRouteGuard.js";
+import { buyerPreviewAllowsPath, showBuyerPreviewNotice } from "./buyerPreviewFrame.js";
 
 /**
  * Satu-satunya jalan menulis URL, dipakai router sendiri maupun modul lain
@@ -22,6 +23,13 @@ import { resolveCrossDomainTarget } from "./domainRouteGuard.js";
  */
 export function navigateTo(path) {
   const target = normalizePathForNavigation(path);
+
+  // Tampilan pembeli di Katalog seller: selain halaman showroom dan detail
+  // mobilnya, tidak ada yang dibuka (Booking, login, akun pembeli).
+  if (!buyerPreviewAllowsPath(target)) {
+    showBuyerPreviewNotice();
+    return;
+  }
 
   const crossDomainUrl = resolveCrossDomainTarget(target);
   if (crossDomainUrl) {

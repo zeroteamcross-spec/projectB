@@ -1,4 +1,5 @@
 import { publicReservedRoutePrefixes } from "../core/publicReservedRouteWords.js";
+import { isBuyerPreviewFrame } from "../core/buyerPreviewFrame.js";
 
 const STORAGE_KEY = "projectB:public:last-viewed-context";
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
@@ -19,7 +20,9 @@ const SHOWROOM_SUBPATH_WORDS = new Set(["cars", "transactions", "login"]);
  * was actually visited last, not two stale, independently-tracked slugs.
  */
 function persist(path) {
-  if (!path || typeof window === "undefined") {
+  // Tampilan pembeli di Katalog seller tidak boleh mengubah showroom
+  // terakhir yang dilihat pembeli di browser ini.
+  if (!path || typeof window === "undefined" || isBuyerPreviewFrame()) {
     return;
   }
 

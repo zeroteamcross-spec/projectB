@@ -19,6 +19,12 @@ import { bindModal } from "../ui/primitives/modal.js";
 import { bindToastContainer } from "../ui/primitives/toast.js";
 import { showToast } from "../ui/primitives/toast.js";
 import { createRoleGuard } from "./roleGuard.js";
+import {
+  BUYER_PREVIEW_ROUTE_NAMES,
+  installBuyerPreviewFrameGuards,
+  isBuyerPreviewFrame,
+  setBuyerPreviewPathFilter,
+} from "./buyerPreviewFrame.js";
 import { NotFoundPage } from "./pages/notFoundPage.js";
 import { bindDesignStudioPreviewRuntime } from "../theme/designStudioPreviewRuntime.js";
 import { bindDesignStudioStyleLoader } from "../theme/designStudioStyleLoader.js";
@@ -236,6 +242,13 @@ export class ProjectBApp {
     // Hanya publik dan auth yang selalu dibutuhkan. Manifest role menyusul
     // sesuai role yang login, atau saat rute miliknya benar-benar dibuka.
     this.registerFeatures([publicManifest, authManifest]);
+    if (isBuyerPreviewFrame()) {
+      setBuyerPreviewPathFilter((path) => {
+        const pathname = String(path).split(/[?#]/)[0] || "/";
+        return BUYER_PREVIEW_ROUTE_NAMES.includes(this.router.match(this.router.normalize(pathname))?.route?.name ?? "");
+      });
+      installBuyerPreviewFrameGuards();
+    }
     publicContextService.restore();
 
     // Role bawaan di store sudah "public" sebelum autologin dijawab, jadi
@@ -381,6 +394,13 @@ export class ProjectBApp {
   }
 
   async loadAuthContext() {
+    // Tampilan pembeli di Katalog seller: tampil seperti pengunjung yang belum
+    // login, walau cookie seller ikut terkirim.
+    if (isBuyerPreviewFrame()) {
+      authStore.setContext({ user: null, actor: null, impersonation: null });
+      appStore.patchState("auth.checked", true, "auth:checked");
+      return null;
+    }
     try {
       const response = await apiClient.get("/auth/autologin");
       const user = response.data?.user ?? null;

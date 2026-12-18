@@ -4,6 +4,7 @@ import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { authStore } from "../../../state/authStore.js";
 import { resolveBuyerWhatsAppTarget } from "../services/buyerHomeShowroomService.js";
 import { customerContactsResource } from "../../../resources/customerContactsResource.js";
+import { isBuyerPreviewFrame, showBuyerPreviewNotice } from "../../../core/buyerPreviewFrame.js";
 
 const STYLE_ID = "pb-buyer-capsule-footer-style";
 
@@ -206,6 +207,11 @@ function openWhatsAppApp(phone, message, fallbackUrl) {
 }
 
 function openWhatsAppForm() {
+  // Tampilan pembeli di Katalog seller: Pesan tidak membuka formulir kontak.
+  if (isBuyerPreviewFrame()) {
+    showBuyerPreviewNotice();
+    return;
+  }
   ensureCapsuleStyles();
   // Nomor showroom dicari sejak popup dibuka, supaya saat tombol ditekan
   // jendela WhatsApp bisa langsung dibuka tanpa diblokir browser.

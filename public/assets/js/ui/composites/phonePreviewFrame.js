@@ -12,11 +12,12 @@ const BEZEL = 10;
 const STYLE_ID = "pb-phone-preview-frame-style";
 
 /**
- * @param {{ id?: string, src: string, title?: string, maxScale?: number,
+ * @param {{ id?: string, src: string, title?: string, name?: string, maxScale?: number,
  *   available?: () => { width: number, height: number } }} options
  *   `available`: ruang yang boleh dipakai bingkai (default: ukuran induknya).
+ *   `name`: nama bingkai (window.name halaman di dalamnya).
  */
-export function PhonePreviewFrame({ id = "", src, title = "Pratinjau tampilan HP", maxScale = 1, available = null } = {}) {
+export function PhonePreviewFrame({ id = "", src, title = "Pratinjau tampilan HP", name = "", maxScale = 1, available = null } = {}) {
   ensureStyles();
   const element = document.createElement("div");
   element.className = "pb-phone-frame";
@@ -31,6 +32,10 @@ export function PhonePreviewFrame({ id = "", src, title = "Pratinjau tampilan HP
   const iframe = document.createElement("iframe");
   iframe.className = "pb-phone-frame__iframe";
   iframe.title = title;
+  // Nama dipasang sebelum src, supaya halaman pertama sudah membacanya.
+  if (name) {
+    iframe.name = name;
+  }
   iframe.src = src;
   iframe.width = String(PHONE_SCREEN_WIDTH);
   iframe.height = String(PHONE_SCREEN_HEIGHT);
@@ -82,6 +87,10 @@ export function PhonePreviewFrame({ id = "", src, title = "Pratinjau tampilan HP
     /** Kirim pesan ke halaman di dalam bingkai (hanya ke asal yang sama). */
     post(message) {
       iframe.contentWindow?.postMessage(message, window.location.origin);
+    },
+    /** Muat ulang halaman di dalam bingkai (ke alamat awalnya). */
+    reload(nextSrc = src) {
+      iframe.src = nextSrc;
     },
     destroy() {
       observer?.disconnect();

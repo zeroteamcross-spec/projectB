@@ -1,6 +1,7 @@
 import { Button } from "../primitives/button.js";
 import { createIcon } from "../../theme/iconRegistry.js";
 import { navigateTo } from "../../core/router.js";
+import { isBuyerPreviewFrame, showBuyerPreviewNotice } from "../../core/buyerPreviewFrame.js";
 
 const TEMPLATE_LABELS = {
   elegant_gradient: "Elegant Gradient Hero",
@@ -355,6 +356,10 @@ function ctaButton(slider, { idPrefix, onNavigate, resolveCtaUrl }) {
         } else {
           navigateTo(url);
         }
+        return;
+      }
+      if (isBuyerPreviewFrame()) {
+        showBuyerPreviewNotice();
         return;
       }
       window.location.href = url;

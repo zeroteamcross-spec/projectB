@@ -1,3 +1,5 @@
+import { BUYER_PREVIEW_NOTICE, isBuyerPreviewFrame, showBuyerPreviewNotice } from "./buyerPreviewFrame.js";
+
 export class ApiError extends Error {
   constructor(message, response, status) {
     super(message);
@@ -72,6 +74,11 @@ export class ApiClient {
   }
 
   async request(path, { method = "GET", body = null, headers = {}, signal = null, keepalive = false } = {}) {
+    // Tampilan pembeli di Katalog seller hanya membaca; tidak ada yang dikirim.
+    if (String(method).toUpperCase() !== "GET" && isBuyerPreviewFrame()) {
+      showBuyerPreviewNotice();
+      throw new ApiError(BUYER_PREVIEW_NOTICE, { success: false, message: BUYER_PREVIEW_NOTICE, data: null, meta: {}, errors: {} }, 0);
+    }
     const url = this.url(path);
     const requestOptions = {
       method,
