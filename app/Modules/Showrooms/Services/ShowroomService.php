@@ -1859,20 +1859,19 @@ class ShowroomService
     }
 
     /**
-     * Harga yang disnapshot ke showroom saat memilih paket. Biasanya cukup
-     * harga opsi harga yang dipilih. Untuk opsi "Promo perpanjangan paket",
-     * harga opsi hanya untuk showroom (cabang) yang belum pernah membayar
-     * paket apa pun: tagihan pertamanya harga opsi, dan harga normal
-     * perpanjangannya (harga normal x durasi) disimpan sebagai renewal_price
-     * dan renewal_base_price. Begitu pembayaran itu dikonfirmasi, tagihan
-     * berikutnya = renewal_base_price dikurangi diskon perpanjangan yang
-     * dibaca dari Master Harga saat tagihan itu dibuat
-     * (ShowroomRepository::updateSubscriptionConfirmation(),
+     * Harga yang disnapshot ke showroom saat memilih paket. Harga opsi hanya
+     * untuk showroom (cabang) yang belum pernah membayar paket apa pun:
+     * tagihan pertamanya harga opsi, dan harga normal perpanjangannya (harga
+     * normal x durasi) disimpan sebagai renewal_price dan
+     * renewal_base_price. Begitu pembayaran itu dikonfirmasi, tagihan
+     * berikutnya mengikuti Master Harga saat tagihan itu dibuat: harga
+     * normal x durasi, dikurangi diskon perpanjangan kalau opsinya sedang
+     * dicentang Promo (ShowroomRepository::updateSubscriptionConfirmation(),
      * PromoRenewalPricing). Showroom yang sudah pernah membayar langsung
-     * memakai harga perpanjangan itu, supaya promo tidak bisa didapat lagi
-     * dengan memilih ulang paket. "Sudah pernah membayar": ada riwayat lunas,
-     * atau siklus berjalan sudah dikonfirmasi (data lama dari sebelum riwayat
-     * pembayaran dicatat).
+     * memakai harga perpanjangan itu, supaya harga opsi tidak bisa didapat
+     * lagi dengan memilih ulang paket. "Sudah pernah membayar": ada riwayat
+     * lunas, atau siklus berjalan sudah dikonfirmasi (data lama dari sebelum
+     * riwayat pembayaran dicatat).
      *
      * @return array{price: float|null, renewal_price: float|null, renewal_base_price: float|null}
      */
@@ -1880,7 +1879,8 @@ class ShowroomService
     {
         $base = $plan['renewal_base_price'] ?? null;
 
-        if (! is_numeric($base) || ! ($plan['discount_first_payment_only'] ?? false)) {
+        // Harga normal Rp 0: tidak ada harga perpanjangan.
+        if (! is_numeric($base)) {
             return ['price' => $plan['price'], 'renewal_price' => null, 'renewal_base_price' => null];
         }
 
@@ -1920,24 +1920,30 @@ class ShowroomService
         return $this->pricingPlansCache;
     }
 
-    /** Tagihan siklus berikutnya untuk showroom promo, null untuk yang lain. */
+    /**
+     * Tagihan siklus berikutnya: harga perpanjangan terbaru di Master Harga,
+     * atau null kalau paketnya sudah dihapus dan tidak ada harga normal
+     * tersimpan (tagihan tersimpan dipakai apa adanya).
+     */
     private function nextPromoPlanPrice(array $showroom): ?float
     {
-        return is_numeric($showroom['selected_plan_renewal_base_price'] ?? null)
-            ? PromoRenewalPricing::nextPlanPrice($showroom, $this->pricingPlans(true))
-            : null;
+        return PromoRenewalPricing::nextPlanPrice($showroom, $this->pricingPlans(true));
     }
 
     /**
-     * Showroom promo yang akan membayar tagihan perpanjangan: jumlahnya
-     * mengikuti diskon perpanjangan terbaru di Master Harga, selama tagihan
-     * ini belum mulai dibayar (lihat PromoRenewalPricing).
+     * Showroom yang akan membayar tagihan perpanjangan (atau tagihan pertama
+     * paket baru setelah pernah membayar): jumlahnya mengikuti Master Harga
+     * terbaru, selama tagihan ini belum mulai dibayar (lihat
+     * PromoRenewalPricing).
      */
     private function syncPromoRenewalBill(array $showroom): array
     {
-        $target = is_numeric($showroom['selected_plan_renewal_base_price'] ?? null)
-            ? PromoRenewalPricing::awaitingBillPrice($showroom, $this->pricingPlans(true))
-            : null;
+        $paidBefore = ($showroom['selected_plan_renewal_price'] ?? null) === null
+            && ! is_numeric($showroom['selected_plan_renewal_base_price'] ?? null)
+            && empty($showroom['subscription_confirmed_at'])
+            && ! empty($showroom['id'])
+            && $this->showrooms->hasPaidSubscriptionPayment((int) $showroom['id']);
+        $target = PromoRenewalPricing::awaitingBillPrice($showroom, $this->pricingPlans(true), $paidBefore);
 
         if ($target === null
             || abs($target - (float) ($showroom['selected_plan_price'] ?? 0)) < 0.01
@@ -1946,7 +1952,7 @@ class ShowroomService
             return $showroom;
         }
 
-        if ($this->showrooms->updatePromoRenewalPrice((int) $showroom['id'], $target, date('Y-m-d H:i:s'))) {
+        if ($this->showrooms->updatePromoRenewalPrice((int) $showroom['id'], $target, date('Y-m-d H:i:s'), $paidBefore)) {
             $showroom['selected_plan_price'] = $target;
         }
 
@@ -2078,12 +2084,11 @@ class ShowroomService
             'tab_title' => $showroom['tab_title'] ?? null,
             'selected_plan_name' => $showroom['selected_plan_name'] ?? null,
             'selected_plan_price' => isset($showroom['selected_plan_price']) ? (float) $showroom['selected_plan_price'] : null,
-            // Terisi hanya selama tagihan pertama paket promo "Pembayaran
-            // pertama" belum lunas: harga perpanjangan setelahnya, sudah
-            // dikurangi diskon perpanjangan terbaru di Master Harga.
-            'selected_plan_renewal_price' => is_numeric($showroom['selected_plan_renewal_base_price'] ?? null)
+            // Terisi hanya selama pembayaran pertama (harga opsi) belum lunas:
+            // harga perpanjangan setelahnya menurut Master Harga sekarang.
+            'selected_plan_renewal_price' => isset($showroom['selected_plan_renewal_price'])
                 ? PromoRenewalPricing::upcomingRenewalPrice($showroom, $this->pricingPlans())
-                : (isset($showroom['selected_plan_renewal_price']) ? (float) $showroom['selected_plan_renewal_price'] : null),
+                : null,
             'selected_plan_billing_period' => $showroom['selected_plan_billing_period'] ?? null,
             'selected_plan_listing_limit' => isset($showroom['selected_plan_listing_limit']) ? (int) $showroom['selected_plan_listing_limit'] : null,
             'selected_plan_allows_multi_branch' => (bool) ($showroom['selected_plan_allows_multi_branch'] ?? false),

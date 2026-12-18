@@ -433,7 +433,7 @@ class SubscriptionPaymentEmailService
             $rows['Periode'] = $period;
         }
 
-        // Paket promo "Pembayaran pertama": sebutkan harga perpanjangannya.
+        // Pembayaran pertama (harga opsi): sebutkan harga perpanjangannya.
         // Sebelum lunas harganya ada di selected_plan_renewal_price; sesudah
         // lunas sudah pindah ke selected_plan_price (beda dari yang dibayar).
         $renewalPrice = $showroom['selected_plan_renewal_price'] ?? null;

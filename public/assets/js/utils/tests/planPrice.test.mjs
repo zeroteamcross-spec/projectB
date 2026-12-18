@@ -92,6 +92,19 @@ test("promo perpanjangan opsi harga: perpanjangan dari harga normal x durasi, bu
   assert.equal(planPriceView({ price: 3000000, discount_first_payment_only: true, renewal_base_price: 3000000, renewal_discount_percent: 20 }).renewalPrice, 2400000);
 });
 
+test("opsi tanpa centang Promo: harga opsi sekali, perpanjangan harga normal", () => {
+  const plan = { price: 540000, original_price: 600000, discount_first_payment_only: false, renewal_base_price: 600000, renewal_discount_percent: 0, billing_period: "/6 bulan" };
+  const view = planPriceView(plan);
+  assert.equal(view.firstPaymentOnly, true);
+  assert.equal(view.renewalPrice, 600000);
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 600.000 /6 bulan.");
+  assert.equal(planPriceForShowroom(plan, { hasPaidBefore: true }).payNow, 600000, "A showroom that paid before pays the renewal price.");
+  // Diskon perpanjangan tidak berlaku tanpa centang, walau angkanya masih ada.
+  assert.equal(planPriceView({ ...plan, renewal_discount_percent: 10 }).renewalPrice, 600000);
+  // Harga opsi sama dengan harga normal: tidak ada keterangan.
+  assert.equal(firstPaymentNote({ price: 100000, renewal_base_price: 100000, billing_period: "/bulan" }), "");
+});
+
 test("badge yang sudah menyebut hemat persen menggantikan label Hemat bawaan", async () => {
   const { badgeStatesSaving } = await import("../planPrice.js");
   for (const badge of ["Hemat 10%", "hemat 12,5%", "HEMAT 20 %", "Promo Hemat 25%"]) {

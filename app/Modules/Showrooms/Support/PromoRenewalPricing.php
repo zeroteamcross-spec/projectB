@@ -5,20 +5,29 @@ declare(strict_types=1);
 namespace App\Modules\Showrooms\Support;
 
 /**
- * Tagihan perpanjangan showroom yang memilih opsi "Promo perpanjangan paket".
+ * Tagihan perpanjangan showroom.
  *
- * Saat showroom memilih opsi itu, harga normal perpanjangannya (harga normal
- * per bulan x durasi opsi, PlanBillingOptions) disalin ke
- * `showrooms.selected_plan_renewal_base_price`.
- * Diskon perpanjangan TIDAK disalin: dibaca dari Master Harga setiap kali
- * tagihan perpanjangan dibuat, jadi Admin bisa menggantinya kapan pun dan
+ * Harga opsi (yang sudah didiskon) hanya untuk pembayaran pertama showroom
+ * yang belum pernah berlangganan. Setiap tagihan setelahnya mengikuti Master
+ * Harga saat tagihan itu dibuat: harga normal x durasi, dikurangi diskon
+ * perpanjangan hanya kalau opsinya sedang dicentang "Promo perpanjangan
+ * paket" (PlanBillingOptions `renewal_price`). Jadi Admin bisa mengubah harga
+ * normal, diskon, atau mencabut centangnya kapan pun, dan perubahan itu
  * berlaku untuk tagihan perpanjangan berikutnya. Tagihan yang sudah mulai
  * dibayar (diperiksa Admin, atau Virtual Account/QRIS yang masih bisa
  * dibayar) tidak berubah.
  *
- * selected_plan_price tetap berisi jumlah tagihan siklus berjalan, jadi
- * semua bagian yang menagih (Midtrans, transfer manual, email, add-on,
- * riwayat) membaca kolom yang sama seperti sebelumnya. Kolom itu diisi ulang:
+ * Kolom showroom:
+ * - `selected_plan_price`: jumlah tagihan siklus berjalan, jadi semua bagian
+ *   yang menagih (Midtrans, transfer manual, email, add-on, riwayat) membaca
+ *   kolom yang sama;
+ * - `selected_plan_renewal_price`: terisi selama pembayaran pertama (harga
+ *   opsi) belum lunas;
+ * - `selected_plan_renewal_base_price`: harga normal x durasi saat paket
+ *   dipilih, hanya dipakai kalau paket atau durasinya sudah dihapus dari
+ *   Master Harga.
+ *
+ * selected_plan_price diisi ulang:
  * - saat pembayaran dikonfirmasi (nextPlanPrice(), siklus berikutnya);
  * - saat Admin menyimpan Master Harga (PricingPlanService);
  * - tepat sebelum showroom mulai membayar (ShowroomService).
@@ -26,11 +35,12 @@ namespace App\Modules\Showrooms\Support;
 final class PromoRenewalPricing
 {
     /**
-     * Diskon perpanjangan terbaru untuk paket dan periode ini, 0 kalau
-     * paketnya, durasinya, atau promonya sudah tidak ada. Paket dan durasi
-     * nonaktif tetap dibaca: showroom yang sudah memakainya tetap berjalan.
+     * Harga perpanjangan paket dan durasi ini di Master Harga sekarang, atau
+     * null kalau paketnya atau durasinya sudah tidak ada (atau harga
+     * normalnya Rp 0). Paket dan durasi nonaktif tetap dibaca: showroom yang
+     * sudah memakainya tetap berjalan.
      */
-    public static function discountPercent(array $plans, ?string $planName, ?string $billingPeriod): float
+    public static function currentPrice(array $plans, ?string $planName, ?string $billingPeriod): ?float
     {
         $planName = is_string($planName) ? $planName : '';
 
@@ -41,38 +51,52 @@ final class PromoRenewalPricing
 
             $option = PlanBillingOptions::find($plan, $billingPeriod, true);
 
-            return $option !== null ? (float) $option['renewal_discount_percent'] : 0.0;
+            return $option !== null && $option['renewal_base_price'] !== null
+                ? (float) $option['renewal_price']
+                : null;
         }
 
-        return 0.0;
+        return null;
     }
 
     /**
-     * Tagihan siklus berikutnya untuk showroom promo, atau null untuk
-     * showroom lain (aturan lama: harga perpanjangan apa adanya).
+     * Tagihan siklus berikutnya: harga perpanjangan terbaru di Master Harga.
+     * Paket atau durasinya sudah dihapus: harga normal yang disalin saat
+     * paket dipilih, atau null (tagihan tersimpan dipakai apa adanya).
      */
     public static function nextPlanPrice(array $showroom, array $plans): ?float
     {
-        $base = $showroom['selected_plan_renewal_base_price'] ?? null;
+        $current = self::currentPrice($plans, $showroom['selected_plan_name'] ?? null, $showroom['selected_plan_billing_period'] ?? null);
 
-        if (! is_numeric($base)) {
-            return null;
+        if ($current !== null) {
+            return $current;
         }
 
-        return PlanBillingOptions::discounted(
-            (float) $base,
-            self::discountPercent($plans, $showroom['selected_plan_name'] ?? null, $showroom['selected_plan_billing_period'] ?? null)
-        );
+        $base = $showroom['selected_plan_renewal_base_price'] ?? null;
+
+        return is_numeric($base) ? (float) $base : null;
     }
 
     /**
-     * Tagihan perpanjangan yang seharusnya untuk showroom promo yang sudah
-     * melewati pembayaran pertamanya, atau null (bukan promo, atau
-     * pembayaran pertamanya belum lunas).
+     * Tagihan yang seharusnya untuk showroom yang sudah melewati pembayaran
+     * pertamanya, atau null: pembayaran pertamanya (harga opsi) belum lunas,
+     * atau harganya tidak bisa dibaca.
+     *
+     * Sudah melewati pembayaran pertama: siklus paket ini pernah
+     * dikonfirmasi, atau paketnya dipilih setelah showroom pernah membayar
+     * (renewal_base_price terisi tanpa renewal_price, ShowroomService::
+     * planPricesFor()). $paidBefore: showroom ini punya riwayat pembayaran
+     * lunas; untuk data lama yang memilih paket lain sebelum aturan ini.
      */
-    public static function awaitingBillPrice(array $showroom, array $plans): ?float
+    public static function awaitingBillPrice(array $showroom, array $plans, bool $paidBefore = false): ?float
     {
         if (($showroom['selected_plan_renewal_price'] ?? null) !== null) {
+            return null;
+        }
+
+        if (! $paidBefore
+            && ! is_numeric($showroom['selected_plan_renewal_base_price'] ?? null)
+            && empty($showroom['subscription_confirmed_at'])) {
             return null;
         }
 
@@ -80,9 +104,9 @@ final class PromoRenewalPricing
     }
 
     /**
-     * Harga perpanjangan yang ditampilkan untuk showroom yang pembayaran
-     * pertamanya (harga promo) belum lunas: harga normal dikurangi diskon
-     * perpanjangan terbaru. Null kalau tidak ada harga perpanjangan.
+     * Harga perpanjangan yang ditampilkan selama pembayaran pertama (harga
+     * opsi) belum lunas, menurut Master Harga sekarang. Null kalau tidak
+     * ada pembayaran pertama yang menunggu.
      */
     public static function upcomingRenewalPrice(array $showroom, array $plans): ?float
     {
@@ -92,8 +116,6 @@ final class PromoRenewalPricing
             return null;
         }
 
-        $base = $showroom['selected_plan_renewal_base_price'] ?? null;
-
-        return is_numeric($base) ? self::nextPlanPrice($showroom, $plans) : (float) $renewal;
+        return self::nextPlanPrice($showroom, $plans) ?? (float) $renewal;
     }
 }

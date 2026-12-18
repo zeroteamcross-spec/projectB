@@ -639,9 +639,10 @@ function billingPeriodField(period, {
  * Opsi harga (`additional_billing_options`) adalah yang dipilih showroom.
  * Tiap opsi punya durasi, label, harga (diskon % dari harga normal atau
  * nominal), harga coret (kosong = otomatis), badge, status aktif, satu opsi
- * "Utama" (tampil di kartu paket), dan "Promo perpanjangan paket": harga
- * opsi hanya untuk masa pertama, perpanjangannya harga normal x durasi
- * dikurangi diskon perpanjangan (%). Kolom Hasil memakai pembaca yang sama
+ * "Utama" (tampil di kartu paket), dan "Promo perpanjangan paket" dengan
+ * diskon perpanjangan (%). Harga opsi hanya untuk pembayaran pertama;
+ * perpanjangannya harga normal x durasi, dikurangi diskon perpanjangan
+ * selama Promo dicentang. Kolom Hasil memakai pembaca yang sama
  * dengan server (utils/planBillingOptions.js = PlanBillingOptions.php).
  *
  * Paket lama tanpa opsi harga dibuka dengan satu opsi berisi harga lamanya,
@@ -1176,8 +1177,13 @@ function resultBox(id) {
         const hemat = Math.floor(((option.original_price - option.price) / option.original_price) * 100);
         lines.push(textNode("p", "", `Harga coret ${formatCurrency(option.original_price)}${hemat >= 1 ? ` (hemat ${hemat}%)` : ""}`));
       }
-      if (option.discount_first_payment_only) {
-        lines.push(textNode("p", "", `Promo masa pertama. Lalu ${formatCurrency(option.renewal_base_price)} ${option.billing_period ?? ""}${option.renewal_discount_percent > 0 ? `, diskon ${percentText(option.renewal_discount_percent)}%: ${formatCurrency(option.renewal_price)}` : ""}`.trim()));
+      // Harga opsi hanya untuk pembayaran pertama; perpanjangan = harga
+      // normal x durasi, didiskon hanya selama Promo dicentang.
+      if (option.renewal_base_price !== null) {
+        const discount = option.discount_first_payment_only && option.renewal_discount_percent > 0
+          ? ` (harga normal ${formatCurrency(option.renewal_base_price)}, diskon ${percentText(option.renewal_discount_percent)}%)`
+          : " (harga normal)";
+        lines.push(textNode("p", "", `Perpanjangan ${formatCurrency(option.renewal_price)} ${option.billing_period ?? ""}${discount}`));
       }
       if (option.status === "inactive") {
         lines.push(textNode("p", "font-semibold text-gray-500", "Nonaktif: tidak bisa dipilih showroom; yang sudah memakainya tetap berjalan."));

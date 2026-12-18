@@ -62,6 +62,9 @@ class PlanBillingOptionsTest extends TestCase
         $this->assertSame(2000000.0, $options[0]['price'], 'The first option with 12 months wins.');
         $this->assertSame(2400000.0, $options[0]['original_price']);
         $this->assertSame(12, $options[0]['months']);
+        $this->assertSame(2400000.0, $options[0]['renewal_base_price'], 'Every option renews at the normal price x its months.');
+        $this->assertSame(2400000.0, $options[0]['renewal_price'], 'Without the Promo tick there is no renewal discount.');
+        $this->assertSame(false, $options[0]['discount_first_payment_only']);
 
         $every = PlanBillingOptions::all($plan, true);
         $this->assertSame(2, count($every));
@@ -85,6 +88,7 @@ class PlanBillingOptionsTest extends TestCase
         $this->assertSame(25, (int) $this->column($pdo, 'selected_plan_listing_limit'), 'Plan limits are the same for every duration.');
 
         $this->payAndConfirm($pdo, $service);
+        $this->assertSame(2400000.0, (float) $this->column($pdo, 'selected_plan_price'), 'The yearly option price is for the first payment only.');
         $nextDue = (string) $this->column($pdo, 'subscription_next_due_at');
         $this->assertTrue(
             abs(strtotime($nextDue) - strtotime('+12 months')) < 86400 * 2,
@@ -121,7 +125,7 @@ class PlanBillingOptionsTest extends TestCase
 
         $changed = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro', 'selected_plan_billing_period' => '/tahun']);
         $this->assertSame('unpaid', $changed['subscription_payment_status'], 'Monthly to yearly changes the price, so it must be paid again.');
-        $this->assertSame(2000000.0, $changed['selected_plan_price']);
+        $this->assertSame(2400000.0, $changed['selected_plan_price'], 'A showroom that paid before pays the renewal price of the new duration.');
         $this->assertSame(null, $this->column($pdo, 'subscription_next_due_at'));
     }
 

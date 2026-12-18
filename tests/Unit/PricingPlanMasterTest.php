@@ -40,6 +40,10 @@ class PricingPlanMasterTest extends TestCase
         $this->renewalDiscountIsReadWhenTheRenewalIsBilled();
         $this->savedMasterChangesOnlyBillsNotStartedYet();
         $this->startingAPaymentBillsTheLatestRenewalDiscount();
+        $this->untickedPromoRenewsAtTheNormalPrice();
+        $this->optionWithoutPromoRenewsAtTheLatestNormalPrice();
+        $this->oldShowroomsFollowTheMasterAtRenewal();
+        $this->oldPlanChangeAfterPayingBillsTheRenewalPrice();
         $this->inactiveDurationKeepsRunningForItsShowroom();
         $this->usedPlanCannotBeDeletedOrRenamed();
         $this->usedDurationCannotBeRemoved();
@@ -204,6 +208,88 @@ class PricingPlanMasterTest extends TestCase
 
         $service->confirmSubscriptionPayment(self::ADMIN, 1);
         $this->assertSame(1200000.0, $this->lastPaidPrice($pdo));
+    }
+
+    /** Centang Promo dicabut: perpanjangan berikutnya harga normal x durasi. */
+    private function untickedPromoRenewsAtTheNormalPrice(): void
+    {
+        [$pdo, $service, $master] = $this->fixture();
+        $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro', 'selected_plan_billing_period' => '/6 bulan']);
+        $this->payAndConfirm($pdo, $service);
+        $this->assertSame(1920000.0, (float) $this->column($pdo, 'selected_plan_price'));
+
+        $plans = $this->plans();
+        $plans[0]['additional_billing_options'][1]['discount_first_payment_only'] = false;
+        $plans[0]['additional_billing_options'][1]['renewal_discount_percent'] = 0;
+        $master->upsert('pricing.plans', ['data' => ['plans' => $plans]]);
+        $this->assertSame(2400000.0, (float) $this->column($pdo, 'selected_plan_price'), 'Without the Promo tick the renewal is the normal price x 6.');
+
+        $this->payAndConfirm($pdo, $service);
+        $this->assertSame(2400000.0, $this->lastPaidPrice($pdo));
+
+        // Dicentang lagi: perpanjangan berikutnya kembali didiskon.
+        $master->upsert('pricing.plans', ['data' => ['plans' => $this->plans(10)]]);
+        $this->assertSame(2160000.0, (float) $this->column($pdo, 'selected_plan_price'));
+    }
+
+    /** Opsi tanpa Promo: harga opsi sekali, lalu harga normal terbaru x durasi. */
+    private function optionWithoutPromoRenewsAtTheLatestNormalPrice(): void
+    {
+        [$pdo, $service, $master] = $this->fixture();
+        $plans = $this->plans();
+        $plans[0]['additional_billing_options'][] = ['billing_period' => '/3 bulan', 'price' => 1000000];
+        $master->upsert('pricing.plans', ['data' => ['plans' => $plans]]);
+
+        $chosen = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro', 'selected_plan_billing_period' => '/3 bulan']);
+        $this->assertSame(1000000.0, $chosen['selected_plan_price'], 'The first payment is the option price.');
+        $this->assertSame(1200000.0, $chosen['selected_plan_renewal_price'], 'The renewal shown is the normal price x 3.');
+
+        $this->payAndConfirm($pdo, $service);
+        $this->assertSame(1000000.0, $this->lastPaidPrice($pdo));
+        $this->assertSame(1200000.0, (float) $this->column($pdo, 'selected_plan_price'));
+
+        // Harga normal naik: tagihan perpanjangan yang belum dibayar ikut.
+        $plans[0]['price'] = 500000;
+        $master->upsert('pricing.plans', ['data' => ['plans' => $plans]]);
+        $this->assertSame(1500000.0, (float) $this->column($pdo, 'selected_plan_price'));
+    }
+
+    /** Showroom dari sebelum aturan ini (tanpa harga normal tersimpan). */
+    private function oldShowroomsFollowTheMasterAtRenewal(): void
+    {
+        [$pdo, , $master] = $this->fixture();
+        $pdo->exec("UPDATE showrooms SET selected_plan_name = 'Basic', selected_plan_price = 200000, selected_plan_billing_period = '/bulan',
+            subscription_payment_status = 'paid', subscription_confirmed_at = '2026-11-01 10:00:00' WHERE id = 1");
+        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, name, selected_plan_name, selected_plan_price, selected_plan_billing_period,
+            subscription_payment_status, subscription_confirmed_at, created_at)
+            VALUES (2, 8, 'lama', 'Lama', 'Paket Lama', 150000, '/bulan', 'paid', '2026-11-01 10:00:00', '2026-01-01')");
+        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, name, selected_plan_name, selected_plan_price, selected_plan_billing_period,
+            subscription_payment_status, created_at)
+            VALUES (3, 9, 'belum', 'Belum Bayar', 'Basic', 200000, '/bulan', 'unpaid', '2026-12-01')");
+
+        $plans = $this->plans();
+        $plans[1]['price'] = 250000;
+        $master->upsert('pricing.plans', ['data' => ['plans' => $plans]]);
+
+        $price = static function (int $id) use ($pdo): float {
+            return (float) $pdo->query('SELECT selected_plan_price FROM showrooms WHERE id = ' . $id)->fetchColumn();
+        };
+        $this->assertSame(250000.0, $price(1), 'A paid showroom renews at the latest price.');
+        $this->assertSame(150000.0, $price(2), 'A plan gone from the master keeps the saved price.');
+        $this->assertSame(200000.0, $price(3), 'A first payment that is not paid yet keeps its price.');
+    }
+
+    /** Data lama: ganti paket setelah pernah membayar, harga opsi tersimpan. */
+    private function oldPlanChangeAfterPayingBillsTheRenewalPrice(): void
+    {
+        [$pdo, $service] = $this->fixture();
+        $pdo->exec("UPDATE showrooms SET selected_plan_name = 'Pro', selected_plan_price = 1200000, selected_plan_billing_period = '/6 bulan',
+            subscription_payment_status = 'unpaid' WHERE id = 1");
+        $pdo->exec("INSERT INTO showroom_subscription_payments (showroom_id, plan_name, plan_price, payment_method, status, decided_at)
+            VALUES (1, 'Basic', 200000, 'manual', 'paid', '2026-11-01 10:00:00')");
+
+        $service->submitSubscriptionProof(self::OWNER, ['proof' => ['name' => 'bukti.png'], 'note' => '']);
+        $this->assertSame(1920000.0, (float) $this->column($pdo, 'selected_plan_price'), 'A showroom that paid before pays the renewal price.');
     }
 
     private function inactiveDurationKeepsRunningForItsShowroom(): void

@@ -230,8 +230,9 @@ function facts(showroom, vaState) {
   wrap.className = "slrbil-facts";
   const limit = Number(showroom.selected_plan_listing_limit ?? 0);
   const rows = [];
-  // Promo "Pembayaran pertama" yang belum lunas: setelah lunas, perpanjangan
-  // memakai harga asli ini (ShowroomService::planPricesFor()).
+  // Pembayaran pertama (harga opsi) yang belum lunas: setelah lunas,
+  // perpanjangan memakai harga ini, menurut Master Harga sekarang
+  // (ShowroomService::planPricesFor(), PromoRenewalPricing).
   const renewalPrice = Number(showroom.selected_plan_renewal_price ?? 0);
   if (renewalPrice > 0) {
     rows.push(["history", "Harga perpanjangan", `${formatCurrency(renewalPrice)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`]);

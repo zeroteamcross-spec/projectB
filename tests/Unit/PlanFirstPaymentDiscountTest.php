@@ -83,7 +83,7 @@ class PlanFirstPaymentDiscountTest extends TestCase
 
         $chosen = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Promo Semua']);
         $this->assertSame(600000.0, $chosen['selected_plan_price']);
-        $this->assertSame(null, $chosen['selected_plan_renewal_price']);
+        $this->assertSame(600000.0, $chosen['selected_plan_renewal_price'], 'The renewal is the same price.');
 
         $this->payAndConfirm($pdo, $service);
         $this->payAndConfirm($pdo, $service);

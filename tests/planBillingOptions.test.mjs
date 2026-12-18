@@ -101,6 +101,36 @@ test("a first-period promo renews at the normal price less the renewal discount"
   assert.equal(discountedPrice(2000000, 150), 0);
 });
 
+test("every option renews at the normal price x its months; the discount needs the Promo tick", () => {
+  const pro = {
+    name: "Pro",
+    price: 100000,
+    billing_period: "/bulan",
+    additional_billing_options: [
+      { billing_period: "/6 bulan", price_mode: "percent", discount_percent: 10 },
+      { billing_period: "/tahun", price: 960000, discount_first_payment_only: true, renewal_discount_percent: 10 },
+    ],
+  };
+  const sixMonths = findPlanBillingOption(pro, "/6 bulan");
+  assert.equal(sixMonths.price, 540000, "The option price is for the first payment.");
+  assert.equal(sixMonths.discount_first_payment_only, false);
+  assert.equal(sixMonths.renewal_base_price, 600000);
+  assert.equal(sixMonths.renewal_price, 600000, "Without the Promo tick the renewal is the normal price.");
+
+  const yearly = findPlanBillingOption(pro, "/tahun");
+  assert.equal(yearly.renewal_price, 1080000);
+  const unticked = findPlanBillingOption({
+    ...pro,
+    additional_billing_options: [{ ...pro.additional_billing_options[1], discount_first_payment_only: false }],
+  }, "/tahun");
+  assert.equal(unticked.renewal_discount_percent, 0);
+  assert.equal(unticked.renewal_price, 1200000, "Removing the tick drops the renewal discount.");
+
+  const basic = planBillingOptions({ name: "Basic", price: 150000, billing_period: "/bulan" })[0];
+  assert.equal(basic.renewal_price, 150000, "A plan without options renews at its price.");
+  assert.equal(planBillingOptions({ name: "Gratis", price: 0, billing_period: "/bulan" })[0].renewal_base_price, null);
+});
+
 test("a plan without extra durations has exactly its main duration", () => {
   const options = planBillingOptions({ name: "Basic", price: 150000, billing_period: "/bulan" });
 

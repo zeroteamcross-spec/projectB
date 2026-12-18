@@ -721,21 +721,22 @@ class ShowroomRepository
     }
 
     /**
-     * Showroom promo masa pertama yang sudah melewati pembayaran pertamanya
-     * dan tagihan berikutnya belum mulai dibayar: selected_plan_price-nya
-     * adalah tagihan perpanjangan berikutnya, yang mengikuti diskon
-     * perpanjangan terbaru di Master Harga (PromoRenewalPricing). Yang sedang
-     * diperiksa Admin atau punya Virtual Account/QRIS yang masih bisa dibayar
-     * tidak ikut: tagihannya sudah dibuat.
+     * Showroom yang sudah melewati pembayaran pertamanya (siklusnya pernah
+     * dikonfirmasi, atau paketnya dipilih setelah pernah membayar) dan
+     * tagihan berikutnya belum mulai dibayar: selected_plan_price-nya adalah
+     * tagihan perpanjangan berikutnya, yang mengikuti Master Harga terbaru
+     * (PromoRenewalPricing). Yang sedang diperiksa Admin atau punya Virtual
+     * Account/QRIS yang masih bisa dibayar tidak ikut: tagihannya sudah
+     * dibuat.
      */
     public function findPromoRenewalsAwaitingBill(string $now): array
     {
         $stmt = $this->pdo->prepare(
             'SELECT id, selected_plan_name, selected_plan_price, selected_plan_renewal_price,
-                    selected_plan_renewal_base_price, selected_plan_billing_period
+                    selected_plan_renewal_base_price, selected_plan_billing_period, subscription_confirmed_at
              FROM showrooms
              WHERE deleted_at IS NULL
-             AND selected_plan_renewal_base_price IS NOT NULL
+             AND (selected_plan_renewal_base_price IS NOT NULL OR subscription_confirmed_at IS NOT NULL)
              AND selected_plan_renewal_price IS NULL
              AND (subscription_payment_status IS NULL OR subscription_payment_status <> \'pending_verification\')
              AND NOT (subscription_midtrans_order_id IS NOT NULL
@@ -749,19 +750,25 @@ class ShowroomRepository
     }
 
     /**
-     * Mengganti tagihan perpanjangan berikutnya showroom promo -- hanya
-     * selama syarat findPromoRenewalsAwaitingBill() masih berlaku, supaya
-     * tagihan yang baru saja mulai dibayar tidak ikut berubah.
+     * Mengganti tagihan perpanjangan berikutnya -- hanya selama pembayaran
+     * pertama sudah lewat dan tagihan ini belum mulai dibayar (seperti
+     * findPromoRenewalsAwaitingBill()), supaya tagihan yang baru saja mulai
+     * dibayar tidak ikut berubah. $paidBefore: pemanggil sudah memastikan
+     * showroom ini punya riwayat pembayaran lunas (data lama yang memilih
+     * paket lain tanpa harga normal tersimpan).
      */
-    public function updatePromoRenewalPrice(int $id, float $price, string $now): bool
+    public function updatePromoRenewalPrice(int $id, float $price, string $now, bool $paidBefore = false): bool
     {
+        $paidCheck = $paidBefore
+            ? ''
+            : 'AND (selected_plan_renewal_base_price IS NOT NULL OR subscription_confirmed_at IS NOT NULL)';
         $stmt = $this->pdo->prepare(
             'UPDATE showrooms
              SET selected_plan_price = :price,
                  updated_at = :now
              WHERE id = :id
              AND deleted_at IS NULL
-             AND selected_plan_renewal_base_price IS NOT NULL
+             ' . $paidCheck . '
              AND selected_plan_renewal_price IS NULL
              AND (subscription_payment_status IS NULL OR subscription_payment_status <> \'pending_verification\')
              AND NOT (subscription_midtrans_order_id IS NOT NULL
