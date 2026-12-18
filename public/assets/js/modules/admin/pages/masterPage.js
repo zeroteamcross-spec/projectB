@@ -864,7 +864,6 @@ function masterHero({ action, pageType, brands = [], sidebarItems = [], banks = 
     icon,
     textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
     textNode("h1", "text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", isPayment ? "Master Pembayaran" : isPricing ? "Master Harga" : isLocation ? "Master Lokasi" : isBank ? "Master Bank" : isSidebar ? "Master Sidebar" : "Master Brand"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", isPayment ? "Atur metode pembayaran yang tersedia saat showroom memilih dan membayar paket pendaftaran." : isPricing ? "Atur paket langganan yang bisa dipilih showroom saat mendaftar atau mengganti paket. Hanya paket aktif yang tampil untuk showroom." : ""),
   );
 
   const stats = document.createElement("section");
@@ -919,9 +918,6 @@ function masterHero({ action, pageType, brands = [], sidebarItems = [], banks = 
   side.append(stats);
   if (action) {
     side.append(action);
-  }
-  if (!isBrand && !isPricing) {
-    side.append(textNode("p", "text-[10px] font-semibold text-gray-500", `master_key: ${master.master_key ?? "-"}`));
   }
   grid.append(copy, side);
   section.append(grid);
@@ -1006,7 +1002,6 @@ function subscriptionPaymentModeCard({ destination, saving, onSave }) {
 
   section.append(
     textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-[var(--pb-brand-secondary)]", "Metode pembayaran"),
-    textNode("p", "text-xs leading-6 text-gray-600", "Pengaturan berlaku untuk pembayaran paket showroom (pendaftaran dan perpanjangan) serta Booking Fee pada transaksi mobil baru. Transaksi yang sudah berjalan tidak berubah."),
   );
 
   const form = document.createElement("form");
@@ -1051,9 +1046,9 @@ function subscriptionPaymentModeCard({ destination, saving, onSave }) {
     ? "Pembayaran manual saja tersedia untuk paket showroom dan Booking Fee transaksi baru."
     : mode === "midtrans"
     ? "Pembayaran otomatis saja tersedia; transfer manual tidak dapat dipilih."
-    : "Pembayaran manual dan otomatis tersedia sesuai alur pendaftaran atau transaksi.";
+    : "";
 
-  section.append(form, hint);
+  section.append(form, ...(hint.textContent ? [hint] : []));
   return section;
 }
 
@@ -1277,7 +1272,6 @@ function openSidebarModal({ mode, item, items, actions }) {
   openModal(isi, {
     key: `admst-sidebar-${mode}-${item?.id ?? "new"}`,
     title: mode === "edit" ? "Edit Menu Sidebar" : "Tambah Menu Sidebar",
-    description: "Struktur sidebar disimpan sebagai payload JSON master app.sidebar.",
     size: "xl",
     panelId: "admst_sidebar_modal_section",
     headerId: "admst_sidebar_modal_header_section",
@@ -1299,7 +1293,6 @@ function openPricingModal({ mode, plan, plans, actions, state }) {
   openModal(isi, {
     key: `admstpr-plan-${mode}-${plan?.id ?? "new"}`,
     title: mode === "edit" ? "Edit Paket Harga" : "Tambah Paket Harga",
-    description: "Isi data paket. Pratinjau kartu menunjukkan tampilannya untuk showroom.",
     size: "xl",
     panelClassName: "md:max-w-5xl",
     panelId: "admstpr_plan_modal_section",
@@ -1347,7 +1340,6 @@ function openBankModal({ mode, bank, banks, actions, state }) {
   openModal(isi, {
     key: `admstbk-bank-${mode}-${bank?.id ?? "new"}`,
     title: mode === "edit" ? "Edit Bank" : "Tambah Bank",
-    description: "Data bank disimpan dalam payload JSON master payments.banks.",
     size: "xl",
     panelId: "admstbk_bank_modal_section",
     headerId: "admstbk_bank_modal_header_section",
@@ -1369,7 +1361,6 @@ function openLocationModal({ mode, city, cities, actions, state }) {
   openModal(isi, {
     key: `admstloc-city-${mode}-${city?.id ?? "new"}`,
     title: mode === "edit" ? "Edit Kota" : "Tambah Kota",
-    description: "Data kota disimpan dalam payload JSON master locations.cities.",
     size: "xl",
     panelId: "admstloc_city_modal_section",
     headerId: "admstloc_city_modal_header_section",

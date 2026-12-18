@@ -9,11 +9,9 @@ import { ADDON_TYPES, MAX_ADDON_QUANTITY, addonLabel, addonTypeLabel, planAllows
 const TYPE_TEXT = {
   listing: {
     icon: "car",
-    note: "Menambah batas listing mobil. Tidak berlaku untuk paket tanpa batas listing.",
   },
   marketing: {
     icon: "users",
-    note: "Menambah batas marketing aktif. Tidak berlaku untuk paket tanpa batas marketing.",
   },
 };
 
@@ -46,10 +44,7 @@ export function AdminMasterAddonSection({
   icon.append(createIcon("plus", { className: "h-4 w-4" }));
   const copy = document.createElement("div");
   copy.className = "grid min-w-0 gap-0.5";
-  copy.append(
-    textNode("h2", "text-base font-black text-gray-950", "Add-on"),
-    textNode("p", "text-xs leading-5 text-gray-500", "Showroom membeli add-on di halaman Langganan untuk menambah batas paketnya. Harga diisi per bulan. Pembelian di tengah masa aktif dibayar sebanyak sisa bulan paket, dan saat perpanjangan add-on ikut ditagih bersama paket dengan harga terbaru di sini."),
-  );
+  copy.append(textNode("h2", "text-base font-black text-gray-950", "Add-on"));
   head.append(icon, copy);
   section.append(head);
 
@@ -88,7 +83,6 @@ function typePanel({ type, loading, options, plans, saving, onCreate, onEdit, on
   titleCopy.className = "grid min-w-0 gap-0.5";
   titleCopy.append(
     textNode("h3", "text-sm font-black text-gray-950", addonTypeLabel(type)),
-    textNode("p", "text-[11px] leading-5 text-gray-500", TYPE_TEXT[type].note),
   );
   title.append(chip, titleCopy);
 

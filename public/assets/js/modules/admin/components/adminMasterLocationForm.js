@@ -19,14 +19,6 @@ export function AdminMasterLocationForm({
   form.className = "grid gap-5";
   form.dataset.ds = "admin.master.location.form";
 
-  const intro = document.createElement("section");
-  intro.id = "admstloc_form_intro_section";
-  intro.className = "rounded-[1.5rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(250,244,237,0.94),rgba(234,244,249,0.82))] p-4";
-  intro.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", mode === "edit" ? "Edit lokasi" : "Create lokasi"),
-    textNode("p", "mt-1 text-xs font-semibold leading-6 text-gray-600", "Field provinsi bersifat opsional agar master ini siap diperluas ke tingkat provinsi tanpa mengubah schema payload."),
-  );
-
   const fields = document.createElement("section");
   fields.id = "admstloc_form_fields_section";
   fields.className = "grid gap-4 md:grid-cols-2";
@@ -67,7 +59,7 @@ export function AdminMasterLocationForm({
   right.append(cancel, submit);
   actions.append(left, right);
 
-  form.append(intro, fields);
+  form.append(fields);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData(form);

@@ -20,14 +20,6 @@ export function AdminMasterBankForm({
   form.className = "grid gap-5";
   form.dataset.ds = "admin.master.bank.form";
 
-  const intro = document.createElement("section");
-  intro.id = "admstbk_form_intro_section";
-  intro.className = "rounded-[1.5rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(250,244,237,0.94),rgba(234,244,249,0.82))] p-4";
-  intro.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", mode === "edit" ? "Edit bank" : "Create bank"),
-    textNode("p", "mt-1 text-xs font-semibold leading-6 text-gray-600", "Icon raster diproses menjadi PNG 96x96 px. SVG disimpan sebagai SVG fixed 96x96 yang tervalidasi."),
-  );
-
   const fields = document.createElement("section");
   fields.id = "admstbk_form_fields_section";
   fields.className = "grid gap-4 md:grid-cols-2";
@@ -110,7 +102,7 @@ export function AdminMasterBankForm({
   right.append(cancel, submit);
   actions.append(left, right);
 
-  form.append(intro, fields, iconSection, iconPathInput);
+  form.append(fields, iconSection, iconPathInput);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData(form);

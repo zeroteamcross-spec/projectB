@@ -166,8 +166,8 @@ export function AdminMasterPricingForm({
   column.className = "grid min-w-0 gap-4";
   column.append(
     bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(name.wrap, status.wrap, recommendedWrap, recommendedLabelBox)),
-    bagian("admstpr_form_price_section", "money", "Harga & durasi", "Harga yang dibayar showroom untuk setiap periode langganan.", kisi(prices.originalWrap, prices.discountWrap, billingPeriod.wrap), billingOptions.wrap),
-    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "Berlaku sama untuk semua durasi paket ini.", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain, addons),
+    bagian("admstpr_form_price_section", "money", "Harga & durasi", "", kisi(prices.originalWrap, prices.discountWrap, billingPeriod.wrap), billingOptions.wrap),
+    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain, addons),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
   );
   recommendedWrap.classList.add("md:min-h-10", "md:self-end");
@@ -179,7 +179,6 @@ export function AdminMasterPricingForm({
   aside.append(
     textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-gray-500", "Pratinjau kartu"),
     previewHolder,
-    textNode("p", "text-[11px] leading-5 text-gray-500", "Berubah mengikuti isian. Tersimpan setelah menekan Simpan Paket."),
   );
 
   const layout = document.createElement("div");
@@ -249,7 +248,8 @@ function bagian(id, icon, judul, keterangan, ...isi) {
   section.id = id;
   section.className = "grid min-w-0 gap-4 rounded-[1.25rem] border border-[var(--pb-border)] bg-white p-4";
   const head = document.createElement("header");
-  head.className = "flex min-w-0 items-start gap-3";
+  // Tanpa keterangan, judul sejajar tengah dengan ikonnya.
+  head.className = `flex min-w-0 gap-3 ${keterangan ? "items-start" : "items-center"}`;
   const chip = document.createElement("span");
   chip.className = "grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#e7f3f8] text-[#1e81b0]";
   chip.append(createIcon(icon, { className: "text-xs" }));
@@ -257,7 +257,7 @@ function bagian(id, icon, judul, keterangan, ...isi) {
   copy.className = "grid min-w-0 gap-0.5";
   copy.append(
     textNode("h3", "text-sm font-black text-gray-950", judul),
-    textNode("p", "text-[11px] leading-5 text-gray-500", keterangan),
+    ...(keterangan ? [textNode("p", "text-[11px] leading-5 text-gray-500", keterangan)] : []),
   );
   head.append(chip, copy);
   section.append(head, ...isi);
@@ -337,10 +337,12 @@ function priceFields(draft, { idPrefix = "admstpr_plan", namePrefix = "" } = {})
   };
   const sync = () => {
     const { asli, diskon } = read();
+    hint.hidden = false;
     if (diskon === null) {
       discount.input.setCustomValidity("");
       showScope(false);
-      hint.textContent = "Tanpa diskon, showroom membayar harga asli.";
+      hint.textContent = "";
+      hint.hidden = true;
       return;
     }
     if (diskon >= asli) {
@@ -436,9 +438,6 @@ function addonField(plan) {
     label.append(input, copy);
     wrap.append(label);
   });
-  const hint = textNode("p", "text-[11px] font-medium leading-5 text-gray-500", "Pilihan jumlah dan harga add-on diatur di bagian Add-on, di bawah daftar paket.");
-  hint.id = "admstpr_plan_addon_hint";
-  wrap.append(hint);
   return wrap;
 }
 
