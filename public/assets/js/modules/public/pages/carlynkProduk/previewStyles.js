@@ -51,7 +51,9 @@ ${R} .pv-jendela__alamat{
   font-size:10.5px;color:#5b6b6c;overflow:hidden;white-space:nowrap;
 }
 ${R} .pv-jendela__alamat svg{width:10px;height:10px;flex:none;color:#1d8a3f}
-${R} .pv-jendela__alamat b{color:var(--pv-tinta);font-weight:700}
+${R} .pv-jendela__alamat b{flex:none;color:var(--pv-tinta);font-weight:700}
+/* Alamat panjang di layar sempit: sisanya dipotong dengan "...", seperti peramban. */
+${R} .pv-jendela__alamat span{min-width:0;overflow:hidden;text-overflow:ellipsis;margin-left:-6px}
 ${R} .pv-jendela__layar{position:relative;background:var(--pv-peach)}
 
 /* Bingkai ponsel */
@@ -66,6 +68,20 @@ ${R} .pv-ponsel::before{
 ${R} .pv-ponsel__layar{position:relative;height:100%;border-radius:30px;overflow:hidden;background:#f2f2f2}
 ${R} .pv-ponsel__isi{position:absolute;inset:0;overflow:hidden;padding-top:30px}
 ${R} .pv-ponsel--kecil{width:200px}
+/* Isi layar ponsel digambar untuk layar selebar --pv-desain (ponsel 250 px;
+   landing memakai 252 px) lalu diskalakan ke lebar layar sebenarnya. Ponsel
+   yang lebih kecil (hero, --kecil, landing di jendela pendek) jadi tampak
+   sama dengan ukuran penuhnya: tidak turun baris, harga tidak terpotong.
+   tan(atan2(a, b)) = a / b sebagai angka; peramban tanpa fungsi itu memakai
+   tata letak biasa di atas. */
+@supports (scale:tan(atan2(1cqw,2px))){
+  ${R} .pv-ponsel__layar{container-type:size}
+  ${R} .pv-ponsel__isi{
+    --pv-skala:tan(atan2(100cqw,var(--pv-desain,232px)));
+    inset:0 auto auto 0;width:var(--pv-desain,232px);height:calc(100cqh / var(--pv-skala));
+    transform:scale(var(--pv-skala));transform-origin:0 0;
+  }
+}
 
 /* Kerangka aplikasi showroom (sidebar + isi) */
 ${R} .pv-app{display:grid;grid-template-columns:118px minmax(0,1fr);min-height:300px}

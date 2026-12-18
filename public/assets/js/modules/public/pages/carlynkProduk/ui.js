@@ -125,7 +125,7 @@ export function jendela(alamat, isi, { tebal = "" } = {}) {
   return `<div class="pv pv-jendela" role="img" aria-label="Contoh tampilan ${teks(alamat)}">
     <div class="pv-jendela__bar">
       <div class="pv-jendela__titik"><i></i><i></i><i></i></div>
-      <div class="pv-jendela__alamat">${ikon("gembok")}<b>${teks(tebal || awal)}</b>${sisa.length ? `/${teks(sisa.join("/"))}` : ""}</div>
+      <div class="pv-jendela__alamat">${ikon("gembok")}<b>${teks(tebal || awal)}</b>${sisa.length ? `<span>/${teks(sisa.join("/"))}</span>` : ""}</div>
     </div>
     <div class="pv-jendela__layar">${isi}</div>
   </div>`;

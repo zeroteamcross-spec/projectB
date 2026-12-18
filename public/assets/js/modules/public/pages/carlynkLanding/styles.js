@@ -306,7 +306,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
    (interactions.js). Tebal bingkainya dari tumpukan bayangan 1 px. */
 #carlynk_landing_root .ck-menu__ponsel{
   --ck-rx:7deg;--ck-ry:-18deg;
-  position:relative;width:var(--ck-ponsel);aspect-ratio:9/18.6;padding:9px;border-radius:46px;
+  position:relative;width:var(--ck-ponsel);aspect-ratio:9/18.6;padding:9px;border-radius:calc(var(--ck-ponsel) * .17);
   transform:rotateX(var(--ck-rx)) rotateY(var(--ck-ry)) rotate(1.5deg);transform-style:preserve-3d;
   transition:transform .7s cubic-bezier(.2,.7,.2,1);
   background:linear-gradient(140deg,#9ea9aa,#4b595a 12%,#1d2a2b 34%,#121c1d 62%,#394647 88%,#7a8687);
@@ -315,13 +315,14 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
     1px 1px 0 #2a3536,2px 2px 0 #263132,3px 3px 0 #212b2c,4px 4px 0 #1c2526,5px 5px 0 #182021,6px 6px 0 #141b1c,
     28px 46px 70px -24px rgba(14,38,40,.55),8px 14px 24px -10px rgba(14,38,40,.35);
 }
-/* Pulau kamera. */
+/* Pulau kamera. Ukurannya mengikuti lebar ponsel (angka untuk ponsel 270 px),
+   sama seperti isi layarnya, supaya tidak menutupi judul di ponsel kecil. */
 #carlynk_landing_root .ck-menu__ponsel::before{
-  content:"";position:absolute;z-index:5;top:19px;left:50%;translate:-50% 0;width:31%;height:24px;
+  content:"";position:absolute;z-index:5;top:calc(var(--ck-ponsel) * .0704);left:50%;translate:-50% 0;width:31%;height:calc(var(--ck-ponsel) * .0889);
   border-radius:999px;background:#05090a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);
 }
 #carlynk_landing_root .ck-menu__ponsel::after{
-  content:"";position:absolute;z-index:6;top:26px;left:calc(50% + 9%);width:9px;height:9px;border-radius:50%;
+  content:"";position:absolute;z-index:6;top:calc(var(--ck-ponsel) * .0963);left:calc(50% + 9%);width:calc(var(--ck-ponsel) * .0333);height:calc(var(--ck-ponsel) * .0333);border-radius:50%;
   background:radial-gradient(circle at 35% 35%,#3b5b8a,#0d1622 55%,#050a10);
 }
 #carlynk_landing_root .ck-menu__tombol{position:absolute;width:4px;border-radius:3px;background:linear-gradient(90deg,#2a3536,#7d898a,#2a3536)}
@@ -329,7 +330,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-menu__tombol--vol1{left:-3px;top:25%;height:8.5%}
 #carlynk_landing_root .ck-menu__tombol--vol2{left:-3px;top:35.5%;height:8.5%}
 #carlynk_landing_root .ck-menu__tombol--daya{right:-4px;top:27%;height:12.5%}
-#carlynk_landing_root .ck-menu__layar{position:relative;height:100%;border-radius:38px;overflow:hidden;background:#f2f2f2}
+#carlynk_landing_root .ck-menu__layar{position:relative;height:100%;border-radius:calc(var(--ck-ponsel) * .1407);overflow:hidden;background:#f2f2f2}
 #carlynk_landing_root .ck-menu__lapis{position:absolute;inset:0;opacity:0;visibility:hidden}
 #carlynk_landing_root .ck-menu__lapis.is-aktif{opacity:1;visibility:visible}
 /* Pratinjau ponsel utuh dari halaman Produk: bingkainya dilepas, di sini
@@ -339,9 +340,13 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 }
 #carlynk_landing_root .ck-menu__lapis > .pv-ponsel::before{display:none}
 #carlynk_landing_root .ck-menu__lapis .pv-ponsel__layar{border-radius:0}
+/* Isi layar digambar untuk layar selebar 252 px (ponsel 270 px) lalu
+   diskalakan ke ponsel sebenarnya, yang mengecil di jendela pendek
+   (--ck-ponsel ikut tinggi layar). Lihat .pv-ponsel__isi di previewStyles.js. */
+#carlynk_landing_root .ck-menu__lapis{--pv-desain:252px}
 /* Pantulan kaca di atas layar. */
 #carlynk_landing_root .ck-menu__kilap{
-  position:absolute;inset:9px;z-index:4;border-radius:38px;pointer-events:none;mix-blend-mode:screen;
+  position:absolute;inset:9px;z-index:4;border-radius:calc(var(--ck-ponsel) * .1407);pointer-events:none;mix-blend-mode:screen;
   background:linear-gradient(118deg,rgba(255,255,255,.32),rgba(255,255,255,.08) 22%,rgba(255,255,255,0) 38%,rgba(255,255,255,0) 72%,rgba(255,255,255,.06));
 }
 #carlynk_landing_root .ck-menu__bayang{
