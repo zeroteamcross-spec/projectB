@@ -41,7 +41,7 @@ const ROLE_CONFIG = Object.freeze({
     title: "Google Login Marketing",
     // Hanya akun marketing yang sudah dibuat showroom-nya; email lain
     // dijawab "Akun tidak aktif" (GoogleAuthService::resolveUser()).
-    subtitle: "Masuk sebagai Marketing dengan Google.",
+    subtitle: "Login sebagai Marketing dengan Google.",
     warning: "Halaman ini hanya untuk akun Marketing yang sudah dibuat oleh showroom.",
     home: "/affiliate",
     googleEnabled: true,

@@ -50,7 +50,7 @@ const ROLE_CONFIG = Object.freeze({
     slug: "affiliate",
     label: "Marketing",
     title: "Login Marketing",
-    subtitle: "Masuk sebagai Marketing",
+    subtitle: "Login sebagai Marketing",
     home: "/affiliate",
     icon: "affiliate",
     emailPlaceholder: "nama@email.com",

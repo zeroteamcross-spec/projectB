@@ -25,7 +25,8 @@ function render(root, context) {
   googleLoginService.routes().forEach((config) => {
     const button = authSecondaryButton({
       id: `google_login_chooser_${config.slug}_button`,
-      label: `Masuk sebagai ${config.label}`,
+      // Marketing: "Login sebagai Marketing" (atas permintaan); peran lain tetap.
+      label: config.slug === "affiliate" ? "Login sebagai Marketing" : `Masuk sebagai ${config.label}`,
       onClick: () => context.router.navigate(`/google-login/${config.slug}`),
     });
     list.append(button);

@@ -142,7 +142,7 @@ export const publicAuthLandingService = {
 
     if (role === "affiliate_admin") {
       return {
-        title: "Masuk sebagai marketing",
+        title: "Login sebagai marketing",
         description: "Pantau aktivitas, ledger, dan settlement.",
       };
     }

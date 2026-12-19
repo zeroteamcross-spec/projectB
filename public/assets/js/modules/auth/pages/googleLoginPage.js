@@ -174,7 +174,7 @@ function appendMarketingLoginButton(actions, context, config) {
 
   const button = authSecondaryButton({
     id: "google_login_buyer_marketing_button",
-    label: "Masuk sebagai Marketing",
+    label: "Login sebagai Marketing",
     onClick: () => context.router.navigate("/login/affiliate"),
   });
   button.classList.add("is-quiet");
