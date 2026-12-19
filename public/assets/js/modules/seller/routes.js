@@ -67,6 +67,13 @@ export const sellerRoutes = [
           key: "masterBank",
           loader: ({ signal }) => adminMasterService.getBankMaster({ signal }).catch(() => adminMasterService.normalizeBankMaster(null)),
         },
+        {
+          // Daftar kota untuk kolom Kota di Edit showroom. Tanpa ini kolomnya
+          // hanya mengenal kota yang sedang tersimpan, jadi kota showroom
+          // tidak bisa diganti.
+          key: "masterLocation",
+          loader: ({ signal }) => adminMasterService.getLocationMaster({ signal }).catch(() => adminMasterService.normalizeLocationMaster(null)),
+        },
       ],
     },
   },
