@@ -3,6 +3,8 @@ import { headerColorGradient, headerColorText, normalizeHeaderColor } from "../.
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
 import { desktopRules } from "../../../layout/mobileFrame.js";
+import { attachProfileMenu } from "../../../layout/profileMenu.js";
+import { authStore } from "../../../state/authStore.js";
 
 const STYLE_ID = "pb-buyer-mobile-home-style";
 const PREVIEW_COUNT = 2;
@@ -340,14 +342,21 @@ function brandFallback(showroom) {
   return [icon, name];
 }
 
-function avatarButton({ user, actions }) {
+function avatarButton({ user }) {
   const button = document.createElement("button");
   button.id = "byrm_profile_button";
   button.type = "button";
   button.className = "byrm-avatar";
-  button.setAttribute("aria-label", "Buka profil buyer");
+  button.setAttribute("aria-label", "Buka menu profil");
   button.title = "Profil";
-  button.addEventListener("click", () => actions.navigate?.("/profile"));
+  // Sama dengan avatar di header showroom: klik membuka menu kecil berisi
+  // "Profil Saya" dan "Logout" (layout/profileMenu.js), bukan langsung /profile.
+  const menu = attachProfileMenu(button, {
+    getUser: () => authStore.user() ?? user,
+    getRole: () => authStore.role(),
+    idPrefix: "byrm",
+  });
+  button.dispose = () => menu.dispose();
 
   const src = user?.avatar_url ?? user?.photo_url ?? user?.profile_photo_url ?? "";
   if (src) {

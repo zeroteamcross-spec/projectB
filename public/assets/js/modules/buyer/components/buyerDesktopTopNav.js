@@ -4,6 +4,8 @@ import { NotificationBell } from "../../notifications/components/notificationBel
 import { BUYER_MOBILE_FOOTER_ITEMS } from "./buyerMobileFooterNav.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
+import { attachProfileMenu } from "../../../layout/profileMenu.js";
+import { authStore } from "../../../state/authStore.js";
 
 export function BuyerDesktopTopNav({
   activePath = "/buyer",
@@ -102,9 +104,15 @@ function buyerProfileAction({ user, onNavigate } = {}) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  button.setAttribute("aria-label", "Profil Saya");
+  button.setAttribute("aria-label", "Buka menu profil");
   button.title = "Profil Saya";
-  button.addEventListener("click", () => onNavigate?.("/profile"));
+  // Menu "Profil Saya" + "Logout", sama dengan header showroom.
+  const menu = attachProfileMenu(button, {
+    getUser: () => authStore.user() ?? user,
+    getRole: () => authStore.role(),
+    idPrefix: "byrtx_desktop",
+  });
+  button.dispose = () => menu.dispose();
 
   const src = user?.avatar_url ?? user?.photo_url ?? user?.profile_photo_url ?? "";
   if (src) {
