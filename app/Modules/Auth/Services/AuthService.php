@@ -106,10 +106,10 @@ class AuthService
             $userData = [
                 'role' => $data['role'],
                 'name' => $data['name'],
-                'phone_number' => $data['phone_number'] ?? null,
+                'phone_number' => $this->ownerContactValue($data, 'phone_number'),
                 'email' => $data['email'],
                 'password_hash' => password_hash($data['password'], PASSWORD_DEFAULT),
-                'address' => $data['address'] ?? null,
+                'address' => $this->ownerContactValue($data, 'address'),
                 'account_status' => $accountStatus,
                 'is_approved' => $isApproved,
                 'created_at' => $now,
@@ -349,6 +349,31 @@ class AuthService
         }
 
         return ['available' => false, 'reason' => 'taken', 'message' => 'Email sudah terdaftar.'];
+    }
+
+    /**
+     * Nomor HP atau alamat pemilik akun yang disimpan saat mendaftar.
+     *
+     * Formulir Daftar Showroom hanya menanyakan nomor WA dan alamat showroom,
+     * sehingga Profil > Data Pribadi pemilik kosong setelah mendaftar. Untuk pemilik showroom
+     * yang tidak mengirim data pribadinya sendiri, nomor WA dan alamat showroom
+     * dipakai juga sebagai nomor HP dan alamat pemilik. Pemilik tetap bisa
+     * mengubahnya di Profil. Isian pemilik sendiri tidak pernah ditimpa.
+     */
+    private function ownerContactValue(array $data, string $field): ?string
+    {
+        $own = trim((string) ($data[$field] ?? ''));
+        if ($own !== '') {
+            return $own;
+        }
+
+        if (($data['role'] ?? '') !== 'seller' || ! is_array($data['showroom'] ?? null)) {
+            return null;
+        }
+
+        $fromShowroom = trim((string) ($data['showroom'][$field] ?? ''));
+
+        return $fromShowroom === '' ? null : $fromShowroom;
     }
 
     private function ensureEmailAvailable(string $email): void

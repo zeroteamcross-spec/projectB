@@ -26,6 +26,7 @@ class ShowroomRegistrationTest extends TestCase
         $this->buyerCannotRegisterWithPassword();
         $this->showroomFieldLengthsAreValidated();
         $this->registrationStoresNormalizedSlugAndBankDetails();
+        $this->ownerContactFallsBackToShowroomContact();
         $this->routePrefixesComeFromActualRouteDefinitions();
         $this->publicDocumentRootEntriesAreReservedDynamically();
         $this->metadataTargetRejectsAmbiguousAndReservedPaths();
@@ -186,6 +187,42 @@ class ShowroomRegistrationTest extends TestCase
         $user = $pdo->query('SELECT * FROM users LIMIT 1')->fetch();
         $this->assertSame('pending', $user['account_status'], 'Seller stays pending until an admin approves.');
         $this->assertSame(0, (int) $user['is_approved']);
+        $this->assertSame('08111000111', $user['phone_number'], 'An owner phone that was sent must not be replaced by the showroom WhatsApp.');
+        $this->assertSame('Jl Uji 1', $user['address'], 'An owner address that was sent must not be replaced by the showroom address.');
+    }
+
+    /**
+     * The Daftar Showroom form only asks for the showroom WhatsApp and address,
+     * so Profil > Data Pribadi showed "Belum diisi" for the owner's phone and
+     * address right after a fully filled registration. Those two showroom
+     * values now also become the owner's contact when the owner sent none.
+     */
+    private function ownerContactFallsBackToShowroomContact(): void
+    {
+        [$pdo, $service] = $this->makeService();
+
+        $service->register([
+            'role' => 'seller',
+            'name' => 'Pemilik Baru',
+            'phone_number' => null,
+            'email' => 'pemilik.baru@example.test',
+            'password' => 'RahasiaKu123',
+            'address' => '   ',
+            'showroom' => [
+                'name' => 'Toko Baru Motor',
+                'slug' => 'toko-baru-motor',
+                'address' => '  Jl Showroom Baru 7  ',
+                'city_name' => 'Bandung',
+                'phone_number' => '0812 3450 1919',
+            ],
+        ]);
+
+        $user = $pdo->query('SELECT * FROM users LIMIT 1')->fetch();
+        $this->assertSame('0812 3450 1919', $user['phone_number'], 'Owner phone must default to the showroom WhatsApp.');
+        $this->assertSame('Jl Showroom Baru 7', $user['address'], 'Owner address must default to the showroom address.');
+
+        $showroom = $pdo->query('SELECT * FROM showrooms LIMIT 1')->fetch();
+        $this->assertSame('0812 3450 1919', $showroom['phone_number'], 'The showroom keeps its own WhatsApp.');
     }
 
     private function takenSlugIsRejectedWithAnAvailableSuggestion(): void
