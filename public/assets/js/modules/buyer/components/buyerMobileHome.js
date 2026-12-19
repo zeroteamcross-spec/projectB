@@ -58,6 +58,26 @@ export function BuyerMobileHome({
   return page;
 }
 
+/**
+ * Penanda "showroom sudah dimuat, tapi tidak ada": header memakai tampilan
+ * bawaan. null/undefined berarti showroom masih dimuat dan header digambar
+ * kosong (lihat header()).
+ */
+export const NO_SHOWROOM = Object.freeze({});
+
+/**
+ * Showroom header setelah loadBuyerHeaderShowroom() selesai. Hasil kosong
+ * hanya mengganti header yang masih kosong (jadi tampilan bawaan); showroom
+ * yang sudah tampil tetap dipakai. Showroom yang sama tidak diganti, supaya
+ * halaman tidak digambar ulang tanpa perlu.
+ */
+export function nextHeaderShowroom(current, loaded) {
+  if (!loaded) {
+    return current ?? NO_SHOWROOM;
+  }
+  return current && current !== NO_SHOWROOM && current.id === loaded.id ? current : loaded;
+}
+
 export function MobileHomeHeader(options) {
   ensureMobileHomeStyles();
   return header(options);
@@ -277,6 +297,14 @@ function header({ user, showroom, actions, nav = null }) {
   node.id = "byr_profile_header";
   node.className = "byrm-header";
   node.dataset.ds = "buyer.dashboard.profile_header";
+  // Showroom masih dimuat: header kosong (tanpa warna, logo, dan tombol).
+  // Dulu header bawaan Carlynk tampil lebih dulu lalu berganti ke header
+  // showroom, yang terlihat jelas di koneksi lambat.
+  if (showroom == null) {
+    node.classList.add("byrm-header--pending");
+    node.setAttribute("aria-busy", "true");
+    return node;
+  }
   // Warna header pilihan showroom (kosong = hijau tua bawaan).
   const headerColor = normalizeHeaderColor(showroom?.headerColor);
   if (headerColor) {
@@ -727,6 +755,9 @@ function ensureMobileHomeStyles() {
       background: var(--byrm-header-bg, linear-gradient(90deg, #2d6d70 0%, #235a5f 55%, #183f45 100%));
       color: var(--byrm-header-fg, #ffffff);
     }
+
+    /* Showroom belum dimuat: tinggi tetap sama, isinya kosong. */
+    .byrm-header.byrm-header--pending { background: transparent; }
 
     .byrm-brand {
       display: inline-flex;

@@ -12,6 +12,7 @@ import {
   MobileHomeHeader,
   MobileHomeSkeletonGrid,
   MobileHomeTitle,
+  nextHeaderShowroom,
 } from "../components/buyerMobileHome.js";
 import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import { buyerState } from "../state/buyerState.js";
@@ -60,8 +61,9 @@ export function BuyerFavoritesPage() {
       root = document.createElement("div");
       rerender();
       loadBuyerHeaderShowroom().then((result) => {
-        if (!root || !result) return;
-        showroom = result;
+        const next = nextHeaderShowroom(showroom, result);
+        if (!root || next === showroom) return;
+        showroom = next;
         rerender();
       });
       return root;

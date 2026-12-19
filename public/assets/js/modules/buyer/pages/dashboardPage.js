@@ -23,7 +23,7 @@ import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/b
 import { PublicSearchFilterBar } from "../../public/components/publicSearchFilterBar.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
-import { BuyerMobileHome } from "../components/buyerMobileHome.js";
+import { BuyerMobileHome, nextHeaderShowroom } from "../components/buyerMobileHome.js";
 import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.js";
 import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
@@ -146,8 +146,9 @@ export function BuyerDashboardPage({ notFound = false } = {}) {
       uiState.focusFavorites = String(context?.query?.fokus ?? "") === "favorit";
       root = document.createElement("div");
       rerender();
-      loadBuyerHeaderShowroom().then((showroom) => {
-        if (!root || !showroom || uiState.showroom?.id === showroom.id) return;
+      loadBuyerHeaderShowroom().then((result) => {
+        const showroom = nextHeaderShowroom(uiState.showroom, result);
+        if (!root || showroom === uiState.showroom) return;
         uiState.showroom = showroom;
         rerender();
       });

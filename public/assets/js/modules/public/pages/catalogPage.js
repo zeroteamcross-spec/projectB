@@ -233,6 +233,7 @@ function render(root, context, flags) {
   if (usesShowroomDesign) {
     renderMobileCatalog(root, context, flags, {
       activeContext: isExampleRoute ? null : activeContext,
+      contextReady,
       // Katalog contoh bukan milik satu showroom: header memakai logo Carlynk
       // dengan warna bawaan, menu Katalog tetap di halaman ini, dan tombol
       // favorit tetap tidak ada seperti sebelumnya.
@@ -381,6 +382,7 @@ function render(root, context, flags) {
 
 function renderMobileCatalog(root, context, flags, {
   activeContext,
+  contextReady = true,
   identity = null,
   catalogTarget = "",
   allowFavorites = true,
@@ -412,12 +414,13 @@ function renderMobileCatalog(root, context, flags, {
 
   const page = PublicMobileCatalog({
     user: isAuthenticated ? authStore.user() : null,
-    showroom: identity ?? {
+    // null = showroom belum siap: header kosong, bukan tampilan bawaan.
+    showroom: identity ?? (contextReady && activeContext ? {
       id: showroomId,
       name: String(showroomData?.name ?? activeContext?.name ?? "").trim(),
       logoUrl: String(showroomData?.header_logo_url ?? "").trim(),
       headerColor: String(showroomData?.header_color ?? "").trim(),
-    },
+    } : null),
     slider: sliderNode,
     cars,
     loading,

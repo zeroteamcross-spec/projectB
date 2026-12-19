@@ -1,7 +1,7 @@
 import { authStore } from "../../../state/authStore.js";
 import { buyerDesignContextPath } from "../../../utils/buyerDesignShowroom.js";
 import { loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
-import { MobileHomeHeader } from "./buyerMobileHome.js";
+import { MobileHomeHeader, NO_SHOWROOM, nextHeaderShowroom } from "./buyerMobileHome.js";
 import { desktopRules } from "../../../layout/mobileFrame.js";
 
 const STYLE_ID = "pb-buyer-mobile-themed-bar-style";
@@ -33,17 +33,17 @@ export function BuyerMobileThemedBar({ id = "", actions = {}, flush = false } = 
   };
 
   if (cached.path === path) {
-    draw(cached.showroom);
+    draw(nextHeaderShowroom(null, cached.showroom));
     return bar;
   }
 
+  // Header kosong sampai showroom-nya diketahui; bila tidak ada showroom,
+  // baru tampilan bawaan.
   draw(null);
   loadBuyerHeaderShowroom().then((showroom) => {
     cached = { path, showroom };
-    if (showroom) {
-      draw(showroom);
-    }
-  }).catch(() => {});
+    draw(nextHeaderShowroom(null, showroom));
+  }).catch(() => draw(NO_SHOWROOM));
   return bar;
 }
 

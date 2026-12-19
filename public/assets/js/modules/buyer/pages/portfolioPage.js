@@ -22,6 +22,7 @@ import {
   MobileHomeHeader,
   MobileHomeHistoryCard,
   MobileHomeTitle,
+  nextHeaderShowroom,
 } from "../components/buyerMobileHome.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
@@ -69,8 +70,9 @@ export function BuyerPortfolioPage() {
       currentContext = context;
       root = document.createElement("div");
       rerender();
-      loadBuyerHeaderShowroom().then((showroom) => {
-        if (!root || !showroom) return;
+      loadBuyerHeaderShowroom().then((result) => {
+        const showroom = nextHeaderShowroom(view.showroom, result);
+        if (!root || showroom === view.showroom) return;
         view.showroom = showroom;
         rerender();
       });
