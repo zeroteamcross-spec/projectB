@@ -22,7 +22,7 @@ test("every recommended badge reads the Master Harga label", async () => {
   const places = [
     ["../public/assets/js/modules/admin/components/adminMasterPricingCard.js", /recommendedLabel\(plan, "Rekomendasi"\)/],
     ["../public/assets/js/modules/seller/pages/billingPage.js", /recommendedLabel\(plan, "Rekomendasi"\)/],
-    ["../public/assets/js/modules/public/pages/carlynkLanding/markup.js", /teks\(recommendedLabel\(plan, "Paling diminati"\)\)/],
+    ["../public/assets/js/modules/public/pages/carlynkLanding/pricingCard.js", /teks\(recommendedLabel\(plan, "Paling diminati"\)\)/],
   ];
   for (const [path, pattern] of places) {
     assert.match(await read(path), pattern, path);

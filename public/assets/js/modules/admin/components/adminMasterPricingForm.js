@@ -14,7 +14,7 @@ import {
   MAX_PLAN_DESCRIPTION_LENGTH,
   MAX_PLAN_DISPLAY_ORDER,
 } from "../services/adminMasterService.js";
-import { AdminMasterPricingCard } from "./adminMasterPricingCard.js";
+import { AdminMasterPricingPreview } from "./adminMasterPricingPreview.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { MAX_MARKETING_LIMIT, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import {
@@ -255,11 +255,13 @@ export function AdminMasterPricingForm({
   aside.className = "grid min-w-0 content-start gap-2 lg:sticky lg:top-0";
   aside.append(
     textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-gray-500", "Pratinjau kartu"),
+    textNode("p", "text-[11px] leading-5 text-gray-500", "Sama dengan kartu di halaman harga carlynk.id."),
     previewHolder,
   );
 
   const layout = document.createElement("div");
-  layout.className = "grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start";
+  // Kolom pratinjau selebar kartu asli di HP, supaya baris harganya sama.
+  layout.className = "grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start";
   layout.append(column, aside);
   form.append(layout);
 
@@ -269,7 +271,7 @@ export function AdminMasterPricingForm({
     antre = 0;
     const paket = bacaPaket();
     const badgeChanged = durations.refresh(paket);
-    previewHolder.replaceChildren(AdminMasterPricingCard({ plan: badgeChanged ? bacaPaket() : paket, id: "admstpr_form_preview_card" }));
+    previewHolder.replaceChildren(AdminMasterPricingPreview({ plan: badgeChanged ? bacaPaket() : paket, id: "admstpr_form_preview_card" }));
   };
   const jadwalkanPratinjau = () => {
     if (!antre) {

@@ -15,18 +15,11 @@
  */
 
 import { pasangGayaPratinjau } from "../carlynkProduk/previewStyles.js";
+import { gayaKartuHarga, pasangFontLanding } from "./pricingCard.js";
 
 export const KELAS_AKTIF = "carlynk-landing-active";
 
 const ID_GAYA = "carlynk_landing_style";
-const ID_FONT = "carlynk_landing_font";
-const ID_PRAKONEKSI = "carlynk_landing_font_preconnect";
-
-// Plus Jakarta Sans, sesuai metadata font di PDF desain. Hanya empat berat
-// yang benar-benar dipakai: 400 badan, 500 label, 700 judul kartu, 800 judul
-// bagian.
-const URL_FONT = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap";
-const HOST_FONT = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
 
 // Motif bintang samar di latar "Kenapa Harus Carlynk.id?" (satu ubin 74 px).
 const POLA_BINTANG = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="74" height="74" viewBox="0 0 74 74"><g fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="1.2"><rect x="24" y="24" width="26" height="26"/><rect x="24" y="24" width="26" height="26" transform="rotate(45 37 37)"/><circle cx="37" cy="37" r="7"/></g></svg>')}")`;
@@ -523,29 +516,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-harga__kepala h2{margin:10px 0;color:#fff}
 #carlynk_landing_root .ck-harga__kepala span{font-size:14px;line-height:1.7;color:#d7f0f1}
 #carlynk_landing_root .ck-harga__kisi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px;align-items:stretch}
-#carlynk_landing_root .ck-harga__kartu{position:relative;display:flex;flex-direction:column;gap:7px;min-width:0;padding:26px;border:1px solid #93babb;border-radius:24px;background:#f8fcfb;color:#123f43;box-shadow:0 18px 36px rgba(0,27,31,.16)}
-#carlynk_landing_root .ck-harga__kartu--utama{border:3px solid #dbbb81;padding:24px;box-shadow:0 20px 42px rgba(0,25,28,.28)}
-#carlynk_landing_root .ck-harga__rekomendasi{align-self:flex-start;padding:5px 10px;border-radius:99px;background:#c1a372;color:#092d32;font-size:11px;font-weight:800}
-#carlynk_landing_root .ck-harga__tanda{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#carlynk_landing_root .ck-harga__badge{padding:5px 10px;border-radius:99px;background:#d6ecea;color:#0a4d52;font-size:11px;font-weight:800}
-#carlynk_landing_root .ck-harga__keterangan{font-size:13px;line-height:1.5;color:#3f5a5b}
-#carlynk_landing_root .ck-harga__badge-durasi{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:99px;background:#fbe9d6;color:#8a4210;font-size:10px;font-weight:800;vertical-align:1px}
-#carlynk_landing_root .ck-harga__kartu h3{margin-top:4px;font-size:20px;color:#003f46}
-#carlynk_landing_root .ck-harga__nominal{font-size:clamp(24px,2.4vw,32px);font-weight:800;color:#006069;overflow-wrap:anywhere}
-#carlynk_landing_root .ck-harga__periode{font-size:12px;font-weight:700;color:#5b6d6d}
-#carlynk_landing_root .ck-harga__asli{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#5b6d6d}
-#carlynk_landing_root .ck-harga__asli s{text-decoration-thickness:1.5px}
-#carlynk_landing_root .ck-harga__hemat{padding:3px 9px;border-radius:99px;background:#e2f1ec;color:#076457;font-size:11px;font-weight:800}
-#carlynk_landing_root .ck-harga__promo{font-size:12px;font-weight:700;line-height:1.5;color:#076457}
-#carlynk_landing_root .ck-harga__durasi{margin-top:4px;padding:8px 11px;border-radius:12px;background:#e8f3f1;font-size:12px;font-weight:600;line-height:1.6;color:#174f53}
-#carlynk_landing_root .ck-harga__durasi strong{font-weight:800;color:#003f46}
-#carlynk_landing_root .ck-harga__sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-#carlynk_landing_root .ck-harga__kartu ul{display:grid;gap:10px;margin:14px 0 24px;padding:0;list-style:none;font-size:13px;line-height:1.5}
-#carlynk_landing_root .ck-harga__kartu li{display:flex;gap:9px;align-items:flex-start}
-#carlynk_landing_root .ck-harga__kartu li::before{content:"✓";font-weight:800;color:#087466}
-#carlynk_landing_root .ck-harga__kosong{margin:15px 0 25px;font-size:13px;color:#5b6d6d}
-#carlynk_landing_root .ck-harga__pilih{display:flex;align-items:center;justify-content:center;min-height:46px;margin-top:auto;padding:9px 16px;border-radius:12px;background:#00545d;color:#fff!important;font-size:13px;font-weight:800;text-align:center;transition:background .2s ease,transform .2s ease}
-#carlynk_landing_root .ck-harga__pilih:hover{background:#00747a;transform:translateY(-2px)}
+${gayaKartuHarga("#carlynk_landing_root")}
 #carlynk_landing_root .ck-harga__belum{grid-column:1/-1;text-align:center;padding:26px;border:1px solid #93babb;border-radius:20px;background:#f8fcfb;color:#123f43}
 
 /* --- Penutup ---------------------------------------------------------- */
@@ -737,30 +708,7 @@ export function pasangGaya() {
   // Layar contoh di "Menu & Fitur" memakai gaya pratinjau halaman Produk.
   pasangGayaPratinjau();
 
-  // Berkas woff2 duduk di host kedua yang baru diketahui setelah CSS-nya
-  // selesai diunduh. Prakoneksi menjalankan DNS dan TLS-nya lebih awal.
-  if (!document.getElementById(ID_PRAKONEKSI)) {
-    HOST_FONT.forEach((host, i) => {
-      const tautan = document.createElement("link");
-      if (i === 0) {
-        tautan.id = ID_PRAKONEKSI;
-      }
-      tautan.rel = "preconnect";
-      tautan.href = host;
-      tautan.crossOrigin = "anonymous";
-      document.head.append(tautan);
-    });
-  }
-
-  // Font dimuat di sini, bukan di index.html, supaya rute lain tidak ikut
-  // menunggu permintaan ke Google Fonts saat aplikasi boot.
-  if (!document.getElementById(ID_FONT)) {
-    const font = document.createElement("link");
-    font.id = ID_FONT;
-    font.rel = "stylesheet";
-    font.href = URL_FONT;
-    document.head.append(font);
-  }
+  pasangFontLanding();
 
   document.documentElement.classList.add(KELAS_AKTIF);
   document.body.classList.add(KELAS_AKTIF);
