@@ -147,7 +147,7 @@ function actionContent(root, context, config, state, options = {}) {
 
   const button = authSecondaryButton({
     id: `google_login_${config.slug}_button`,
-    label: state.submitting ? "Membuka Google..." : "Masuk dengan Google",
+    label: state.submitting ? "Membuka Google..." : "Login Google",
     leading: googleGlyph(),
     onClick: () => beginGoogleLogin(root, context, config, state, options),
   });

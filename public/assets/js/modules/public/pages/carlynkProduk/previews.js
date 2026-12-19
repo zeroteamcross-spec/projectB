@@ -385,7 +385,7 @@ function loginGoogle() {
   return ponsel(`
     <div style="display:grid;gap:12px;align-content:center;min-height:100%;padding:18px 16px 40px;background:#fff">
       <div style="display:grid;justify-items:center;gap:8px">${logoShowroom(54)}<b style="font-size:13px">${teks(SHOWROOM)}</b></div>
-      <div class="pv-google">${ikonGoogle()}Masuk dengan Google</div>
+      <div class="pv-google">${ikonGoogle()}Login Google</div>
       <div class="pv-kecil" style="text-align:center">Satu ketukan, tanpa membuat password baru.</div>
       <div class="pv-kartu" style="display:grid;gap:5px">
         <div class="pv-baris" style="font-size:9.5px">${ikon("hati")}Simpan mobil favorit</div>

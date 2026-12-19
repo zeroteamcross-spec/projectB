@@ -362,13 +362,13 @@ export const KONTEN_PRODUK = Object.freeze({
         },
         {
           id: "login-google",
-          label: "Masuk dengan Google",
+          label: "Login Google",
           ikon: "kunci",
           ringkas: "Masuk cukup dengan Google",
           satuKalimat: "Pembeli tidak perlu membuat password baru.",
           judul: "Daftar dan masuk *cukup sekali ketuk*",
           deskripsi:
-            "Makin mudah pembeli masuk, makin besar kemungkinan mereka booking. Dengan tombol Masuk dengan Google, akun pembeli dibuat sendiri tanpa formulir panjang.",
+            "Makin mudah pembeli masuk, makin besar kemungkinan mereka booking. Dengan tombol Login Google, akun pembeli dibuat sendiri tanpa formulir panjang.",
           poin: [
             "Akun pembeli **dibuat otomatis** saat pertama kali masuk dengan Google.",
             "Tetap tersedia **daftar biasa** dengan nama, nomor WhatsApp, dan email.",

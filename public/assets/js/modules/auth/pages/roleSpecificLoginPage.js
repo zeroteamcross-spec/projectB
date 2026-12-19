@@ -23,7 +23,7 @@ export function RoleSpecificLoginPage({ roleSlug } = {}) {
   const config = roleSpecificLoginService.configForSlug(roleSlug);
   const state = {
     isSubmitting: false,
-    // Sedang membuka halaman Google (tombol "Masuk dengan Google").
+    // Sedang membuka halaman Google (tombol "Login Google").
     googleBusy: false,
     error: "",
     fieldErrors: {},
@@ -317,7 +317,7 @@ function loginForm({ config, isSubmitting, error, notice = "", fieldErrors = {},
   if (google) {
     const googleButton = authSecondaryButton({
       id: `role_login_${config.slug}_google_button`,
-      label: google.busy ? "Membuka Google..." : "Masuk dengan Google",
+      label: google.busy ? "Membuka Google..." : "Login Google",
       leading: googleGlyph(),
       onClick: google.onClick,
     });
@@ -497,9 +497,9 @@ async function submitRoleLogin(payload, context, config, state, root) {
       render(root, context, config, state);
 
       const useGoogle = await confirmDialog({
-        title: "Masuk dengan Google",
+        title: "Login Google",
         message: "Akun ini sudah terhubung ke Google, jadi tidak bisa lagi masuk dengan password. Silakan lanjutkan dengan Google.",
-        confirmLabel: "Masuk dengan Google",
+        confirmLabel: "Login Google",
         cancelLabel: "Batal",
         tone: "info",
         key: "role-login-google-required",
