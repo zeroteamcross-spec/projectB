@@ -5,6 +5,10 @@ import { isIncompleteSellerSession } from "../../../utils/sellerRegistration.js"
 
 const DEFAULT_SNAPSHOT_TTL_MS = 45000;
 const DEFAULT_POLL_INTERVAL_MS = 45000;
+// Notifikasi yang baru tiba kurang dari ini dipakai saja, juga oleh permintaan
+// "harus baru". Saat aplikasi dibuka, pemeriksaan berkala dan bootstrap
+// app.js sama-sama memintanya berurutan (A2 audit kecepatan 2026-12-18).
+export const JUST_SYNCED_MS = 2000;
 
 let snapshotInFlight = null;
 let snapshotAuthKey = "";
@@ -46,7 +50,12 @@ export const notificationService = {
       && lastSyncedAt > 0
       && Date.now() - lastSyncedAt < ttlMs;
 
-    if (!force && isFresh) {
+    const justSynced = Boolean(state.isHydrated)
+      && snapshotAuthKey === nextAuthKey
+      && lastSyncedAt > 0
+      && Date.now() - lastSyncedAt < JUST_SYNCED_MS;
+
+    if ((!force && isFresh) || justSynced) {
       return notificationState.snapshot();
     }
 
