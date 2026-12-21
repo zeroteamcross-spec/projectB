@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/utils/formatCurrency.js"],
+  "sourcesContent": ["export function formatCurrency(value, currency = \"IDR\") {\r\n  return new Intl.NumberFormat(\"id-ID\", {\r\n    style: \"currency\",\r\n    currency,\r\n    maximumFractionDigits: 0,\r\n  }).format(Number(value ?? 0));\r\n}\r\n"],
+  "mappings": "AAAO,SAASA,EAAeC,EAAOC,EAAW,MAAO,CACtD,OAAO,IAAI,KAAK,aAAa,QAAS,CACpC,MAAO,WACP,SAAAA,EACA,sBAAuB,CACzB,CAAC,EAAE,OAAO,OAAOD,GAAS,CAAC,CAAC,CAC9B",
+  "names": ["formatCurrency", "value", "currency"]
+}

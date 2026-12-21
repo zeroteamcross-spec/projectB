@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/core/lifecycle.js"],
+  "sourcesContent": ["export function createPageLifecycle(definition) {\r\n  const cleanup = new Set();\r\n\r\n  return {\r\n    bootstrap: definition.bootstrap ?? (() => {}),\r\n    mount: definition.mount,\r\n    hydrate: definition.hydrate ?? (() => {}),\r\n    bindEvents(context) {\r\n      const disposers = definition.bindEvents?.(context) ?? [];\r\n      const list = Array.isArray(disposers) ? disposers : [disposers];\r\n      list.filter(Boolean).forEach((dispose) => cleanup.add(dispose));\r\n    },\r\n    unmount: definition.unmount ?? (() => {}),\r\n    dispose(context) {\r\n      cleanup.forEach((dispose) => dispose());\r\n      cleanup.clear();\r\n      definition.dispose?.(context);\r\n    },\r\n  };\r\n}\r\n"],
+  "mappings": "AAAO,SAASA,EAAoBC,EAAY,CAC9C,IAAMC,EAAU,IAAI,IAEpB,MAAO,CACL,UAAWD,EAAW,YAAc,IAAM,CAAC,GAC3C,MAAOA,EAAW,MAClB,QAASA,EAAW,UAAY,IAAM,CAAC,GACvC,WAAWE,EAAS,CAClB,IAAMC,EAAYH,EAAW,aAAaE,CAAO,GAAK,CAAC,GAC1C,MAAM,QAAQC,CAAS,EAAIA,EAAY,CAACA,CAAS,GACzD,OAAO,OAAO,EAAE,QAASC,GAAYH,EAAQ,IAAIG,CAAO,CAAC,CAChE,EACA,QAASJ,EAAW,UAAY,IAAM,CAAC,GACvC,QAAQE,EAAS,CACfD,EAAQ,QAASG,GAAYA,EAAQ,CAAC,EACtCH,EAAQ,MAAM,EACdD,EAAW,UAAUE,CAAO,CAC9B,CACF,CACF",
+  "names": ["createPageLifecycle", "definition", "cleanup", "context", "disposers", "dispose"]
+}

@@ -1,0 +1,1 @@
+function i(e){return e?typeof e.registration_complete=="boolean"?e.registration_complete:!!e.is_approved:!1}function r({isAuthenticated:e=!1,role:t="public",user:n=null}={}){return!!e&&t==="seller"&&!i(n)}function o(e){return e?!["pending_verification","paid"].includes(e.subscription_payment_status):!1}export{i as a,r as b,o as c};

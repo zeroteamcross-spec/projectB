@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/modules/buyer/components/buyerCapsuleNavItems.js"],
+  "sourcesContent": ["/**\r\n * Menu bawah buyer versi mobile (desain \"UI Buyer Carlynk\"). Pesan tidak\r\n * punya halaman sendiri: tombolnya membuka WhatsApp showroom buyer.\r\n * Berkas sendiri tanpa impor lain, supaya contoh tampilan di halaman Produk\r\n * dan Beranda bisa memakai daftar yang sama.\r\n */\r\nexport const BUYER_MOBILE_CAPSULE_ITEMS = [\r\n  { id: \"home\", label: \"Home\", icon: \"home\", path: \"/buyer\" },\r\n  { id: \"catalog\", label: \"Katalog\", icon: \"carFront\", path: \"/\" },\r\n  { id: \"favorites\", label: \"Favorit\", icon: \"heart\", path: \"/buyer/favorites\" },\r\n  { id: \"history\", label: \"Riwayat\", icon: \"listCard\", path: \"/buyer/portfolio\" },\r\n  { id: \"message\", label: \"Pesan\", icon: \"whatsapp\", action: \"whatsapp\" },\r\n];\r\n"],
+  "mappings": "AAMO,IAAMA,EAA6B,CACxC,CAAE,GAAI,OAAQ,MAAO,OAAQ,KAAM,OAAQ,KAAM,QAAS,EAC1D,CAAE,GAAI,UAAW,MAAO,UAAW,KAAM,WAAY,KAAM,GAAI,EAC/D,CAAE,GAAI,YAAa,MAAO,UAAW,KAAM,QAAS,KAAM,kBAAmB,EAC7E,CAAE,GAAI,UAAW,MAAO,UAAW,KAAM,WAAY,KAAM,kBAAmB,EAC9E,CAAE,GAAI,UAAW,MAAO,QAAS,KAAM,WAAY,OAAQ,UAAW,CACxE",
+  "names": ["BUYER_MOBILE_CAPSULE_ITEMS"]
+}

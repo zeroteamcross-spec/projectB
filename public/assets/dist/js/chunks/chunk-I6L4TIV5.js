@@ -1,0 +1,1 @@
+var a={brand:{logoMark:"",logoWordmark:""},placeholders:{carCard:"",showroom:""},illustrations:{emptyState:""}};function i(s,e=""){let t=String(s??"").trim();return/^(https?:|data:|blob:)/.test(t)||t.startsWith("/")?t:t.split(".").reduce((o,r)=>o&&r in o?o[r]:e,a)}export{i as a};

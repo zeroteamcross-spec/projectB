@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/config/authUxConfig.js"],
+  "sourcesContent": ["export const authUxConfig = Object.freeze({\r\n  googleLoginDefaultEnabled: true,\r\n  showLegacyLoginLinks: false,\r\n});\r\n\r\nexport function googleLoginPathForRole(role = \"buyer\") {\r\n  const slugByRole = {\r\n    buyer: \"buyer\",\r\n    seller: \"seller\",\r\n    admin: \"admin\",\r\n    affiliate_admin: \"affiliate\",\r\n    affiliate: \"affiliate\",\r\n    public: \"buyer\",\r\n  };\r\n\r\n  return `/google-login/${slugByRole[role] ?? \"buyer\"}`;\r\n}\r\n\r\nexport function defaultLoginPath(role = \"buyer\") {\r\n  return authUxConfig.googleLoginDefaultEnabled ? googleLoginPathForRole(role) : \"/auth\";\r\n}\r\n\r\nexport function defaultLoginHash(role = null) {\r\n  if (authUxConfig.googleLoginDefaultEnabled && role === null) {\r\n    return \"/google-login\";\r\n  }\r\n\r\n  return defaultLoginPath(role ?? \"buyer\");\r\n}\r\n"],
+  "mappings": "AAAO,IAAMA,EAAe,OAAO,OAAO,CACxC,0BAA2B,GAC3B,qBAAsB,EACxB,CAAC,EAEM,SAASC,EAAuBC,EAAO,QAAS,CAUrD,MAAO,iBATY,CACjB,MAAO,QACP,OAAQ,SACR,MAAO,QACP,gBAAiB,YACjB,UAAW,YACX,OAAQ,OACV,EAEmCA,CAAI,GAAK,OAAO,EACrD,CAEO,SAASC,EAAiBD,EAAO,QAAS,CAC/C,OAAOF,EAAa,0BAA4BC,EAAuBC,CAAI,EAAI,OACjF",
+  "names": ["authUxConfig", "googleLoginPathForRole", "role", "defaultLoginPath"]
+}

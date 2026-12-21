@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/modules/auth/services/buyerLoginCredentials.js"],
+  "sourcesContent": ["export function buyerLoginCredentials(identifier, password) {\r\n  const value = String(identifier ?? \"\").trim();\r\n  return value.includes(\"@\")\r\n    ? { email: value, password }\r\n    : { buyer_username: value.toLowerCase(), password };\r\n}\r\n"],
+  "mappings": "AAAO,SAASA,EAAsBC,EAAYC,EAAU,CAC1D,IAAMC,EAAQ,OAAOF,GAAc,EAAE,EAAE,KAAK,EAC5C,OAAOE,EAAM,SAAS,GAAG,EACrB,CAAE,MAAOA,EAAO,SAAAD,CAAS,EACzB,CAAE,eAAgBC,EAAM,YAAY,EAAG,SAAAD,CAAS,CACtD",
+  "names": ["buyerLoginCredentials", "identifier", "password", "value"]
+}

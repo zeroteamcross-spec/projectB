@@ -1,0 +1,1 @@
+var o=Object.freeze({googleLoginDefaultEnabled:!0,showLegacyLoginLinks:!1});function l(e="buyer"){return`/google-login/${{buyer:"buyer",seller:"seller",admin:"admin",affiliate_admin:"affiliate",affiliate:"affiliate",public:"buyer"}[e]??"buyer"}`}function t(e="buyer"){return o.googleLoginDefaultEnabled?l(e):"/auth"}export{l as a,t as b};

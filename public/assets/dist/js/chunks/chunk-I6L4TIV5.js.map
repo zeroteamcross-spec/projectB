@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/theme/assetRegistry.js"],
+  "sourcesContent": ["export const assetRegistry = {\r\n  brand: {\r\n    logoMark: \"\",\r\n    logoWordmark: \"\",\r\n  },\r\n  placeholders: {\r\n    carCard: \"\",\r\n    showroom: \"\",\r\n  },\r\n  illustrations: {\r\n    emptyState: \"\",\r\n  },\r\n};\r\n\r\nexport function getAsset(path, fallback = \"\") {\r\n  const value = String(path ?? \"\").trim();\r\n  if (/^(https?:|data:|blob:)/.test(value) || value.startsWith(\"/\")) {\r\n    return value;\r\n  }\r\n\r\n  return value\r\n    .split(\".\")\r\n    .reduce((carry, key) => (carry && key in carry ? carry[key] : fallback), assetRegistry);\r\n}\r\n"],
+  "mappings": "AAAO,IAAMA,EAAgB,CAC3B,MAAO,CACL,SAAU,GACV,aAAc,EAChB,EACA,aAAc,CACZ,QAAS,GACT,SAAU,EACZ,EACA,cAAe,CACb,WAAY,EACd,CACF,EAEO,SAASC,EAASC,EAAMC,EAAW,GAAI,CAC5C,IAAMC,EAAQ,OAAOF,GAAQ,EAAE,EAAE,KAAK,EACtC,MAAI,yBAAyB,KAAKE,CAAK,GAAKA,EAAM,WAAW,GAAG,EACvDA,EAGFA,EACJ,MAAM,GAAG,EACT,OAAO,CAACC,EAAOC,IAASD,GAASC,KAAOD,EAAQA,EAAMC,CAAG,EAAIH,EAAWH,CAAa,CAC1F",
+  "names": ["assetRegistry", "getAsset", "path", "fallback", "value", "carry", "key"]
+}

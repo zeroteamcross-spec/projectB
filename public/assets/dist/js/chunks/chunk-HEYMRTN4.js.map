@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/ui/composites/card.js"],
+  "sourcesContent": ["import { cx, tw } from \"../theme/tailwindClasses.js\";\r\nimport { applyDesignHook } from \"../../theme/designStudioHooks.js\";\r\n\r\nexport function Card(children = [], options = {}) {\r\n  const node = document.createElement(\"article\");\r\n  node.className = cx(\r\n    options.variant === \"raised\" ? tw.surface.raisedCard : tw.surface.card,\r\n    options.className ?? \"\"\r\n  );\r\n  applyDesignHook(node, options.designHook ?? null);\r\n  node.append(...(Array.isArray(children) ? children : [children]));\r\n  return node;\r\n}\r\n"],
+  "mappings": "uFAGO,SAASA,EAAKC,EAAW,CAAC,EAAGC,EAAU,CAAC,EAAG,CAChD,IAAMC,EAAO,SAAS,cAAc,SAAS,EAC7C,OAAAA,EAAK,UAAYC,EACfF,EAAQ,UAAY,SAAWG,EAAG,QAAQ,WAAaA,EAAG,QAAQ,KAClEH,EAAQ,WAAa,EACvB,EACAI,EAAgBH,EAAMD,EAAQ,YAAc,IAAI,EAChDC,EAAK,OAAO,GAAI,MAAM,QAAQF,CAAQ,EAAIA,EAAW,CAACA,CAAQ,CAAE,EACzDE,CACT",
+  "names": ["Card", "children", "options", "node", "cx", "tw", "applyDesignHook"]
+}

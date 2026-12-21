@@ -1,0 +1,1 @@
+function c(t){let s=new Set;return{bootstrap:t.bootstrap??(()=>{}),mount:t.mount,hydrate:t.hydrate??(()=>{}),bindEvents(e){let r=t.bindEvents?.(e)??[];(Array.isArray(r)?r:[r]).filter(Boolean).forEach(o=>s.add(o))},unmount:t.unmount??(()=>{}),dispose(e){s.forEach(r=>r()),s.clear(),t.dispose?.(e)}}}export{c as a};
