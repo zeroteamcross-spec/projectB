@@ -906,7 +906,15 @@ function publicCatalogSliderNode(root, sliders, context, { isAffiliateRoute, isS
 }
 
 function publicCatalogRenderSignature(context, flags = {}) {
-  const state = appStore.getState();
+  // Hanya dibaca untuk JSON.stringify di bawah: tidak perlu salinan penuh
+  // seluruh data aplikasi (getState()) setiap kali halaman digambar.
+  const state = {
+    modules: appStore.get("modules", {}),
+    auth: appStore.get("auth", {}),
+    working: appStore.get("working", {}),
+    snapshot: appStore.get("snapshot", {}),
+    runtime: appStore.get("runtime", {}),
+  };
   const catalog = state.modules?.public?.catalog ?? {};
   const publicContext = state.modules?.public?.context ?? {};
   const authUser = state.auth?.user ?? null;

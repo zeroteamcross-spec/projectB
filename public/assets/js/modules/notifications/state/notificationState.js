@@ -261,9 +261,11 @@ export const notificationState = {
   },
 
   subscribe(listener) {
+    // includeScoped: data notifikasi hanya dikirim ke pendengar yang
+    // memintanya (lihat SCOPED_PATHS di state/stateEngine.js).
     return appStore.subscribe((state, action) => {
       listener(state.modules?.notifications ?? freshInitialState(), action);
-    });
+    }, { includeScoped: true });
   },
 };
 
