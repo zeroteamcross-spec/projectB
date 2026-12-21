@@ -104,6 +104,22 @@ async function loadCarPreview(carId, {
   };
 }
 
+/**
+ * Mobil milik seller untuk halaman Foto dan Inspeksi, termasuk yang sudah
+ * dikeluarkan dari listing: detail seller dijawab 404 untuk mobil yang
+ * diarsipkan, jadi mobil itu dicari di daftar arsip seperti di Pratinjau.
+ */
+export async function loadSellerCar(carId, { signal, cars = carsResource } = {}) {
+  try {
+    return await cars.sellerDetail(carId, { signal });
+  } catch (error) {
+    if (Number(error?.status ?? 0) !== 404) {
+      throw error;
+    }
+    return findArchivedSellerCar(carId, signal, cars);
+  }
+}
+
 async function findArchivedSellerCar(carId, signal, cars) {
   const limit = 100;
   for (let page = 1; ; page += 1) {

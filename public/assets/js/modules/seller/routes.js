@@ -23,7 +23,7 @@ import { SellerCustomersPage } from "./pages/customersPage.js";
 import { sellerCustomerService } from "./services/sellerCustomerService.js";
 import { SellerTransactionDetailPage } from "./pages/transactionDetailPage.js";
 import { SellerTransactionsPage, loadAllSellerTransactions } from "./pages/transactionsPage.js";
-import { loadSellerCarPreview } from "../public/services/carPreviewService.js";
+import { loadSellerCar, loadSellerCarPreview } from "../public/services/carPreviewService.js";
 
 /**
  * preload.snapshot: data awal seller yang dibaca halaman rute itu (lewat
@@ -334,7 +334,7 @@ export const sellerRoutes = [
       working: [
         {
           key: "car",
-          loader: ({ params, signal }) => carsResource.sellerDetail(params.id, { signal }).catch(() => null),
+          loader: ({ params, signal }) => loadSellerCar(params.id, { signal }).catch(() => null),
         },
         {
           key: "images",
@@ -355,7 +355,7 @@ export const sellerRoutes = [
       working: [
         {
           key: "car",
-          loader: ({ params, signal }) => carsResource.sellerDetail(params.id, { signal }).catch(() => null),
+          loader: ({ params, signal }) => loadSellerCar(params.id, { signal }).catch(() => null),
         },
         {
           key: "templates",
