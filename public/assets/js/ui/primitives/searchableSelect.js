@@ -120,13 +120,7 @@ export function SearchableSelect({
   }
 
   function saring(kataKunci) {
-    const kunci = String(kataKunci ?? "").trim().toLowerCase();
-
-    if (!kunci) {
-      return dapatDipilih;
-    }
-
-    return dapatDipilih.filter((option) => String(option.label).toLowerCase().includes(kunci));
+    return saringPilihan(dapatDipilih, kataKunci);
   }
 
   function pilih(option) {
@@ -228,6 +222,35 @@ export function SearchableSelect({
   gambarPanel("");
 
   return wrap;
+}
+
+/**
+ * Pilihan yang labelnya memuat kata kunci, yang paling cocok di atas:
+ * 1. cocok di nama (sebelum koma), bukan hanya di keterangan seperti provinsi;
+ * 2. cocok di awal kata;
+ * 3. makin depan letaknya makin atas; sisanya tetap urutan semula.
+ * Contoh "Jakarta": kelima Kota Administrasi Jakarta dulu, baru Kepulauan
+ * Seribu yang hanya cocok di provinsinya (DKI Jakarta).
+ */
+export function saringPilihan(options, kataKunci) {
+  const kunci = String(kataKunci ?? "").trim().toLowerCase();
+
+  if (!kunci) {
+    return options;
+  }
+
+  return options
+    .map((option, urutan) => {
+      const teks = String(option.label).toLowerCase();
+      const koma = teks.indexOf(", ");
+      const diNama = (koma >= 0 ? teks.slice(0, koma) : teks).indexOf(kunci);
+      const posisi = diNama >= 0 ? diNama : teks.indexOf(kunci);
+      const awalKata = posisi === 0 || /[\s,.(/-]/.test(teks[posisi - 1] ?? "");
+      return { option, urutan, posisi, nilai: [diNama >= 0 ? 0 : 1, awalKata ? 0 : 1, posisi] };
+    })
+    .filter((hasil) => hasil.posisi >= 0)
+    .sort((a, b) => a.nilai[0] - b.nilai[0] || a.nilai[1] - b.nilai[1] || a.nilai[2] - b.nilai[2] || a.urutan - b.urutan)
+    .map((hasil) => hasil.option);
 }
 
 function itemClass(disorot, dipilih) {
