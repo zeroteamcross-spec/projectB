@@ -1,6 +1,7 @@
 import { resolveCrossDomainTarget } from "./domainRouteGuard.js";
 import { buyerPreviewAllowsPath, showBuyerPreviewNotice } from "./buyerPreviewFrame.js";
 import { routePageLoader } from "./lazyPage.js";
+import { apiClient } from "./apiClient.js";
 
 const PAGE_RELOAD_KEY = "projectB:page-code-reload";
 const PAGE_RELOAD_WINDOW_MS = 60 * 1000;
@@ -205,6 +206,9 @@ export class Router {
     // data halaman ini diunduh, halaman ini tidak dipasang (lihat di bawah).
     this.navigationSeq = (this.navigationSeq ?? 0) + 1;
     const navigation = this.navigationSeq;
+    // Permintaan data yang sama persis selama halaman ini dibuka memakai satu
+    // jawaban (A2 audit kecepatan 2026-12-18, lihat apiClient).
+    apiClient.beginNavigation();
     const location = this.location();
     let match = this.match(location.path);
 

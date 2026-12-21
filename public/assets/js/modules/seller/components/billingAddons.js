@@ -55,7 +55,7 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
 
   return {
     element: (showroom, destinationMaster) => render(showroom, destinationMaster),
-    reload: () => load(),
+    reload: () => load({ fresh: true }),
     /** Data GET /showrooms/me/addons terakhir (null sebelum dimuat), untuk peringatan ganti paket. */
     overview: () => (state.loaded ? state.overview : null),
     dispose() {
@@ -64,11 +64,11 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
     },
   };
 
-  async function load() {
+  async function load(options = {}) {
     state.loading = true;
     state.error = "";
     try {
-      state.overview = await showroomsResource.addons();
+      state.overview = await showroomsResource.addons(options);
     } catch (error) {
       state.error = apiErrorMessage(error, "Add-on belum bisa dimuat.");
     } finally {
@@ -518,7 +518,8 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
         return panelRecord();
       },
       reload: async () => {
-        const overview = await showroomsResource.addons();
+        // Status pembayaran add-on: selalu jawaban baru dari server.
+        const overview = await showroomsResource.addons({ fresh: true });
         if (overview) {
           state.overview = overview;
         }

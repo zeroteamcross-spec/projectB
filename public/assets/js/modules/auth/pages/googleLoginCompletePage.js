@@ -24,7 +24,7 @@ export function GoogleLoginCompletePage() {
     if (pollInterval) return;
     pollInterval = setInterval(async () => {
       try {
-        const response = await apiClient.get("/auth/autologin");
+        const response = await apiClient.get("/auth/autologin", { fresh: true });
         const user = response.data?.user;
         if (user) {
           authStore.setContext({
@@ -343,7 +343,7 @@ function pendingApprovalPanel(context, state, root, startPolling) {
       state.submitting = true;
       render(root, context, state, startPolling);
       try {
-        const response = await apiClient.get("/auth/autologin");
+        const response = await apiClient.get("/auth/autologin", { fresh: true });
         const updatedUser = response.data?.user;
         if (updatedUser) {
           authStore.setContext({

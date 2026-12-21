@@ -29,6 +29,7 @@ import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureBillingPageStyle } from "../components/billingPageStyle.js";
+import { loadOnce } from "../../../utils/loadOnce.js";
 
 /**
  * Dibaca persis sama seperti render() menghitung `showroom` -- diekstrak
@@ -72,6 +73,8 @@ export function SellerBillingPage() {
     planCardHeight: null,
     // Bagian Add-on (components/billingAddons.js), dibuat saat halaman dipasang.
     addons: null,
+    // Data halaman yang sedang dimuat (kunci -> penanda), lihat loadOnce().
+    loading: new Map(),
   };
 
   const rerender = () => render(root, currentContext, state, actions);
@@ -96,6 +99,8 @@ export function SellerBillingPage() {
     },
     handlePaymentSuccess(showroom) {
       // Riwayat dimuat ulang supaya pembayaran barusan langsung tercatat di sana.
+      // Yang masih dimuat (dimulai sebelum pembayaran) tidak dipakai lagi.
+      state.loading.delete("history");
       appStore.patchState("working.sellerBilling.history", {
         data: appStore.get("working.sellerBilling.history.data", null),
         hydratedAt: 0,
@@ -217,6 +222,7 @@ export function SellerBillingPage() {
     },
     /** Add-on baru aktif: batas paket dan riwayat pembayaran ikut berubah. */
     async handleAddonPurchased() {
+      state.loading.delete("history");
       appStore.patchState("working.sellerBilling.history", {
         data: appStore.get("working.sellerBilling.history.data", null),
         hydratedAt: 0,
@@ -227,7 +233,8 @@ export function SellerBillingPage() {
     async refreshShowroom() {
       try {
         const showroomId = currentShowroomId();
-        const showroom = showroomId ? await showroomsResource.mineById(showroomId) : await showroomsResource.mine();
+        const options = { fresh: true };
+        const showroom = showroomId ? await showroomsResource.mineById(showroomId, options) : await showroomsResource.mine(options);
         if (showroom) {
           actions.handleMidtransPaid(showroom);
         }
@@ -325,32 +332,32 @@ function render(root, context, state, actions) {
 
   root.replaceChildren(layout);
 
+  // Tiap data dimuat sekali. Sebelumnya setiap gambar ulang selagi data belum
+  // datang memintanya lagi, sehingga satu kali buka Langganan mengirim data
+  // showroom 11 kali dan riwayat 8 kali (A2 audit kecepatan 2026-12-18).
   if (!appStore.get("working.sellerBilling.showroom.hydratedAt", 0)) {
-    activeShowroom.resolveMine().then((data) => {
+    loadOnce(state, "showroom", () => activeShowroom.resolveMine(), (data) => {
       appStore.patchState("working.sellerBilling.showroom", { data, hydratedAt: Date.now() }, "seller-billing:initial-load");
-    }).catch(() => {});
+    });
   }
   if (!appStore.get("working.sellerBilling.destination.hydratedAt", 0)) {
-    adminMasterService.getSubscriptionDestinationMaster()
-      .catch(() => adminMasterService.normalizeSubscriptionDestinationMaster(null))
-      .then((master) => {
-        appStore.patchState("working.sellerBilling.destination", { data: master, hydratedAt: Date.now() }, "seller-billing:destination-loaded");
-      });
+    loadOnce(state, "destination", () => adminMasterService.getSubscriptionDestinationMaster()
+      .catch(() => adminMasterService.normalizeSubscriptionDestinationMaster(null)), (master) => {
+      appStore.patchState("working.sellerBilling.destination", { data: master, hydratedAt: Date.now() }, "seller-billing:destination-loaded");
+    });
   }
   if (!appStore.get("working.sellerBilling.pricing.hydratedAt", 0)) {
-    adminMasterService.getPricingMaster()
-      .catch(() => adminMasterService.normalizePricingMaster(null))
-      .then((master) => {
-        appStore.patchState("working.sellerBilling.pricing", { data: master, hydratedAt: Date.now() }, "seller-billing:pricing-loaded");
-      });
+    loadOnce(state, "pricing", () => adminMasterService.getPricingMaster()
+      .catch(() => adminMasterService.normalizePricingMaster(null)), (master) => {
+      appStore.patchState("working.sellerBilling.pricing", { data: master, hydratedAt: Date.now() }, "seller-billing:pricing-loaded");
+    });
   }
   if (!appStore.get("working.sellerBilling.history.hydratedAt", 0)) {
     const showroomId = showroom?.id ?? null;
-    (showroomId ? showroomsResource.subscriptionHistoryForOwned(showroomId) : showroomsResource.subscriptionHistory())
-      .catch(() => [])
-      .then((data) => {
-        appStore.patchState("working.sellerBilling.history", { data, hydratedAt: Date.now() }, "seller-billing:history-loaded");
-      });
+    loadOnce(state, "history", () => (showroomId ? showroomsResource.subscriptionHistoryForOwned(showroomId) : showroomsResource.subscriptionHistory())
+      .catch(() => []), (data) => {
+      appStore.patchState("working.sellerBilling.history", { data, hydratedAt: Date.now() }, "seller-billing:history-loaded");
+    });
   }
 }
 

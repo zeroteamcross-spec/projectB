@@ -706,7 +706,7 @@ async function refreshStatus(context, flags, {
 
   try {
     const transaction = current?.payment_method === "manual_transfer"
-      ? await buyerTransactionService.detail(context.params.id)
+      ? await buyerTransactionService.detail(context.params.id, { fresh: true })
       : await buyerTransactionService.syncPaymentStatus(context.params.id);
 
     if (!transaction) {

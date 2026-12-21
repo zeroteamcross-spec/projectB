@@ -1,4 +1,5 @@
 import { apiClient } from "./apiClient.js";
+import { fixedDataCache } from "./fixedDataCache.js";
 import { EventBus } from "./eventBus.js";
 import { Router } from "./router.js";
 import { ReleaseManager } from "./releaseManager.js";
@@ -30,6 +31,8 @@ import { bindDesignStudioPreviewRuntime } from "../theme/designStudioPreviewRunt
 import { bindDesignStudioStyleLoader } from "../theme/designStudioStyleLoader.js";
 import { bindUniqueControlIds } from "../utils/controlIds.js";
 import { routePageLoader } from "./lazyPage.js";
+
+const ADMIN_ROLES = new Set(["admin", "super_admin"]);
 
 /**
  * Manifest yang dimuat sesuai kebutuhan, bukan di awal.
@@ -130,6 +133,9 @@ export class ProjectBApp {
     this.toastRoot = toastRoot;
     this.modalRoot = modalRoot;
     this.bus = new EventBus();
+    // Akun admin selalu membaca data tetap langsung dari server, supaya
+    // perubahan yang baru disimpan langsung terlihat (lihat fixedDataCache).
+    fixedDataCache.setBypass(() => ADMIN_ROLES.has(authStore.role()));
     this.cache = new CacheManager({ namespace: "projectB:spa:v1" });
     this.releaseManager = new ReleaseManager();
     this.versionManager = new VersionManager({ client: apiClient, store: appStore, bus: this.bus });

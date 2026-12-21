@@ -832,7 +832,9 @@ export function SubscriptionMidtransPanel({
       return reload();
     }
     const showroomId = getShowroomId?.();
-    return showroomId ? showroomsResource.mineById(showroomId) : showroomsResource.mine();
+    // Selalu jawaban baru dari server, tidak memakai jawaban yang baru tiba
+    // untuk alamat yang sama (lihat apiClient, A2 audit kecepatan).
+    return showroomId ? showroomsResource.mineById(showroomId, { fresh: true }) : showroomsResource.mine({ fresh: true });
   }
 
   function stopPolling() {

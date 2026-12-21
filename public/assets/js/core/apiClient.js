@@ -1,4 +1,21 @@
 import { BUYER_PREVIEW_NOTICE, isBuyerPreviewFrame, showBuyerPreviewNotice } from "./buyerPreviewFrame.js";
+import { fixedDataCache } from "./fixedDataCache.js";
+
+/**
+ * Permintaan data ganda (A2 audit kecepatan 2026-12-18). Saat halaman dibuka,
+ * data awal, data halaman, dan bingkai aplikasi sering meminta alamat yang
+ * sama persis berdekatan (mis. data showroom 3 kali di dasbor seller).
+ * - GET yang sama persis selagi yang pertama belum selesai memakai satu
+ *   permintaan bersama.
+ * - Selama halaman sedang dibuka (NAVIGATION_WINDOW_MS sejak router mulai
+ *   membukanya), jawaban GET yang baru tiba (REUSE_RESPONSE_MS) dipakai lagi
+ *   untuk alamat yang sama.
+ * Setiap pemanggil mendapat salinan datanya sendiri. Permintaan selain GET
+ * tidak pernah dibagi dan menghapus jawaban yang disimpan, dan { fresh: true }
+ * selalu meminta jawaban baru (dipakai pemeriksaan status pembayaran).
+ */
+export const NAVIGATION_WINDOW_MS = 10000;
+export const REUSE_RESPONSE_MS = 2000;
 
 export class ApiError extends Error {
   constructor(message, response, status) {
@@ -47,10 +64,22 @@ export function isApiFetchFailure(error) {
 }
 
 export class ApiClient {
-  constructor({ baseUrl = "/api", defaultHeaders = {}, credentials = "same-origin" } = {}) {
+  constructor({ baseUrl = "/api", defaultHeaders = {}, credentials = "same-origin", fetchImpl = null, now = () => Date.now(), fixedCache = fixedDataCache } = {}) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.defaultHeaders = { ...defaultHeaders };
     this.credentials = credentials;
+    this.fetchImpl = fetchImpl;
+    this.now = now;
+    this.fixedCache = fixedCache;
+    this.inflight = new Map();
+    this.recent = new Map();
+    this.navigationEndsAt = 0;
+  }
+
+  /** Dipanggil router setiap kali mulai membuka halaman. */
+  beginNavigation(windowMs = NAVIGATION_WINDOW_MS) {
+    this.recent.clear();
+    this.navigationEndsAt = this.now() + windowMs;
   }
 
   get(path, options = {}) {
@@ -73,7 +102,7 @@ export class ApiClient {
     return this.request(path, { ...options, method: "DELETE" });
   }
 
-  async request(path, { method = "GET", body = null, headers = {}, signal = null, keepalive = false } = {}) {
+  async request(path, { method = "GET", body = null, headers = {}, signal = null, keepalive = false, fresh = false } = {}) {
     // Tampilan pembeli di Katalog seller hanya membaca; tidak ada yang dikirim.
     if (String(method).toUpperCase() !== "GET" && isBuyerPreviewFrame()) {
       showBuyerPreviewNotice();
@@ -85,28 +114,113 @@ export class ApiClient {
       credentials: this.credentials,
       headers: this.headers(headers, body),
       body: this.body(body),
-      signal,
     };
     // Opsional: permintaan tetap terkirim walau halaman langsung ditinggalkan
     // (mis. tepat sebelum aplikasi WhatsApp dibuka).
     if (keepalive) {
       requestOptions.keepalive = true;
     }
+
+    if (String(method).toUpperCase() !== "GET") {
+      // Data bisa berubah karena permintaan ini: jawaban yang disimpan tidak dipakai lagi.
+      this.recent.clear();
+      this.fixedCache?.forgetPath(url);
+      return this.finish(await this.send(url, { ...requestOptions, signal }));
+    }
+
+    const key = `${url}|${JSON.stringify(requestOptions.headers)}`;
+    if (!fresh) {
+      const fixed = this.fixedCache?.read(url);
+      if (fixed) {
+        return this.finish(fixed);
+      }
+      const recent = this.recent.get(key);
+      const now = this.now();
+      if (recent && now <= this.navigationEndsAt && now - recent.at <= REUSE_RESPONSE_MS) {
+        return this.finish(recent.raw);
+      }
+    }
+
+    const raw = await this.sharedGet(key, url, requestOptions, signal);
+    const payload = this.finish(raw);
+    if (this.now() <= this.navigationEndsAt) {
+      this.recent.set(key, { at: this.now(), raw });
+    }
+    this.fixedCache?.write(url, raw);
+    return payload;
+  }
+
+  /**
+   * Satu permintaan GET untuk semua pemanggil alamat yang sama selagi belum
+   * selesai. Pemanggil yang membatalkan (signal) berhenti menunggu sendiri;
+   * permintaannya baru dibatalkan bila tidak ada lagi yang menunggu.
+   */
+  sharedGet(key, url, requestOptions, signal) {
+    if (signal?.aborted) {
+      return Promise.reject(new ApiFetchError(abortReason(signal)));
+    }
+
+    let entry = this.inflight.get(key);
+    if (!entry) {
+      const controller = new AbortController();
+      entry = { controller, waiters: 0, promise: null };
+      entry.promise = this.send(url, { ...requestOptions, signal: controller.signal });
+      const created = entry;
+      entry.promise.then(() => {}, () => {}).finally(() => {
+        if (this.inflight.get(key) === created) {
+          this.inflight.delete(key);
+        }
+      });
+      this.inflight.set(key, entry);
+    }
+
+    const shared = entry;
+    shared.waiters += 1;
+    if (!signal) {
+      return shared.promise;
+    }
+
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        shared.waiters -= 1;
+        if (shared.waiters <= 0) {
+          shared.controller.abort(abortReason(signal));
+          if (this.inflight.get(key) === shared) {
+            this.inflight.delete(key);
+          }
+        }
+        reject(new ApiFetchError(abortReason(signal)));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      shared.promise.then(
+        (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+        (error) => { signal.removeEventListener("abort", onAbort); reject(error); },
+      );
+    });
+  }
+
+  /** Mengirim permintaan dan membaca seluruh isi jawabannya sekali. */
+  async send(url, requestOptions) {
     let response;
     try {
-      response = await fetch(url, requestOptions);
+      response = await (this.fetchImpl ?? fetch)(url, requestOptions);
     } catch (error) {
       throw new ApiFetchError(error);
     }
 
-    const payload = await this.parseJson(response);
+    return { ok: response.ok, status: response.status, text: await response.text() };
+  }
+
+  /** Jawaban mentah -> payload standar; setiap pemanggil mendapat salinannya sendiri. */
+  finish(raw) {
+    const payload = this.parseText(raw);
 
     if (!this.isStandardPayload(payload)) {
-      throw new ApiError("Invalid API response contract.", payload, response.status);
+      throw new ApiError("Invalid API response contract.", payload, raw.status);
     }
 
-    if (!response.ok || payload.success === false) {
-      throw new ApiError(payload.message || "Permintaan gagal diproses. Silakan coba lagi.", payload, response.status);
+    if (!raw.ok || payload.success === false) {
+      throw new ApiError(payload.message || "Permintaan gagal diproses. Silakan coba lagi.", payload, raw.status);
     }
 
     return payload;
@@ -140,13 +254,11 @@ export class ApiClient {
     return JSON.stringify(body);
   }
 
-  async parseJson(response) {
-    const text = await response.text();
-
+  parseText({ ok, status, text }) {
     if (!text) {
       return {
-        success: response.ok,
-        message: response.ok ? "OK" : "Permintaan gagal diproses. Silakan coba lagi.",
+        success: ok,
+        message: ok ? "OK" : "Permintaan gagal diproses. Silakan coba lagi.",
         data: null,
         meta: {},
         errors: [],
@@ -156,7 +268,7 @@ export class ApiClient {
     try {
       return JSON.parse(text);
     } catch (error) {
-      throw new ApiError("Response is not valid JSON.", { raw: text }, response.status);
+      throw new ApiError("Response is not valid JSON.", { raw: text }, status);
     }
   }
 
@@ -169,6 +281,10 @@ export class ApiClient {
       && Object.prototype.hasOwnProperty.call(payload, "meta")
       && Object.prototype.hasOwnProperty.call(payload, "errors");
   }
+}
+
+function abortReason(signal) {
+  return signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
 }
 
 export const apiClient = new ApiClient();
