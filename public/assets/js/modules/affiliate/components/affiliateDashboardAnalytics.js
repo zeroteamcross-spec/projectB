@@ -768,43 +768,53 @@ function funnelCard(totals, statuses) {
     { key: "transactions", label: "Transaksi", value: transactions, icon: "transaction", color: COLOR.transactions },
     { key: "paid", label: "Komisi dibayar", value: paid, icon: "circleCheck", color: COLOR.paid_out },
   ];
-  // Lebar bertingkat tetap (bentuk corong); angka dan persentase yang asli.
-  const widths = [100, 84, 68];
+  // Tiap langkah satu baris yang rata: ikon, nama, angka, lalu batang yang
+  // panjangnya dibanding jumlah klik, dan persentase dari langkah sebelumnya.
+  const captions = [
+    () => "Berapa kali link Anda dibuka",
+    () => (clicks > 0 ? [percentText((transactions / clicks) * 100), " dari klik"] : "Belum ada klik"),
+    () => (transactions > 0 ? [percentText((paid / transactions) * 100), " dari transaksi"] : "Belum ada transaksi"),
+  ];
   const list = document.createElement("ol");
-  list.className = "grid min-w-0 gap-2.5";
+  list.className = "afd-funnel";
   steps.forEach((step, index) => {
     const li = document.createElement("li");
     li.id = `afd_funnel_${step.key}`;
-    li.className = "afd-funnel-row";
-    const bar = document.createElement("div");
-    bar.className = "afd-funnel-bar afd-anim-x";
-    bar.style.width = `${widths[index]}%`;
-    bar.style.background = `linear-gradient(90deg, ${step.color}, color-mix(in srgb, ${step.color} 70%, white))`;
-    bar.style.setProperty("--afd-delay", `${250 + index * 150}ms`);
-    const label = document.createElement("span");
-    label.className = "flex min-w-0 items-center gap-2";
-    label.append(createIcon(step.icon, { className: "h-3.5 w-3.5 shrink-0" }), textNode("span", "truncate", step.label));
-    const value = document.createElement("span");
-    value.className = "flex shrink-0 items-baseline gap-1.5";
-    if (index > 0) {
-      const base = steps[index - 1].value;
-      value.append(textNode("small", "afd-funnel-rate", base > 0 ? `${percentText((step.value / base) * 100)}` : "-"));
+    li.className = "afd-funnel-step";
+    li.style.setProperty("--afd-step", step.color);
+
+    const icon = document.createElement("span");
+    icon.className = "afd-funnel-icon";
+    icon.append(createIcon(step.icon, { className: "h-4 w-4" }));
+
+    const body = document.createElement("div");
+    body.className = "grid min-w-0 gap-1.5";
+    const head = document.createElement("div");
+    head.className = "flex min-w-0 items-baseline justify-between gap-3";
+    head.append(
+      textNode("span", "min-w-0 truncate text-[13px] font-semibold text-gray-800", step.label),
+      textNode("strong", "shrink-0 text-base font-bold tabular-nums text-gray-950", number(step.value)),
+    );
+    const track = document.createElement("div");
+    track.className = "afd-funnel-track";
+    const fill = document.createElement("span");
+    fill.className = "afd-funnel-fill afd-anim-x";
+    fill.style.width = `${clicks > 0 ? Math.min(100, (step.value / clicks) * 100) : 0}%`;
+    fill.style.setProperty("--afd-delay", `${250 + index * 150}ms`);
+    track.append(fill);
+    const caption = document.createElement("p");
+    caption.className = "afd-funnel-caption";
+    const text = captions[index]();
+    if (Array.isArray(text)) {
+      caption.append(textNode("strong", "", text[0]), document.createTextNode(text[1]));
+    } else {
+      caption.textContent = text;
     }
-    value.append(textNode("strong", "tabular-nums", number(step.value)));
-    bar.append(label, value);
-    li.append(bar);
+    body.append(head, track, caption);
+    li.append(icon, body);
     list.append(li);
   });
   node.append(list);
-
-  const rate = clicks > 0 ? (transactions / clicks) * 100 : 0;
-  const note = document.createElement("p");
-  note.className = "afd-funnel-note";
-  note.append(
-    textNode("strong", "", percentText(rate)),
-    document.createTextNode(" klik menjadi transaksi"),
-  );
-  node.append(note);
   return node;
 }
 
@@ -1162,11 +1172,18 @@ function ensureStyle() {
     .afd-slide.is-active { opacity: 1; visibility: visible; transform: none; transition: opacity 450ms ease, transform 550ms cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s; }
     .afd-slider-btn { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 9999px; border: 1px solid #e5e7eb; background: #ffffff; color: #374151; transition: background-color 150ms, border-color 150ms; }
     .afd-slider-btn:hover { background: #f9fafb; border-color: #d1d5db; }
-    .afd-slider-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
-    .afd-slider-tab { display: grid; gap: 0.4rem; min-width: 0; padding-top: 0.25rem; text-align: left; font-size: 0.75rem; font-weight: 600; color: #9ca3af; transition: color 200ms; }
-    .afd-slider-tab:hover, .afd-slider-tab.is-active { color: #111827; }
-    .afd-slider-track { display: block; height: 4px; overflow: hidden; border-radius: 9999px; background: #eef0f3; }
-    .afd-slider-fill { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; border-radius: 9999px; background: linear-gradient(90deg, var(--pb-btn-primary-from, #1e81b0), var(--pb-btn-primary-to, #0a5f9e)); }
+    /* Tab = tombol kapsul, semua memakai warna utama tema: yang aktif penuh,
+       yang lain warna yang sama tapi pucat. Garis putih tipis di dalam tombol
+       aktif menunjukkan sisa waktu sebelum grafik berganti. */
+    .afd-slider-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+    .afd-slider-tab { position: relative; display: flex; min-width: 0; min-height: 2.35rem; align-items: center; justify-content: center; overflow: hidden; border-radius: 9999px; border: 1px solid color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 28%, transparent); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 9%, #ffffff); padding: 0.4rem 0.5rem 0.5rem; font-size: 0.75rem; font-weight: 700; color: var(--pb-btn-primary-to, #0a5f9e); transition: background-color 180ms, color 180ms, box-shadow 180ms, transform 180ms; }
+    .afd-slider-tab:hover { background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 16%, #ffffff); }
+    .afd-slider-tab:active { transform: scale(0.97); }
+    .afd-slider-tab:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .afd-slider-tab.is-active { border-color: transparent; background: linear-gradient(135deg, var(--pb-btn-primary-from, #1e81b0), var(--pb-btn-primary-to, #0a5f9e)); color: #ffffff; box-shadow: 0 10px 18px -12px var(--pb-btn-primary-to, #0a5f9e); }
+    .afd-slider-track { position: absolute; left: 0.9rem; right: 0.9rem; bottom: 0.3rem; height: 2px; overflow: hidden; border-radius: 9999px; }
+    .afd-slider-tab.is-active .afd-slider-track { background: rgba(255, 255, 255, 0.3); }
+    .afd-slider-fill { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; border-radius: 9999px; background: #ffffff; }
     .afd-slider-tab.is-active .afd-slider-fill { animation: afdProgress ${SLIDE_INTERVAL}ms linear forwards; }
     .afd-slider.is-paused .afd-slider-fill { animation-play-state: paused; }
 
@@ -1184,12 +1201,15 @@ function ensureStyle() {
     .afd-landing { grid-template-columns: 1.75rem minmax(0, 1fr); }
     .afd-landing-rank { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.6rem; font-size: 12px; font-weight: 800; color: var(--afd-rank); background: color-mix(in srgb, var(--afd-rank) 13%, white); }
 
-    .afd-funnel-row { display: flex; justify-content: center; }
-    .afd-funnel-bar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 0.5rem; border-radius: 0.9rem; padding: 0.7rem 0.85rem; font-size: 0.8rem; font-weight: 600; color: #ffffff; box-shadow: 0 10px 20px -16px rgba(15, 23, 42, 0.6); }
-    .afd-funnel-bar strong { font-size: 0.95rem; }
-    .afd-funnel-rate { border-radius: 9999px; background: rgba(255, 255, 255, 0.22); padding: 0.05rem 0.4rem; font-size: 10.5px; font-weight: 700; }
-    .afd-funnel-note { border-radius: 0.85rem; background: #f6f8fb; padding: 0.6rem 0.8rem; text-align: center; font-size: 0.75rem; color: #4b5563; }
-    .afd-funnel-note strong { color: #111827; font-size: 0.9rem; }
+    .afd-funnel { display: grid; min-width: 0; gap: 1rem; }
+    .afd-funnel-step { position: relative; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0.75rem; align-items: start; min-width: 0; }
+    /* Garis penghubung antar ikon langkah. */
+    .afd-funnel-step:not(:last-child)::after { content: ""; position: absolute; left: calc(1.125rem - 1px); top: 2.6rem; bottom: -0.85rem; width: 2px; border-radius: 2px; background: #e8ebf0; }
+    .afd-funnel-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.8rem; color: #ffffff; background: var(--afd-step); box-shadow: 0 8px 16px -10px var(--afd-step); }
+    .afd-funnel-track { height: 8px; overflow: hidden; border-radius: 9999px; background: #f0f2f5; }
+    .afd-funnel-fill { display: block; height: 100%; border-radius: 9999px; background: var(--afd-step); }
+    .afd-funnel-caption { font-size: 11px; color: #6b7280; }
+    .afd-funnel-caption strong { color: var(--afd-step); font-weight: 700; }
 
     .afd-skel { background: linear-gradient(90deg, #f3f4f6 25%, #eceff3 37%, #f3f4f6 63%); background-size: 400% 100%; animation: afdShimmer 1.3s ease infinite; border: 0; }
     .afd-skel-kpi { height: 6.75rem; }
@@ -1212,7 +1232,6 @@ function ensureStyle() {
     .afd-play .afd-anim-fade { animation: afdFade 500ms ease 900ms both; }
     .afd-play .afd-anim-dot { transform-box: fill-box; transform-origin: center; animation: afdPop 420ms ease both; animation-delay: var(--afd-delay, 300ms); }
     .afd-play .afd-anim-x, .afd-anim #afd_funnel .afd-anim-x { transform-origin: left; animation: afdGrowX 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--afd-delay, 350ms); }
-    .afd-anim #afd_funnel .afd-anim-x { transform-origin: center; }
     .afd-play .afd-anim-donut { transform-box: fill-box; transform-origin: center; animation: afdDonut 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
     .afd-tooltip { min-width: 8.5rem; transition: opacity 120ms ease; }
     .afd svg text { font-family: inherit; font-variant-numeric: tabular-nums; }

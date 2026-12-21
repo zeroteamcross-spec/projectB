@@ -210,6 +210,13 @@ function ensureBackgroundVideoStyles() {
       opacity: 1;
     }
 
+    /* Nada "lembut": abu-abu sangat muda menggantikan putih polos, supaya
+       kartu putih di atasnya tampak terangkat. Dipakai halaman akun marketing
+       (lihat layout/appShell.js). */
+    .pb-background-video.is-soft .pb-background-video__fallback {
+      background-color: #f1f3f6;
+    }
+
     .pb-background-video.is-error .pb-background-video__media,
     .pb-background-video.is-reduced-motion .pb-background-video__media {
       opacity: 0;

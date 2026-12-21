@@ -173,6 +173,9 @@ export class AppShell {
     if (this.backgroundVideoNode) {
       this.backgroundVideoNode.hidden = !isAccountShell;
       this.backgroundVideoNode.setEnabled?.(isAccountShell);
+      // Akun marketing: latar abu-abu sangat muda, bukan putih polos.
+      // Halaman akun pembeli tetap putih.
+      this.backgroundVideoNode.classList.toggle("is-soft", isAffiliateAccountShell);
     }
     if (this.mainNode) {
       this.mainNode.className = isAccountShell
