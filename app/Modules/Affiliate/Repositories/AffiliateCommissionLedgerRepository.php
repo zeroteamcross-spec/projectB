@@ -105,7 +105,8 @@ class AffiliateCommissionLedgerRepository
         $stmt = $this->pdo->prepare(
             'SELECT l.id, l.affiliate_id, l.transaction_id, l.seller_user_id, l.showroom_id,
                     l.entry_type, l.rule_source, l.commission_type, l.commission_value_snapshot,
-                    l.base_amount, l.commission_amount, l.amount, l.ledger_status, l.finality_event,
+                    l.base_amount, l.commission_amount, l.amount, l.ledger_status, l.status_reason,
+                    l.settlement_id, l.finality_event, l.accrued_at, l.pending_at, l.paid_out_at, l.voided_at,
                     l.notes, l.created_at, l.updated_at,
                     t.transaction_code, t.payment_type, t.transaction_status, t.car_price,
                     c.id AS car_id, c.brand_name, c.model_name, c.sub_model_name,
@@ -195,22 +196,31 @@ class AffiliateCommissionLedgerRepository
     }
 
     /**
-     * Jumlah dan nilai komisi (accrual) per ledger_status, semua waktu.
+     * Jumlah dan nilai komisi per ledger_status, semua waktu. Bawaan hanya
+     * komisi penjualan (accrual); halaman Komisi ikut menghitung penyesuaian
+     * dari admin (adjustment).
      *
+     * @param list<string> $entryTypes
      * @return array<string, array{count: int, amount: float}>
      */
-    public function statusTotalsByAffiliate(int $affiliateId): array
+    public function statusTotalsByAffiliate(int $affiliateId, array $entryTypes = ['accrual']): array
     {
+        $entryTypes = array_values(array_intersect(['accrual', 'adjustment', 'payout'], $entryTypes));
+        if ($entryTypes === []) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($entryTypes), '?'));
         $stmt = $this->pdo->prepare(
             'SELECT ledger_status, COUNT(*) AS total, COALESCE(SUM(amount), 0) AS amount
              FROM affiliate_commission_ledgers
-             WHERE affiliate_id = :affiliate_id
-             AND entry_type = \'accrual\'
+             WHERE affiliate_id = ?
+             AND entry_type IN (' . $placeholders . ')
              AND deleted_at IS NULL
              AND ledger_status IS NOT NULL
              GROUP BY ledger_status'
         );
-        $stmt->execute(['affiliate_id' => $affiliateId]);
+        $stmt->execute([$affiliateId, ...$entryTypes]);
 
         $totals = [];
         foreach ($stmt->fetchAll() as $row) {

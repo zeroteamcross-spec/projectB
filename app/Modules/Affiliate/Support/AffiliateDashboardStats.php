@@ -84,18 +84,10 @@ final class AffiliateDashboardStats
             $daily[] = ['date' => $date, 'clicks' => (int) ($dailyClicks[$date] ?? 0)];
         }
 
-        $statuses = [];
-        foreach (self::STATUSES as $status) {
-            $statuses[$status] = [
-                'count' => (int) ($statusTotals[$status]['count'] ?? 0),
-                'amount' => (float) ($statusTotals[$status]['amount'] ?? 0),
-            ];
-        }
-
         return [
             'monthly' => array_values($monthly),
             'daily_clicks' => $daily,
-            'commission_statuses' => $statuses,
+            'commission_statuses' => self::statuses($statusTotals),
             'top_landings' => array_map(static fn (array $row): array => [
                 'landing_url' => (string) ($row['landing_url'] ?? ''),
                 'clicks' => (int) ($row['total'] ?? 0),
@@ -107,6 +99,25 @@ final class AffiliateDashboardStats
                 'commission' => (float) ($totals['commission'] ?? 0),
             ],
         ];
+    }
+
+    /**
+     * Keempat status selalu ada; status tanpa data bernilai nol.
+     *
+     * @param array<string, array{count: int, amount: float}> $statusTotals
+     * @return array<string, array{count: int, amount: float}>
+     */
+    public static function statuses(array $statusTotals): array
+    {
+        $statuses = [];
+        foreach (self::STATUSES as $status) {
+            $statuses[$status] = [
+                'count' => (int) ($statusTotals[$status]['count'] ?? 0),
+                'amount' => (float) ($statusTotals[$status]['amount'] ?? 0),
+            ];
+        }
+
+        return $statuses;
     }
 
     private static function firstMonth(string $today, int $months): int

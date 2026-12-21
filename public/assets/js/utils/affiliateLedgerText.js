@@ -6,6 +6,14 @@ export const LEDGER_STATUS_LABELS = Object.freeze({
   voided: "Dibatalkan",
 });
 
+/** Warna dan ikon tiap status komisi, sama di dashboard dan halaman Komisi. */
+export const LEDGER_STATUS_TONES = Object.freeze({
+  accrued: Object.freeze({ color: "#257de0", icon: "wallet" }),
+  pending: Object.freeze({ color: "#d08c00", icon: "clock" }),
+  paid_out: Object.freeze({ color: "#0a9b20", icon: "circleCheck" }),
+  voided: Object.freeze({ color: "#dc3c3d", icon: "circleXmark" }),
+});
+
 const ENTRY_TYPE_LABELS = Object.freeze({
   accrual: "Komisi",
   adjustment: "Penyesuaian komisi",

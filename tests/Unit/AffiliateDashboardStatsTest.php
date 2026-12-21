@@ -67,6 +67,7 @@ class AffiliateDashboardStatsTest extends TestCase
             [5, 75, 'accrual', 900000, 'accrued', '2026-04-01 10:00:00', '2026-04-01 10:00:00', null],
             [5, 76, 'accrual', 800000, 'accrued', '2026-12-12 10:00:00', '2026-12-12 10:00:00', '2026-12-13 10:00:00'],
             [5, null, 'payout', 500000, 'paid_out', null, '2026-12-15 10:00:00', null],
+            [5, null, 'adjustment', 50000, 'accrued', null, '2026-12-16 10:00:00', null],
             [6, 77, 'accrual', 999000, 'accrued', '2026-12-05 10:00:00', '2026-12-05 10:00:00', null],
         ] as $row) {
             $ledger->execute($row);
@@ -84,6 +85,14 @@ class AffiliateDashboardStatsTest extends TestCase
             'pending' => ['count' => 1, 'amount' => 100000.0],
             'voided' => ['count' => 1, 'amount' => 300000.0],
         ], $statusTotals);
+
+        // Halaman Komisi: penyesuaian admin ikut dihitung, payout tidak.
+        $ledgerPage = AffiliateDashboardStats::statuses($ledgers->statusTotalsByAffiliate(5, ['accrual', 'adjustment']));
+        $this->assertSame(['pending', 'accrued', 'paid_out', 'voided'], array_keys($ledgerPage));
+        $this->assertSame(['count' => 3, 'amount' => 1200000.0], $ledgerPage['accrued']);
+        $this->assertSame(['count' => 1, 'amount' => 500000.0], $ledgerPage['paid_out']);
+        $this->assertSame([], $ledgers->statusTotalsByAffiliate(5, ['bukan_jenis']));
+        $this->assertSame(['count' => 0, 'amount' => 0.0], AffiliateDashboardStats::statuses([])['pending']);
 
         $stats = AffiliateDashboardStats::build(
             $daily,

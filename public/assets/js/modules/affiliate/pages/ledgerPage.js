@@ -1,20 +1,26 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
-import { SectionHeader } from "../../../ui/composites/sectionHeader.js";
-import { Button } from "../../../ui/primitives/button.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
-import { AffiliateLedgerSummaryCards } from "../components/affiliateLedgerSummaryCards.js";
-import { AffiliateLedgerList } from "../components/affiliateLedgerList.js";
+import {
+  AffiliateLedgerHero,
+  AffiliateLedgerHistory,
+  AffiliateLedgerSkeleton,
+  AffiliateLedgerStatusPanel,
+} from "../components/affiliateLedgerView.js";
 import { affiliateLedgerService } from "../services/affiliateLedgerService.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../components/affiliateAccountShell.js";
+
+const TITLE = "Komisi Marketing";
+const SUBTITLE = "Riwayat komisi";
 
 export function AffiliateLedgerPage() {
   let root = null;
   let unsubscribe = null;
   let currentContext = null;
+  // Halaman berikutnya yang dimuat lewat "Tampilkan lebih banyak" (hanya di halaman ini).
+  const state = { extra: [], total: null, loadingMore: false, loadError: false, exhausted: false, introPlayed: false, disposed: false, abort: null };
 
-  const rerender = () => render(root, currentContext);
+  const rerender = () => render(root, currentContext, state, rerender);
 
   return createPageLifecycle({
     bootstrap(context) {
@@ -22,6 +28,7 @@ export function AffiliateLedgerPage() {
     },
     mount(context) {
       currentContext = context;
+      state.disposed = false;
       root = document.createElement("div");
       rerender();
       return root;
@@ -37,62 +44,112 @@ export function AffiliateLedgerPage() {
     },
     dispose() {
       unsubscribe = null;
+      state.disposed = true;
+      state.abort?.abort();
     },
   });
 }
 
-function render(root, context) {
+function currentPayload() {
+  const workingPayload = appStore.get("working.affiliateLedger.ledgers.data", null);
+  const snapshotPayload = appStore.get("snapshot.affiliate_admin.ledgerActivity.data", null);
+  return workingPayload ?? snapshotPayload ?? null;
+}
+
+function render(root, context, state, rerender) {
   if (!root || !context) {
     return;
   }
 
-  const snapshotPayload = appStore.get("snapshot.affiliate_admin.ledgerActivity.data", null);
-  const workingPayload = appStore.get("working.affiliateLedger.ledgers.data", null);
   const hydratedAt = appStore.get("working.affiliateLedger.ledgers.hydratedAt", 0) ?? 0;
-  const payload = workingPayload ?? snapshotPayload ?? null;
-  const ledgers = affiliateLedgerService.normalizedLedgers(payload);
-
-  const backButton = Button({ label: "Dashboard marketing", variant: "secondary", onClick: () => context.router.navigate("/affiliate"), designHook: "shared.button.secondary" });
-  backButton.id = "aff_ledger_dashboard_button";
-
+  const payload = currentPayload();
   const frame = document.createElement("div");
   frame.id = "aff_ledger_page_section";
-  frame.className = "grid min-w-0 w-full gap-6";
-  frame.append(
-    SectionHeader({
-      title: "Marketing Ledger",
-      description: "Pantau komisi yang berasal dari penjualan, referensi transaksi, dan catatan ledger yang sudah tercatat saat ini.",
-      action: backButton,
-    }),
-  );
+  frame.className = "grid min-w-0 w-full gap-4";
 
   if (!hydratedAt && !payload) {
-    frame.append(EmptyState({
-      title: "Memuat ledger marketing",
-      description: "Ledger marketing sedang dimuat.",
-    }));
-    root.replaceChildren(AffiliateAccountLayout({
-      activePath: context.path,
-      title: "Marketing Ledger",
-      subtitle: "Komisi marketing",
-      icon: "wallet",
-      actions: affiliateAccountActions(context),
-      children: [frame],
-    }));
-    return;
-  }
+    frame.append(AffiliateLedgerSkeleton());
+  } else {
+    const summary = affiliateLedgerService.summary(payload);
+    const active = affiliateLedgerService.activeAmounts(summary);
+    const baseRows = payload?.ledgers ?? [];
+    const rows = affiliateLedgerService.mergeLedgers(baseRows, state.extra);
+    const total = Math.max(Number(state.total ?? payload?.meta?.total ?? 0) || 0, rows.length);
+    const statusRows = affiliateLedgerService.statusRows(summary);
 
-  frame.append(
-    applyDesignHook(AffiliateLedgerSummaryCards({ items: affiliateLedgerService.summaryCards(payload) }), "affiliate.ledger.summary"),
-    applyDesignHook(AffiliateLedgerList({ ledgers }), "affiliate.ledger.list"),
-  );
+    if (!state.introPlayed) {
+      frame.classList.add("afl-intro");
+      state.introPlayed = true;
+    }
+
+    const summaryBlock = document.createElement("div");
+    summaryBlock.className = "grid min-w-0 gap-4";
+    summaryBlock.append(AffiliateLedgerHero({ summary, active }));
+    if (statusRows.some((row) => row.count > 0)) {
+      summaryBlock.append(AffiliateLedgerStatusPanel({ rows: statusRows, active }));
+    }
+
+    frame.append(
+      applyDesignHook(summaryBlock, "affiliate.ledger.summary"),
+      applyDesignHook(AffiliateLedgerHistory({
+        ledgers: affiliateLedgerService.normalizedLedgers(rows),
+        total,
+        loadingMore: state.loadingMore,
+        loadError: state.loadError,
+        canLoadMore: !state.exhausted && rows.length < total,
+        onLoadMore: () => loadMore(state, payload, rerender),
+        onOpenDashboard: () => context.router.navigate("/affiliate"),
+      }), "affiliate.ledger.list"),
+    );
+  }
 
   root.replaceChildren(AffiliateAccountLayout({
     activePath: context.path,
-    title: "Marketing Ledger",
-    subtitle: "Komisi marketing",
+    title: TITLE,
+    subtitle: SUBTITLE,
     icon: "wallet",
     actions: affiliateAccountActions(context),
     children: [frame],
   }));
+}
+
+async function loadMore(state, payload, rerender) {
+  if (state.loadingMore || state.disposed) {
+    return;
+  }
+  const baseRows = payload?.ledgers ?? [];
+  const shown = affiliateLedgerService.mergeLedgers(baseRows, state.extra);
+  // Ukuran halaman mengikuti muatan awal, supaya halaman berikutnya tidak melompati baris.
+  const pageSize = Math.max(1, Math.min(100, Number(payload?.meta?.limit) || baseRows.length || 30));
+  const page = Math.floor(shown.length / pageSize) + 1;
+
+  state.loadingMore = true;
+  state.loadError = false;
+  state.abort = new AbortController();
+  rerender();
+  try {
+    const result = await affiliateLedgerService.list({ page, limit: pageSize }, { signal: state.abort.signal });
+    if (state.disposed) {
+      return;
+    }
+    state.extra = affiliateLedgerService.mergeLedgers(state.extra, result?.ledgers ?? []);
+    const metaTotal = Number(result?.meta?.total);
+    if (Number.isFinite(metaTotal) && metaTotal >= 0) {
+      state.total = metaTotal;
+    }
+    if (affiliateLedgerService.mergeLedgers(baseRows, state.extra).length === shown.length) {
+      state.exhausted = true;
+    }
+  } catch (error) {
+    if (state.disposed || error?.name === "AbortError") {
+      return;
+    }
+    state.loadError = true;
+  } finally {
+    state.loadingMore = false;
+    state.abort = null;
+    if (!state.disposed) {
+      rerender();
+    }
+  }
 }

@@ -647,6 +647,10 @@ class AffiliateService
                 'pending_total' => (float) ($aggregate['pending_total'] ?? 0),
                 'confirmed_total' => (float) ($aggregate['confirmed_total'] ?? 0),
                 'status_available' => true,
+                // Komisi penjualan + penyesuaian admin per status (tanpa payout).
+                'status_totals' => AffiliateDashboardStats::statuses(
+                    $this->ledgers->statusTotalsByAffiliate((int) $affiliate['id'], ['accrual', 'adjustment'])
+                ),
             ],
             'meta' => [
                 'page' => $page,

@@ -1,7 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
-import { LEDGER_STATUS_LABELS, ledgerActivityNote } from "../../../utils/affiliateLedgerText.js";
+import { LEDGER_STATUS_LABELS, LEDGER_STATUS_TONES, ledgerActivityNote } from "../../../utils/affiliateLedgerText.js";
 
 /*
  * Bagian Dashboard marketing di luar grafik: kepala (sapaan + link
@@ -10,13 +10,6 @@ import { LEDGER_STATUS_LABELS, ledgerActivityNote } from "../../../utils/affilia
 
 const STYLE_ID = "afd-sections-style";
 const MONTHS_LONG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-
-const STATUS_TONE = {
-  accrued: { color: "#257de0", icon: "wallet" },
-  pending: { color: "#d08c00", icon: "clock" },
-  paid_out: { color: "#0a9b20", icon: "circleCheck" },
-  voided: { color: "#dc3c3d", icon: "circleXmark" },
-};
 
 /* ---------- Kepala dashboard ---------- */
 
@@ -164,7 +157,7 @@ export function AffiliateDashboardRecent({ ledgers = [], total = 0, onOpenLedger
   const list = document.createElement("ul");
   list.className = "afd-timeline";
   ledgers.forEach((ledger) => {
-    const tone = STATUS_TONE[ledger.ledger_status] ?? { color: "#6b7280", icon: "commission" };
+    const tone = LEDGER_STATUS_TONES[ledger.ledger_status] ?? { color: "#6b7280", icon: "commission" };
     const li = document.createElement("li");
     li.className = "afd-timeline-item";
     li.style.setProperty("--afd-tone", tone.color);
