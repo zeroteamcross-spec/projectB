@@ -7,6 +7,7 @@ namespace App\Modules\Sliders\Services;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Infrastructure\Storage\StorageServiceInterface;
+use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Sliders\Mappers\SliderMapper;
 use App\Modules\Sliders\Repositories\SliderRepository;
@@ -175,14 +176,16 @@ class SliderService
     public function uploadImage(array $user, array $payload): array
     {
         AuthPolicy::requireAdmin($user);
-        $stored = $this->storage->storeUploadedFile($payload['image'], 'sliders');
+        // Banner disimpan sebagai .webp (lihat WebpUpload).
+        $upload = WebpUpload::convert($payload['image'], $payload['mime_type'] ?? null);
+        $stored = $this->storage->storeUploadedFile($upload['file'], 'sliders');
 
         return [
             'url' => $stored['file_path'],
             'path' => $stored['file_path'],
             'file_name' => $stored['file_name'],
-            'mime_type' => $payload['mime_type'],
-            'size' => (int) ($payload['image']['size'] ?? 0),
+            'mime_type' => $upload['mime_type'],
+            'size' => (int) ($upload['file']['size'] ?? 0),
         ];
     }
 

@@ -10,6 +10,7 @@ use App\Core\Exceptions\ValidationException;
 use App\Infrastructure\Payment\Midtrans\MidtransHttpClient;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Infrastructure\Storage\TransferProofFile;
+use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Email\Services\AddonPaymentEmailService;
 use App\Modules\MasterData\Services\MasterDataService;
@@ -122,7 +123,9 @@ class ShowroomAddonService
             return $this->activateWithoutPayment($showroom, $quote);
         }
 
-        $stored = $this->storage->storeUploadedFile($data['proof'], 'showrooms/' . $showroomId . '/addons');
+        // Bukti transfer berupa gambar disimpan sebagai .webp tanpa mengaburkan tulisannya (lihat WebpUpload).
+        $proof = WebpUpload::convert($data['proof'], null, WebpUpload::PROOF)['file'];
+        $stored = $this->storage->storeUploadedFile($proof, 'showrooms/' . $showroomId . '/addons');
         $now = date('Y-m-d H:i:s');
 
         try {

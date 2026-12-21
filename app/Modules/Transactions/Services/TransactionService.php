@@ -11,6 +11,7 @@ use App\Infrastructure\Payment\PaymentProviderException;
 use App\Infrastructure\Payment\PaymentProviderInterface;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Infrastructure\Storage\TransferProofFile;
+use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Affiliate\Services\AffiliateService;
 use App\Modules\Auth\Services\AuthService;
 use App\Modules\Auth\Support\BuyerSessionShowroom;
@@ -2265,7 +2266,9 @@ class TransactionService
             ]);
         }
 
-        $stored = $this->storage->storeUploadedFile($data['proof'], 'transactions/' . $transactionId . '/manual-transfer');
+        // Bukti transfer berupa gambar disimpan sebagai .webp tanpa mengaburkan tulisannya (lihat WebpUpload).
+        $proof = WebpUpload::convert($data['proof'], null, WebpUpload::PROOF)['file'];
+        $stored = $this->storage->storeUploadedFile($proof, 'transactions/' . $transactionId . '/manual-transfer');
         $now = date('Y-m-d H:i:s');
 
         try {

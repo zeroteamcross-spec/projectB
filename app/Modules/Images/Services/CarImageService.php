@@ -7,6 +7,7 @@ namespace App\Modules\Images\Services;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Infrastructure\Storage\StorageServiceInterface;
+use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Images\Mappers\CarImageMapper;
 use App\Modules\Images\Policies\CarImagePolicy;
 use App\Modules\Images\Repositories\CarImageRepository;
@@ -47,6 +48,7 @@ class CarImageService
     {
         $car = $this->requireCar($carId);
         CarImagePolicy::ensureCanManageCarImages($user, $car);
+        $payload = $this->asWebp($payload);
         $stored = $this->storage->storeUploadedFile($payload['image'], 'cars/' . $carId);
 
         try {
@@ -99,6 +101,7 @@ class CarImageService
             throw new NotFoundException('Gambar mobil tidak ditemukan.');
         }
 
+        $payload = $this->asWebp($payload);
         $stored = $this->storage->storeUploadedFile($payload['image'], 'cars/' . $carId);
 
         try {
@@ -229,6 +232,16 @@ class CarImageService
             'deleted_at' => date('Y-m-d H:i:s'),
             'cover_image_id' => $coverImageId,
         ];
+    }
+
+    /** Foto disimpan sebagai .webp; ukuran dan jenis yang dicatat ikut berkas yang disimpan. */
+    private function asWebp(array $payload): array
+    {
+        $upload = WebpUpload::convert($payload['image'], $payload['mime_type'] ?? null);
+        $payload['image'] = $upload['file'];
+        $payload['mime_type'] = $upload['mime_type'];
+
+        return $payload;
     }
 
     private function forgetFile(string $filePath): void

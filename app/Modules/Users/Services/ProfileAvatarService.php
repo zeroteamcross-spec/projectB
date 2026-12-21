@@ -7,6 +7,7 @@ namespace App\Modules\Users\Services;
 use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\NotFoundException;
 use App\Infrastructure\Storage\StorageServiceInterface;
+use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Users\Repositories\UserRepository;
 use Throwable;
 
@@ -37,7 +38,9 @@ class ProfileAvatarService
             throw new NotFoundException('User tidak ditemukan.');
         }
 
-        $stored = $this->storage->storeUploadedFile($payload['avatar'], $this->directory($userId));
+        // Foto profil disimpan sebagai .webp (lihat WebpUpload).
+        $avatar = WebpUpload::convert($payload['avatar'])['file'];
+        $stored = $this->storage->storeUploadedFile($avatar, $this->directory($userId));
 
         try {
             $this->users->updateAvatar($userId, $stored['file_path']);

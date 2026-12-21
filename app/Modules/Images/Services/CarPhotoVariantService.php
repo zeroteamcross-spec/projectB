@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Images\Services;
 
+use App\Infrastructure\Storage\GdImageTools;
 use RuntimeException;
 
 /**
@@ -87,8 +88,8 @@ final class CarPhotoVariantService
             return null;
         }
 
-        $orientation = $type === IMAGETYPE_JPEG ? $this->exifOrientation($sourceFile) : 1;
-        $turned = in_array($orientation, [5, 6, 7, 8], true);
+        $orientation = $type === IMAGETYPE_JPEG ? GdImageTools::exifOrientation($sourceFile) : 1;
+        $turned = GdImageTools::swapsSides($orientation);
         $shownWidth = $turned ? $sourceHeight : $sourceWidth;
         $shownHeight = $turned ? $sourceWidth : $sourceHeight;
 
@@ -110,17 +111,19 @@ final class CarPhotoVariantService
             return $result;
         }
 
-        if (! $this->hasMemoryFor($sourceWidth, $sourceHeight, $targetWidth, (int) round($shownHeight * $targetWidth / $shownWidth))) {
+        // Foto yang diputar butuh salinan, jadi sumbernya dihitung dua kali.
+        $targetHeight = (int) round($shownHeight * $targetWidth / $shownWidth);
+        if (! GdImageTools::hasMemoryForPixels($sourceWidth * $sourceHeight * 2 + $targetWidth * $targetHeight)) {
             return null;
         }
 
-        $image = $this->load($sourceFile, $type);
+        $image = GdImageTools::load($sourceFile, $type);
         if ($image === null) {
             return null;
         }
 
         try {
-            $image = $this->applyOrientation($image, $orientation);
+            $image = GdImageTools::applyOrientation($image, $orientation);
             $height = max(1, (int) round(imagesy($image) * $targetWidth / imagesx($image)));
             $resized = imagecreatetruecolor($targetWidth, $height);
             if ($resized === false) {
@@ -170,57 +173,6 @@ final class CarPhotoVariantService
         return $removed;
     }
 
-    private function exifOrientation(string $file): int
-    {
-        if (! function_exists('exif_read_data')) {
-            return 1;
-        }
-
-        $exif = @exif_read_data($file, 'IFD0');
-        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
-
-        return $orientation >= 1 && $orientation <= 8 ? $orientation : 1;
-    }
-
-    /**
-     * @param \GdImage $image
-     * @return \GdImage
-     */
-    private function applyOrientation($image, int $orientation)
-    {
-        $rotate = [3 => 180, 4 => 180, 5 => 270, 6 => 270, 7 => 90, 8 => 90][$orientation] ?? 0;
-        if ($rotate !== 0) {
-            $rotated = imagerotate($image, $rotate, 0);
-            if ($rotated !== false) {
-                imagedestroy($image);
-                $image = $rotated;
-            }
-        }
-
-        if (in_array($orientation, [2, 4, 5, 7], true)) {
-            imageflip($image, IMG_FLIP_HORIZONTAL);
-        }
-
-        return $image;
-    }
-
-    /**
-     * @return \GdImage|null
-     */
-    private function load(string $file, int $type)
-    {
-        $image = null;
-        if ($type === IMAGETYPE_JPEG) {
-            $image = @imagecreatefromjpeg($file);
-        } elseif ($type === IMAGETYPE_PNG) {
-            $image = @imagecreatefrompng($file);
-        } elseif ($type === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
-            $image = @imagecreatefromwebp($file);
-        }
-
-        return $image === false ? null : $image;
-    }
-
     /**
      * @param \GdImage $image
      */
@@ -242,33 +194,5 @@ final class CarPhotoVariantService
             @unlink($temporary);
             throw new RuntimeException('Versi kecil foto tidak bisa disimpan.');
         }
-    }
-
-    private function hasMemoryFor(int $sourceWidth, int $sourceHeight, int $width, int $height): bool
-    {
-        // GD memakai sekitar 4 byte per piksel; foto yang diputar butuh salinan.
-        $needed = (int) (($sourceWidth * $sourceHeight * 2 + $width * $height) * 5) + memory_get_usage();
-        $limit = $this->bytes((string) ini_get('memory_limit'));
-        if ($limit < 0 || $needed < $limit) {
-            return true;
-        }
-
-        @ini_set('memory_limit', '256M');
-        $limit = $this->bytes((string) ini_get('memory_limit'));
-
-        return $limit < 0 || $needed < $limit;
-    }
-
-    private function bytes(string $value): int
-    {
-        $value = trim($value);
-        if ($value === '' || $value === '-1') {
-            return -1;
-        }
-
-        $number = (int) $value;
-        $unit = strtolower(substr($value, -1));
-
-        return $unit === 'g' ? $number * 1073741824 : ($unit === 'm' ? $number * 1048576 : ($unit === 'k' ? $number * 1024 : $number));
     }
 }

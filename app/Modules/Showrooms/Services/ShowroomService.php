@@ -10,6 +10,7 @@ use App\Core\Exceptions\ValidationException;
 use App\Infrastructure\Payment\Midtrans\MidtransHttpClient;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Infrastructure\Storage\TransferProofFile;
+use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Email\Services\SubscriptionPaymentEmailService;
@@ -810,7 +811,9 @@ class ShowroomService
         // Add-on yang ikut tagihan ini, dihitung sebelum bukti disimpan
         // (setelahnya tagihan dianggap sedang dibayar).
         $addonLines = $this->addons !== null ? $this->addons->billing()->cycleLines($showroom) : [];
-        $stored = $this->storage->storeUploadedFile($data['proof'], 'showrooms/' . $showroomId . '/subscription');
+        // Bukti transfer berupa gambar disimpan sebagai .webp tanpa mengaburkan tulisannya (lihat WebpUpload).
+        $proof = WebpUpload::convert($data['proof'], null, WebpUpload::PROOF)['file'];
+        $stored = $this->storage->storeUploadedFile($proof, 'showrooms/' . $showroomId . '/subscription');
         $now = date('Y-m-d H:i:s');
 
         try {
