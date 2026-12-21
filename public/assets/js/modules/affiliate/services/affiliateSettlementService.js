@@ -1,11 +1,31 @@
 import { affiliateDashboardResource } from "../../../resources/affiliateDashboardResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { LEDGER_STATUS_LABELS } from "../../../utils/affiliateLedgerText.js";
+import { affiliateLedgerService } from "./affiliateLedgerService.js";
 
-const STATUS_META = {
-  pending: { label: "Pending", variant: "warning" },
-  settled: { label: "Sudah Dibayar", variant: "success" },
-  cancelled: { label: "Dibatalkan", variant: "danger" },
-};
+/*
+ * Data halaman Settlement marketing: berapa yang sudah dibayarkan, komisi
+ * yang belum dicairkan, dan riwayat pembayaran yang dibuat admin.
+ */
+
+// Status pembayaran memakai kata (dan warna) yang sama dengan status komisi.
+const STATUS_META = Object.freeze({
+  pending: Object.freeze({ label: LEDGER_STATUS_LABELS.pending, tone: "pending" }),
+  settled: Object.freeze({ label: LEDGER_STATUS_LABELS.paid_out, tone: "paid_out" }),
+  cancelled: Object.freeze({ label: LEDGER_STATUS_LABELS.voided, tone: "voided" }),
+});
+
+// Admin mengetik cara bayar bebas; kode yang dikenal diberi nama.
+const METHOD_LABELS = Object.freeze({
+  bank_transfer: "Transfer bank",
+  "transfer bank": "Transfer bank",
+  transfer: "Transfer bank",
+  cash: "Tunai",
+  ewallet: "E-wallet",
+  e_wallet: "E-wallet",
+});
+
+const PROOF_PATH = /^\/api\/affiliate\/settlements\/\d+\/proof$/;
 
 export const affiliateSettlementService = {
   list(params = {}, options = {}) {
@@ -14,70 +34,59 @@ export const affiliateSettlementService = {
 
   summary(payload = null) {
     const summary = payload?.summary ?? {};
+    const unsettled = Number(summary.total_unsettled_commission ?? 0) || 0;
+    const pending = Number(summary.pending_settlement_total ?? 0) || 0;
     return {
-      totalAccruedCommission: Number(summary.total_accrued_commission ?? 0),
-      totalUnsettledCommission: Number(summary.total_unsettled_commission ?? 0),
-      totalSettledCommission: Number(summary.total_settled_commission ?? 0),
-      eligibleLedgerCount: Number(summary.eligible_ledger_count ?? 0),
-      pendingSettlementTotal: Number(summary.pending_settlement_total ?? 0),
+      settledTotal: Number(summary.total_settled_commission ?? 0) || 0,
+      pendingTotal: pending,
+      // Belum dicairkan = belum masuk pembayaran mana pun (status accrued).
+      waitingTotal: Math.max(0, unsettled - pending),
+      waitingCount: Number(summary.eligible_ledger_count ?? 0) || 0,
     };
   },
 
-  summaryCards(payload = null) {
-    const summary = this.summary(payload);
-    return [
-      {
-        key: "accrued",
-        label: "Total accrued",
-        value: formatCurrency(summary.totalAccruedCommission),
-        helper: "Total komisi yang sudah tercatat dari ledger accrual canon.",
-      },
-      {
-        key: "unsettled",
-        label: "Total unsettled",
-        value: formatCurrency(summary.totalUnsettledCommission),
-        helper: summary.totalUnsettledCommission > 0
-          ? "Komisi yang belum final dibayarkan."
-          : "Belum ada komisi yang menunggu settlement.",
-      },
-      {
-        key: "settled",
-        label: "Total settled",
-        value: formatCurrency(summary.totalSettledCommission),
-        helper: summary.totalSettledCommission > 0
-          ? "Komisi yang sudah masuk batch settlement selesai."
-          : "Belum ada settlement yang selesai.",
-      },
-      {
-        key: "eligible",
-        label: "Eligible ledgers",
-        value: String(summary.eligibleLedgerCount),
-        helper: summary.eligibleLedgerCount > 0
-          ? "Ledger accrual siap masuk ke batch settlement."
-          : "Belum ada ledger eligible saat ini.",
-      },
-    ];
-  },
-
   normalizedEligibleLedgers(payload = null) {
-    return (payload?.eligible_ledgers ?? []).map((ledger) => ({
-      ...ledger,
-      transactionCodeLabel: ledger.transaction?.transaction_code || (ledger.transaction_id ? `Transaksi #${ledger.transaction_id}` : "-"),
-      carLabel: [ledger.car?.brand_name, ledger.car?.model_name, ledger.car?.sub_model_name].filter(Boolean).join(" ") || "Mobil belum tersedia",
-      ownerLabel: ledger.showroom?.name || ledger.seller?.name || "Seller",
-      amountLabel: formatCurrency(ledger.commission_amount ?? ledger.amount ?? 0),
-    }));
+    return affiliateLedgerService.normalizedLedgers(payload?.eligible_ledgers ?? []);
   },
 
   normalizedSettlements(payload = null) {
-    return (payload?.settlements ?? []).map((settlement) => ({
-      ...settlement,
-      requestedAmountLabel: formatCurrency(settlement.requested_amount ?? 0),
-      statusMeta: this.statusMeta(settlement.status),
-    }));
+    return (payload?.settlements ?? []).map((settlement) => this.normalizeSettlement(settlement));
   },
 
-  statusMeta(status = "") {
-    return STATUS_META[status] ?? { label: status || "-", variant: "default" };
+  normalizeSettlement(settlement = {}) {
+    const status = settlement.status || "";
+    const meta = STATUS_META[status] ?? { label: status || "-", tone: "" };
+    const notes = [settlement.payment_note, settlement.notes]
+      .map((note) => String(note ?? "").trim())
+      .filter((note, index, list) => note && list.indexOf(note) === index);
+    const count = Number(settlement.ledger_count ?? 0) || 0;
+
+    return {
+      ...settlement,
+      status,
+      statusLabel: meta.label,
+      tone: meta.tone,
+      amountLabel: formatCurrency(settlement.requested_amount ?? settlement.total_amount ?? 0),
+      countLabel: count > 0 ? `${count.toLocaleString("id-ID")} komisi` : "",
+      methodLabel: this.methodLabel(settlement.payment_method),
+      referenceLabel: String(settlement.payment_reference ?? "").trim(),
+      codeLabel: String(settlement.settlement_code ?? "").trim(),
+      noteLines: notes,
+      proofUrl: this.proofUrl(settlement.proof_file_url),
+    };
+  },
+
+  methodLabel(method = "") {
+    const value = String(method ?? "").trim();
+    if (!value) {
+      return "";
+    }
+    return METHOD_LABELS[value.toLowerCase()] ?? value;
+  },
+
+  /** Hanya alamat bukti yang bisa dibuka: berkas di server atau tautan https. */
+  proofUrl(value = "") {
+    const url = String(value ?? "").trim();
+    return PROOF_PATH.test(url) || /^https:\/\//i.test(url) ? url : "";
   },
 };

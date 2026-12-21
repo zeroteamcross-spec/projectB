@@ -1,22 +1,25 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
-import { SectionHeader } from "../../../ui/composites/sectionHeader.js";
-import { Button } from "../../../ui/primitives/button.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
-import { AffiliateSummaryCards } from "../components/affiliateSummaryCards.js";
-import { AffiliateEligibleLedgerList } from "../components/affiliateEligibleLedgerList.js";
-import { AffiliateSettlementList } from "../components/affiliateSettlementList.js";
+import { AffiliateLedgerSkeleton } from "../components/affiliateLedgerView.js";
+import {
+  AffiliateSettlementHero,
+  AffiliateSettlementHistory,
+  AffiliateSettlementWaiting,
+} from "../components/affiliateSettlementView.js";
 import { affiliateSettlementService } from "../services/affiliateSettlementService.js";
-import { tw } from "../../../theme/tailwindClasses.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../components/affiliateAccountShell.js";
+
+const TITLE = "Settlement Komisi";
+const SUBTITLE = "Akun marketing";
 
 export function AffiliateSettlementsPage() {
   let root = null;
   let unsubscribe = null;
   let currentContext = null;
+  const state = { introPlayed: false };
 
-  const rerender = () => render(root, currentContext);
+  const rerender = () => render(root, currentContext, state);
 
   return createPageLifecycle({
     bootstrap(context) {
@@ -43,7 +46,7 @@ export function AffiliateSettlementsPage() {
   });
 }
 
-function render(root, context) {
+function render(root, context, state) {
   if (!root || !context) {
     return;
   }
@@ -53,83 +56,41 @@ function render(root, context) {
   const hydratedAt = appStore.get("working.affiliateSettlements.settlements.hydratedAt", 0) ?? 0;
   const payload = workingPayload ?? snapshotPayload ?? null;
 
-  const backButton = Button({ label: "Dashboard marketing", variant: "secondary", onClick: () => context.router.navigate("/affiliate"), designHook: "shared.button.secondary" });
-  backButton.id = "aff_settlements_dashboard_button";
-
   const frame = document.createElement("div");
   frame.id = "aff_settlements_page_section";
-  frame.className = "grid min-w-0 w-full gap-6";
-  frame.append(
-    SectionHeader({
-      title: "Marketing Settlements",
-      description: "Pantau komisi yang masih unsettled, ledger yang sudah eligible, dan riwayat batch settlement manual yang sudah dicatat.",
-      action: backButton,
-    }),
-  );
+  frame.className = "grid min-w-0 w-full gap-4";
 
   if (!hydratedAt && !payload) {
-    frame.append(EmptyState({
-      title: "Memuat settlement marketing",
-      description: "Data payout sedang dimuat.",
-    }));
-    root.replaceChildren(AffiliateAccountLayout({
-      activePath: context.path,
-      title: "Marketing Settlements",
-      subtitle: "Settlement komisi",
-      icon: "transaction",
-      actions: affiliateAccountActions(context),
-      children: [frame],
-    }));
-    return;
+    frame.append(AffiliateLedgerSkeleton());
+  } else {
+    if (!state.introPlayed) {
+      frame.classList.add("afl-intro");
+      state.introPlayed = true;
+    }
+    const summary = affiliateSettlementService.summary(payload);
+    const settlements = affiliateSettlementService.normalizedSettlements(payload);
+    const total = Math.max(Number(payload?.meta?.total ?? 0) || 0, settlements.length);
+    // Jumlah pembayaran selesai hanya ditulis bila seluruh riwayat sudah dimuat.
+    const settledCount = settlements.length >= total ? settlements.filter((item) => item.status === "settled").length : null;
+    const waiting = affiliateSettlementService.normalizedEligibleLedgers(payload);
+
+    frame.append(applyDesignHook(AffiliateSettlementHero({ summary, settledCount }), "affiliate.settlements.summary"));
+    if (summary.waitingCount > 0 && waiting.length) {
+      frame.append(applyDesignHook(AffiliateSettlementWaiting({
+        ledgers: waiting,
+        summary,
+        onOpenLedger: () => context.router.navigate("/affiliate/ledger"),
+      }), "affiliate.settlements.eligible"));
+    }
+    frame.append(applyDesignHook(AffiliateSettlementHistory({ settlements, total }), "affiliate.settlements.history"));
   }
 
-  frame.append(applyDesignHook(AffiliateSummaryCards({ items: affiliateSettlementService.summaryCards(payload) }), "affiliate.settlements.summary"));
-
-  const layout = document.createElement("div");
-  layout.className = "grid min-w-0 gap-6 xl:grid-cols-[minmax(0,700px)_minmax(280px,380px)] xl:justify-center xl:gap-8";
-
-  const left = document.createElement("div");
-  left.className = "grid min-w-0 gap-6";
-  left.append(
-    applyDesignHook(sectionBlock("Ledger eligible untuk settlement", "Daftar ini adalah ledger accrual canon yang sudah final di transaksi, tetapi belum pernah disettle.", AffiliateEligibleLedgerList({
-      ledgers: affiliateSettlementService.normalizedEligibleLedgers(payload),
-    })), "affiliate.settlements.eligible"),
-  );
-
-  const right = document.createElement("div");
-  right.className = "grid min-w-0 gap-6 xl:sticky xl:top-8 xl:self-start";
-  right.append(
-    applyDesignHook(sectionBlock("Riwayat settlement", "Batch settlement dicatat manual sebagai baseline operasional. Tidak ada transfer bank otomatis di tahap ini.", AffiliateSettlementList({
-      settlements: affiliateSettlementService.normalizedSettlements(payload),
-    })), "affiliate.settlements.history"),
-  );
-
-  layout.append(left, right);
-  frame.append(layout);
   root.replaceChildren(AffiliateAccountLayout({
     activePath: context.path,
-    title: "Marketing Settlements",
-    subtitle: "Settlement komisi",
+    title: TITLE,
+    subtitle: SUBTITLE,
     icon: "transaction",
     actions: affiliateAccountActions(context),
     children: [frame],
   }));
-}
-
-function sectionBlock(titleText, descriptionText, content) {
-  const section = document.createElement("section");
-  section.className = "grid min-w-0 gap-4";
-
-  const header = document.createElement("div");
-  header.className = "grid min-w-0 gap-1 text-[var(--pb-text)]";
-  const title = document.createElement("h2");
-  title.className = tw.text.sectionTitle;
-  title.textContent = titleText;
-  const description = document.createElement("p");
-  description.className = "break-words text-xs font-semibold leading-6 text-[var(--pb-text-muted)]";
-  description.textContent = descriptionText;
-  header.append(title, description);
-
-  section.append(header, content);
-  return section;
 }

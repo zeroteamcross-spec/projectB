@@ -44,7 +44,7 @@ export function groupLedgersByMonth(ledgers = []) {
 /* ---------- Kepala: total komisi ---------- */
 
 export function AffiliateLedgerHero({ summary, active = null } = {}) {
-  ensureStyle();
+  ensureLedgerStyle();
   const hero = document.createElement("section");
   hero.id = "afl_hero";
   hero.className = "afl-hero";
@@ -96,7 +96,7 @@ export function AffiliateLedgerHero({ summary, active = null } = {}) {
 /* ---------- Rincian status pembayaran ---------- */
 
 export function AffiliateLedgerStatusPanel({ rows = [], active = null } = {}) {
-  ensureStyle();
+  ensureLedgerStyle();
   const section = document.createElement("section");
   section.id = "afl_status_section";
   section.className = "afl-panel grid min-w-0 gap-3 p-4";
@@ -154,7 +154,7 @@ export function AffiliateLedgerHistory({
   onLoadMore = null,
   onOpenDashboard = null,
 } = {}) {
-  ensureStyle();
+  ensureLedgerStyle();
   const section = document.createElement("section");
   section.id = ledgers.length ? "afl_list_section" : "afl_empty";
 
@@ -273,7 +273,7 @@ function ledgerItem(ledger, index = 0) {
 /* ---------- Memuat ---------- */
 
 export function AffiliateLedgerSkeleton() {
-  ensureStyle();
+  ensureLedgerStyle();
   const wrap = document.createElement("div");
   wrap.id = "afl_loading";
   wrap.className = "grid min-w-0 gap-4";
@@ -332,7 +332,8 @@ function textNode(tagName, className, text) {
   return node;
 }
 
-function ensureStyle() {
+/** Gaya bersama halaman Komisi dan Settlement. */
+export function ensureLedgerStyle() {
   if (typeof document === "undefined" || document.getElementById(STYLE_ID)) {
     return;
   }
