@@ -11,7 +11,7 @@ import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../components/affiliateAccountShell.js";
 
 const TITLE = "Komisi Marketing";
-const SUBTITLE = "Riwayat komisi";
+const SUBTITLE = "Akun marketing";
 
 export function AffiliateLedgerPage() {
   let root = null;

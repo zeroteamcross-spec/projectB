@@ -56,8 +56,11 @@ export function AffiliateLedgerHero({ summary, active = null } = {}) {
   text.append(
     textNode("p", "afl-hero-label", "Total komisi"),
     textNode("p", "afl-hero-value", formatCurrency(summary.totalCommission)),
-    textNode("p", "afl-hero-sub", summary.totalTransactions > 0 ? `dari ${number(summary.totalTransactions)} transaksi` : "Belum ada transaksi berkomisi"),
   );
+  // Tanpa transaksi, keterangannya cukup di kotak riwayat di bawah.
+  if (summary.totalTransactions > 0) {
+    text.append(textNode("p", "afl-hero-sub", `dari ${number(summary.totalTransactions)} transaksi`));
+  }
   const icon = document.createElement("span");
   icon.className = "afl-hero-icon";
   icon.append(createIcon("wallet", { className: "h-5 w-5" }));
@@ -154,13 +157,10 @@ export function AffiliateLedgerHistory({
   ensureStyle();
   const section = document.createElement("section");
   section.id = ledgers.length ? "afl_list_section" : "afl_empty";
-  section.className = "afl-panel grid min-w-0 gap-3 p-4";
-  const shownTotal = Math.max(total, ledgers.length);
-  section.append(panelHead("Riwayat komisi", ledgers.length ? `${number(shownTotal)} catatan, terbaru di atas` : "Belum ada catatan komisi"));
 
   if (!ledgers.length) {
-    const empty = document.createElement("div");
-    empty.className = "afl-empty";
+    // Satu kotak pesan saja, tanpa judul panel yang mengulang isinya.
+    section.className = "afl-panel afl-empty";
     const icon = document.createElement("span");
     icon.className = "afl-empty-icon";
     icon.append(createIcon("wallet", { className: "h-6 w-6" }));
@@ -170,15 +170,18 @@ export function AffiliateLedgerHistory({
     button.className = "afl-soft-btn";
     button.append(createIcon("chain", { className: "h-3.5 w-3.5" }), textNode("span", "", "Bagikan link dari Dashboard"));
     button.addEventListener("click", () => onOpenDashboard?.());
-    empty.append(
+    section.append(
       icon,
-      textNode("p", "text-sm font-bold text-gray-900", "Komisi pertama Anda akan muncul di sini"),
-      textNode("p", "max-w-[19rem] text-xs leading-5 text-gray-500", "Komisi tercatat saat pembeli dari link Anda membayar booking mobil."),
+      textNode("h2", "text-sm font-bold text-gray-900", "Komisi pertama Anda akan muncul di sini"),
+      textNode("p", "max-w-[19rem] text-xs leading-5 text-gray-500", "Tercatat otomatis saat pembeli dari link Anda membayar booking mobil."),
       button,
     );
-    section.append(empty);
     return section;
   }
+
+  section.className = "afl-panel grid min-w-0 gap-3 p-4";
+  const shownTotal = Math.max(total, ledgers.length);
+  section.append(panelHead("Riwayat komisi", `${number(shownTotal)} catatan, terbaru di atas`));
 
   let index = 0;
   groupLedgersByMonth(ledgers).forEach((group) => {
@@ -392,7 +395,7 @@ function ensureStyle() {
     .afl-more-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 15%, white); }
     .afl-more-btn:active:not(:disabled) { transform: scale(0.98); }
     .afl-more-btn:disabled { opacity: 0.65; cursor: wait; }
-    .afl-empty { display: grid; justify-items: center; gap: 0.4rem; border-radius: 1rem; background: #f8fafc; padding: 1.5rem 1rem; text-align: center; }
+    .afl-empty { display: grid; justify-items: center; gap: 0.4rem; padding: 1.75rem 1.25rem; text-align: center; }
     .afl-empty-icon { display: grid; place-items: center; width: 3rem; height: 3rem; margin-bottom: 0.2rem; border-radius: 9999px; color: var(--pb-btn-primary-to, #0a5f9e); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 12%, white); }
     .afl-soft-btn { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.4rem; border-radius: 9999px; padding: 0.5rem 0.9rem; font-size: 12px; font-weight: 700; color: #ffffff; background: linear-gradient(135deg, var(--pb-btn-primary-from, #1e81b0), var(--pb-btn-primary-to, #0a5f9e)); }
 

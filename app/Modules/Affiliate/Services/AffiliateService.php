@@ -541,7 +541,9 @@ class AffiliateService
 
         $result = AffiliateMapper::affiliate($affiliate);
         $recentLimit = 5;
-        $recentLedgers = $this->ledgers->listByAffiliate((int) $affiliate['id'], $recentLimit, 0);
+        // Dengan data mobil & transaksi, supaya Komisi terbaru di dashboard
+        // memakai nama mobil seperti halaman Komisi.
+        $recentLedgers = $this->ledgers->listDetailedByAffiliate((int) $affiliate['id'], $recentLimit, 0);
 
         return array_merge($result, [
             'seller' => [

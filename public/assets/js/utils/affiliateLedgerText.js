@@ -23,6 +23,12 @@ const ENTRY_TYPE_LABELS = Object.freeze({
 // Catatan yang ditulis otomatis oleh server saat komisi terbit (bahasa Inggris).
 const AUTO_ACCRUAL_NOTE = /^Accrued automatically when transaction (\S+) reached /i;
 
+/** "Honda Jazz RS CVT" dari mobil transaksi komisi; kosong bila tidak ada. */
+export function ledgerCarLabel(ledger = {}) {
+  const car = ledger?.car ?? {};
+  return [car.brand_name, car.model_name, car.sub_model_name].filter(Boolean).join(" ");
+}
+
 /** "Komisi · Belum Dibayar" untuk satu baris ledger. */
 export function ledgerActivityTitle(ledger = {}) {
   const type = ENTRY_TYPE_LABELS[ledger?.entry_type] ?? (ledger?.entry_type || "Komisi");

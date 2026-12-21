@@ -398,7 +398,7 @@ function clicksSlide(daily, totals) {
   stats.className = "afd-mini-stats";
   [
     ["Hari ini", number(today?.clicks ?? totals.today_clicks ?? 0)],
-    ["14 hari", number(sum)],
+    ["Total", number(sum)],
     ["Terbanyak", best && Number(best.clicks) > 0 ? `${number(best.clicks)} · ${dayShort(best.date)}` : "-"],
   ].forEach(([label, value]) => {
     const cell = document.createElement("div");

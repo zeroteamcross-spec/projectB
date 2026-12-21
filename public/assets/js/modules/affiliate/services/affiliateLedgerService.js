@@ -1,6 +1,6 @@
 import { affiliateDashboardResource } from "../../../resources/affiliateDashboardResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { LEDGER_STATUS_LABELS, ledgerActivityNote } from "../../../utils/affiliateLedgerText.js";
+import { LEDGER_STATUS_LABELS, ledgerActivityNote, ledgerCarLabel } from "../../../utils/affiliateLedgerText.js";
 import { getTransactionStatusLabel } from "../../../utils/transactionStatus.js";
 
 /*
@@ -94,7 +94,7 @@ export const affiliateLedgerService = {
   normalizeLedger(ledger = {}, { withShowroom = false } = {}) {
     const entryType = ledger.entry_type || "accrual";
     const status = ledger.ledger_status || "";
-    const carLabel = [ledger.car?.brand_name, ledger.car?.model_name, ledger.car?.sub_model_name].filter(Boolean).join(" ");
+    const carLabel = ledgerCarLabel(ledger);
     const amount = Number(ledger.commission_amount ?? ledger.amount ?? 0) || 0;
     const transactionCode = ledger.transaction?.transaction_code || (ledger.transaction_id ? `Transaksi #${ledger.transaction_id}` : "");
     const note = ledgerActivityNote(ledger);

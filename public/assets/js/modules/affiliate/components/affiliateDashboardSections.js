@@ -1,7 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
-import { LEDGER_STATUS_LABELS, LEDGER_STATUS_TONES, ledgerActivityNote } from "../../../utils/affiliateLedgerText.js";
+import { LEDGER_STATUS_LABELS, LEDGER_STATUS_TONES, ledgerActivityNote, ledgerCarLabel } from "../../../utils/affiliateLedgerText.js";
 
 /*
  * Bagian Dashboard marketing di luar grafik: kepala (sapaan + link
@@ -25,7 +25,6 @@ export function AffiliateDashboardHero({
   ensureStyle();
   const name = String(affiliate?.user?.name ?? affiliate?.name ?? "").trim() || "Marketing";
   const firstName = name.split(/\s+/)[0] || name;
-  const showroomName = affiliate?.showroom?.name || affiliate?.seller?.name || "";
   const now = new Date();
 
   const hero = document.createElement("section");
@@ -39,21 +38,16 @@ export function AffiliateDashboardHero({
   const who = document.createElement("div");
   who.className = "grid min-w-0 gap-0.5";
   who.append(
-    textNode("p", "afd-hero-eyebrow", `Dashboard · ${MONTHS_LONG[now.getMonth()]} ${now.getFullYear()}`),
+    textNode("p", "afd-hero-eyebrow", `${MONTHS_LONG[now.getMonth()]} ${now.getFullYear()}`),
     textNode("h2", "afd-hero-title", `Halo, ${firstName}`),
-    textNode("p", "afd-hero-sub", showroomName ? `Marketing ${showroomName}` : "Akun marketing"),
   );
   const status = textNode("span", `afd-hero-status is-${statusMeta.variant === "success" ? "on" : "off"}`, statusMeta.label);
   top.append(avatar, who, status);
 
   const linkBox = document.createElement("div");
   linkBox.className = "afd-hero-link";
-  const linkHead = document.createElement("div");
-  linkHead.className = "flex min-w-0 items-center justify-between gap-2";
-  linkHead.append(textNode("p", "afd-hero-link-label", "Link marketing Anda"));
-  if (affiliate?.referral_code) {
-    linkHead.append(textNode("span", "afd-hero-code", `Kode ${affiliate.referral_code}`));
-  }
+  // Kode marketing sudah terbaca di dalam link, jadi tidak ditulis lagi.
+  const linkHead = textNode("p", "afd-hero-link-label", "Link marketing Anda");
   const url = textNode("p", "afd-hero-url", landingUrl ? landingUrl.replace(/^https?:\/\//, "") : "Link belum tersedia");
   url.title = landingUrl;
 
@@ -95,8 +89,6 @@ export function AffiliateDashboardShortcuts({ onNavigate = null } = {}) {
   [
     { id: "aff_open_cars_button", icon: "car", title: "Bagikan mobil", body: "Link per mobil untuk calon pembeli", path: "/affiliate/cars", tone: "#257de0" },
     { id: "aff_open_activity_button", icon: "chart", title: "Aktivitas klik", body: "Klik terbaru dari link Anda", path: "/affiliate/activity", tone: "#f47230" },
-    { id: "aff_open_ledger_button", icon: "wallet", title: "Komisi", body: "Semua komisi dan statusnya", path: "/affiliate/ledger", tone: "#0c8f6e" },
-    { id: "aff_open_settlements_button", icon: "bank", title: "Settlement", body: "Pembayaran komisi dari showroom", path: "/affiliate/settlements", tone: "#6a3fd0" },
   ].forEach((item) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -170,7 +162,7 @@ export function AffiliateDashboardRecent({ ledgers = [], total = 0, onOpenLedger
     first.className = "flex min-w-0 items-center justify-between gap-2";
     const amount = ledger.entry_type === "payout" ? -Number(ledger.amount ?? 0) : Number(ledger.amount ?? 0);
     first.append(
-      textNode("p", "min-w-0 truncate text-sm font-semibold text-gray-900", ledgerActivityNote(ledger) || "Komisi"),
+      textNode("p", "min-w-0 truncate text-sm font-semibold text-gray-900", ledgerCarLabel(ledger) || ledgerActivityNote(ledger) || "Komisi"),
       textNode("p", `shrink-0 text-sm font-bold tabular-nums ${ledger.ledger_status === "voided" ? "text-gray-400 line-through" : "text-gray-950"}`, formatCurrency(amount)),
     );
     const second = document.createElement("div");
@@ -265,13 +257,11 @@ function ensureStyle() {
     .afd-hero-avatar { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.2); font-size: 1rem; font-weight: 800; letter-spacing: 0.02em; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
     .afd-hero-eyebrow { font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, 0.78); }
     .afd-hero-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.3rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
-    .afd-hero-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: rgba(255, 255, 255, 0.85); }
     .afd-hero-status { align-self: start; border-radius: 9999px; padding: 0.2rem 0.6rem; font-size: 11px; font-weight: 700; background: rgba(255, 255, 255, 0.2); }
     .afd-hero-status.is-on::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.35rem; border-radius: 9999px; background: #6ef0a8; box-shadow: 0 0 0 3px rgba(110, 240, 168, 0.25); vertical-align: 0.05rem; }
     .afd-hero-status.is-off { background: rgba(0, 0, 0, 0.18); }
     .afd-hero-link { display: grid; gap: 0.55rem; border-radius: 1.1rem; padding: 0.8rem; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); }
     .afd-hero-link-label { font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, 0.85); }
-    .afd-hero-code { border-radius: 0.5rem; background: rgba(255, 255, 255, 0.18); padding: 0.1rem 0.45rem; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; }
     .afd-hero-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; font-weight: 700; }
     .afd-hero-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; }
     .afd-hero-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-width: 0; border-radius: 0.8rem; padding: 0.55rem 0.5rem; font-size: 12px; font-weight: 700; color: #ffffff; background: rgba(255, 255, 255, 0.16); transition: background-color 150ms, transform 150ms; }

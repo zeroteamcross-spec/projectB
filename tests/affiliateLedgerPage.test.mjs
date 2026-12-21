@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { groupLedgersByMonth, ledgerDateParts } from "../public/assets/js/modules/affiliate/components/affiliateLedgerView.js";
 import { affiliateLedgerService } from "../public/assets/js/modules/affiliate/services/affiliateLedgerService.js";
+import { ledgerCarLabel } from "../public/assets/js/utils/affiliateLedgerText.js";
 
 const nbsp = (text) => text.replace(/ /g, " ");
 const auto = "Accrued automatically when transaction TRX-20261219-0089 reached dp_paid.";
@@ -66,6 +67,13 @@ test("nama showroom ditulis bila komisinya dari beberapa showroom", () => {
   const rows = (names) => names.map((name, i) => ({ id: i + 1, transaction: { transaction_code: `TRX-${i + 1}` }, showroom: { name } }));
   assert.deepEqual(affiliateLedgerService.normalizedLedgers(rows(["Sinar", "Sinar"])).map((row) => row.metaLabel), ["TRX-1", "TRX-2"]);
   assert.deepEqual(affiliateLedgerService.normalizedLedgers(rows(["Sinar", "Maju"])).map((row) => row.metaLabel), ["TRX-1 · Sinar", "TRX-2 · Maju"]);
+});
+
+test("nama mobil untuk judul komisi, kosong bila mobil tidak ada", () => {
+  assert.equal(ledgerCarLabel({ car: { brand_name: "Honda", model_name: "Jazz", sub_model_name: "RS CVT" } }), "Honda Jazz RS CVT");
+  assert.equal(ledgerCarLabel({ car: { brand_name: "Toyota", model_name: "Avanza", sub_model_name: null } }), "Toyota Avanza");
+  assert.equal(ledgerCarLabel({ car: null }), "");
+  assert.equal(ledgerCarLabel(null), "");
 });
 
 test("halaman berikutnya digabung tanpa baris ganda", () => {
