@@ -73,6 +73,13 @@ function serveSpaShell(string $basePath, string $publicPath, string $path): bool
         }
         $assetVersion = assetVersionToken($publicPath);
         $html = str_replace('__ASSET_VER__', $assetVersion, $html);
+        // Petunjuk unduh awal untuk file kode yang langsung diimpor app.js
+        // (A3 audit kecepatan 2026-12-18). Lihat ModulePreloadHints.
+        $html = \App\Shared\Frontend\ModulePreloadHints::injectIntoHtml(
+            $html,
+            \App\Shared\Frontend\ModulePreloadHints::readList($publicPath),
+            $assetVersion
+        );
         $html = str_replace('__ROLE_HOSTS__', roleHostsJson(), $html);
         $html = str_replace('__CUSTOM_DOMAIN_SERVER_IP__', customDomainServerIp(), $html);
         $html = str_replace('__CUSTOM_DOMAIN_SHOWROOM_SLUG__', json_encode($customDomainShowroomSlug, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '""', $html);

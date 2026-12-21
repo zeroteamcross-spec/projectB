@@ -1,7 +1,10 @@
-import { GoogleLoginChooserPage } from "./pages/googleLoginChooserPage.js";
-import { GoogleLoginCompletePage } from "./pages/googleLoginCompletePage.js";
-import { GoogleLoginPage } from "./pages/googleLoginPage.js";
-import { RoleSpecificLoginPage } from "./pages/roleSpecificLoginPage.js";
+// Halaman login diunduh terpisah saat dibuka (core/lazyPage.js).
+import {
+  GoogleLoginChooserPage,
+  GoogleLoginCompletePage,
+  GoogleLoginPage,
+  RoleSpecificLoginPage,
+} from "./pages/lazyAuthPages.js";
 import { googleLoginService } from "./services/googleLoginService.js";
 import { roleSpecificLoginService } from "./services/roleSpecificLoginService.js";
 import { getLastViewedPublicContextPath, publicContextPathFromRedirect } from "../../utils/lastViewedPublicContext.js";
@@ -12,6 +15,7 @@ const roleLoginRoutes = roleSpecificLoginService.routes().map((config) => ({
   shell: "public",
   role: "public",
   page: () => RoleSpecificLoginPage({ roleSlug: config.slug }),
+  load: RoleSpecificLoginPage.load,
   workingStateKey: null,
 }));
 
@@ -37,6 +41,7 @@ const googleLoginRoutes = googleLoginService.routes().map((config) => ({
   // but "/" is the SaaS marketing landing page (or, on the buyer subdomain,
   // bounces straight to the buyer dashboard's login wall) -- neither is a
   // catalog.
+  load: GoogleLoginPage.load,
   page: (context) => GoogleLoginPage({
     roleSlug: config.slug,
     ...(config.slug === "buyer" ? {
@@ -65,6 +70,7 @@ export const authRoutes = [
     shell: "public",
     role: "public",
     page: () => GoogleLoginChooserPage(),
+    load: GoogleLoginChooserPage.load,
     workingStateKey: null,
   },
   ...googleLoginRoutes,
@@ -74,6 +80,7 @@ export const authRoutes = [
     shell: "public",
     role: "public",
     page: () => GoogleLoginCompletePage(),
+    load: GoogleLoginCompletePage.load,
     workingStateKey: null,
   },
 ];

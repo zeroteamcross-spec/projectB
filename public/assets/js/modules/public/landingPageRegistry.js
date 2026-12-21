@@ -1,9 +1,9 @@
 import { currentThemeConfig } from "../../theme/themeRuntime.js";
 import { appStore } from "../../state/store.js";
-import { AuthLandingPage } from "./pages/authLandingPage.js";
 import { PublicCatalogPage } from "./pages/catalogPage.js";
-import { CarlynkLandingPage } from "./pages/carlynkLandingPage.js";
-import { SaasLandingPage } from "./pages/saasLandingPage.js";
+// Landing Carlynk, Landing SaaS, dan Login/Register diunduh terpisah, hanya
+// yang dipilih admin (A3 audit kecepatan 2026-12-18). Lihat loadLandingPage.
+import { AuthLandingPage, CarlynkLandingPage, SaasLandingPage } from "./pages/lazyPublicPages.js";
 
 export const DEFAULT_LANDING_PAGE = "public.carlynk-landing";
 
@@ -50,6 +50,14 @@ export function landingPageOptions() {
 export function resolveLandingPageOption(name = "") {
   return LANDING_PAGE_OPTIONS.find((option) => option.name === name)
     ?? LANDING_PAGE_OPTIONS.find((option) => option.name === DEFAULT_LANDING_PAGE);
+}
+
+/**
+ * Mengunduh kode landing ini bila belum. Katalog sudah ada di kode utama.
+ */
+export function loadLandingPage(name = "") {
+  const page = resolveLandingPageOption(name)?.page;
+  return typeof page?.load === "function" ? page.load() : Promise.resolve(page ?? null);
 }
 
 export function currentLandingPageName() {

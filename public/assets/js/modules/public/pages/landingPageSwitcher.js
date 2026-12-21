@@ -1,4 +1,9 @@
-import { currentLandingPageName, resolveLandingPageOption } from "../landingPageRegistry.js";
+import { currentLandingPageName, loadLandingPage, resolveLandingPageOption } from "../landingPageRegistry.js";
+
+/** Kode landing yang sedang dipilih admin; dipanggil rute "/" sebelum dipasang. */
+export function loadSelectedLandingPage() {
+  return loadLandingPage(currentLandingPageName());
+}
 
 export function LandingPageSwitcher() {
   let activePage = null;
@@ -10,8 +15,15 @@ export function LandingPageSwitcher() {
       return activePage;
     }
 
-    activePage?.dispose?.();
     const option = resolveLandingPageOption(nextName);
+    // Pilihan landing berubah tapi kodenya belum diunduh: landing yang
+    // sedang tampil dipertahankan sampai halaman dibuka lagi.
+    if (activePage && typeof option.page?.isLoaded === "function" && !option.page.isLoaded()) {
+      option.page.load().catch(() => {});
+      return activePage;
+    }
+
+    activePage?.dispose?.();
     activeName = option.name;
     activePage = option.page();
     return activePage;
@@ -19,6 +31,8 @@ export function LandingPageSwitcher() {
 
   return {
     async bootstrap(context) {
+      // Biasanya sudah diunduh oleh router; di sini hanya jaga-jaga.
+      await loadSelectedLandingPage();
       await ensurePage()?.bootstrap?.(contextForSelectedPage(context));
     },
     mount(context) {

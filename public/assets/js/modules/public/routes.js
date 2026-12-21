@@ -1,12 +1,7 @@
 import { PublicCatalogPage } from "./pages/catalogPage.js";
 import { PublicCarDetailPage } from "./pages/carDetailPage.js";
-import { AuthLandingPage } from "./pages/authLandingPage.js";
-import { CarlynkLandingPage } from "./pages/carlynkLandingPage.js";
-import { LandingPageSwitcher } from "./pages/landingPageSwitcher.js";
-import { SaasLandingPage } from "./pages/saasLandingPage.js";
-import { ShowroomRegisterPage } from "./pages/showroomRegisterPage.js";
-import { TransactionEntryPage } from "./pages/transactionEntryPage.js";
-import { GoogleLoginPage } from "../auth/pages/googleLoginPage.js";
+import { LandingPageSwitcher, loadSelectedLandingPage } from "./pages/landingPageSwitcher.js";
+import { GoogleLoginPage, RoleSpecificLoginPage } from "../auth/pages/lazyAuthPages.js";
 import { publicCatalogService } from "./services/publicCatalogService.js";
 import { publicContextService } from "./services/publicContextService.js";
 import { publicCarDetailPreloadService } from "./services/publicCarDetailPreloadService.js";
@@ -14,13 +9,34 @@ import { slidersResource } from "../../resources/slidersResource.js";
 import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { affiliatesResource } from "../../resources/affiliatesResource.js";
 import { publicReservedRoutePrefixes } from "../../core/publicReservedRouteWords.js";
-import { TasksPage } from "../admin/pages/tasksPage.js";
 import { publicTasksBackupService, publicTasksService } from "./services/publicTasksService.js";
-import { FeatureChecklistPage } from "./pages/featureChecklistPage.js";
-import { SecurityReportPage } from "./pages/securityReportPage.js";
-import { LegalDocumentPage } from "./pages/legalDocumentPage.js";
-import { CarlynkProdukPage } from "./pages/carlynkProdukPage.js";
 import { detailLoadFailed, listLoadFailed } from "../../utils/pageLoadFailure.js";
+// Halaman yang kodenya diunduh terpisah saat dibuka (core/lazyPage.js).
+import {
+  AuthLandingPage,
+  CarlynkLandingPage,
+  CarlynkProdukPage,
+  FeatureChecklistPage,
+  LegalDocumentPage,
+  SaasLandingPage,
+  SecurityReportPage,
+  ShowroomRegisterPage,
+  TasksPage,
+  TransactionEntryPage,
+} from "./pages/lazyPublicPages.js";
+
+/**
+ * Halaman berikutnya di jalur pembeli (Booking dan login pembeli). Katalog
+ * dan detail mobil mengunduh kodenya saat browser senggang, setelah halaman
+ * tampil, supaya tombol "Booking" dan "Masuk" tetap langsung terbuka.
+ */
+const BUYER_NEXT_PAGES = [TransactionEntryPage, GoogleLoginPage];
+
+/**
+ * Halaman berikutnya bagi pemilik showroom yang membuka landing atau Produk:
+ * Daftar Showroom dan login seller, diunduh dengan cara yang sama.
+ */
+const OWNER_NEXT_PAGES = [ShowroomRegisterPage, RoleSpecificLoginPage];
 
 export { publicReservedRoutePrefixes };
 
@@ -98,6 +114,7 @@ export const publicRoutes = [
     pattern: compileRootSlugPattern(),
     shell: "public",
     page: PublicCatalogPage,
+    prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCatalog",
     preload: {
       working: [
@@ -122,11 +139,12 @@ export const publicRoutes = [
     pattern: compileRootSlugPattern("/cars/(?<id>[^/]+)"),
     shell: "public",
     page: PublicCarDetailPage,
+    prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCarDetail",
     preload: {
       // Ringkasan mobil tampil lebih dulu bila mobilnya ada di 10 mobil
       // terbaru (publicCatalogState.selectedCarSummary). Dimuat sejak awal,
-      // bersamaan dengan cek login (ProjectBApp.prefetchInitialPublicSnapshot).
+      // bersamaan dengan cek login (ProjectBApp.prefetchInitialRoute).
       snapshot: ["catalog"],
       working: [
         {
@@ -164,6 +182,7 @@ export const publicRoutes = [
     path: "/:slug/login",
     pattern: compileRootSlugPattern("/login"),
     shell: "public",
+    load: GoogleLoginPage.load,
     page: (context) => GoogleLoginPage({
       roleSlug: "buyer",
       next: `/${encodeURIComponent(context.params.slug)}`,
@@ -235,6 +254,7 @@ export const publicRoutes = [
     pattern: compileMarketingPattern(),
     shell: "public",
     page: PublicCatalogPage,
+    prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCatalog",
     preload: {
       working: [
@@ -259,11 +279,12 @@ export const publicRoutes = [
     pattern: compileMarketingPattern("/cars/(?<id>[^/]+)"),
     shell: "public",
     page: PublicCarDetailPage,
+    prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCarDetail",
     preload: {
       // Ringkasan mobil tampil lebih dulu bila mobilnya ada di 10 mobil
       // terbaru (publicCatalogState.selectedCarSummary). Dimuat sejak awal,
-      // bersamaan dengan cek login (ProjectBApp.prefetchInitialPublicSnapshot).
+      // bersamaan dengan cek login (ProjectBApp.prefetchInitialRoute).
       snapshot: ["catalog"],
       working: [
         {
@@ -344,6 +365,7 @@ export const publicRoutes = [
     path: "/carlynk-landing",
     shell: "public",
     page: CarlynkLandingPage,
+    prefetch: OWNER_NEXT_PAGES,
     workingStateKey: null,
   },
   {
@@ -360,6 +382,12 @@ export const publicRoutes = [
     page: () => publicContextService.customDomainShowroomSlug()
       ? PublicCatalogPage()
       : LandingPageSwitcher(),
+    // Kode landing yang dipilih admin diunduh terpisah; domain showroom
+    // memakai katalog yang sudah ada di kode utama.
+    load: () => publicContextService.customDomainShowroomSlug()
+      ? Promise.resolve(null)
+      : loadSelectedLandingPage(),
+    prefetch: () => publicContextService.customDomainShowroomSlug() ? BUYER_NEXT_PAGES : OWNER_NEXT_PAGES,
     workingStateKey: "publicCatalog",
     preload: {
       working: [
@@ -393,6 +421,7 @@ export const publicRoutes = [
     shell: "public",
     role: "public",
     page: () => TasksPage({ service: publicTasksService }),
+    load: TasksPage.load,
     workingStateKey: null,
   },
   {
@@ -400,6 +429,7 @@ export const publicRoutes = [
     path: "/tasks/backup",
     shell: "public",
     role: "public",
+    load: TasksPage.load,
     page: () => TasksPage({
       service: publicTasksBackupService,
       title: "Backup Daftar Tugas",
@@ -449,6 +479,7 @@ export const publicRoutes = [
     shell: "public",
     role: "public",
     page: CarlynkProdukPage,
+    prefetch: OWNER_NEXT_PAGES,
     workingStateKey: null,
   },
   {
@@ -457,6 +488,7 @@ export const publicRoutes = [
     shell: "public",
     role: "public",
     page: () => LegalDocumentPage("terms"),
+    load: LegalDocumentPage.load,
     workingStateKey: null,
   },
   {
@@ -465,6 +497,7 @@ export const publicRoutes = [
     shell: "public",
     role: "public",
     page: () => LegalDocumentPage("privacy"),
+    load: LegalDocumentPage.load,
     workingStateKey: null,
   },
   {
@@ -505,6 +538,7 @@ export const publicRoutes = [
     path: "/cars/:id",
     shell: "public",
     page: PublicCarDetailPage,
+    prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCarDetail",
     preload: {
       working: [

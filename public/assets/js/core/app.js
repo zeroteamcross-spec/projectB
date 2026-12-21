@@ -29,6 +29,7 @@ import { NotFoundPage } from "./pages/notFoundPage.js";
 import { bindDesignStudioPreviewRuntime } from "../theme/designStudioPreviewRuntime.js";
 import { bindDesignStudioStyleLoader } from "../theme/designStudioStyleLoader.js";
 import { bindUniqueControlIds } from "../utils/controlIds.js";
+import { routePageLoader } from "./lazyPage.js";
 
 /**
  * Manifest yang dimuat sesuai kebutuhan, bukan di awal.
@@ -235,10 +236,17 @@ export class ProjectBApp {
   /**
    * Memuat manifest milik role yang sedang login, di awal, supaya halaman
    * pertama setelah login tidak menunggu satu putaran tambahan.
+   *
+   * Manifest tanpa peran (Profil, Notifikasi) hanya dimuat di awal untuk
+   * pengguna yang login. Pengunjung yang belum login tidak membutuhkannya;
+   * bila ia membuka /profile atau /notifications, router memuatnya lewat
+   * resolveMissing (A3 audit kecepatan 2026-12-18: tadinya tiga putaran
+   * unduhan berurutan di setiap kunjungan pertama).
    */
   async muatManifestUntukRole(role) {
+    const masuk = Boolean(role) && role !== "public";
     const entri = MANIFEST_TERTUNDA.filter(
-      (m) => m.role.includes(role) || m.role.length === 0
+      (m) => m.role.includes(role) || (masuk && m.role.length === 0)
     );
 
     await Promise.all(entri.map((m) => this.muatManifest(m)));
@@ -257,6 +265,13 @@ export class ProjectBApp {
       if (payload?.message) {
         showToast(payload.message, { type: "info", key: "route-guard-redirect" });
       }
+    }));
+    this.cleanup.push(this.bus.on("route:page-load-error", () => {
+      showToast("Halaman belum bisa dibuka. Periksa koneksi internet, lalu muat ulang halaman.", {
+        type: "error",
+        key: "route-page-load-error",
+        dedupeMs: 3000,
+      });
     }));
     this.cleanup.push(this.bus.on("route:change", (context) => {
       appStore.patchState("app.routeHydrateError", null, "route:hydrate-error-clear");
@@ -295,7 +310,7 @@ export class ProjectBApp {
     // semua halaman menunggu data awal publik (katalog umum, dua daftar
     // banner, daftar kota) dan seluruh data awal peran yang login, termasuk
     // yang tidak dipakai halaman itu (A1 audit kecepatan 2026-12-18).
-    this.prefetchInitialPublicSnapshot();
+    this.prefetchInitialRoute();
 
     // Pengecekan rilis tidak lagi menggerakkan apa pun yang terlihat (tombol
     // "Muat Ulang"-nya sudah dilepas dari shell), jadi tidak ada alasan boot
@@ -342,19 +357,31 @@ export class ProjectBApp {
   }
 
   /**
-   * Halaman publik pertama yang menyebut data awal publik (detail mobil:
-   * daftar 10 mobil terbaru) mulai memuatnya sekarang, bersamaan dengan cek
-   * login, bukan sesudahnya. Router nanti menunggu janji yang sama.
+   * Yang dibutuhkan halaman pertama mulai dimuat sekarang, bersamaan dengan
+   * cek login, bukan sesudahnya. Router nanti menunggu janji yang sama.
+   * - Kode halamannya, bila halaman itu file terpisah (core/lazyPage.js).
+   * - Data awal publik yang disebut rutenya (detail mobil: daftar 10 mobil
+   *   terbaru).
+   * Hanya rute yang sudah terdaftar (publik dan login); rute peran menyusul
+   * bersama manifestnya.
    */
-  prefetchInitialPublicSnapshot() {
+  prefetchInitialRoute() {
     try {
       const route = this.router.match(this.router.normalize(window.location.pathname))?.route ?? null;
-      const keys = route && !route.role ? route.preload?.snapshot : null;
+      if (!route) {
+        return;
+      }
+
+      routePageLoader(route)?.().catch(() => {
+        // Router mencoba lagi dan menangani kegagalannya.
+      });
+
+      const keys = !route.role ? route.preload?.snapshot : null;
       if (Array.isArray(keys) && keys.length) {
         this.preloadManager.ensure("public", keys);
       }
     } catch (error) {
-      // Hanya percepatan; router tetap memuat datanya bila langkah ini gagal.
+      // Hanya percepatan; router tetap memuat semuanya bila langkah ini gagal.
     }
   }
 

@@ -1,5 +1,9 @@
 import { resolveCrossDomainTarget } from "./domainRouteGuard.js";
 import { buyerPreviewAllowsPath, showBuyerPreviewNotice } from "./buyerPreviewFrame.js";
+import { routePageLoader } from "./lazyPage.js";
+
+const PAGE_RELOAD_KEY = "projectB:page-code-reload";
+const PAGE_RELOAD_WINDOW_MS = 60 * 1000;
 
 /**
  * Satu-satunya jalan menulis URL, dipakai router sendiri maupun modul lain
@@ -197,6 +201,10 @@ export class Router {
   }
 
   async handleChange() {
+    // Nomor navigasi ini. Bila pengguna sudah pindah lagi selagi kode atau
+    // data halaman ini diunduh, halaman ini tidak dipasang (lihat di bawah).
+    this.navigationSeq = (this.navigationSeq ?? 0) + 1;
+    const navigation = this.navigationSeq;
     const location = this.location();
     let match = this.match(location.path);
 
@@ -253,7 +261,15 @@ export class Router {
       bus: this.bus,
     };
 
-    await this.ensureRoleSnapshot(route, area);
+    // Kode halaman yang diunduh terpisah (lazyPage) dimuat bersamaan dengan
+    // data awalnya, sebelum halaman lama dilepas.
+    const [, pageReady] = await Promise.all([
+      this.ensureRoleSnapshot(route, area),
+      this.loadRoutePage(route, location),
+    ]);
+    if (navigation !== this.navigationSeq || !pageReady) {
+      return;
+    }
     await this.leaveActivePage();
     this.store.patchState("app.currentRoute", {
       name: context.name,
@@ -296,6 +312,7 @@ export class Router {
     await this.mountPage(route.page(context), context);
     this.pulangkanGulir(pindahHalaman);
     this.bus?.emit("route:mounted", context);
+    this.prefetchNextPages(route);
 
     this.preloadManager?.hydrateRoute(route, context)
       .then(() => {
@@ -376,6 +393,68 @@ export class Router {
     const node = await pageModule.mount(context);
     outlet.replaceChildren(node);
     await this.call(pageModule, "bindEvents", context);
+  }
+
+  /**
+   * Mengunduh kode halaman rute ini bila halamannya file terpisah
+   * (core/lazyPage.js). Mengembalikan false bila halaman tidak bisa dipasang.
+   *
+   * Penyebab gagal yang paling mungkin: tab dibuka sebelum pembaruan
+   * dipasang, sehingga file kode lama sudah tidak ada di server. Halaman
+   * tujuan lalu dibuka ulang secara penuh, yang memuat versi terbaru. Supaya
+   * tidak berulang tanpa henti (mis. internet putus), pembukaan ulang untuk
+   * jalur yang sama hanya dilakukan sekali per menit; sesudah itu pengguna
+   * diberi tahu dan tetap di halaman sekarang.
+   */
+  async loadRoutePage(route, location) {
+    const load = routePageLoader(route);
+    if (!load) {
+      return true;
+    }
+
+    try {
+      await load();
+      return true;
+    } catch (error) {
+      console.error(`Gagal memuat kode halaman ${route?.name ?? ""}.`, error);
+    }
+
+    const target = `${location?.path ?? "/"}${window.location.search ?? ""}`;
+    if (reloadPageOnce(target)) {
+      return false;
+    }
+
+    this.bus?.emit("route:page-load-error", { route, path: location?.path ?? null });
+    return false;
+  }
+
+  /**
+   * Kode halaman yang kemungkinan dibuka berikutnya (route.prefetch, berisi
+   * halaman lazyPage) diunduh saat browser senggang, setelah halaman ini
+   * tampil. Gagal di sini tidak apa-apa: router mencoba lagi saat halamannya
+   * benar-benar dibuka.
+   */
+  prefetchNextPages(route) {
+    let pages = route?.prefetch;
+    try {
+      pages = typeof pages === "function" ? pages() : pages;
+    } catch (error) {
+      return;
+    }
+    if (!Array.isArray(pages) || !pages.length) {
+      return;
+    }
+
+    const run = () => pages.forEach((page) => {
+      routePageLoader({ page })?.().catch(() => {});
+    });
+    // Paling lambat 1,2 detik setelah halaman tampil: pengunjung yang cepat
+    // mengetuk "Daftar" atau "Masuk" tidak sempat menunggu unduhan baru.
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(run, { timeout: 1200 });
+    } else {
+      window.setTimeout(run, 600);
+    }
   }
 
   /**
@@ -484,6 +563,22 @@ export class Router {
     window.removeEventListener("popstate", this.handleChange);
     this.leaveActivePage();
   }
+}
+
+function reloadPageOnce(target) {
+  try {
+    const last = JSON.parse(window.sessionStorage.getItem(PAGE_RELOAD_KEY) || "null");
+    if (last?.target === target && Date.now() - Number(last.at ?? 0) < PAGE_RELOAD_WINDOW_MS) {
+      return false;
+    }
+    window.sessionStorage.setItem(PAGE_RELOAD_KEY, JSON.stringify({ target, at: Date.now() }));
+  } catch (error) {
+    // Tanpa sessionStorage pembukaan ulang tidak bisa dijaga dari pengulangan.
+    return false;
+  }
+
+  window.location.assign(target);
+  return true;
 }
 
 function normalizePage(page) {

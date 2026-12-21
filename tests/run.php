@@ -88,6 +88,7 @@ $tests = [
     Tests\Unit\PaymentInstructionEmailTest::class,
     Tests\Unit\MidtransMandiriBillTest::class,
     Tests\Unit\RegistrationSlugReleaseTest::class,
+    Tests\Unit\ModulePreloadHintsTest::class,
 ];
 
 $passed = 0;
