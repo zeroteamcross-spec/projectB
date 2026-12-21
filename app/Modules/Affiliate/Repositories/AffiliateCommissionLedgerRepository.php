@@ -171,6 +171,58 @@ class AffiliateCommissionLedgerRepository
         ];
     }
 
+    /**
+     * Baris komisi (accrual) sejak $since untuk grafik Dashboard marketing.
+     * Tanggal komisi = accrued_at (transaksi mencapai pembayaran final),
+     * atau created_at bila accrued_at kosong.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function dashboardRowsByAffiliate(int $affiliateId, string $since): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT transaction_id, amount, ledger_status,
+                COALESCE(accrued_at, created_at) AS earned_at
+             FROM affiliate_commission_ledgers
+             WHERE affiliate_id = :affiliate_id
+             AND entry_type = \'accrual\'
+             AND deleted_at IS NULL
+             AND COALESCE(accrued_at, created_at) >= :since'
+        );
+        $stmt->execute(['affiliate_id' => $affiliateId, 'since' => $since]);
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Jumlah dan nilai komisi (accrual) per ledger_status, semua waktu.
+     *
+     * @return array<string, array{count: int, amount: float}>
+     */
+    public function statusTotalsByAffiliate(int $affiliateId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT ledger_status, COUNT(*) AS total, COALESCE(SUM(amount), 0) AS amount
+             FROM affiliate_commission_ledgers
+             WHERE affiliate_id = :affiliate_id
+             AND entry_type = \'accrual\'
+             AND deleted_at IS NULL
+             AND ledger_status IS NOT NULL
+             GROUP BY ledger_status'
+        );
+        $stmt->execute(['affiliate_id' => $affiliateId]);
+
+        $totals = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $totals[(string) $row['ledger_status']] = [
+                'count' => (int) $row['total'],
+                'amount' => (float) $row['amount'],
+            ];
+        }
+
+        return $totals;
+    }
+
     public function settlementAggregateByAffiliate(int $affiliateId): array
     {
         $stmt = $this->pdo->prepare(

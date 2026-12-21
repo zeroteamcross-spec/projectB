@@ -15,6 +15,7 @@ use App\Modules\Affiliate\Repositories\AffiliateCommissionLedgerRepository;
 use App\Modules\Affiliate\Repositories\AffiliateCommissionRuleRepository;
 use App\Modules\Affiliate\Repositories\AffiliateRepository;
 use App\Modules\Affiliate\Repositories\AffiliateSettlementRepository;
+use App\Modules\Affiliate\Support\AffiliateDashboardStats;
 use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
@@ -685,6 +686,45 @@ class AffiliateService
                 'total' => $this->settlements->countByAffiliate((int) $affiliate['id']),
             ],
         ];
+    }
+
+    /**
+     * Data grafik Dashboard marketing (lihat AffiliateDashboardStats).
+     */
+    public function myStats(array $user): array
+    {
+        if (($user['role'] ?? null) !== 'affiliate_admin') {
+            throw new ValidationException([
+                'user' => 'Statistik marketing hanya tersedia untuk level user affiliate.',
+            ]);
+        }
+
+        $affiliate = $this->repository->findByUserId((int) $user['id']);
+
+        if (! $affiliate) {
+            throw new NotFoundException('Affiliate tidak ditemukan.');
+        }
+
+        $affiliateId = (int) $affiliate['id'];
+        $today = date('Y-m-d H:i:s');
+        $since = AffiliateDashboardStats::since($today, 6);
+        $aggregate = $this->ledgers->aggregateByAffiliate($affiliateId);
+
+        return AffiliateDashboardStats::build(
+            $this->clickLogs->dailyCountsByAffiliate($affiliateId, $since),
+            $this->ledgers->dashboardRowsByAffiliate($affiliateId, $since),
+            $this->ledgers->statusTotalsByAffiliate($affiliateId),
+            $this->clickLogs->topLandingsByAffiliate($affiliateId, 5),
+            [
+                'clicks' => $this->clickLogs->countByAffiliate($affiliateId),
+                'today_clicks' => $this->clickLogs->todayCountByAffiliate($affiliateId),
+                'transactions' => (int) ($aggregate['total_transactions'] ?? 0),
+                'commission' => (float) ($aggregate['total_commission'] ?? 0),
+            ],
+            $today,
+            6,
+            14
+        );
     }
 
     public function adminSettlements(array $user, array $filters): array

@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Affiliate\Support;
+
+/**
+ * Menyusun data grafik Dashboard marketing dari hasil query mentah.
+ *
+ * - monthly: N bulan terakhir (termasuk bulan berjalan): klik, transaksi
+ *   (transaksi berbeda yang menghasilkan komisi) dan nilai komisi. Komisi
+ *   yang dibatalkan (voided) tidak dihitung.
+ * - daily_clicks: klik per hari, M hari terakhir (termasuk hari ini).
+ * - commission_statuses: jumlah & nilai komisi per status, semua waktu.
+ * - top_landings: link marketing yang paling sering diklik.
+ * - totals: total semua waktu (sama dengan angka di halaman lain).
+ */
+final class AffiliateDashboardStats
+{
+    public const STATUSES = ['pending', 'accrued', 'paid_out', 'voided'];
+
+    /** Tanggal mulai (00:00:00) untuk query: awal bulan pertama di grafik. */
+    public static function since(string $today, int $months): string
+    {
+        return date('Y-m-01 00:00:00', self::firstMonth($today, $months));
+    }
+
+    /**
+     * @param array<string, int> $dailyClicks tanggal (Y-m-d) => jumlah klik
+     * @param array<int, array<string, mixed>> $ledgerRows baris accrual: transaction_id, amount, ledger_status, earned_at
+     * @param array<string, array{count: int, amount: float}> $statusTotals
+     * @param array<int, array{landing_url: string, total: int}> $topLandings
+     * @param array{clicks: int, today_clicks: int, transactions: int, commission: float} $totals
+     */
+    public static function build(
+        array $dailyClicks,
+        array $ledgerRows,
+        array $statusTotals,
+        array $topLandings,
+        array $totals,
+        string $today,
+        int $months = 6,
+        int $days = 14
+    ): array {
+        $months = max(1, min($months, 12));
+        $days = max(1, min($days, 31));
+        $firstMonth = self::firstMonth($today, $months);
+
+        $monthly = [];
+        for ($i = 0; $i < $months; $i++) {
+            $key = date('Y-m', strtotime(date('Y-m-01', $firstMonth) . ' +' . $i . ' months'));
+            $monthly[$key] = ['month' => $key, 'clicks' => 0, 'transactions' => 0, 'commission' => 0.0];
+        }
+
+        foreach ($dailyClicks as $day => $count) {
+            $key = substr((string) $day, 0, 7);
+            if (isset($monthly[$key])) {
+                $monthly[$key]['clicks'] += (int) $count;
+            }
+        }
+
+        $transactionsByMonth = [];
+        foreach ($ledgerRows as $row) {
+            if ((string) ($row['ledger_status'] ?? '') === 'voided') {
+                continue;
+            }
+            $key = substr((string) ($row['earned_at'] ?? ''), 0, 7);
+            if (! isset($monthly[$key])) {
+                continue;
+            }
+            $monthly[$key]['commission'] += (float) ($row['amount'] ?? 0);
+            if (isset($row['transaction_id']) && $row['transaction_id'] !== null) {
+                $transactionsByMonth[$key][(int) $row['transaction_id']] = true;
+            }
+        }
+        foreach ($transactionsByMonth as $key => $ids) {
+            $monthly[$key]['transactions'] = count($ids);
+        }
+
+        $daily = [];
+        $todayStart = strtotime(date('Y-m-d', strtotime($today)));
+        for ($i = $days - 1; $i >= 0; $i--) {
+            $date = date('Y-m-d', strtotime('-' . $i . ' days', $todayStart));
+            $daily[] = ['date' => $date, 'clicks' => (int) ($dailyClicks[$date] ?? 0)];
+        }
+
+        $statuses = [];
+        foreach (self::STATUSES as $status) {
+            $statuses[$status] = [
+                'count' => (int) ($statusTotals[$status]['count'] ?? 0),
+                'amount' => (float) ($statusTotals[$status]['amount'] ?? 0),
+            ];
+        }
+
+        return [
+            'monthly' => array_values($monthly),
+            'daily_clicks' => $daily,
+            'commission_statuses' => $statuses,
+            'top_landings' => array_map(static fn (array $row): array => [
+                'landing_url' => (string) ($row['landing_url'] ?? ''),
+                'clicks' => (int) ($row['total'] ?? 0),
+            ], $topLandings),
+            'totals' => [
+                'clicks' => (int) ($totals['clicks'] ?? 0),
+                'today_clicks' => (int) ($totals['today_clicks'] ?? 0),
+                'transactions' => (int) ($totals['transactions'] ?? 0),
+                'commission' => (float) ($totals['commission'] ?? 0),
+            ],
+        ];
+    }
+
+    private static function firstMonth(string $today, int $months): int
+    {
+        $months = max(1, min($months, 12));
+
+        return strtotime(date('Y-m-01', strtotime($today)) . ' -' . ($months - 1) . ' months');
+    }
+}

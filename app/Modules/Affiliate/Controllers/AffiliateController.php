@@ -216,6 +216,15 @@ class AffiliateController extends Controller
         ], 'Ledger affiliate berhasil diambil.', $result['meta']);
     }
 
+    public function myStats(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+
+        return JsonResponse::success([
+            'stats' => $this->service->myStats($user),
+        ], 'Statistik marketing berhasil diambil.');
+    }
+
     public function mySettlements(Request $request): JsonResponse
     {
         $user = $this->user($request);

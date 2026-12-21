@@ -6,6 +6,12 @@ export const affiliateDashboardResource = {
     return response.data?.affiliate ?? null;
   },
 
+  // Data grafik Dashboard marketing (GET /affiliate/me/stats).
+  async stats(options = {}) {
+    const response = await apiClient.get("/affiliate/me/stats", options);
+    return response.data?.stats ?? null;
+  },
+
   async clicks(params = {}, options = {}) {
     const query = new URLSearchParams();
     Object.entries(params ?? {}).forEach(([key, value]) => {

@@ -12,6 +12,10 @@ export const affiliateDashboardService = {
     return affiliateDashboardResource.me(options);
   },
 
+  stats(options = {}) {
+    return affiliateDashboardResource.stats(options);
+  },
+
   statusMeta(status = "") {
     return STATUS_META[status] ?? { label: status || "-", variant: "default" };
   },

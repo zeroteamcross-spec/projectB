@@ -86,6 +86,59 @@ class AffiliateClickLogRepository
         return (int) ($stmt->fetch()['total'] ?? 0);
     }
 
+    /**
+     * Jumlah klik per tanggal (YYYY-MM-DD) sejak $since, untuk grafik
+     * Dashboard marketing. SUBSTR dipakai karena berjalan sama di MySQL dan
+     * SQLite (tes).
+     *
+     * @return array<string, int> tanggal => jumlah klik
+     */
+    public function dailyCountsByAffiliate(int $affiliateId, string $since): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT SUBSTR(clicked_at, 1, 10) AS day, COUNT(*) AS total
+             FROM affiliate_click_logs
+             WHERE affiliate_id = :affiliate_id
+             AND clicked_at >= :since
+             GROUP BY SUBSTR(clicked_at, 1, 10)'
+        );
+        $stmt->execute(['affiliate_id' => $affiliateId, 'since' => $since]);
+
+        $counts = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $counts[(string) $row['day']] = (int) $row['total'];
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Link marketing yang paling sering diklik (semua waktu).
+     *
+     * @return array<int, array{landing_url: string, total: int}>
+     */
+    public function topLandingsByAffiliate(int $affiliateId, int $limit): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT landing_url, COUNT(*) AS total
+             FROM affiliate_click_logs
+             WHERE affiliate_id = :affiliate_id
+             AND landing_url IS NOT NULL
+             AND landing_url <> \'\'
+             GROUP BY landing_url
+             ORDER BY total DESC, landing_url ASC
+             LIMIT :limit'
+        );
+        $stmt->bindValue(':affiliate_id', $affiliateId, PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return array_map(static fn (array $row): array => [
+            'landing_url' => (string) $row['landing_url'],
+            'total' => (int) $row['total'],
+        ], $stmt->fetchAll());
+    }
+
     public function topLandingByAffiliate(int $affiliateId): ?array
     {
         $stmt = $this->pdo->prepare(
