@@ -9,7 +9,7 @@ import { affiliateDashboardResource } from "../../../resources/affiliateDashboar
  * halaman tidak memuat ulang; permintaan yang berjalan bersamaan sudah
  * digabung apiClient.
  */
-let cache = { userId: null, showroom: undefined, promise: null };
+let cache = { userId: null, showroom: undefined, affiliate: undefined, promise: null };
 
 function currentUserId() {
   return authStore.user()?.id ?? null;
@@ -30,7 +30,7 @@ export function headerShowroomFromAffiliate(affiliate) {
 }
 
 export function rememberAffiliateHeaderShowroom(affiliate) {
-  cache = { userId: currentUserId(), showroom: headerShowroomFromAffiliate(affiliate), promise: null };
+  cache = { userId: currentUserId(), showroom: headerShowroomFromAffiliate(affiliate), affiliate: affiliate ?? null, promise: null };
 }
 
 function cached() {
@@ -53,12 +53,29 @@ function load() {
     })
     .catch(() => {
       if (cache.promise === promise) {
-        cache = { userId: null, showroom: undefined, promise: null };
+        cache = { userId: null, showroom: undefined, affiliate: undefined, promise: null };
       }
       return null;
     });
-  cache = { userId, showroom: undefined, promise };
+  cache = { userId, showroom: undefined, affiliate: undefined, promise };
   return promise;
 }
 
 export const affiliateHeaderShowroomSource = { cached, load };
+
+/**
+ * Profil marketing (kode marketing, showroom, tanggal bergabung) dari jawaban
+ * GET /affiliate/me yang sama dengan header: halaman Profil tidak memintanya
+ * lagi. undefined = belum dimuat, null = gagal dimuat.
+ */
+export function cachedAffiliateProfile() {
+  return cache.userId === currentUserId() ? cache.affiliate : undefined;
+}
+
+export function loadAffiliateProfile() {
+  const known = cachedAffiliateProfile();
+  if (known !== undefined) {
+    return Promise.resolve(known);
+  }
+  return load().then(() => cachedAffiliateProfile() ?? null);
+}

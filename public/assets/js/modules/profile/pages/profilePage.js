@@ -22,6 +22,8 @@ import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
 import { activeShowroom } from "../../seller/state/activeShowroom.js";
 import { ShowroomProfileView } from "../components/showroomProfileView.js";
+import { AffiliateProfileView, profileDateLabel, profileStatus } from "../components/affiliateProfileView.js";
+import { cachedAffiliateProfile, loadAffiliateProfile } from "../../affiliate/services/affiliateHeaderShowroom.js";
 
 const PROFILE_MODAL_KEY = "profile-edit-modal";
 const PASSWORD_MODAL_KEY = "profile-password-modal";
@@ -51,9 +53,32 @@ export function ProfilePage() {
       .catch(() => {});
   };
 
+  // Marketing: showroom dan kode marketing dari GET /affiliate/me yang sama
+  // dengan header (lihat affiliateHeaderShowroom.js), tidak diminta lagi.
+  // Hasilnya disimpan di sini juga: bila gagal, cache header dikosongkan dan
+  // panel tidak boleh menunggu selamanya.
+  let affiliateRequested = false;
+  let affiliateDetail;
+  const loadAffiliateDetail = () => {
+    if (affiliateRequested || resolveProfile().role !== "affiliate_admin" || cachedAffiliateProfile() !== undefined) {
+      return;
+    }
+    affiliateRequested = true;
+    loadAffiliateProfile()
+      .catch(() => null)
+      .then((affiliate) => {
+        affiliateDetail = affiliate ?? null;
+        render(root, contextRef, actions);
+      });
+  };
+
   const actions = {
     showroomDetail() {
       return showroomDetail;
+    },
+    affiliateDetail() {
+      const cached = cachedAffiliateProfile();
+      return cached !== undefined ? cached : affiliateDetail;
     },
     openEditProfile() {
       openEditProfileModal(resolveProfile(), () => render(root, contextRef, actions));
@@ -75,12 +100,14 @@ export function ProfilePage() {
       root = document.createElement("div");
       render(root, context, actions);
       loadShowroomDetail();
+      loadAffiliateDetail();
       return root;
     },
     hydrate(context) {
       contextRef = context;
       render(root, context, actions);
       loadShowroomDetail();
+      loadAffiliateDetail();
     },
     bindEvents(context) {
       contextRef = context;
@@ -88,6 +115,7 @@ export function ProfilePage() {
         if (!String(action ?? "").startsWith("ui:")) {
           render(root, contextRef, actions);
           loadShowroomDetail();
+          loadAffiliateDetail();
         }
       });
       return () => unsubscribe?.();
@@ -202,17 +230,42 @@ function isAdminImpersonatingAffiliate() {
 }
 
 function renderAffiliateProfile(root, context, profile, actions) {
+  const optional = (value) => cleanValue(value, "");
+  const affiliate = actions.affiliateDetail?.();
+  const view = {
+    name: profileName(profile),
+    email: optional(profile.email),
+    phone: optional(profile.phone_number || profile.phone),
+    address: optional(profile.address),
+    initials: initials(profile),
+    status: profileStatus(profile.account_status),
+    joinedAt: profileDateLabel(affiliate?.created_at || profile.created_at),
+    locked: isAdminImpersonatingAffiliate(),
+    marketing: affiliate === undefined ? undefined : (affiliate ? {
+      showroom: optional(affiliate.showroom?.name),
+      code: optional(affiliate.referral_code),
+    } : null),
+  };
+
   const page = AffiliateAccountLayout({
     activePath: context?.path ?? "/profile",
-    title: "Profil Marketing",
-    subtitle: profileName(profile),
+    title: "Profil Saya",
+    subtitle: "Akun marketing",
     icon: "user",
     actions: {
       ...affiliateAccountActions(context),
       ...actions,
     },
     children: [
-      profileGrid(profile, actions),
+      AffiliateProfileView({
+        view,
+        actions: {
+          editProfile: actions.openEditProfile,
+          changePassword: actions.openChangePassword,
+          logout: actions.logout,
+        },
+        hiddenNodes: [hiddenLegacyLogoutButton("profile_logout_button", actions.logout)],
+      }),
     ],
   });
 

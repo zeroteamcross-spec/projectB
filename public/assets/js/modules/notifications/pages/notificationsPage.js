@@ -11,6 +11,15 @@ import { NotificationsPageList } from "../components/notificationsPageList.js";
 import { NotificationBell } from "../components/notificationBell.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../../buyer/components/buyerMobileFooterNav.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
+import {
+  AffiliateNotificationsEmpty,
+  AffiliateNotificationsError,
+  AffiliateNotificationsList,
+  AffiliateNotificationsMore,
+  AffiliateNotificationsSkeleton,
+  AffiliateNotificationsToolbar,
+} from "../../affiliate/components/affiliateNotificationsView.js";
+import { navigateToLink } from "../utils/navigateToLink.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
@@ -72,6 +81,19 @@ export function NotificationsPage() {
     },
     retry() {
       actions.load(state.filter);
+    },
+    async open(item) {
+      try {
+        if (!item.isRead) {
+          await notificationService.markRead(item.id);
+          render(root, contextRef, state, actions);
+        }
+        if (item.linkUrl) {
+          navigateToLink(item.linkUrl, actions.navigate);
+        }
+      } catch (error) {
+        showToast(error.message || "Gagal menandai notifikasi.", { type: "error" });
+      }
     },
     navigate(link) {
       const value = String(link ?? "").trim();
@@ -228,52 +250,59 @@ function updateDefaultNotifications(root, state, actions, viewState) {
   replaceHost(shell.moreHost, loadMoreButton({ working, items, state, actions }));
 }
 
+/*
+ * Marketing: tampilan halaman Komisi/Settlement (affiliateNotificationsView).
+ * Perilakunya sama: filter, tandai semua dibaca, buka notifikasi = tandai
+ * dibaca lalu ke tautannya, muat lagi lewat cursor.
+ */
 function updateAffiliateNotifications(root, context, state, actions, viewState) {
   const { working, items, isLoadingInitial, unreadCount } = viewState;
   const shell = ensureNotificationsShell(root, "affiliate", () => {
-    const headerHost = hostSection("af_notifications_header_host");
     const filterHost = hostSection("af_notifications_filter_host");
-    const listHost = hostSection("af_notifications_list_region", "relative grid min-h-[360px] min-w-0 content-start gap-3");
-    const moreHost = hostSection("af_notifications_load_more_region", "flex min-h-12 justify-center");
+    const listHost = hostSection("af_notifications_list_region", "relative grid min-h-[240px] min-w-0 content-start gap-3");
+    const moreHost = hostSection("af_notifications_load_more_region", "grid min-w-0");
 
     const page = AffiliateAccountLayout({
       activePath: context?.path ?? "/notifications",
       title: "Notifikasi",
-      subtitle: "Pusat notifikasi",
+      subtitle: "Akun marketing",
       icon: "bell",
-      maxWidth: "max-w-[1180px]",
       actions: {
         ...affiliateAccountActions(context),
         navigate: actions.navigate,
       },
-      children: [headerHost, filterHost, listHost, moreHost],
+      children: [filterHost, listHost, moreHost],
     });
-    return { page, headerHost, filterHost, listHost, moreHost };
+    return { page, filterHost, listHost, moreHost, introPlayed: false };
   });
 
-  replaceHost(shell.headerHost, pageHeader(unreadCount, working, actions));
-  replaceHost(shell.filterHost, affiliateFilterSection(state, actions));
+  replaceHost(shell.filterHost, AffiliateNotificationsToolbar({
+    filter: state.filter,
+    unreadCount,
+    markingAll: working.isMarkingAllRead,
+    onFilter: actions.changeFilter,
+    onMarkAll: actions.markAllRead,
+  }));
   updateListHost(shell.listHost, listContent({
     working,
     items,
     isLoadingInitial,
-    emptyNode: emptyStateForFilter(state.filter),
-    errorNode: errorState(actions),
-    listNode: () => NotificationsPageList({
-      items,
-      markingIds: working.markingIds,
-      onNavigate: actions.navigate,
-      onChange: actions.rerender,
-    }),
+    emptyNode: AffiliateNotificationsEmpty({ filter: state.filter }),
+    errorNode: AffiliateNotificationsError({ onRetry: actions.retry }),
+    loadingNode: AffiliateNotificationsSkeleton(),
+    listNode: () => {
+      const list = AffiliateNotificationsList({ items, markingIds: working.markingIds, onOpen: actions.open });
+      // Animasi masuk sekali saja, tidak tiap kali satu notifikasi dibaca.
+      if (!shell.introPlayed) {
+        list.classList.add("afl-intro");
+        shell.introPlayed = true;
+      }
+      return list;
+    },
   }));
-  replaceHost(shell.moreHost, loadMoreButton({ working, items, state, actions }));
-}
-
-function affiliateFilterSection(state, actions) {
-  const section = document.createElement("section");
-  section.className = "grid min-w-0 gap-3 rounded-[1.55rem] border border-[var(--pb-border)] bg-[color-mix(in_srgb,var(--pb-surface-card)_92%,transparent)] p-3 text-[var(--pb-text)] shadow-[var(--pb-shadow-soft)] backdrop-blur-xl";
-  section.append(NotificationFilterTabs({ active: state.filter, onChange: actions.changeFilter }));
-  return section;
+  replaceHost(shell.moreHost, working.nextCursor && items.length
+    ? AffiliateNotificationsMore({ loading: Boolean(state.loadingMore || working.isLoading), onMore: actions.loadMore })
+    : null);
 }
 
 function updateBuyerNotifications(root, context, state, actions, viewState) {
@@ -370,13 +399,13 @@ function updateListHost(host, nodes = []) {
   host.replaceChildren(...nodes.filter(Boolean));
 }
 
-function listContent({ working, items, isLoadingInitial, emptyNode, errorNode, listNode }) {
+function listContent({ working, items, isLoadingInitial, emptyNode, errorNode, listNode, loadingNode = null }) {
   if (working.error && !items.length) {
     return [errorNode];
   }
 
   if (isLoadingInitial) {
-    return [loadingState()];
+    return [loadingNode ?? loadingState()];
   }
 
   if (!items.length) {

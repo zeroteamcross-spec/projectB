@@ -2,6 +2,7 @@ import { notificationService } from "../services/notificationService.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { NotificationIcon } from "./notificationIcon.js";
 import { navigateToLink } from "../utils/navigateToLink.js";
+import { notificationDisplay } from "../utils/notificationText.js";
 
 export function NotificationItem({
   item = {},
@@ -41,9 +42,11 @@ export function NotificationItem({
 
   const content = document.createElement("section");
   content.className = "pb-notification-item__content";
+  // Jenis lain tampil apa adanya; dua jenis marketing memakai kata halaman marketing.
+  const display = notificationDisplay(item);
   content.append(
-    textNode("h3", item.title || "Notifikasi"),
-    textNode("p", item.body || "Aktivitas baru tersedia."),
+    textNode("h3", display.title),
+    textNode("p", display.summary),
   );
 
   const time = textNode("span", relativeTime(item.createdAt ?? item.created_at));
