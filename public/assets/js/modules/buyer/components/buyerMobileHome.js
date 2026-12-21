@@ -293,7 +293,7 @@ function longDate(value) {
   return `${Number(match[3])} ${months[Number(match[2]) - 1] ?? ""} ${match[1]}`;
 }
 
-function header({ user, showroom, actions, nav = null }) {
+function header({ user, showroom, actions, nav = null, brandLabel = "" }) {
   const node = document.createElement("header");
   node.id = "byr_profile_header";
   node.className = "byrm-header";
@@ -317,7 +317,7 @@ function header({ user, showroom, actions, nav = null }) {
   brand.id = "byrm_brand_button";
   brand.type = "button";
   brand.className = "byrm-brand";
-  brand.setAttribute("aria-label", showroom?.name ? `Katalog ${showroom.name}` : "Katalog showroom");
+  brand.setAttribute("aria-label", brandLabel || (showroom?.name ? `Katalog ${showroom.name}` : "Katalog showroom"));
   brand.addEventListener("click", () => actions.openCatalog?.());
 
   if (showroom?.logoUrl) {

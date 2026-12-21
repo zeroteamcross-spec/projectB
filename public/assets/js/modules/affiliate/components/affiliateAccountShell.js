@@ -4,6 +4,8 @@ import { CapsuleFooterNav } from "../../buyer/components/buyerCapsuleFooterNav.j
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { AFFILIATE_ACCOUNT_NAV_ITEMS } from "./affiliateNavItems.js";
 import { attachProfileMenu } from "../../../layout/profileMenu.js";
+import { ShowroomThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
+import { affiliateHeaderShowroomSource } from "../services/affiliateHeaderShowroom.js";
 
 const STYLE_ID = "pb-affiliate-account-shell-style";
 
@@ -30,7 +32,7 @@ export function AffiliateAccountLayout({
 
   page.append(
     affiliateTopNavigation({ activePath, title, icon, actions }),
-    affiliateMobileHeader({ title, subtitle, actions }),
+    affiliateMobileTitle({ title, subtitle }),
     content,
     affiliateMobileFooterNav({
       activePath,
@@ -39,7 +41,29 @@ export function AffiliateAccountLayout({
     }),
   );
 
-  return page;
+  // Header showroom selebar layar di luar kolom halaman: kolom itu memotong
+  // isi yang melebar (overflow-x-clip).
+  const root = document.createElement("section");
+  root.className = "af-account-root grid min-w-0 w-full gap-4";
+  root.append(affiliateShowroomHeader({ actions }), page);
+  return root;
+}
+
+/**
+ * Header rancangan showroom (warna, logo, lonceng, avatar), sama dengan
+ * header halaman buyer. Logo membuka Dashboard marketing, bukan katalog:
+ * membuka link sendiri ikut terhitung sebagai klik marketing.
+ */
+function affiliateShowroomHeader({ actions }) {
+  return ShowroomThemedBar({
+    id: "afacc_showroom_header",
+    source: affiliateHeaderShowroomSource,
+    brandLabel: "Dashboard marketing",
+    actions: {
+      navigate: (path) => actions.navigate?.(path),
+      openCatalog: () => actions.navigate?.("/affiliate"),
+    },
+  });
 }
 
 function ensureAffiliateAccountStyles() {
@@ -79,27 +103,16 @@ export function affiliateAccountActions(context) {
   };
 }
 
-function affiliateMobileHeader({ title, subtitle, actions }) {
+/** Judul halaman di bawah header showroom. */
+function affiliateMobileTitle({ title, subtitle }) {
   const header = document.createElement("header");
-  header.id = "afacc_mobile_header";
-  header.className = "relative flex min-w-0 items-center justify-between gap-3 px-1 py-1 md:hidden";
+  header.id = "afacc_mobile_title";
+  header.className = "relative grid min-w-0 gap-0.5 px-1 md:hidden";
   header.dataset.ds = "affiliate.account.mobile_header";
-
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-0.5";
-  copy.append(
+  header.append(
     textNode("p", "truncate text-xs font-bold text-[var(--pb-text-muted)]", subtitle || "Akun marketing"),
     textNode("h1", "truncate text-lg font-black leading-tight tracking-normal text-[var(--pb-text-strong)]", title),
   );
-
-  const actionGroup = document.createElement("section");
-  actionGroup.className = "inline-flex shrink-0 items-center justify-end gap-2";
-  actionGroup.append(
-    NotificationBell({ idPrefix: "af_mobile", compact: true, onNavigate: actions.navigate, withBackdrop: true }),
-    profileButton({ compact: true, idPrefix: "af_mobile" }),
-  );
-
-  header.append(copy, actionGroup);
   return header;
 }
 

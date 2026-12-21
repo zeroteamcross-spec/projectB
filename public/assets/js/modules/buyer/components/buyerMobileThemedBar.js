@@ -47,6 +47,41 @@ export function BuyerMobileThemedBar({ id = "", actions = {}, flush = false } = 
   return bar;
 }
 
+/**
+ * Header showroom yang sama, tapi showroom-nya dari sumber lain: dipakai
+ * halaman akun marketing (showroom tempat marketing terdaftar).
+ *
+ * @param {{cached: () => object|null|undefined, load: () => Promise<object|null>}} source
+ *   cached(): showroom yang sudah diketahui (null = tidak ada showroom),
+ *   undefined bila belum dimuat; load(): memuatnya.
+ * @param {string} brandLabel label tombol logo (bawaan: "Katalog {nama}").
+ */
+export function ShowroomThemedBar({ id = "", actions = {}, flush = false, source, brandLabel = "" } = {}) {
+  ensureStyles();
+  const bar = document.createElement("section");
+  bar.className = `byrm byrm-bar${flush ? " byrm-bar--flush" : ""}`;
+  if (id) {
+    bar.id = id;
+  }
+  const user = authStore.user();
+  const draw = (showroom) => {
+    bar.querySelectorAll("*").forEach((node) => node.dispose?.());
+    bar.replaceChildren(MobileHomeHeader({ user: user ?? {}, showroom, actions, brandLabel }));
+  };
+
+  const known = source?.cached?.();
+  if (known !== undefined) {
+    draw(nextHeaderShowroom(null, known));
+    return bar;
+  }
+  // Sama dengan header buyer: kosong dulu sampai showroom-nya diketahui.
+  draw(null);
+  Promise.resolve(source?.load?.())
+    .then((showroom) => draw(nextHeaderShowroom(null, showroom)))
+    .catch(() => draw(NO_SHOWROOM));
+  return bar;
+}
+
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) {
     return;

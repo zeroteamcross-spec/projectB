@@ -41,7 +41,10 @@ class AffiliateMainShowroomTest extends TestCase
         $repository = new AffiliateRepository($this->database());
 
         $this->assertSame(100, (int) ($repository->findById(10)['showroom_id'] ?? 0));
-        $this->assertSame(100, (int) ($repository->findByUserId(21)['showroom_id'] ?? 0));
+        $mine = $repository->findByUserId(21);
+        $this->assertSame(100, (int) ($mine['showroom_id'] ?? 0));
+        // Header akun marketing memakai warna header showroom utamanya.
+        $this->assertSame('#123456', $mine['showroom_header_color'] ?? null);
 
         $context = $repository->findPublicContextByReferralCode('kode-andi');
         $this->assertNotNull($context);

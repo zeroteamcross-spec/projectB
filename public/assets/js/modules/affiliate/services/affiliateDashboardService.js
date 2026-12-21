@@ -1,6 +1,7 @@
 import { affiliateDashboardResource } from "../../../resources/affiliateDashboardResource.js";
 import { sellerAffiliateService } from "../../seller/services/sellerAffiliateService.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { rememberAffiliateHeaderShowroom } from "./affiliateHeaderShowroom.js";
 
 const STATUS_META = {
   active: { label: "Aktif", variant: "success" },
@@ -9,7 +10,10 @@ const STATUS_META = {
 
 export const affiliateDashboardService = {
   me(options = {}) {
-    return affiliateDashboardResource.me(options);
+    return affiliateDashboardResource.me(options).then((affiliate) => {
+      rememberAffiliateHeaderShowroom(affiliate);
+      return affiliate;
+    });
   },
 
   stats(options = {}) {

@@ -557,6 +557,10 @@ class AffiliateService
                     'name' => $affiliate['showroom_name'] ?? null,
                     'address' => $affiliate['showroom_address'] ?? null,
                     'phone_number' => $affiliate['showroom_phone_number'] ?? null,
+                    // Logo dan warna header rancangan showroom: header halaman
+                    // akun marketing memakai tampilan yang sama.
+                    'header_logo_url' => $affiliate['showroom_header_logo_url'] ?? null,
+                    'header_color' => $affiliate['showroom_header_color'] ?? null,
                 ]
                 : null,
             'recent_ledgers' => AffiliateMapper::ledgers($recentLedgers),
