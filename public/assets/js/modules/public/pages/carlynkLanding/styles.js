@@ -15,7 +15,7 @@
  */
 
 import { pasangGayaPratinjau } from "../carlynkProduk/previewStyles.js";
-import { gayaKartuHarga, pasangFontLanding } from "./pricingCard.js";
+import { gayaKartuHarga } from "./pricingCard.js";
 
 export const KELAS_AKTIF = "carlynk-landing-active";
 
@@ -707,8 +707,6 @@ export function pasangGaya() {
   }
   // Layar contoh di "Menu & Fitur" memakai gaya pratinjau halaman Produk.
   pasangGayaPratinjau();
-
-  pasangFontLanding();
 
   document.documentElement.classList.add(KELAS_AKTIF);
   document.body.classList.add(KELAS_AKTIF);

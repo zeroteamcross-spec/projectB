@@ -10,15 +10,10 @@ import { registrationPackageUrl } from "../../services/subscriptionPricing.js";
 import { billingOptionLabel, featuredBillingOption, planBillingOptions, planWithBillingOption } from "../../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../../utils/planRecommendedLabel.js";
 
-const ID_FONT = "carlynk_landing_font";
-const ID_PRAKONEKSI = "carlynk_landing_font_preconnect";
-
-// Plus Jakarta Sans, sesuai metadata font di PDF desain. Hanya empat berat
-// yang benar-benar dipakai: 400 badan, 500 label, 700 judul kartu, 800 judul
-// bagian.
-const URL_FONT = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&display=swap";
-const HOST_FONT = ["https://fonts.googleapis.com", "https://fonts.gstatic.com"];
-
+// Plus Jakarta Sans, sesuai metadata font di PDF desain: 400 badan, 500 label,
+// 700 judul kartu, 800 judul bagian. Hurufnya sama dengan huruf aplikasi
+// (tailwind.src.css, berkas di server sendiri), jadi landing tidak lagi
+// mengunduh salinannya dari Google Fonts (A7 audit kecepatan 2026-12-18).
 export const FONT_LANDING = '"Plus Jakarta Sans",system-ui,-apple-system,Segoe UI,sans-serif';
 
 export function teks(nilai) {
@@ -27,33 +22,6 @@ export function teks(nilai) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-/**
- * Font landing. Dimuat saat dibutuhkan, bukan di index.html, supaya rute lain
- * tidak ikut menunggu Google Fonts saat aplikasi boot. Berkas woff2 duduk di
- * host kedua, jadi prakoneksi menjalankan DNS dan TLS-nya lebih awal.
- */
-export function pasangFontLanding() {
-  if (!document.getElementById(ID_PRAKONEKSI)) {
-    HOST_FONT.forEach((host, i) => {
-      const tautan = document.createElement("link");
-      if (i === 0) {
-        tautan.id = ID_PRAKONEKSI;
-      }
-      tautan.rel = "preconnect";
-      tautan.href = host;
-      tautan.crossOrigin = "anonymous";
-      document.head.append(tautan);
-    });
-  }
-  if (!document.getElementById(ID_FONT)) {
-    const font = document.createElement("link");
-    font.id = ID_FONT;
-    font.rel = "stylesheet";
-    font.href = URL_FONT;
-    document.head.append(font);
-  }
 }
 
 /**

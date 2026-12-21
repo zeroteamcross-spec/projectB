@@ -66,7 +66,15 @@
         }
       }(window));
     </script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <!-- Huruf dan ikon (Font Awesome yang disaring) ada di tailwind.css dan
+         diunduh dari server sendiri. Alamatnya tetap di setiap deploy, jadi
+         browser menyimpannya sekali saja. Yang di bawah ini diunduh
+         bersamaan dengan kode utama. Diisi scripts/fonts/build-fonts.mjs. -->
+    <!-- huruf:mulai -->
+    <link rel="preload" href="/assets/v-h49069c18/fonts/plus-jakarta-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/assets/v-h49069c18/fonts/plus-jakarta-sans-700.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/assets/v-h49069c18/fonts/fa-solid-900.subset.woff2" as="font" type="font/woff2" crossorigin>
+    <!-- huruf:selesai -->
     <!-- Dulu mesin Tailwind lengkap (cdn.tailwindcss.com yang di-self-host,
          407KB) jalan di sini dan mengompilasi ulang seluruh kelas utility
          setiap kali halaman dibuka -- ~960ms hanya untuk itu, terukur di

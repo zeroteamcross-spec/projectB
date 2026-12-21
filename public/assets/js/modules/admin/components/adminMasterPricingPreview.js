@@ -1,4 +1,4 @@
-import { gayaKartuHarga, landingPricingCardsMarkup, pasangFontLanding } from "../../public/pages/carlynkLanding/pricingCard.js";
+import { gayaKartuHarga, landingPricingCardsMarkup } from "../../public/pages/carlynkLanding/pricingCard.js";
 
 const STYLE_ID = "admstpr-landing-preview-style";
 const SCOPE = ".admstpr-landing-preview";
@@ -36,7 +36,6 @@ export function AdminMasterPricingPreview({ plan = {}, id = "" } = {}) {
 }
 
 function ensureStyles() {
-  pasangFontLanding();
   if (document.getElementById(STYLE_ID)) {
     return;
   }
