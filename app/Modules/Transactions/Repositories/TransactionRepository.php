@@ -659,6 +659,47 @@ class TransactionRepository
         return $stmt->fetchAll();
     }
 
+    /**
+     * Isi daftar kelengkapan banyak transaksi sekaligus, dikelompokkan per
+     * transaction_id dengan urutan yang sama seperti
+     * listFulfillmentChecklistItems(). Dipakai daftar transaksi supaya satu
+     * halaman daftar cukup satu permintaan ke database, bukan satu per
+     * transaksi (A5 audit kecepatan 2026-12-18).
+     *
+     * @param list<int> $transactionIds
+     * @return array<int, list<array<string, mixed>>>
+     */
+    public function listFulfillmentChecklistItemsForTransactions(array $transactionIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $transactionIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $placeholders = [];
+        $params = [];
+        foreach ($ids as $index => $id) {
+            $placeholders[] = ':transaction_id_' . $index;
+            $params['transaction_id_' . $index] = $id;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT id, transaction_id, checklist_key, label, is_required, is_completed,
+                    completed_at, completed_by_user_id, notes, sort_order, created_at, updated_at
+             FROM transaction_fulfillment_checklist_items
+             WHERE transaction_id IN (' . implode(', ', $placeholders) . ')
+             ORDER BY transaction_id ASC, sort_order ASC, id ASC'
+        );
+        $stmt->execute($params);
+
+        $grouped = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $grouped[(int) $row['transaction_id']][] = $row;
+        }
+
+        return $grouped;
+    }
+
     public function upsertFulfillmentChecklistItem(int $transactionId, array $item): void
     {
         $stmt = $this->pdo->prepare(

@@ -1901,9 +1901,21 @@ class TransactionService
         $scopedFilters = TransactionPolicy::scopeFilters($user, $filters);
 
         $transactions = $this->transactions->list($scopedFilters, $limit, $offset);
+        // Kelengkapan semua transaksi di halaman ini diambil sekali, bukan
+        // satu permintaan per transaksi.
+        $checklistItems = $this->transactions->listFulfillmentChecklistItemsForTransactions(
+            array_map(static fn (array $transaction): int => (int) $transaction['id'], $transactions)
+        );
 
         return [
-            'transactions' => array_map(fn (array $transaction): array => $this->mapTransaction($transaction), $transactions),
+            'transactions' => array_map(
+                fn (array $transaction): array => $this->mapTransaction(
+                    $transaction,
+                    [],
+                    $checklistItems[(int) $transaction['id']] ?? []
+                ),
+                $transactions
+            ),
             'meta' => [
                 'page' => $page,
                 'limit' => $limit,
@@ -3404,18 +3416,26 @@ class TransactionService
         }
     }
 
-    private function mapTransaction(array $transaction, array $paymentLogs = []): array
+    /**
+     * @param list<array<string, mixed>>|null $storedChecklistItems isi kelengkapan
+     *        yang sudah diambil (daftar transaksi); null = ambil sendiri.
+     */
+    private function mapTransaction(array $transaction, array $paymentLogs = [], ?array $storedChecklistItems = null): array
     {
         return TransactionMapper::transaction(
             $transaction,
             $paymentLogs,
-            $this->fulfillmentChecklist($transaction)
+            $this->fulfillmentChecklist($transaction, $storedChecklistItems)
         );
     }
 
-    private function fulfillmentChecklist(array $transaction): array
+    /**
+     * @param list<array<string, mixed>>|null $storedItems baris kelengkapan
+     *        transaksi ini yang sudah diambil; null = ambil dari database.
+     */
+    private function fulfillmentChecklist(array $transaction, ?array $storedItems = null): array
     {
-        $storedItems = $this->transactions->listFulfillmentChecklistItems((int) $transaction['id']);
+        $storedItems ??= $this->transactions->listFulfillmentChecklistItems((int) $transaction['id']);
         $storedByKey = [];
 
         foreach ($storedItems as $item) {

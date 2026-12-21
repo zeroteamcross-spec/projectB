@@ -39,6 +39,75 @@ class TransactionStatusTransitionTest extends TestCase
         $this->sellerCanCancelDpPaidTransactionAndPublishListing();
         $this->paidTransactionCannotBeCancelled();
         $this->genericStatusUpdateCannotCancelTransaction();
+        $this->listLoadsChecklistsInOneQuery();
+    }
+
+    /**
+     * Daftar transaksi mengambil kelengkapan semua barisnya sekaligus, dan
+     * hasilnya sama persis dengan yang dihitung per transaksi (halaman detail).
+     */
+    private function listLoadsChecklistsInOneQuery(): void
+    {
+        [$pdo] = $this->serviceWithSeedData('dp', 'paid', 50000000, 0);
+        $insert = $pdo->prepare("INSERT INTO transactions
+            (id, transaction_code, buyer_user_id, seller_user_id, car_id, car_price, payment_type,
+             dp_amount, remaining_amount, transaction_status, midtrans_order_id, midtrans_token,
+             midtrans_redirect_url, expires_at, paid_at, created_at, updated_at, deleted_at)
+            VALUES
+            (:id, :code, 1, 2, 10, 150000000, 'dp', 50000000, 0, 'paid', NULL, NULL, NULL, NULL, NULL, :created_at, NULL, NULL)");
+        $insert->execute(['id' => 2, 'code' => 'TRX-002', 'created_at' => '2026-01-02 00:00:00']);
+        $insert->execute(['id' => 3, 'code' => 'TRX-003', 'created_at' => '2026-01-03 00:00:00']);
+        $this->markChecklistComplete($pdo);
+        $pdo->exec("INSERT INTO transaction_fulfillment_checklist_items
+            (transaction_id, checklist_key, label, is_required, is_completed, completed_at,
+             completed_by_user_id, notes, sort_order, created_at, updated_at)
+            VALUES
+            (2, 'unit_final_check', 'unit_final_check', 1, 1, '2026-01-02 02:00:00', 2, 'Ban diganti', 30, '2026-01-02 00:00:00', '2026-01-02 02:00:00')");
+
+        $repository = new class($pdo) extends TransactionRepository {
+            public int $singleCalls = 0;
+            public int $batchCalls = 0;
+
+            public function listFulfillmentChecklistItems(int $transactionId): array
+            {
+                $this->singleCalls++;
+
+                return parent::listFulfillmentChecklistItems($transactionId);
+            }
+
+            public function listFulfillmentChecklistItemsForTransactions(array $transactionIds): array
+            {
+                $this->batchCalls++;
+
+                return parent::listFulfillmentChecklistItemsForTransactions($transactionIds);
+            }
+        };
+        $service = new TransactionService(
+            $pdo,
+            $repository,
+            new PaymentLogService(new PaymentLogRepository($pdo)),
+            new FakeTransactionPaymentProvider(),
+            new FakeTransactionAffiliateService(),
+            new FakeTransactionStorageService()
+        );
+        $seller = ['id' => 2, 'role' => 'seller'];
+
+        $list = $service->list($seller, ['limit' => 10, 'page' => 1]);
+        $this->assertSame(3, count($list['transactions']));
+        $this->assertSame(1, $repository->batchCalls);
+        $this->assertSame(0, $repository->singleCalls);
+
+        $completedByTransaction = [];
+        foreach ($list['transactions'] as $transaction) {
+            $detail = $service->detail($seller, (int) $transaction['id']);
+            $this->assertSame($detail['fulfillment_checklist'], $transaction['fulfillment_checklist']);
+            $completedByTransaction[(int) $transaction['id']] = count(array_filter(
+                $transaction['fulfillment_checklist'],
+                static fn (array $item): bool => ! empty($item['is_completed'])
+            ));
+        }
+        $this->assertSame([1 => 5, 2 => 1, 3 => 0], [1 => $completedByTransaction[1], 2 => $completedByTransaction[2], 3 => $completedByTransaction[3]]);
+        $this->assertSame([], $repository->listFulfillmentChecklistItemsForTransactions([]));
     }
 
     private function genericStatusCannotSetPaymentPaid(): void
