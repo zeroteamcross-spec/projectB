@@ -511,8 +511,12 @@ async function deleteImage(carId, image) {
   setRuntime({ busyImageId: image.id, error: "", notice: "" });
 
   try {
-    await imagesResource.delete(carId, image.id);
-    setImages(currentImages().filter((item) => item.id !== image.id));
+    const deleted = await imagesResource.delete(carId, image.id);
+    // Server memindahkan sampul ke foto paling depan bila sampulnya yang dihapus.
+    const coverId = Number(deleted?.cover_image_id ?? 0);
+    setImages(currentImages()
+      .filter((item) => item.id !== image.id)
+      .map((item) => (coverId ? { ...item, is_cover: Number(item.id) === coverId } : item)));
     invalidateCarImageSnapshots();
     setRuntime({ busyImageId: null, notice: "Gambar berhasil dihapus." });
     showToast("Gambar berhasil dihapus.", { type: "success" });

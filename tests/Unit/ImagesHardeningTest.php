@@ -11,6 +11,7 @@ use App\Modules\Images\Policies\CarImagePolicy;
 use App\Modules\Images\Jobs\PurgeDeletedCarImagesJob;
 use App\Modules\Images\Repositories\CarImageRepository;
 use App\Modules\Images\Requests\UploadCarImageRequest;
+use App\Modules\Images\Services\CarImageService;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use DateTimeImmutable;
 use Tests\TestCase;
@@ -26,6 +27,81 @@ class ImagesHardeningTest extends TestCase
         $this->uploadRequiresFile();
         $this->uploadRejectsOversizedFile();
         $this->cleanupPurgesOnlyExpiredSoftDeletedFiles();
+        $this->firstUploadBecomesCoverWhenCarHasNone();
+        $this->deletingCoverMovesItToFrontPhoto();
+    }
+
+    private function coverFixture(): array
+    {
+        $pdo = $this->sqlite();
+        $pdo->exec('CREATE TABLE cars (id INTEGER PRIMARY KEY, seller_user_id INTEGER, showroom_id INTEGER, listing_status TEXT, deleted_at TEXT NULL)');
+        $pdo->exec("INSERT INTO cars (id, seller_user_id, showroom_id, listing_status) VALUES (10, 7, 3, 'draft')");
+        $pdo->exec('CREATE TABLE car_images (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            car_id INTEGER,
+            user_id INTEGER,
+            file_path TEXT,
+            file_name TEXT NULL,
+            file_size INTEGER NULL,
+            mime_type TEXT NULL,
+            sort_order INTEGER,
+            is_cover INTEGER,
+            created_at TEXT,
+            updated_at TEXT NULL,
+            deleted_at TEXT NULL
+        )');
+
+        return [$pdo, new CarImageService($pdo, new CarImageRepository($pdo), new FakeUploadStorage())];
+    }
+
+    private function upload(CarImageService $service, bool $cover = false): array
+    {
+        return $service->upload(10, ['id' => 7, 'role' => 'seller'], [
+            'image' => ['name' => 'foto.jpg', 'size' => 10],
+            'is_cover' => $cover,
+            'mime_type' => 'image/jpeg',
+        ]);
+    }
+
+    private function coverIds(\PDO $pdo): array
+    {
+        return array_map('intval', $pdo->query('SELECT id FROM car_images WHERE car_id = 10 AND is_cover = 1 AND deleted_at IS NULL')->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    private function firstUploadBecomesCoverWhenCarHasNone(): void
+    {
+        [$pdo, $service] = $this->coverFixture();
+        $first = $this->upload($service);
+        $second = $this->upload($service);
+
+        $this->assertTrue($first['is_cover'], 'Foto pertama mobil tanpa sampul harus jadi sampul.');
+        $this->assertSame(false, $second['is_cover'], 'Foto berikutnya tidak merebut sampul.');
+        $this->assertSame([(int) $first['id']], $this->coverIds($pdo));
+
+        $chosen = $this->upload($service, true);
+        $this->assertSame([(int) $chosen['id']], $this->coverIds($pdo), 'Pilihan sampul seller tetap dihormati.');
+    }
+
+    private function deletingCoverMovesItToFrontPhoto(): void
+    {
+        [$pdo, $service] = $this->coverFixture();
+        $seller = ['id' => 7, 'role' => 'seller'];
+        $a = $this->upload($service);
+        $b = $this->upload($service);
+        $c = $this->upload($service);
+        $service->setCover(10, (int) $c['id'], $seller);
+
+        $result = $service->delete(10, (int) $c['id'], $seller);
+        $this->assertSame((int) $a['id'], $result['cover_image_id'], 'Sampul pindah ke foto paling depan.');
+        $this->assertSame([(int) $a['id']], $this->coverIds($pdo));
+
+        $result = $service->delete(10, (int) $b['id'], $seller);
+        $this->assertSame(null, $result['cover_image_id'], 'Menghapus foto bukan sampul tidak memindahkan sampul.');
+        $this->assertSame([(int) $a['id']], $this->coverIds($pdo));
+
+        $result = $service->delete(10, (int) $a['id'], $seller);
+        $this->assertSame(null, $result['cover_image_id'], 'Foto terakhir dihapus: tidak ada sampul.');
+        $this->assertSame([], $this->coverIds($pdo));
     }
 
     private function sellerCanManageOnlyOwnedCarImages(): void
@@ -191,5 +267,30 @@ class FakeCleanupStorage implements StorageServiceInterface
         $this->deleted[] = $relativePath;
 
         return (bool) ($this->existing[$relativePath] ?? false);
+    }
+}
+
+class FakeUploadStorage implements StorageServiceInterface
+{
+    private int $count = 0;
+
+    public function storeUploadedFile(array $file, string $directory): array
+    {
+        $this->count += 1;
+
+        return [
+            'file_path' => '/storage/uploads/' . $directory . '/foto-' . $this->count . '.jpg',
+            'file_name' => 'foto-' . $this->count . '.jpg',
+        ];
+    }
+
+    public function read(string $relativePath): ?string
+    {
+        return null;
+    }
+
+    public function delete(string $relativePath): bool
+    {
+        return true;
     }
 }

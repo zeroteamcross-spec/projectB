@@ -45,7 +45,10 @@ class CarImageService
         try {
             $this->pdo->beginTransaction();
 
-            if ((bool) $payload['is_cover']) {
+            // Mobil yang belum punya sampul: foto yang diunggah langsung jadi sampul.
+            $isCover = (bool) $payload['is_cover'] || ! $this->images->hasCover($carId);
+
+            if ($isCover) {
                 $this->images->clearCover($carId);
             }
 
@@ -57,7 +60,7 @@ class CarImageService
                 'file_size' => (int) ($payload['image']['size'] ?? 0),
                 'mime_type' => $payload['mime_type'],
                 'sort_order' => $this->images->nextSortOrder($carId),
-                'is_cover' => (bool) $payload['is_cover'] ? 1 : 0,
+                'is_cover' => $isCover ? 1 : 0,
                 'created_at' => date('Y-m-d H:i:s'),
             ]);
 
@@ -153,11 +156,33 @@ class CarImageService
             throw new NotFoundException('Gambar mobil tidak ditemukan.');
         }
 
-        $this->images->softDelete($imageId);
+        $coverImageId = null;
+
+        try {
+            $this->pdo->beginTransaction();
+            $this->images->softDelete($imageId);
+
+            // Sampul ikut terhapus: foto paling depan yang tersisa jadi sampul.
+            if (! $this->images->hasCover($carId)) {
+                $coverImageId = $this->images->firstImageId($carId);
+                if ($coverImageId !== null) {
+                    $this->images->setCover($coverImageId);
+                }
+            }
+
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $exception;
+        }
 
         return [
             'id' => $imageId,
             'deleted_at' => date('Y-m-d H:i:s'),
+            'cover_image_id' => $coverImageId,
         ];
     }
 

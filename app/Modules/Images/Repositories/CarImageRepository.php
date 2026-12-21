@@ -97,6 +97,36 @@ class CarImageRepository
         return (int) $this->pdo->lastInsertId();
     }
 
+    public function hasCover(int $carId): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM car_images
+             WHERE car_id = :car_id
+             AND is_cover = 1
+             AND deleted_at IS NULL
+             LIMIT 1'
+        );
+        $stmt->execute(['car_id' => $carId]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+    /** Foto aktif paling depan (urutan terkecil), calon sampul pengganti. */
+    public function firstImageId(int $carId): ?int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT id FROM car_images
+             WHERE car_id = :car_id
+             AND deleted_at IS NULL
+             ORDER BY sort_order ASC, id ASC
+             LIMIT 1'
+        );
+        $stmt->execute(['car_id' => $carId]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
+    }
+
     public function clearCover(int $carId): void
     {
         $stmt = $this->pdo->prepare(
