@@ -5,12 +5,12 @@ const APPROVAL_META = {
     description: "User masih menunggu approval admin sebelum bisa dipakai normal.",
   },
   pending_account: {
-    label: "Pending account",
+    label: "Akun belum aktif",
     variant: "warning",
     description: "Akun belum aktif dan masih perlu review admin.",
   },
   approved: {
-    label: "Approved",
+    label: "Sudah di-approve",
     variant: "success",
     description: "Akun sudah disetujui admin.",
   },
@@ -70,6 +70,27 @@ export const adminApprovalQueueService = {
     }
 
     return APPROVAL_META.pending_approval;
+  },
+
+  /**
+   * Label status untuk daftar dan modal: satu label per keadaan, sama dengan
+   * petak Ringkasan (Menunggu approval, Akun belum aktif).
+   */
+  statusTags(user = null) {
+    if (!user) {
+      return [];
+    }
+    const tags = [];
+    if (matchesApprovalState(user, "pending_approval")) {
+      tags.push({ label: APPROVAL_META.pending_approval.label, tone: "warning" });
+    }
+    if (matchesApprovalState(user, "pending_account")) {
+      tags.push({ label: APPROVAL_META.pending_account.label, tone: "account" });
+    }
+    if (!tags.length) {
+      tags.push({ label: APPROVAL_META.approved.label, tone: "success" });
+    }
+    return tags;
   },
 
   isApprovable(user = null) {

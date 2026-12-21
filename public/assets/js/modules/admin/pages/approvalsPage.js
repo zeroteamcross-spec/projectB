@@ -2,7 +2,6 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { openModal, closeModal } from "../../../ui/primitives/modal.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminSessionService } from "../services/adminSessionService.js";
@@ -11,6 +10,7 @@ import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { AdminApprovalFilterBar } from "../components/adminApprovalFilterBar.js";
 import { AdminApprovalQueueList } from "../components/adminApprovalQueueList.js";
 import { AdminApprovalDetailPanel } from "../components/adminApprovalDetailPanel.js";
+import { ensureApprovalsStyle } from "../components/adminApprovalsStyle.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 
 export function AdminApprovalsPage() {
@@ -261,16 +261,14 @@ function render(root, context, state, actions) {
   const canRenderReviewModal = Boolean(selectedUser) || Boolean(detailHydratedAt);
   const shouldOpenReviewModal = hasRequestedUser && !state.closingReview && canRenderReviewModal;
 
+  ensureApprovalsStyle();
   const layout = document.createElement("section");
   layout.id = "adpv_page_section";
-  layout.className = "grid gap-6";
-
-  const main = document.createElement("div");
-  main.className = "grid gap-6";
+  layout.className = "adpv";
 
   const userManagementButton = Button({
     label: "User management",
-    variant: "secondary",
+    variant: "netral",
     onClick: () => context.router?.navigate(filters.userId
       ? `/admin/users?status=pending_approval&user_id=${encodeURIComponent(filters.userId)}`
       : "/admin/users?status=pending_approval"),
@@ -279,35 +277,34 @@ function render(root, context, state, actions) {
   userManagementButton.id = "adpv_user_management_button";
   userManagementButton.prepend(createIcon("user", { className: "h-4 w-4" }));
 
-  main.append(
-    approvalsHero({ action: userManagementButton }),
+  const loadingQueue = !pendingHydratedAt && !hasPendingSource;
+  layout.append(
+    approvalsHeader({ action: userManagementButton }),
+    approvalsSummary(counts, loadingQueue),
     applyDesignHook(AdminApprovalFilterBar({
       filters,
-      counts,
       onSubmit: (nextFilters) => actions.applyFilters(nextFilters),
     }), "admin.approvals.filters"),
   );
 
   if (state.error) {
     const error = document.createElement("div");
-    error.className = "rounded-lg border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
+    error.id = "adpv_error_message";
+    error.className = "adpv-msg";
+    error.setAttribute("role", "alert");
     error.textContent = state.error;
-    main.append(error);
+    layout.append(error);
   }
 
-  if (!pendingHydratedAt && !hasPendingSource) {
-    const loading = EmptyState({
-      title: "Memuat approval queue",
-      description: "Antrean approval sedang dimuat.",
-    });
-    loading.id = "adpv_loading_section";
-    main.append(loading);
+  if (loadingQueue) {
+    layout.append(AdminApprovalQueueList({ loading: true }));
   } else {
-    main.append(applyDesignHook(AdminApprovalQueueList({
+    layout.append(applyDesignHook(AdminApprovalQueueList({
       users: pagedUsers,
       page: safePage,
       perPage: currentPageSize,
       totalItems,
+      sourceTotal: users.length,
       selectedUserId: filters.userId,
       approvingUserId: state.approvingUserId,
       reviewingUserId: state.reviewingUserId,
@@ -317,7 +314,6 @@ function render(root, context, state, actions) {
     }), "admin.approvals.list"));
   }
 
-  layout.append(main);
   root.replaceChildren(layout);
 
   if (shouldOpenReviewModal) {
@@ -333,8 +329,8 @@ function render(root, context, state, actions) {
       onOpenUserManagement: (user) => context.router?.navigate(`/admin/users?status=pending_approval&user_id=${encodeURIComponent(user.id)}`),
     }), "admin.approvals.detail"), {
       key: `adpv-review-${filters.userId}`,
-      title: "Review approval",
-      description: "Periksa data user dan showroom sebelum mengambil keputusan approval.",
+      title: "Periksa sebelum approve",
+      description: "Pastikan data akun dan showroom sudah benar.",
       size: "lg",
       footer: null,
       panelId: "adpv_review_modal_section",
@@ -351,34 +347,48 @@ function render(root, context, state, actions) {
   }
 }
 
-function approvalsHero({ action }) {
-  const section = document.createElement("section");
-  section.id = "adpv_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(250,244,237,0.86),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-6 lg:p-7";
-
-  const glow = document.createElement("div");
-  glow.className = "pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-accent)_45%,white)] blur-3xl";
-
-  const layout = document.createElement("div");
-  layout.className = "relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-
+/** Judul halaman: nama menu, satu kalimat, dan tombol ke User management. */
+function approvalsHeader({ action }) {
+  const header = document.createElement("header");
+  header.id = "adpv_hero_section";
+  header.className = "adpv-head";
   const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-3";
-
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-secondary),var(--pb-brand-accent))] text-white shadow-[0_16px_40px_rgba(30,129,176,0.24)]";
-  icon.append(createIcon("sparkles", { className: "h-5 w-5" }));
-
   copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
-    textNode("h1", "max-w-2xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Approval Queue"),
-    textNode("p", "max-w-xl text-xs leading-6 text-gray-600", ""),
+    textNode("h1", "adpv-title", "Approval Queue"),
+    textNode("p", "adpv-sub", "Akun baru menunggu diperiksa. Tekan Approve untuk melihat datanya sebelum disetujui."),
   );
+  header.append(copy, action);
+  return header;
+}
 
-  layout.append(copy, action);
-  section.append(glow, layout);
-  return section;
+/** Ringkasan antrean: angka yang sama dengan pilihan saringan Status. */
+function approvalsSummary(counts, loading) {
+  const list = document.createElement("dl");
+  list.id = "adpv_summary_section";
+  list.className = "adpv-stats";
+  [
+    { id: "adpv_summary_total", tone: "total", icon: "clipboard", label: "Dalam antrean", value: counts.total },
+    { id: "adpv_summary_pending_approval", tone: "approval", icon: "clock", label: "Menunggu approval", value: counts.pendingApproval },
+    { id: "adpv_summary_pending_account", tone: "account", icon: "lock", label: "Akun belum aktif", value: counts.pendingAccount },
+    { id: "adpv_summary_showroom", tone: "showroom", icon: "showroom", label: "Showroom", value: counts.sellers },
+  ].forEach((item) => {
+    const stat = document.createElement("div");
+    stat.id = item.id;
+    stat.className = "adpv-stat";
+    stat.dataset.tone = item.tone;
+    // Ikon di dalam <dt>: <dl> hanya boleh berisi dt/dd per baris.
+    const label = textNode("dt", "adpv-stat-label", "");
+    const badge = textNode("span", "adpv-stat-icon", "");
+    badge.setAttribute("aria-hidden", "true");
+    badge.append(createIcon(item.icon));
+    const mark = textNode("span", "adpv-stat-mark", "");
+    mark.setAttribute("aria-hidden", "true");
+    mark.append(createIcon(item.icon));
+    label.append(badge, textNode("span", "", item.label), mark);
+    stat.append(label, textNode("dd", "adpv-stat-value", loading ? "–" : Number(item.value || 0).toLocaleString("id-ID")));
+    list.append(stat);
+  });
+  return list;
 }
 
 function textNode(tagName, className, text) {

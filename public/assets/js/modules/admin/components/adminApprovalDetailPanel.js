@@ -1,27 +1,24 @@
-import { Badge } from "../../../ui/primitives/badge.js";
 import { roleLabel } from "../../../core/roleLabels.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { tw } from "../../../theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminApprovalQueueService } from "../services/adminApprovalQueueService.js";
+import { accountStatusLabel, ensureApprovalsStyle, initials } from "./adminApprovalsStyle.js";
 
-const SUBSCRIPTION_STATUS_LABEL = {
-  unpaid: "Belum bayar",
-  pending_verification: "Menunggu verifikasi",
-  paid: "Lunas",
-  rejected: "Bukti ditolak",
+const SUBSCRIPTION_STATUS = {
+  unpaid: { label: "Belum bayar", tone: "" },
+  pending_verification: { label: "Menunggu verifikasi", tone: "warning" },
+  paid: { label: "Lunas", tone: "success" },
+  rejected: { label: "Bukti ditolak", tone: "danger" },
 };
 
-const SUBSCRIPTION_STATUS_VARIANT = {
-  unpaid: "default",
-  pending_verification: "warning",
-  paid: "success",
-  rejected: "danger",
-};
-
+/**
+ * Isi modal pratinjau Approval Queue: siapa user-nya, data akun, showroom,
+ * dan pembayaran paket, lalu keputusan (Approve user). Tombol dan perilaku
+ * sama dengan sebelumnya; hanya susunan dan bahasanya yang dirapikan.
+ */
 export function AdminApprovalDetailPanel({
   user = null,
   isHydrating = false,
@@ -33,182 +30,191 @@ export function AdminApprovalDetailPanel({
   onRejectPayment = null,
   onOpenUserManagement = null,
 } = {}) {
+  ensureApprovalsStyle();
   const panel = document.createElement("section");
   panel.id = "adpv_review_detail_section";
-  panel.className = "grid gap-5";
+  panel.className = "adpv-modal";
 
   if (!user) {
     panel.append(EmptyState({
       title: isHydrating
-        ? "Memuat detail approval"
+        ? "Memuat data akun"
         : hasRequestedUser
-          ? "Detail approval tidak tersedia"
-          : "Pilih item approval",
+          ? "Data akun tidak tersedia"
+          : "Pilih akun dari antrean",
       description: isHydrating
-        ? "Detail user dan showroom sedang diambil untuk review approval."
+        ? "Data user dan showroom sedang diambil."
         : hasRequestedUser
-          ? "Item approval tidak bisa dimuat lagi. User mungkin sudah keluar dari queue atau detailnya tidak tersedia."
-          : "Buka salah satu item dari queue untuk melihat data user, showroom, dan status approval sebelum mengambil keputusan.",
+          ? "Akun ini tidak bisa dimuat lagi. Mungkin sudah keluar dari antrean."
+          : "Tekan Approve pada salah satu akun untuk melihat datanya.",
     }));
     return panel;
   }
 
   const meta = adminApprovalQueueService.approvalMeta(user);
+  const approvable = adminApprovalQueueService.isApprovable(user);
 
-  const heading = document.createElement("div");
-  heading.className = "grid gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/72 p-4 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start";
-  const icon = document.createElement("span");
-  icon.className = "grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_14px_34px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("user", { className: "h-5 w-5" }));
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-2";
-  copy.append(
-    textBlock("text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", "Approval dossier"),
-    textBlock("text-lg font-black text-gray-950", user.name || user.email || `User #${user.id}`),
-    textBlock(`text-xs ${tw.text.muted}`, `${user.email || "-"} | ${user.role || "-"}`),
-  );
+  panel.append(identity(user));
 
-  const badges = document.createElement("div");
-  badges.className = "flex flex-wrap gap-2";
-  badges.append(
-    Badge({ label: roleLabel(user.role), variant: "default" }),
-    Badge({ label: meta.label, variant: meta.variant }),
-    Badge({ label: user.account_status || "-", variant: user.account_status === "active" ? "success" : "warning" }),
-  );
-  copy.append(badges);
-  heading.append(
-    icon,
-    copy,
-  );
-
-  const facts = document.createElement("div");
-  facts.className = `grid gap-2 ${tw.surface.insetGrid} border border-[var(--pb-card-border)] bg-white/60 sm:grid-cols-2`;
-  [
-    ["User ID", String(user.id)],
-    ["Telepon", user.phone_number || "-"],
-    ["Alamat", user.address || "-"],
-    ["Dibuat", formatDate(user.created_at)],
-    ["Diupdate", formatDate(user.updated_at)],
-  ].forEach(([label, value]) => facts.append(infoRow(label, value)));
+  panel.append(section("Akun", "user", [
+    ["Telepon", user.phone_number],
+    ["Alamat", user.address],
+    ["Terdaftar", user.created_at ? formatDate(user.created_at) : ""],
+    ["Diperbarui", user.updated_at ? formatDate(user.updated_at) : ""],
+  ]));
 
   if (user.showroom) {
-    facts.append(infoRow("Showroom", user.showroom.name || "-"));
-    facts.append(infoRow("Alamat showroom", user.showroom.address || "-"));
-    facts.append(infoRow("Telepon showroom", user.showroom.phone_number || "-"));
-
-    const planLabel = user.showroom.selected_plan_name
-      ? `${user.showroom.selected_plan_name} (${formatCurrency(user.showroom.selected_plan_price || 0)}${user.showroom.selected_plan_billing_period ? " " + user.showroom.selected_plan_billing_period : ""})`
+    const showroom = user.showroom;
+    const plan = showroom.selected_plan_name
+      ? `${showroom.selected_plan_name} · ${formatCurrency(showroom.selected_plan_price || 0)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`
       : "Belum memilih paket";
-    facts.append(infoRow("Paket harga dipilih", planLabel));
-
-    const paymentStatus = user.showroom.subscription_payment_status || "unpaid";
-    const paymentRow = document.createElement("div");
-    paymentRow.className = "flex flex-col gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-white/90 px-3 py-3 shadow-sm sm:col-span-2";
-    const paymentHeader = document.createElement("div");
-    paymentHeader.className = "flex flex-wrap items-center justify-between gap-2";
-    paymentHeader.append(
-      textBlock("text-gray-500", "Status pembayaran paket"),
-      Badge({
-        label: SUBSCRIPTION_STATUS_LABEL[paymentStatus] || paymentStatus,
-        variant: SUBSCRIPTION_STATUS_VARIANT[paymentStatus] || "default",
-      }),
-    );
-    paymentRow.append(paymentHeader);
-
-    if (user.showroom.subscription_proof_path) {
-      const proofLink = document.createElement("a");
-      proofLink.href = user.showroom.subscription_proof_path;
-      proofLink.target = "_blank";
-      proofLink.rel = "noopener";
-      proofLink.className = "text-xs font-semibold text-[var(--pb-brand-secondary)] underline underline-offset-2";
-      proofLink.textContent = "Lihat bukti transfer";
-      paymentRow.append(proofLink);
-    }
-
-    if (user.showroom.subscription_proof_note) {
-      paymentRow.append(textBlock("text-xs text-gray-600", `Catatan showroom: ${user.showroom.subscription_proof_note}`));
-    }
-
-    if (paymentStatus === "rejected" && user.showroom.subscription_rejected_reason) {
-      paymentRow.append(textBlock("text-xs text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]", `Alasan ditolak: ${user.showroom.subscription_rejected_reason}`));
-    }
-
-    if (paymentStatus === "pending_verification") {
-      const paymentActions = document.createElement("div");
-      paymentActions.className = "flex flex-wrap gap-2";
-      const isBusy = confirmingPaymentUserId === user.id;
-
-      const confirm = Button({
-        label: isBusy ? "Memproses..." : "Konfirmasi pembayaran",
-        variant: "primary",
-        disabled: isBusy,
-        onClick: () => onConfirmPayment?.(user),
-      });
-      confirm.id = `adpv_confirm_payment_button_${user.id}`;
-
-      const reject = Button({
-        label: "Tolak bukti",
-        variant: "secondary",
-        disabled: isBusy,
-        onClick: () => onRejectPayment?.(user),
-      });
-      reject.id = `adpv_reject_payment_button_${user.id}`;
-
-      paymentActions.append(confirm, reject);
-      paymentRow.append(paymentActions);
-    }
-
-    facts.append(paymentRow);
+    panel.append(section("Showroom", "showroom", [
+      ["Nama", showroom.name],
+      ["Alamat", showroom.address],
+      ["Telepon", showroom.phone_number],
+      ["Paket dipilih", plan],
+    ]));
+    panel.append(paymentSection(user, { confirmingPaymentUserId, onConfirmPayment, onRejectPayment }));
   }
 
-  const actions = document.createElement("div");
-  actions.className = "grid gap-2 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/74 p-4 shadow-sm sm:grid-cols-2";
+  const note = textNode("p", `adpv-decide-note${approvable ? "" : " is-done"}`, approvable
+    ? meta.description
+    : "Approval akun ini sudah diproses. Tidak perlu tindakan approval lagi.");
+  note.id = "adpv_review_decide_note";
 
-  if (adminApprovalQueueService.isApprovable(user)) {
+  const buttons = document.createElement("div");
+  buttons.id = "adpv_review_decide_section";
+  buttons.className = "adpv-decide-actions";
+  if (approvable) {
     const approve = Button({
       label: approvingUserId === user.id ? "Memproses approval..." : "Approve user",
-      variant: "primary",
+      variant: "ya",
       disabled: approvingUserId !== null,
       onClick: () => onApprove?.(user),
     });
     approve.id = `adpv_modal_approve_button_${user.id}`;
     approve.prepend(createIcon("sparkles", { className: "h-4 w-4" }));
-    actions.append(approve);
-  } else {
-    actions.append(textBlock("text-xs text-[color-mix(in_srgb,var(--pb-success)_84%,black)]", "Approval sudah diproses. User ini tidak lagi membutuhkan tindakan approval dasar."));
+    buttons.append(approve);
   }
-
   const management = Button({
     label: "Buka di user management",
-    variant: "secondary",
+    variant: "netral",
     onClick: () => onOpenUserManagement?.(user),
   });
   management.id = `adpv_modal_user_management_button_${user.id}`;
   management.prepend(createIcon("user", { className: "h-4 w-4" }));
-  actions.append(management);
+  buttons.append(management);
+  panel.append(note, buttons);
 
-  if (adminApprovalQueueService.isApprovable(user)) {
-    const note = textBlock("text-xs leading-6 text-[color-mix(in_srgb,var(--pb-warning)_84%,black)] sm:col-span-2", meta.description);
-    actions.append(note);
-  }
-
-  panel.append(heading, facts, actions);
   return panel;
 }
 
-function infoRow(label, value) {
-  const row = document.createElement("div");
-  row.className = "flex flex-col gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-white/90 px-3 py-3 shadow-sm";
-  row.append(
-    textBlock("text-gray-500", label),
-    textBlock("font-semibold text-gray-900 sm:text-right", value),
+function identity(user) {
+  const wrap = document.createElement("div");
+  wrap.className = "adpv-modal-who";
+  const avatar = textNode("span", "adpv-avatar", initials(user));
+  avatar.setAttribute("aria-hidden", "true");
+  const copy = document.createElement("div");
+  copy.className = "adpv-who";
+  copy.append(
+    textNode("p", "adpv-modal-name", user.name || user.email || `User #${user.id}`),
+    textNode("p", "adpv-modal-email", [user.email, `ID ${user.id}`].filter(Boolean).join(" · ")),
   );
-  return row;
+  const tags = document.createElement("div");
+  tags.className = "adpv-tags";
+  tags.append(textNode("span", "adpv-pill", roleLabel(user.role)));
+  adminApprovalQueueService.statusTags(user).forEach((tag) => tags.append(textNode("span", `adpv-pill is-${tag.tone}`, tag.label)));
+  // Status akun hanya ditulis bila belum terwakili label di atas.
+  const accountStatus = String(user.account_status ?? "").toLowerCase();
+  if (accountStatus && accountStatus !== "pending") {
+    tags.append(textNode("span", `adpv-pill${accountStatus === "active" ? " is-success" : ""}`, accountStatusLabel(accountStatus)));
+  }
+  wrap.append(avatar, copy, tags);
+  return wrap;
 }
 
-function textBlock(className, text) {
-  const node = document.createElement("p");
-  node.className = `${className} break-words`;
-  node.textContent = text;
+function section(title, icon, rows) {
+  const card = document.createElement("section");
+  card.className = "adpv-sec";
+  const heading = textNode("h3", "adpv-sec-title", "");
+  heading.append(createIcon(icon), document.createTextNode(title));
+  const list = document.createElement("dl");
+  list.className = "adpv-dl";
+  rows.forEach(([label, value]) => {
+    const item = document.createElement("div");
+    item.append(textNode("dt", "", label), textNode("dd", "", String(value ?? "").trim() || "-"));
+    list.append(item);
+  });
+  card.append(heading, list);
+  return card;
+}
+
+function paymentSection(user, { confirmingPaymentUserId, onConfirmPayment, onRejectPayment }) {
+  const showroom = user.showroom;
+  const status = showroom.subscription_payment_status || "unpaid";
+  const meta = SUBSCRIPTION_STATUS[status] ?? { label: status, tone: "" };
+
+  const card = document.createElement("section");
+  card.id = "adpv_review_payment_section";
+  card.className = "adpv-sec";
+  const heading = textNode("h3", "adpv-sec-title", "");
+  heading.append(createIcon("creditCard"), document.createTextNode("Pembayaran paket"));
+  card.append(heading);
+
+  const body = document.createElement("div");
+  body.className = "adpv-pay";
+  const statusRow = document.createElement("div");
+  statusRow.className = "adpv-pay-row";
+  statusRow.append(textNode("span", "", "Status"), textNode("span", `adpv-pill${meta.tone ? ` is-${meta.tone}` : ""}`, meta.label));
+  body.append(statusRow);
+
+  if (showroom.subscription_proof_path) {
+    const proof = document.createElement("a");
+    proof.href = showroom.subscription_proof_path;
+    proof.target = "_blank";
+    proof.rel = "noopener";
+    proof.className = "adpv-proof";
+    proof.append(createIcon("file"), document.createTextNode("Lihat bukti transfer"));
+    body.append(proof);
+  }
+  if (showroom.subscription_proof_note) {
+    body.append(textNode("p", "adpv-pay-note", `Catatan showroom: ${showroom.subscription_proof_note}`));
+  }
+  if (status === "rejected" && showroom.subscription_rejected_reason) {
+    body.append(textNode("p", "adpv-pay-note is-danger", `Alasan ditolak: ${showroom.subscription_rejected_reason}`));
+  }
+
+  if (status === "pending_verification") {
+    const busy = confirmingPaymentUserId === user.id;
+    const actions = document.createElement("div");
+    actions.className = "adpv-pay-actions";
+    const confirm = Button({
+      label: busy ? "Memproses..." : "Konfirmasi pembayaran",
+      variant: "ya",
+      disabled: busy,
+      onClick: () => onConfirmPayment?.(user),
+    });
+    confirm.id = `adpv_confirm_payment_button_${user.id}`;
+    const reject = Button({
+      label: "Tolak bukti",
+      variant: "tidak",
+      disabled: busy,
+      onClick: () => onRejectPayment?.(user),
+    });
+    reject.id = `adpv_reject_payment_button_${user.id}`;
+    actions.append(confirm, reject);
+    body.append(actions);
+  }
+
+  card.append(body);
+  return card;
+}
+
+function textNode(tagName, className, text) {
+  const node = document.createElement(tagName);
+  if (className) {
+    node.className = className;
+  }
+  node.textContent = text ?? "";
   return node;
 }

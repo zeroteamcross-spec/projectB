@@ -230,7 +230,7 @@ async function main() {
       }
       const userId = candidate.id.match(/(\d+)$/)?.[1];
       // Tombol Approve di daftar membuka modal pratinjau; approve dari modal.
-      const reviewButton = approvalPage.locator(`#adpv_approve_button_desktop_${userId}:visible`);
+      const reviewButton = approvalPage.locator(`#adpv_approve_button_${userId}:visible`);
       if (await reviewButton.count()) {
         await reviewButton.click();
         await approvalPage.locator("#adpv_review_detail_section").waitFor({ state: "visible", timeout: 10000 });

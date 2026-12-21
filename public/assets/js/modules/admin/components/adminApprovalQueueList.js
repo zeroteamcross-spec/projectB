@@ -1,138 +1,195 @@
-import { Badge } from "../../../ui/primitives/badge.js";
 import { roleLabel } from "../../../core/roleLabels.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
-import { DataTable, DataTablePagination } from "../../../ui/composites/dataTable.js";
 import { adminApprovalQueueService } from "../services/adminApprovalQueueService.js";
+import { ensureApprovalsStyle, initials } from "./adminApprovalsStyle.js";
 
+const PAGE_SIZES = [10, 20, 50, 100];
+
+/**
+ * Daftar Approval Queue: satu baris per akun (nama, email, level, tanggal
+ * daftar, status) dengan satu tombol "Approve" yang membuka modal
+ * pratinjau. Approval-nya sendiri dari tombol "Approve user" di modal itu.
+ */
 export function AdminApprovalQueueList({
   users = [],
   page = 1,
   perPage = 10,
   totalItems = 0,
+  sourceTotal = 0,
   selectedUserId = "",
   approvingUserId = null,
   reviewingUserId = null,
+  loading = false,
   onReview = null,
   onPageChange = null,
   onPerPageChange = null,
 } = {}) {
-  const icon = document.createElement("span");
-  icon.className = "grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_14px_34px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("filter", { className: "h-4 w-4" }));
+  ensureApprovalsStyle();
+  const card = document.createElement("section");
+  card.id = "adpv_queue_table_section";
+  card.className = "adpv-card";
 
-  const pagination = DataTablePagination({
-    page,
-    totalPages: Math.max(1, Math.ceil(totalItems / Math.max(1, perPage))),
-    totalItems,
-    perPage,
-    pageSizeOptions: [10, 20, 50, 100],
-    itemLabel: "approval",
-    onChange: onPageChange,
-    onPerPageChange: onPerPageChange,
-    onJump: onPageChange,
-    buttonIds: {
-      previous: "adpv_pagination_previous_button",
-      next: "adpv_pagination_next_button",
-      jump: "adpv_pagination_jump_button",
-      page: (targetPage, isCurrent) => isCurrent
-        ? `adpv_pagination_page_current_${targetPage}`
-        : `adpv_pagination_page_button_${targetPage}`,
-    },
-    inputIds: {
-      perPage: "adpv_rows_per_page_input",
-      jump: "adpv_jump_page_input",
-    },
-  });
+  const head = document.createElement("header");
+  head.className = "adpv-list-head";
+  head.append(textNode("h2", "adpv-list-title", "Daftar antrean"));
+  if (!loading) {
+    const count = textNode("span", "adpv-pill is-count", totalItems === sourceTotal
+      ? `${number(totalItems)} akun`
+      : `${number(totalItems)} dari ${number(sourceTotal)} akun`);
+    count.id = "adpv_queue_count";
+    head.append(count);
+  }
+  card.append(head);
 
-  return DataTable({
-    shellId: "adpv_queue_table_section",
-    title: "Approval queue",
-    subtitle: `${totalItems} item cocok dengan filter aktif`,
-    icon,
-    columns: [
-      { label: "User", render: (user) => userIdentity(user) },
-      { label: "Level User", render: (user) => Badge({ label: roleLabel(user.role), variant: "default" }) },
-      { label: "Status", render: (user) => Badge(adminApprovalQueueService.approvalMeta(user)) },
-      { label: "Showroom", render: (user) => textBlock("max-w-[220px] text-xs font-semibold text-gray-800", user.showroom?.name || "-") },
-      { label: "Dibuat", render: (user) => textBlock("whitespace-nowrap text-xs text-gray-600", formatDate(user.created_at)) },
-      { label: "Aksi", render: (user) => actionGroup({ user, approvingUserId, reviewingUserId, onReview }) },
-    ],
-    rows: users,
-    mobileMode: "disclosure",
-    emptyTitle: "Approval queue kosong",
-    emptyDescription: "Tidak ada user pending yang cocok dengan filter saat ini.",
-    mobileCardTitle: (user) => user.name || user.email || `User #${user.id}`,
-    mobileCardSubtitle: (user) => `${roleLabel(user.role)} | ${formatDate(user.created_at)}`,
-    mobileCardBadges: (user) => [
-      Badge(adminApprovalQueueService.approvalMeta(user)),
-      Badge({ label: user.account_status || "-", variant: "default" }),
-    ],
-    mobilePrimaryFields: (user) => [
-      { label: "Level User", value: roleLabel(user.role) },
-      { label: "Approval", value: adminApprovalQueueService.approvalMeta(user).label },
-      { label: "Showroom", value: user.showroom?.name || "-" },
-    ],
-    mobileDisclosureFields: (user) => [
-      { label: "Email", value: user.email || "-" },
-      { label: "Telepon", value: user.phone_number || "-" },
-      { label: "Account", value: user.account_status || "-" },
-      { label: "Dibuat", value: formatDate(user.created_at) },
-    ],
-    mobileCardActions: (user) => actionGroup({ user, approvingUserId, reviewingUserId, onReview, idScope: "mobile" }),
-    mobileCardId: (user) => `adpv_mobile_row_section_${user.id}`,
-    mobileDisclosureButtonLabel: "Lihat kolom lainnya",
-    mobileDisclosureCloseLabel: "Tutup detail kolom",
-    tableMinWidth: "min-w-[980px]",
-    rowClassName: (user) => Number(selectedUserId) === Number(user.id)
-      ? "bg-[var(--pb-surface-muted)] ring-1 ring-inset ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]"
-      : "bg-white/55",
-    getRowKey: (user) => user.id,
-    pagination,
-  });
+  if (loading) {
+    const skeleton = document.createElement("div");
+    skeleton.id = "adpv_loading_section";
+    skeleton.setAttribute("aria-label", "Memuat antrean approval");
+    skeleton.className = "adpv-rows";
+    for (let index = 0; index < 4; index += 1) {
+      skeleton.append(textNode("div", "adpv-skeleton", ""));
+    }
+    card.append(skeleton);
+    return card;
+  }
+
+  if (!users.length) {
+    card.append(emptyState(sourceTotal > 0));
+    return card;
+  }
+
+  const list = document.createElement("ul");
+  list.id = "adpv_queue_rows";
+  list.className = "adpv-rows";
+  users.forEach((user) => list.append(row(user, {
+    selected: Number(selectedUserId) === Number(user.id),
+    approvingUserId,
+    reviewingUserId,
+    onReview,
+  })));
+  card.append(list, pager({ page, perPage, totalItems, onPageChange, onPerPageChange }));
+  return card;
 }
 
-function userIdentity(user) {
-  const wrap = document.createElement("div");
-  wrap.className = "flex min-w-0 items-start gap-3";
-  const avatar = document.createElement("span");
-  avatar.className = "grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#faf4ed,#eaf4f9)] text-[var(--pb-brand-secondary)] ring-1 ring-[color-mix(in_srgb,var(--pb-brand-primary)_20%,white)]";
-  avatar.append(createIcon("user", { className: "h-4 w-4" }));
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-1";
-  copy.append(
-    textBlock("break-words font-black text-gray-950", user.name || user.email || `User #${user.id}`),
-    textBlock("break-words text-xs text-gray-500", user.email || "-"),
+function row(user, { selected, approvingUserId, reviewingUserId, onReview }) {
+  const item = document.createElement("li");
+  item.id = `adpv_row_${user.id}`;
+  item.className = `adpv-row${selected ? " is-selected" : ""}`;
+
+  const avatar = textNode("span", "adpv-avatar", initials(user));
+  avatar.setAttribute("aria-hidden", "true");
+
+  const who = document.createElement("div");
+  who.className = "adpv-who";
+  who.append(
+    textNode("p", "adpv-name", user.name || user.email || `User #${user.id}`),
+    textNode("p", "adpv-email", user.email || "Email belum diisi"),
   );
-  wrap.append(avatar, copy);
-  return wrap;
-}
+  const meta = document.createElement("p");
+  meta.className = "adpv-meta";
+  [
+    roleLabel(user.role),
+    user.showroom?.name ? user.showroom.name : "",
+    user.created_at ? `Daftar ${formatDate(user.created_at)}` : "",
+  ].filter(Boolean).forEach((text) => meta.append(textNode("span", "", text)));
+  who.append(meta);
 
-/**
- * Satu tombol "Approve": membuka modal pratinjau data user dan showroom.
- * Approval-nya sendiri dilakukan dari tombol "Approve user" di modal itu.
- */
-function actionGroup({ user, approvingUserId, reviewingUserId, onReview, idScope = "desktop" }) {
-  const actions = document.createElement("div");
-  actions.className = "flex flex-wrap gap-2";
+  const tags = document.createElement("div");
+  tags.className = "adpv-tags";
+  adminApprovalQueueService.statusTags(user).forEach((tag) => tags.append(textNode("span", `adpv-pill is-${tag.tone}`, tag.label)));
 
+  const action = document.createElement("div");
+  action.className = "adpv-row-action";
   const approve = Button({
     label: reviewingUserId === user.id ? "Membuka..." : approvingUserId === user.id ? "Proses..." : "Approve",
     variant: "ya",
     disabled: reviewingUserId !== null || approvingUserId !== null,
     onClick: () => onReview?.(user),
   });
-  approve.id = `adpv_approve_button_${idScope}_${user.id}`;
+  approve.id = `adpv_approve_button_${user.id}`;
+  approve.setAttribute("aria-label", `Approve ${user.name || user.email || `user #${user.id}`}: buka pratinjau`);
   approve.prepend(createIcon("sparkles", { className: "h-4 w-4" }));
-  actions.append(approve);
+  action.append(approve);
 
-  return actions;
+  item.append(avatar, who, tags, action);
+  return item;
 }
 
-function textBlock(className, text) {
-  const node = document.createElement("p");
-  node.className = `${className} break-words`;
+function pager({ page, perPage, totalItems, onPageChange, onPerPageChange }) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / Math.max(1, perPage)));
+  const first = totalItems ? (page - 1) * perPage + 1 : 0;
+  const last = Math.min(totalItems, page * perPage);
+
+  const wrap = document.createElement("nav");
+  wrap.id = "adpv_pagination_section";
+  wrap.className = "adpv-pager";
+  wrap.setAttribute("aria-label", "Halaman antrean");
+  wrap.append(textNode("span", "", `${number(first)}–${number(last)} dari ${number(totalItems)}`));
+
+  const tools = document.createElement("div");
+  tools.className = "adpv-pager-tools";
+
+  const size = document.createElement("select");
+  size.id = "adpv_rows_per_page_input";
+  size.setAttribute("aria-label", "Baris per halaman");
+  PAGE_SIZES.forEach((value) => {
+    const option = document.createElement("option");
+    option.value = String(value);
+    option.textContent = `${value} baris`;
+    option.selected = value === Number(perPage);
+    size.append(option);
+  });
+  size.addEventListener("change", () => onPerPageChange?.(Number(size.value)));
+
+  const previous = pageButton("adpv_pagination_previous_button", "Halaman sebelumnya", "is-prev", page <= 1, () => onPageChange?.(page - 1));
+  const now = textNode("span", "adpv-page-now", `${page} / ${totalPages}`);
+  const next = pageButton("adpv_pagination_next_button", "Halaman berikutnya", "is-next", page >= totalPages, () => onPageChange?.(page + 1));
+
+  tools.append(size, previous, now, next);
+  wrap.append(tools);
+  return wrap;
+}
+
+function pageButton(id, label, className, disabled, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = id;
+  button.className = `adpv-page-btn ${className}`;
+  button.disabled = disabled;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.append(createIcon("chevronRight"));
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function emptyState(filtered) {
+  const wrap = document.createElement("div");
+  wrap.id = "adpv_queue_empty_section";
+  wrap.className = "adpv-empty";
+  const icon = textNode("span", "adpv-empty-icon", "");
+  icon.append(createIcon(filtered ? "search" : "circleCheck"));
+  wrap.append(
+    icon,
+    textNode("p", "adpv-empty-title", filtered ? "Tidak ada yang cocok" : "Antrean kosong"),
+    textNode("p", "adpv-empty-text", filtered
+      ? "Tidak ada akun yang cocok dengan saringan ini. Ubah kata kunci atau tekan Reset."
+      : "Semua akun baru sudah diproses. Akun yang mendaftar berikutnya akan muncul di sini."),
+  );
+  return wrap;
+}
+
+function number(value) {
+  return Number(value || 0).toLocaleString("id-ID");
+}
+
+function textNode(tagName, className, text) {
+  const node = document.createElement(tagName);
+  if (className) {
+    node.className = className;
+  }
   node.textContent = text;
   return node;
 }
