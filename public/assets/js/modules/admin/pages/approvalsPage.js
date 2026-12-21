@@ -175,10 +175,15 @@ export function AdminApprovalsPage() {
     },
     hydrate(context) {
       currentContext = context;
-      state.reviewingUserId = null;
-      state.closingReview = false;
-      state.query = createApprovalsQuery(context?.query);
+      // Data awal baru selesai dimuat. Apa yang sudah dilakukan admin sejak
+      // halaman tampil (membuka pratinjau, menyaring, pindah halaman) tetap
+      // dipakai: dulu state dikembalikan ke URL awal di sini, sehingga modal
+      // yang dibuka sebelum data selesai dimuat langsung tertutup lagi.
+      // Query awal sudah dibaca di bootstrap.
       rerender();
+      if (state.query.userId) {
+        hydrateApprovalDetail(state.query.userId);
+      }
     },
     bindEvents(context) {
       currentContext = context;
@@ -217,6 +222,9 @@ export function AdminApprovalsPage() {
       return;
     }
 
+    // Modal ditutup tanpa onClose, jadi tanda "sedang membuka" dilepas di
+    // sini; kalau tidak, semua tombol Approve di daftar tetap nonaktif.
+    state.reviewingUserId = null;
     state.query = {
       ...state.query,
       userId: "",
@@ -445,6 +453,10 @@ function syncApprovalsUrl(query) {
   window.history.replaceState(window.history.state, "", target);
 }
 
+// User terakhir yang detailnya diminta. Jawaban untuk user sebelumnya yang
+// datang terlambat tidak boleh menimpa detail user yang sedang dibuka.
+let requestedDetailId = 0;
+
 async function hydrateApprovalDetail(userId) {
   const targetId = Number(userId);
   if (!targetId) {
@@ -452,16 +464,21 @@ async function hydrateApprovalDetail(userId) {
   }
 
   const currentDetail = appStore.get("working.adminApprovals.detail.data", null);
-  if (currentDetail && Number(currentDetail.id) === targetId) {
+  if ((currentDetail && Number(currentDetail.id) === targetId) || requestedDetailId === targetId) {
     return;
   }
 
+  requestedDetailId = targetId;
   appStore.patchState("working.adminApprovals.detail", {
     data: null,
     hydratedAt: 0,
   }, "admin-approvals:detail-loading");
 
   const detail = await adminSessionService.userDetail(targetId).catch(() => null);
+  if (requestedDetailId !== targetId) {
+    return;
+  }
+  requestedDetailId = 0;
   appStore.patchState("working.adminApprovals.detail", {
     data: detail,
     hydratedAt: Date.now(),
