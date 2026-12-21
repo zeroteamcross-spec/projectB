@@ -253,7 +253,7 @@ export class Router {
       bus: this.bus,
     };
 
-    await this.ensureRoleSnapshot(route);
+    await this.ensureRoleSnapshot(route, area);
     await this.leaveActivePage();
     this.store.patchState("app.currentRoute", {
       name: context.name,
@@ -378,13 +378,56 @@ export class Router {
     await this.call(pageModule, "bindEvents", context);
   }
 
-  async ensureRoleSnapshot(route) {
-    const role = snapshotRoleForRoute(route?.role, this.store);
-    if (!this.preloadManager || role === "public") {
+  /**
+   * Data awal (snapshot) yang harus siap sebelum halaman dipasang.
+   *
+   * Sejak A1 audit kecepatan (2026-12-18) aplikasi tidak lagi menunggu
+   * seluruh data awal semua peran sebelum halaman pertama tampil:
+   * - Rute yang menyebut `preload.snapshot` hanya menunggu data itu.
+   * - Rute peran yang belum menyebutnya tetap menunggu seluruh data awal
+   *   perannya, seperti sebelumnya.
+   * - Halaman publik memuat datanya sendiri, jadi tidak menunggu apa pun,
+   *   kecuali halaman "tidak ditemukan" di luar area peran: halaman itu
+   *   menampilkan katalog umum dari data awal publik.
+   */
+  async ensureRoleSnapshot(route, area = null) {
+    if (!this.preloadManager) {
       return null;
     }
 
-    return this.preloadManager.boot(role);
+    if (!route) {
+      if (area?.role && area.role !== "public") {
+        this.preloadManager.ensureBackground(area.role);
+        return null;
+      }
+
+      return area ? null : this.preloadManager.boot("public");
+    }
+
+    const role = snapshotRoleForRoute(route.role, this.store);
+    if (role === "public") {
+      // Detail mobil memakai daftar 10 mobil terbaru untuk ringkasan awal.
+      // Pemuatannya sudah dimulai bersamaan dengan cek login, jadi biasanya
+      // sudah selesai di sini.
+      if (Array.isArray(route.preload?.snapshot) && route.preload.snapshot.length) {
+        return this.preloadManager.ensure("public", route.preload.snapshot);
+      }
+
+      // Halaman tanpa peran di dalam bingkai aplikasi (Profil, Notifikasi)
+      // tetap menampilkan menu samping peran yang login.
+      if (route.shell === "app") {
+        const signedInRole = this.store?.get?.("auth.role", "") || this.store?.get?.("auth.user.role", "");
+        if (signedInRole && signedInRole !== "public") {
+          this.preloadManager.ensureBackground(signedInRole);
+        }
+      }
+      return null;
+    }
+
+    const keys = route.preload?.snapshot;
+    return Array.isArray(keys)
+      ? this.preloadManager.ensureForRoute(role, keys)
+      : this.preloadManager.boot(role);
   }
 
   async call(page, method, context = {}) {

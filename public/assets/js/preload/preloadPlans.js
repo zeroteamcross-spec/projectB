@@ -132,9 +132,13 @@ export const preloadPlans = {
         })),
       },
       {
+        // Menu samping seller: dimuat untuk setiap rute seller tanpa
+        // ditunggu (PreloadManager.ensureBackground). Sidebar menunggu
+        // sebentar lalu menggambar ulang sendiri begitu datanya datang.
         key: "masterSidebar",
         ttl: 120,
         version: "master-sidebar-v1",
+        background: true,
         loader: ({ signal }) => adminMasterService.getSidebarMaster({ signal }).catch(() => adminMasterService.normalizeSidebarMaster(null)),
       },
       {
@@ -205,6 +209,7 @@ export const preloadPlans = {
         key: "masterSidebar",
         ttl: 120,
         version: "admin-master-sidebar-v1",
+        background: true,
         loader: ({ signal }) => adminMasterService.getSidebarMaster({ signal }).catch(() => adminMasterService.normalizeSidebarMaster(null)),
       },
       {
@@ -264,6 +269,7 @@ export const preloadPlans = {
         key: "masterSidebar",
         ttl: 120,
         version: "master-sidebar-v1",
+        background: true,
         loader: ({ signal }) => adminMasterService.getSidebarMaster({ signal }).catch(() => adminMasterService.normalizeSidebarMaster(null)),
       },
     ],

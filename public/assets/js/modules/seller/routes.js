@@ -25,6 +25,15 @@ import { SellerTransactionDetailPage } from "./pages/transactionDetailPage.js";
 import { SellerTransactionsPage, loadAllSellerTransactions } from "./pages/transactionsPage.js";
 import { loadSellerCarPreview } from "../public/services/carPreviewService.js";
 
+/**
+ * preload.snapshot: data awal seller yang dibaca halaman rute itu (lewat
+ * sellerState.snapshot atau "snapshot.seller.<kunci>"). Router menunggu
+ * hanya data ini sebelum halaman dipasang; data awal lain yang tidak dipakai
+ * halaman itu tidak dimuat (A1 audit kecepatan 2026-12-18). Master Sidebar
+ * dimuat untuk semua rute seller tanpa ditunggu (lihat preloadPlans).
+ * tests/sellerRouteSnapshotKeys.test.mjs memeriksa daftar ini terhadap
+ * kode halamannya.
+ */
 export const sellerRoutes = [
   {
     name: "seller.dashboard",
@@ -34,6 +43,7 @@ export const sellerRoutes = [
     page: SellerDashboardPage,
     workingStateKey: "sellerDashboard",
     preload: {
+      snapshot: ["showroom", "cars", "transactions"],
       working: [
         {
           key: "showroom",
@@ -58,6 +68,7 @@ export const sellerRoutes = [
     page: SellerShowroomPage,
     workingStateKey: "sellerShowroom",
     preload: {
+      snapshot: ["showroom", "masterBank", "masterLocation"],
       working: [
         {
           key: "showroom",
@@ -88,6 +99,7 @@ export const sellerRoutes = [
     page: SellerBillingPage,
     workingStateKey: "sellerBilling",
     preload: {
+      snapshot: ["showroom"],
       working: [
         {
           key: "showroom",
@@ -109,6 +121,7 @@ export const sellerRoutes = [
     page: SellerCustomersPage,
     workingStateKey: "sellerCustomers",
     preload: {
+      snapshot: [],
       working: [
         {
           key: "contacts",
@@ -125,6 +138,7 @@ export const sellerRoutes = [
     page: SellerCarsPage,
     workingStateKey: "sellerCars",
     preload: {
+      snapshot: ["showroom", "cars", "masterBrand", "masterLocation"],
       working: [
         {
           key: "showroom",
@@ -155,6 +169,7 @@ export const sellerRoutes = [
     role: ["seller", "seller_staff"],
     page: SellerCarLivePreviewPage,
     workingStateKey: null,
+    preload: { snapshot: [] },
   },
   {
     name: "seller.car-preview",
@@ -166,6 +181,7 @@ export const sellerRoutes = [
     page: () => PublicCarDetailPage({ preview: true, mobileBuyerLayout: true }),
     workingStateKey: "sellerCarPreview",
     preload: {
+      snapshot: [],
       working: [
         {
           key: "detail",
@@ -185,6 +201,7 @@ export const sellerRoutes = [
     page: SellerAffiliatesModalPage,
     workingStateKey: "sellerAffiliates",
     preload: {
+      snapshot: ["showroom", "affiliates"],
       working: [
         {
           key: "affiliates",
@@ -205,6 +222,7 @@ export const sellerRoutes = [
     page: SellerAffiliateCommissionsPage,
     workingStateKey: "sellerAffiliateCommissions",
     preload: {
+      snapshot: ["affiliateCommissionRules", "cars"],
       working: [
         {
           key: "rules",
@@ -225,6 +243,7 @@ export const sellerRoutes = [
     page: SellerTransactionsPage,
     workingStateKey: "sellerTransactions",
     preload: {
+      snapshot: ["transactions"],
       working: [
         {
           key: "transactions",
@@ -241,6 +260,7 @@ export const sellerRoutes = [
     page: SellerInspectionPage,
     workingStateKey: "sellerInspection",
     preload: {
+      snapshot: ["inspectionOverview"],
       working: [
         {
           key: "overview",
@@ -264,6 +284,7 @@ export const sellerRoutes = [
     page: SellerMasterInspectionPage,
     workingStateKey: "sellerMasterInspection",
     preload: {
+      snapshot: [],
       working: [
         {
           key: "showroom",
@@ -292,6 +313,7 @@ export const sellerRoutes = [
     page: SellerTransactionDetailPage,
     workingStateKey: "sellerTransactionDetail",
     preload: {
+      snapshot: ["transactions"],
       working: [
         {
           key: "transaction",
@@ -308,6 +330,7 @@ export const sellerRoutes = [
     page: SellerCarImagesPage,
     workingStateKey: "sellerCarImages",
     preload: {
+      snapshot: [],
       working: [
         {
           key: "car",
@@ -328,6 +351,7 @@ export const sellerRoutes = [
     page: SellerCarInspectionPage,
     workingStateKey: "sellerCarInspection",
     preload: {
+      snapshot: [],
       working: [
         {
           key: "car",

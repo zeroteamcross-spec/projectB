@@ -5,21 +5,77 @@ export class PreloadManager {
     this.plans = plans;
     this.bus = bus;
     this.controllers = new Set();
-    this.bootedRoles = new Set();
+    // Satu janji per peran untuk boot(), dan satu per data (`peran.kunci`)
+    // untuk ensure(). Pemanggil kedua mendapat janji yang sama, jadi data
+    // yang sedang dimuat tidak diminta dua kali dan tetap bisa ditunggu.
+    this.bootPromises = new Map();
+    this.snapshotPromises = new Map();
     this.routeHydration = null;
   }
 
-  async boot(role = "buyer") {
-    if (this.bootedRoles.has(role)) {
-      return null;
+  plan(role) {
+    return this.plans[role] ?? this.plans.buyer ?? { bootSnapshot: [] };
+  }
+
+  /**
+   * Memuat seluruh data awal sebuah peran. Dipakai rute yang belum
+   * menyebutkan data awal apa saja yang dibacanya (lihat ensureForRoute()).
+   */
+  boot(role = "buyer") {
+    if (!this.bootPromises.has(role)) {
+      const keys = (this.plan(role).bootSnapshot ?? []).map((item) => item.key);
+      this.bootPromises.set(role, this.ensure(role, keys).then(() => {
+        this.bus?.emit("preload:boot-complete", { role });
+        return role;
+      }));
     }
 
-    this.bootedRoles.add(role);
-    const plan = this.plans[role] ?? this.plans.buyer ?? { bootSnapshot: [] };
-    const tasks = (plan.bootSnapshot ?? []).map((item) => this.loadSnapshot(role, item));
-    await Promise.allSettled(tasks);
-    this.bus?.emit("preload:boot-complete", { role });
-    return role;
+    return this.bootPromises.get(role);
+  }
+
+  /**
+   * Memuat hanya data awal yang disebutkan. Data yang sudah dimuat atau
+   * sedang dimuat tidak diminta ulang.
+   */
+  ensure(role, keys = []) {
+    const items = this.plan(role).bootSnapshot ?? [];
+    const tasks = [...new Set(keys)].map((key) => {
+      const item = items.find((entry) => entry.key === key);
+      if (!item) {
+        return null;
+      }
+
+      const id = `${role}.${key}`;
+      if (!this.snapshotPromises.has(id)) {
+        this.snapshotPromises.set(id, this.loadSnapshot(role, item));
+      }
+
+      return this.snapshotPromises.get(id);
+    });
+
+    return Promise.allSettled(tasks);
+  }
+
+  /**
+   * Data awal sebuah rute (A1 audit kecepatan 2026-12-18): yang dibaca
+   * halaman itu ditunggu sebelum halaman dipasang, sedangkan data untuk
+   * bingkai aplikasi (mis. Master Sidebar) dimuat tanpa ditunggu, karena
+   * bingkainya menggambar ulang sendiri begitu datanya datang. Data peran
+   * lain yang tidak dipakai halaman ini tidak dimuat sama sekali.
+   */
+  ensureForRoute(role, keys = []) {
+    this.ensureBackground(role);
+    return this.ensure(role, keys);
+  }
+
+  ensureBackground(role) {
+    const keys = (this.plan(role).bootSnapshot ?? [])
+      .filter((item) => item.background)
+      .map((item) => item.key);
+
+    if (keys.length) {
+      this.ensure(role, keys);
+    }
   }
 
   async hydrateRoute(route, context) {

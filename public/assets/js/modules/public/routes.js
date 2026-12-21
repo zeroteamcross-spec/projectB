@@ -124,6 +124,10 @@ export const publicRoutes = [
     page: PublicCarDetailPage,
     workingStateKey: "publicCarDetail",
     preload: {
+      // Ringkasan mobil tampil lebih dulu bila mobilnya ada di 10 mobil
+      // terbaru (publicCatalogState.selectedCarSummary). Dimuat sejak awal,
+      // bersamaan dengan cek login (ProjectBApp.prefetchInitialPublicSnapshot).
+      snapshot: ["catalog"],
       working: [
         {
           key: "detail",
@@ -257,6 +261,10 @@ export const publicRoutes = [
     page: PublicCarDetailPage,
     workingStateKey: "publicCarDetail",
     preload: {
+      // Ringkasan mobil tampil lebih dulu bila mobilnya ada di 10 mobil
+      // terbaru (publicCatalogState.selectedCarSummary). Dimuat sejak awal,
+      // bersamaan dengan cek login (ProjectBApp.prefetchInitialPublicSnapshot).
+      snapshot: ["catalog"],
       working: [
         {
           key: "detail",

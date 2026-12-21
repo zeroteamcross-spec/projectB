@@ -5,7 +5,6 @@ import { ReleaseManager } from "./releaseManager.js";
 import { VersionManager } from "./versionManager.js";
 import { appStore } from "../state/store.js";
 import { authStore } from "../state/authStore.js";
-import { isIncompleteSellerSession } from "../utils/sellerRegistration.js";
 import { uiStore } from "../state/uiStore.js";
 import { CacheManager } from "../preload/cacheManager.js";
 import { PreloadManager } from "../preload/preloadManager.js";
@@ -290,13 +289,13 @@ export class ProjectBApp {
     }
     publicContextService.restore();
 
-    // Role bawaan di store sudah "public" sebelum autologin dijawab, jadi
-    // preload katalog/slider/lokasi publik bisa langsung jalan tanpa menunggu
-    // giliran auth selesai -- ini bukan basa-basi, ini permintaan data yang
-    // dibutuhkan halaman untuk bisa tampil. Pengunjung anonim (mayoritas yang
-    // membuka landing page) diam-diam sudah punya role ini sejak awal, jadi
-    // permintaan ini benar sejak baris pertama, bukan tebakan.
-    const preloadAwal = this.preloadManager.boot(authStore.role());
+    // Data awal (snapshot) tidak lagi dimuat di sini untuk semua halaman.
+    // Router memuat hanya data yang dipakai halaman yang dibuka, tepat
+    // sebelum halaman itu dipasang (lihat Router.ensureRoleSnapshot). Dulu
+    // semua halaman menunggu data awal publik (katalog umum, dua daftar
+    // banner, daftar kota) dan seluruh data awal peran yang login, termasuk
+    // yang tidak dipakai halaman itu (A1 audit kecepatan 2026-12-18).
+    this.prefetchInitialPublicSnapshot();
 
     // Pengecekan rilis tidak lagi menggerakkan apa pun yang terlihat (tombol
     // "Muat Ulang"-nya sudah dilepas dari shell), jadi tidak ada alasan boot
@@ -332,27 +331,31 @@ export class ProjectBApp {
     // saja -- badge-nya tetap update begitu responsnya datang.
     notificationService.ensureSnapshot({ force: true, store: appStore });
 
-    // Kalau ternyata login (role berubah dari "public"), preload awal tadi
-    // sudah memuat plan yang salah -- susulkan plan yang benar. Untuk tamu
-    // anonim (kasus paling umum di halaman depan), baris ini tidak melakukan
-    // apa-apa karena preloadAwal sudah memuat plan yang tepat sejak awal.
-    const roleSetelahAuth = authStore.role();
     // Pemilik showroom yang pendaftarannya belum selesai hanya bisa membuka
-    // Daftar Showroom, dan server menolak data dasbornya: jangan dimuat.
-    const pendaftaranBelumSelesai = isIncompleteSellerSession({
-      isAuthenticated: authStore.isAuthenticated(),
-      role: roleSetelahAuth,
-      user: authStore.user(),
-    });
-    await Promise.all([
-      preloadAwal,
-      roleSetelahAuth === "public" || pendaftaranBelumSelesai ? null : this.preloadManager.boot(roleSetelahAuth),
-    ]);
-
+    // Daftar Showroom (role guard mengalihkannya ke sana), jadi data dasbor
+    // yang ditolak server untuknya tidak pernah diminta: router hanya memuat
+    // data awal untuk rute peran yang lolos guard.
     this.cleanup.push(this.router.start());
     appStore.patchState("app", { bootstrapped: true, startedAt: Date.now() }, "app:bootstrapped");
     this.bus.emit("app:bootstrapped", appStore.getState().app);
     this.cleanup.push(this.bindReleaseVersionLifecycle());
+  }
+
+  /**
+   * Halaman publik pertama yang menyebut data awal publik (detail mobil:
+   * daftar 10 mobil terbaru) mulai memuatnya sekarang, bersamaan dengan cek
+   * login, bukan sesudahnya. Router nanti menunggu janji yang sama.
+   */
+  prefetchInitialPublicSnapshot() {
+    try {
+      const route = this.router.match(this.router.normalize(window.location.pathname))?.route ?? null;
+      const keys = route && !route.role ? route.preload?.snapshot : null;
+      if (Array.isArray(keys) && keys.length) {
+        this.preloadManager.ensure("public", keys);
+      }
+    } catch (error) {
+      // Hanya percepatan; router tetap memuat datanya bila langkah ini gagal.
+    }
   }
 
   /**
