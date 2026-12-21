@@ -15,7 +15,6 @@ export function AdminApprovalQueueList({
   approvingUserId = null,
   reviewingUserId = null,
   onReview = null,
-  onApprove = null,
   onPageChange = null,
   onPerPageChange = null,
 } = {}) {
@@ -58,7 +57,7 @@ export function AdminApprovalQueueList({
       { label: "Status", render: (user) => Badge(adminApprovalQueueService.approvalMeta(user)) },
       { label: "Showroom", render: (user) => textBlock("max-w-[220px] text-xs font-semibold text-gray-800", user.showroom?.name || "-") },
       { label: "Dibuat", render: (user) => textBlock("whitespace-nowrap text-xs text-gray-600", formatDate(user.created_at)) },
-      { label: "Aksi", render: (user) => actionGroup({ user, selected: Number(selectedUserId) === Number(user.id), approvingUserId, reviewingUserId, onReview, onApprove }) },
+      { label: "Aksi", render: (user) => actionGroup({ user, approvingUserId, reviewingUserId, onReview }) },
     ],
     rows: users,
     mobileMode: "disclosure",
@@ -81,7 +80,7 @@ export function AdminApprovalQueueList({
       { label: "Account", value: user.account_status || "-" },
       { label: "Dibuat", value: formatDate(user.created_at) },
     ],
-    mobileCardActions: (user) => actionGroup({ user, selected: Number(selectedUserId) === Number(user.id), approvingUserId, reviewingUserId, onReview, onApprove, idScope: "mobile" }),
+    mobileCardActions: (user) => actionGroup({ user, approvingUserId, reviewingUserId, onReview, idScope: "mobile" }),
     mobileCardId: (user) => `adpv_mobile_row_section_${user.id}`,
     mobileDisclosureButtonLabel: "Lihat kolom lainnya",
     mobileDisclosureCloseLabel: "Tutup detail kolom",
@@ -110,31 +109,23 @@ function userIdentity(user) {
   return wrap;
 }
 
-function actionGroup({ user, selected, approvingUserId, reviewingUserId, onReview, onApprove, idScope = "desktop" }) {
+/**
+ * Satu tombol "Approve": membuka modal pratinjau data user dan showroom.
+ * Approval-nya sendiri dilakukan dari tombol "Approve user" di modal itu.
+ */
+function actionGroup({ user, approvingUserId, reviewingUserId, onReview, idScope = "desktop" }) {
   const actions = document.createElement("div");
   actions.className = "flex flex-wrap gap-2";
 
-  const review = Button({
-    label: reviewingUserId === user.id ? "Membuka..." : selected ? "Review aktif" : "Review",
-    variant: selected ? "primary" : "secondary",
-    disabled: reviewingUserId !== null,
+  const approve = Button({
+    label: reviewingUserId === user.id ? "Membuka..." : approvingUserId === user.id ? "Proses..." : "Approve",
+    variant: "ya",
+    disabled: reviewingUserId !== null || approvingUserId !== null,
     onClick: () => onReview?.(user),
   });
-  review.id = `adpv_review_button_${idScope}_${user.id}`;
-  review.prepend(createIcon("search", { className: "h-4 w-4" }));
-  actions.append(review);
-
-  if (adminApprovalQueueService.isApprovable(user)) {
-    const approve = Button({
-      label: approvingUserId === user.id ? "Proses..." : "Approve",
-      variant: "primary",
-      disabled: approvingUserId !== null,
-      onClick: () => onApprove?.(user),
-    });
-    approve.id = `adpv_approve_button_${idScope}_${user.id}`;
-    approve.prepend(createIcon("sparkles", { className: "h-4 w-4" }));
-    actions.append(approve);
-  }
+  approve.id = `adpv_approve_button_${idScope}_${user.id}`;
+  approve.prepend(createIcon("sparkles", { className: "h-4 w-4" }));
+  actions.append(approve);
 
   return actions;
 }

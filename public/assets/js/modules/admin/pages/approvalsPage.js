@@ -312,7 +312,6 @@ function render(root, context, state, actions) {
       approvingUserId: state.approvingUserId,
       reviewingUserId: state.reviewingUserId,
       onReview: (user) => actions.review(user),
-      onApprove: (user) => actions.approve(user),
       onPageChange: (nextPage) => actions.changePage(nextPage),
       onPerPageChange: (nextPerPage) => actions.changePerPage(nextPerPage),
     }), "admin.approvals.list"));
