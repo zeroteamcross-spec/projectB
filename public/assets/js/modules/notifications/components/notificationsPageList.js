@@ -3,6 +3,7 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { notificationService } from "../services/notificationService.js";
 import { NotificationIcon } from "./notificationIcon.js";
 import { navigateToLink } from "../utils/navigateToLink.js";
+import { notificationRelativeTime } from "../utils/notificationTime.js";
 
 export function NotificationsPageList({
   items = [],
@@ -135,41 +136,9 @@ function typeBadge(item) {
 }
 
 
+// Sama dengan daftar lonceng: "25 menit lalu", "20 jam lalu", "3 hari lalu", "2 Des".
 function relativeTime(value) {
-  if (!value) {
-    return "Waktu tidak tersedia";
-  }
-
-  const timestamp = new Date(value).getTime();
-  if (!Number.isFinite(timestamp)) {
-    return "Waktu tidak tersedia";
-  }
-
-  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (seconds < 60) {
-    return "Baru saja";
-  }
-
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes}m lalu`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours}j lalu`;
-  }
-
-  const days = Math.floor(hours / 24);
-  if (days < 7) {
-    return `${days}h lalu`;
-  }
-
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(new Date(timestamp));
+  return notificationRelativeTime(value) || "Waktu tidak tersedia";
 }
 
 function textNode(tagName, text) {
