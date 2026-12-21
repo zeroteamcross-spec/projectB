@@ -64,3 +64,15 @@ test("profil marketing: tanggal bergabung dan status akun", () => {
   assert.equal(profileStatus("suspended").tone, "bad");
   assert.equal(profileStatus("lain").label, "Status belum diketahui");
 });
+
+test("waktu di daftar lonceng memakai kata lengkap", async () => {
+  const { notificationRelativeTime } = await import("../public/assets/js/modules/notifications/utils/notificationTime.js");
+  const now = new Date(2026, 11, 21, 15, 0);
+  assert.equal(notificationRelativeTime("2026-12-21 14:59:30", now), "Baru saja");
+  assert.equal(notificationRelativeTime("2026-12-21 14:35:00", now), "25 menit lalu");
+  assert.equal(notificationRelativeTime("2026-12-20 19:00:00", now), "20 jam lalu");
+  assert.equal(notificationRelativeTime("2026-12-18 10:00:00", now), "3 hari lalu");
+  assert.equal(notificationRelativeTime("2026-12-02 10:00:00", now), "2 Des");
+  assert.equal(notificationRelativeTime("2025-11-25 10:00:00", now), "25 Nov 2025");
+  assert.equal(notificationRelativeTime(null, now), "");
+});

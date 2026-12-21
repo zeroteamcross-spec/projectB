@@ -3,6 +3,7 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { NotificationIcon } from "./notificationIcon.js";
 import { navigateToLink } from "../utils/navigateToLink.js";
 import { notificationDisplay } from "../utils/notificationText.js";
+import { notificationRelativeTime } from "../utils/notificationTime.js";
 
 export function NotificationItem({
   item = {},
@@ -49,7 +50,7 @@ export function NotificationItem({
     textNode("p", display.summary),
   );
 
-  const time = textNode("span", relativeTime(item.createdAt ?? item.created_at));
+  const time = textNode("span", notificationRelativeTime(item.createdAt ?? item.created_at));
   time.className = "pb-notification-item__time";
 
   button.append(dot, NotificationIcon({ item }), content, time);
@@ -59,42 +60,6 @@ export function NotificationItem({
 
 function readFlag(item = {}) {
   return Boolean(item.isRead ?? item.is_read);
-}
-
-function relativeTime(value) {
-  if (!value) {
-    return "";
-  }
-
-  const timestamp = new Date(value).getTime();
-  if (!Number.isFinite(timestamp)) {
-    return "";
-  }
-
-  const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
-  if (seconds < 60) {
-    return "Baru saja";
-  }
-
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) {
-    return `${minutes}m lalu`;
-  }
-
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours}j lalu`;
-  }
-
-  const days = Math.floor(hours / 24);
-  if (days < 7) {
-    return `${days}h lalu`;
-  }
-
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "short",
-  }).format(new Date(timestamp));
 }
 
 function textNode(tagName, text) {

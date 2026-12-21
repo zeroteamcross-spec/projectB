@@ -1,6 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { LEDGER_STATUS_TONES } from "../../../utils/affiliateLedgerText.js";
 import { notificationDisplay } from "../../notifications/utils/notificationText.js";
+import { notificationDate } from "../../notifications/utils/notificationTime.js";
 import { ensureLedgerStyle } from "./affiliateLedgerView.js";
 
 /*
@@ -22,16 +23,6 @@ const TYPE_TONES = {
   settlement_paid: { color: LEDGER_STATUS_TONES.paid_out.color, icon: "bank" },
 };
 const DEFAULT_TONE = { color: "#257de0", icon: "bell" };
-
-/** "2026-12-19 14:20:00" (waktu lokal) atau ISO -> Date, atau null. */
-export function notificationDate(value) {
-  const text = String(value ?? "").trim();
-  if (!text) {
-    return null;
-  }
-  const date = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(text) ? text.replace(" ", "T") : text);
-  return Number.isFinite(date.getTime()) ? date : null;
-}
 
 /** Waktu di baris: "Baru saja", "25 menit lalu", "3 jam lalu", lalu "19 Des, 14.20". */
 export function notificationTimeLabel(value, now = new Date()) {
