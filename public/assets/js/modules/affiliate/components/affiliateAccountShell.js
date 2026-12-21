@@ -3,6 +3,7 @@ import { NotificationBell } from "../../notifications/components/notificationBel
 import { CapsuleFooterNav } from "../../buyer/components/buyerCapsuleFooterNav.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { AFFILIATE_ACCOUNT_NAV_ITEMS } from "./affiliateNavItems.js";
+import { attachProfileMenu } from "../../../layout/profileMenu.js";
 
 const STYLE_ID = "pb-affiliate-account-shell-style";
 
@@ -95,7 +96,7 @@ function affiliateMobileHeader({ title, subtitle, actions }) {
   actionGroup.className = "inline-flex shrink-0 items-center justify-end gap-2";
   actionGroup.append(
     NotificationBell({ idPrefix: "af_mobile", compact: true, onNavigate: actions.navigate, withBackdrop: true }),
-    profileButton({ actions, compact: true }),
+    profileButton({ compact: true, idPrefix: "af_mobile" }),
   );
 
   header.append(copy, actionGroup);
@@ -125,7 +126,7 @@ function affiliateTopNavigation({ activePath, title, icon, actions }) {
   actionGroup.className = "inline-flex shrink-0 items-center justify-end gap-2";
   actionGroup.append(
     NotificationBell({ idPrefix: "af_desktop", onNavigate: actions.navigate, withBackdrop: true }),
-    profileButton({ actions }),
+    profileButton({ idPrefix: "af_desktop" }),
   );
 
   const right = document.createElement("section");
@@ -158,16 +159,24 @@ function desktopNavLink(item, activePath, actions) {
   return link;
 }
 
-function profileButton({ actions, compact = false } = {}) {
+function profileButton({ compact = false, idPrefix = "af" } = {}) {
   const user = authStore.user() ?? {};
   const button = document.createElement("button");
   button.type = "button";
   button.className = compact
     ? "inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/92 text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-white/70 transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]"
     : "inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  button.setAttribute("aria-label", "Profil marketing");
+  button.id = `${idPrefix}_profile_button`;
+  button.setAttribute("aria-label", "Buka menu profil");
   button.title = "Profil";
-  button.addEventListener("click", () => actions?.navigate?.("/profile"));
+  // Sama dengan avatar showroom dan buyer: klik membuka menu kecil berisi
+  // "Profil Saya" dan "Logout" (layout/profileMenu.js), bukan langsung /profile.
+  const menu = attachProfileMenu(button, {
+    getUser: () => authStore.user() ?? user,
+    getRole: () => authStore.role(),
+    idPrefix,
+  });
+  button.dispose = () => menu.dispose();
   button.textContent = initials(user);
   return button;
 }
