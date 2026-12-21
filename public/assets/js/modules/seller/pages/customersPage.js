@@ -15,7 +15,7 @@ const DEFAULT_RUNTIME = {
   page: 1,
   perPage: 10,
 };
-const LIST_NOTE = "Urut dari chat terbaru.";
+const LOADING_NOTE = "Memuat data pelanggan...";
 
 /**
  * Data Pelanggan (khusus pemilik showroom): nama dan nomor WhatsApp yang
@@ -63,8 +63,9 @@ export function SellerCustomersPage() {
       countPill.textContent = `${number(view.props.sourceTotal)} pelanggan`;
     }
     if (listNote) {
-      listNote.hidden = !view.props.loading && !(ready && view.props.sourceTotal);
-      listNote.textContent = noteText(view, ready);
+      const note = noteText(view, ready);
+      listNote.hidden = !note || (!view.props.loading && !(ready && view.props.sourceTotal));
+      listNote.textContent = note;
     }
   };
 
@@ -113,7 +114,8 @@ export function SellerCustomersPage() {
         id: "slrcust_list_section",
         icon: "addressBook",
         title: "Daftar pelanggan",
-        note: LIST_NOTE,
+        // Catatan hanya untuk status muat dan hasil pencarian.
+        note: LOADING_NOTE,
         aside: countPill,
       });
       card.dataset.ds = "seller.customers.list";
@@ -200,10 +202,10 @@ function listView() {
 
 function noteText(view, ready) {
   if (view.props.loading) {
-    return "Memuat data pelanggan...";
+    return LOADING_NOTE;
   }
   if (!ready || !view.searching) {
-    return LIST_NOTE;
+    return "";
   }
   return view.props.totalItems
     ? `${number(view.props.totalItems)} dari ${number(view.props.sourceTotal)} pelanggan cocok dengan pencarian.`
