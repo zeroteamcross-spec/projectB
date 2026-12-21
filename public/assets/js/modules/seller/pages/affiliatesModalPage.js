@@ -574,30 +574,52 @@ function summarySection({ affiliates, counts, marketingLimit = null }) {
     title: "Ringkasan",
   });
 
-  const stats = node("dl", "slraf_summary_stats", "slraf-stats");
+  // Petak berwarna seperti Ringkasan di Transaksi: Total komisi jadi kartu
+  // utama berwarna showroom, sisanya satu warna per angka.
+  const stats = node("dl", "slraf_summary_stats", "slraf-tiles");
   stats.append(
-    statItem("slraf_summary_total", "Total marketing", counts.total.toLocaleString("id-ID")),
-    statItem(
-      "slraf_summary_active",
-      "Marketing aktif",
-      counts.active.toLocaleString("id-ID"),
-      `${counts.inactive.toLocaleString("id-ID")} nonaktif${marketingLimit !== null ? ` · batas paket ${marketingLimit.toLocaleString("id-ID")}` : ""}`,
-    ),
-    statItem("slraf_summary_clicks", "Klik link", totals.clicks.toLocaleString("id-ID"), `${totals.leads.toLocaleString("id-ID")} prospek`),
-    statItem("slraf_summary_commission", "Total komisi", totals.commission),
+    summaryTile({ id: "slraf_summary_commission", tone: "main", icon: "commission", label: "Total komisi", value: totals.commission }),
+    summaryTile({ id: "slraf_summary_total", tone: "total", icon: "affiliate", label: "Total marketing", value: counts.total.toLocaleString("id-ID") }),
+    summaryTile({
+      id: "slraf_summary_active",
+      tone: "active",
+      icon: "circleCheck",
+      label: "Marketing aktif",
+      value: counts.active.toLocaleString("id-ID"),
+      help: `${counts.inactive.toLocaleString("id-ID")} nonaktif${marketingLimit !== null ? ` · batas paket ${marketingLimit.toLocaleString("id-ID")}` : ""}`,
+    }),
+    summaryTile({
+      id: "slraf_summary_clicks",
+      tone: "clicks",
+      icon: "link",
+      label: "Klik link",
+      value: totals.clicks.toLocaleString("id-ID"),
+      help: `${totals.leads.toLocaleString("id-ID")} prospek`,
+    }),
   );
 
   body.append(stats, prospectExplanation());
   return card;
 }
 
-function statItem(id, label, value, sub = "") {
-  const item = node("div", id, "slraf-stat");
-  item.append(textNode("dt", "slraf-stat-label", label), textNode("dd", "slraf-stat-value", value));
-  if (sub) {
-    item.append(textNode("dd", "slraf-stat-sub", sub));
+function summaryTile({ id, tone, icon, label, value, help = "" }) {
+  const tile = node("div", id, "slraf-tile");
+  tile.dataset.tone = tone;
+  // Ikon di dalam <dt>: <dl> hanya boleh berisi dt/dd per baris.
+  const term = textNode("dt", "slraf-tile-label", "");
+  const badge = node("span", "", "slraf-tile-icon");
+  badge.setAttribute("aria-hidden", "true");
+  badge.append(createIcon(icon));
+  // Ikon besar samar di pojok petak, hanya hiasan.
+  const mark = node("span", "", "slraf-tile-mark");
+  mark.setAttribute("aria-hidden", "true");
+  mark.append(createIcon(icon));
+  term.append(badge, textNode("span", "", label), mark);
+  tile.append(term, textNode("dd", "slraf-tile-value", value));
+  if (help) {
+    tile.append(textNode("dd", "slraf-tile-help", help));
   }
-  return item;
+  return tile;
 }
 
 function prospectExplanation() {

@@ -45,6 +45,60 @@ export function ensureSellerMarketingStyle() {
     .slraf-stat-value.is-empty { font-size: 0.875rem; font-weight: 500; color: var(--slrs-muted); }
     .slraf-stat-sub { font-size: 0.75rem; line-height: 1.125rem; font-weight: 400; color: var(--slrs-muted); }
     .slraf-stats + .slraf-card-foot, .slraf-stats + .slraf-explain { margin-top: -0.75rem; }
+
+    /* Ringkasan halaman Marketing: petak berwarna penuh, pola yang sama
+       dengan Ringkasan di Transaksi (sellerTransactionsStyle.js). Total
+       komisi memakai warna showroom dan jadi kartu utama; warna lain sudah
+       diuji >= 4.5:1 terhadap teks putih. HP: bertumpuk, angka di kanan;
+       lebih lebar: tiga kolom dengan kartu utama sebaris penuh; paling
+       lebar: satu baris. */
+    .slraf-tiles { display: grid; gap: 0.625rem; margin: 0.25rem 0 0.5rem; min-width: 0; }
+    .slraf-tile {
+      position: relative; isolation: isolate; overflow: hidden;
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.125rem 0.75rem;
+      min-width: 0; margin: 0; padding: 0.875rem 1rem; border-radius: 1rem; color: #ffffff;
+      background: linear-gradient(135deg, var(--slraf-from) 0%, var(--slraf-to) 100%);
+      box-shadow: 0 14px 26px -18px var(--slraf-from);
+    }
+    .slraf-tile[data-tone="total"] { --slraf-from: #4338ca; --slraf-to: #7c3aed; }
+    .slraf-tile[data-tone="active"] { --slraf-from: #047857; --slraf-to: #0f766e; }
+    .slraf-tile[data-tone="clicks"] { --slraf-from: #c2410c; --slraf-to: #e11d48; }
+    .slraf-tile[data-tone="main"] {
+      --slraf-from: color-mix(in srgb, var(--slrs-c) 80%, #000000);
+      background: linear-gradient(120deg, var(--slrs-c) 0%, color-mix(in srgb, var(--slrs-c) 80%, #000000) 60%, var(--slrs-c2) 100%);
+      grid-template-columns: minmax(0, 1fr); align-items: start; gap: 0.25rem; padding: 1rem 1rem 1.125rem;
+      container-type: inline-size;
+    }
+    .slraf-tile::before, .slraf-tile[data-tone="main"]::after {
+      content: ""; position: absolute; z-index: -1; border-radius: 999px; pointer-events: none;
+    }
+    .slraf-tile::before {
+      top: -4.5rem; right: -3rem; width: 11rem; height: 11rem;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 70%);
+    }
+    .slraf-tile[data-tone="main"]::after { top: -6rem; right: -4rem; width: 10rem; height: 10rem; border: 1px solid rgba(255, 255, 255, 0.24); }
+    .slraf-tile-mark {
+      position: absolute; z-index: -1; right: -0.5rem; bottom: -1rem; font-size: 4.5rem; line-height: 1;
+      color: rgba(255, 255, 255, 0.13); transform: rotate(-12deg); pointer-events: none;
+    }
+    /* HP: angka petak kecil di kanan, jadi hiasan di sana disembunyikan. */
+    .slraf-tile:not([data-tone="main"]) .slraf-tile-mark { display: none; }
+    .slraf-tile[data-tone="main"] .slraf-tile-mark { right: -1.25rem; }
+    .slraf-tile-label { grid-column: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.8125rem; line-height: 1.35; font-weight: 600; }
+    .slraf-tile-icon {
+      flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+      background: rgba(255, 255, 255, 0.2); color: #ffffff; font-size: 0.8125rem; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+    }
+    .slraf-tile-value {
+      grid-column: 2; grid-row: 1 / span 2; margin: 0; font-size: 1.375rem; line-height: 1.2; font-weight: 800;
+      font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
+    }
+    .slraf-tile[data-tone="main"] .slraf-tile-value {
+      grid-column: 1; grid-row: auto; margin-top: 0.25rem; font-size: clamp(1.25rem, 9.5cqi, 1.75rem);
+      text-align: left; white-space: normal; overflow-wrap: anywhere;
+    }
+    .slraf-tile-help { grid-column: 1; margin: 0; padding-left: 2.25rem; font-size: 0.75rem; line-height: 1.4; font-weight: 400; color: rgba(255, 255, 255, 0.9); }
+    .slraf-tile[data-tone="main"] .slraf-tile-help { padding-left: 0; }
     .slraf-card-foot { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
     .slraf-card-foot > button { width: 100%; }
     .slraf-hint { font-size: 0.75rem; font-weight: 400; line-height: 1.5; color: var(--slrs-muted); }
@@ -219,6 +273,19 @@ export function ensureSellerMarketingStyle() {
     @container slrs (min-width: 560px) {
       .slraf-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
       .slraf-head > button { width: auto; }
+      .slraf-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .slraf-tile[data-tone="main"] { grid-column: 1 / -1; }
+      .slraf-tile { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 0.25rem; padding: 0.875rem 1rem 1rem; }
+      .slraf-tile-label { grid-row: 1; }
+      .slraf-tile-value { grid-column: 1; grid-row: 2; margin-top: 0.25rem; font-size: 1.75rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+      .slraf-tile-mark { font-size: 5.5rem; right: -0.75rem; bottom: -1.25rem; }
+      .slraf-tile:not([data-tone="main"]) .slraf-tile-mark { display: block; }
+      .slraf-tile-help { grid-row: 3; padding-left: 0; }
+    }
+    /* Empat petak sebaris hanya bila tiap petak cukup lebar untuk labelnya. */
+    @container slrs (min-width: 1040px) {
+      .slraf-tiles { grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); }
+      .slraf-tile[data-tone="main"] { grid-column: auto; }
     }
     @container slrs-sec (min-width: 560px) {
       .slraf-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
