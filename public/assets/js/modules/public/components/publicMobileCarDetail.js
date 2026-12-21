@@ -2,6 +2,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { carBodyTypeLabel } from "../../../core/carBodyTypes.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
+import { CAR_PHOTO_CARD, CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 const STYLE_ID = "pb-public-mobile-car-detail-style";
 
@@ -45,7 +46,7 @@ function gallery(car, images) {
   main.id = "pcdm_main_image";
   main.className = "pcdm-gallery__main";
   main.alt = carName(car);
-  main.src = urls[0] || fallbackCarImageUrl();
+  main.src = carPhotoUrl(urls[0], CAR_PHOTO_LARGE) || fallbackCarImageUrl();
   main.addEventListener("error", () => { main.src = fallbackCarImageUrl(); }, { once: true });
   wrap.append(main);
 
@@ -60,12 +61,12 @@ function gallery(car, images) {
       button.dataset.active = String(index === 0);
       button.setAttribute("aria-label", `Foto ${index + 1}`);
       const img = document.createElement("img");
-      img.src = url;
+      img.src = carPhotoUrl(url, CAR_PHOTO_CARD);
       img.alt = "";
       img.loading = "lazy";
       button.append(img);
       button.addEventListener("click", () => {
-        main.src = url;
+        main.src = carPhotoUrl(url, CAR_PHOTO_LARGE);
         strip.querySelectorAll(".pcdm-thumb").forEach((node) => { node.dataset.active = String(node === button); });
       });
       strip.append(button);

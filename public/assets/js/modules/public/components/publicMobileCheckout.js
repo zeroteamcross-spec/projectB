@@ -2,6 +2,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { PaymentMethodSwitch } from "../../../ui/composites/paymentMethodSwitch.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 const STYLE_ID = "pb-public-mobile-checkout-style";
 
@@ -167,7 +168,7 @@ function carRow(car) {
   const img = document.createElement("img");
   img.className = "pcko-car__img";
   img.alt = carName(car);
-  img.src = normalizeImages(car, car?.images ?? [])[0] || fallbackCarImageUrl();
+  img.src = carPhotoUrl(normalizeImages(car, car?.images ?? [])[0], CAR_PHOTO_CARD) || fallbackCarImageUrl();
   img.addEventListener("error", () => { img.src = fallbackCarImageUrl(); }, { once: true });
 
   const info = document.createElement("div");

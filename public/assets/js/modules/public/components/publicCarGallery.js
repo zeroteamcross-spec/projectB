@@ -1,5 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { tw } from "../../../theme/tailwindClasses.js";
+import { CAR_PHOTO_CARD, CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 export function PublicCarGallery({ car, images = [] } = {}) {
   const galleryImages = normalizeImages(car, images);
@@ -12,7 +13,7 @@ export function PublicCarGallery({ car, images = [] } = {}) {
   const mainImage = document.createElement("img");
   mainImage.className = "block h-full w-full object-cover";
   mainImage.alt = carTitle(car);
-  mainImage.src = galleryImages[0] || fallbackCarImageUrl();
+  mainImage.src = carPhotoUrl(galleryImages[0], CAR_PHOTO_LARGE) || fallbackCarImageUrl();
   mainImage.addEventListener("error", () => {
     mainImage.src = fallbackCarImageUrl();
   }, { once: true });
@@ -38,11 +39,11 @@ export function PublicCarGallery({ car, images = [] } = {}) {
       button.className = tw.interactive.thumbButton;
       button.setAttribute("aria-label", `Lihat foto ${index + 1}`);
       button.addEventListener("click", () => {
-        mainImage.src = url;
+        mainImage.src = carPhotoUrl(url, CAR_PHOTO_LARGE);
       });
 
       const thumb = document.createElement("img");
-      thumb.src = url;
+      thumb.src = carPhotoUrl(url, CAR_PHOTO_CARD);
       thumb.alt = "";
       thumb.loading = "lazy";
       thumb.className = "block h-full w-full object-cover";

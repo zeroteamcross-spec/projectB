@@ -1,6 +1,7 @@
 import { Badge } from "../primitives/badge.js";
 import { Button } from "../primitives/button.js";
 import { createIcon } from "../../theme/iconRegistry.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../primitives/carPhotoUrl.js";
 
 export function GalleryLightbox({
   title = "Preview Galeri",
@@ -167,7 +168,8 @@ export function GalleryLightbox({
     button.setAttribute("aria-label", `Preview gambar ${thumbIndex + 1}`);
     const imageNode = document.createElement("img");
     imageNode.className = "h-full w-full object-cover";
-    imageNode.src = getSrc(item, thumbIndex);
+    // Gambar kecil di bawah cukup versi 640 piksel; foto besarnya tetap asli.
+    imageNode.src = carPhotoUrl(getSrc(item, thumbIndex), CAR_PHOTO_CARD);
     imageNode.alt = getAlt(item, thumbIndex);
     button.append(imageNode);
     button.addEventListener("click", () => {

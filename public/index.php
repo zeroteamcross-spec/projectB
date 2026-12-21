@@ -780,7 +780,35 @@ function serveStorageUpload(string $basePath): bool
         return true;
     }
 
-    header('Content-Type: ' . (mime_content_type($file) ?: 'application/octet-stream'));
+    // Versi kecil foto mobil (A6 audit kecepatan 2026-12-18): ?w=640 atau
+    // ?w=1280. Tanpa ?w, atau bila versinya tidak bisa dibuat, foto asli yang
+    // dikirim. Lihat CarPhotoVariantService.
+    $mime = null;
+    $variantWidth = carPhotoRequestedWidth($_GET['w'] ?? null);
+    if ($variantWidth !== null && preg_match('#^cars/\d+/[^/]+$#', $storedPath) === 1) {
+        header('Vary: Accept');
+        try {
+            require_once $basePath . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'helpers.php';
+            require_once $basePath . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'autoload.php';
+            $service = new \App\Modules\Images\Services\CarPhotoVariantService(
+                $basePath . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'car-photos'
+            );
+            $variant = $service->variant(
+                $file,
+                $storedPath,
+                $variantWidth,
+                \App\Modules\Images\Services\CarPhotoVariantService::acceptsWebp($_SERVER['HTTP_ACCEPT'] ?? null)
+            );
+            if ($variant !== null) {
+                $file = $variant['file'];
+                $mime = $variant['mime'];
+            }
+        } catch (Throwable $exception) {
+            error_log('Versi kecil foto mobil gagal dibuat (' . $storedPath . '): ' . $exception->getMessage());
+        }
+    }
+
+    header('Content-Type: ' . ($mime ?? (mime_content_type($file) ?: 'application/octet-stream')));
     header('Content-Length: ' . filesize($file));
     header('Cache-Control: public, max-age=604800');
     if ($method !== 'HEAD') {
@@ -788,4 +816,11 @@ function serveStorageUpload(string $basePath): bool
     }
 
     return true;
+}
+
+function carPhotoRequestedWidth($value): ?int
+{
+    // Sama dengan CarPhotoVariantService::WIDTHS; dicek di sini dulu supaya
+    // permintaan foto biasa tidak perlu memuat kode aplikasi.
+    return is_string($value) && in_array($value, ['640', '1280'], true) ? (int) $value : null;
 }

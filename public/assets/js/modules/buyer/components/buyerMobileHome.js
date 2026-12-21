@@ -5,6 +5,7 @@ import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
 import { desktopRules } from "../../../layout/mobileFrame.js";
 import { attachProfileMenu } from "../../../layout/profileMenu.js";
 import { authStore } from "../../../state/authStore.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 const STYLE_ID = "pb-buyer-mobile-home-style";
 const PREVIEW_COUNT = 2;
@@ -237,7 +238,7 @@ export function MobileHomeHistoryCard({ transaction = {}, status = null, onOpen 
   const media = document.createElement("span");
   media.className = "byrm-history__media";
   const image = document.createElement("img");
-  image.src = carImageUrl(car) || fallbackImage();
+  image.src = carPhotoUrl(carImageUrl(car), CAR_PHOTO_CARD) || fallbackImage();
   image.alt = cardTitle(car);
   image.loading = "lazy";
   image.addEventListener("error", () => {
@@ -568,7 +569,7 @@ function carCard(car, actions) {
   const media = document.createElement("span");
   media.className = "byrm-card__media";
   const image = document.createElement("img");
-  image.src = carImageUrl(car) || fallbackImage();
+  image.src = carPhotoUrl(carImageUrl(car), CAR_PHOTO_CARD) || fallbackImage();
   image.alt = cardTitle(car);
   image.loading = "lazy";
   image.addEventListener("error", () => {

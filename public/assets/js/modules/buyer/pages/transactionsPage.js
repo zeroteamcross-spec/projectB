@@ -19,6 +19,7 @@ import { getTransactionStatusMeta, titleizeStatus } from "../../../utils/transac
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 const STATUS_FILTERS = [
   { id: "all", label: "Semua", icon: "transaction" },
@@ -321,7 +322,7 @@ function transactionCard({ transaction, actions }) {
   const media = document.createElement("section");
   media.className = "relative aspect-[1.55/1] overflow-hidden rounded-[1.25rem] bg-[linear-gradient(135deg,var(--pb-surface-muted),var(--pb-surface-inset))] md:aspect-auto md:min-h-[172px]";
   const image = document.createElement("img");
-  image.src = transactionImageUrl(transaction) || fallbackCarImageUrl();
+  image.src = carPhotoUrl(transactionImageUrl(transaction), CAR_PHOTO_CARD) || fallbackCarImageUrl();
   image.alt = transactionCarLabel(transaction);
   image.loading = "lazy";
   image.className = "block h-full w-full object-cover";

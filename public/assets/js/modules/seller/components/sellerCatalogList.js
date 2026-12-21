@@ -3,6 +3,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { getListingStatusMeta } from "../../../utils/transactionStatus.js";
 import { ShowroomPill } from "./sellerShowroomView.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 /**
  * Baris-baris daftar mobil di halaman Katalog seller (pages/carsPage.js).
@@ -118,7 +119,7 @@ function thumbnail(car) {
   const url = String(car?.cover_image_url ?? car?.cover_image ?? car?.car_cover_image ?? "").trim();
   if (url) {
     const image = document.createElement("img");
-    image.src = url;
+    image.src = carPhotoUrl(url, CAR_PHOTO_CARD);
     image.alt = "";
     image.loading = "lazy";
     image.decoding = "async";

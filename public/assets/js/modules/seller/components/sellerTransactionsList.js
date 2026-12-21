@@ -4,6 +4,7 @@ import { formatDate } from "../../../utils/formatDate.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 // Warna pil mengikuti variant dari utils/transactionStatus.js, kecuali
@@ -250,7 +251,7 @@ function thumbnail(transaction) {
   const src = imageUrl(transaction?.car?.cover_image_url || transaction?.car?.cover_image);
   if (src) {
     const image = document.createElement("img");
-    image.src = src;
+    image.src = carPhotoUrl(src, CAR_PHOTO_CARD);
     image.alt = "";
     image.loading = "lazy";
     image.decoding = "async";

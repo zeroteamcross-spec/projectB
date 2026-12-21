@@ -6,6 +6,7 @@ namespace App\Modules\Images\Jobs;
 
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Modules\Images\Repositories\CarImageRepository;
+use App\Modules\Images\Services\CarPhotoVariantService;
 use DateTimeImmutable;
 use Throwable;
 
@@ -21,18 +22,22 @@ class PurgeDeletedCarImagesJob
 
     private int $batchSize;
 
+    private CarPhotoVariantService $variants;
+
     public function __construct(
         CarImageRepository $images,
         StorageServiceInterface $storage,
         ?string $logPath = null,
         int $retentionDays = 30,
-        int $batchSize = 100
+        int $batchSize = 100,
+        ?CarPhotoVariantService $variants = null
     ) {
         $this->images = $images;
         $this->storage = $storage;
         $this->logPath = $logPath ?? (string) config('storage.cleanup_log_path', base_path('storage/logs/car_images_cleanup.log'));
         $this->retentionDays = max(1, (int) config('storage.deleted_image_retention_days', $retentionDays));
         $this->batchSize = max(1, $batchSize);
+        $this->variants = $variants ?? new CarPhotoVariantService();
     }
 
     public function run(?int $retentionDays = null, ?int $batchSize = null): array
@@ -84,6 +89,15 @@ class PurgeDeletedCarImagesJob
         } catch (Throwable $exception) {
             $result['status'] = 'failed';
             $result['message'] = $exception->getMessage();
+        }
+
+        // Versi kecil foto (A6) ikut dibuang bersama foto aslinya.
+        if ($result['status'] !== 'failed') {
+            try {
+                $result['variants_removed'] = $this->variants->forget((string) $image['file_path']);
+            } catch (Throwable $exception) {
+                $result['variants_removed'] = 0;
+            }
         }
 
         return $result;

@@ -27,6 +27,7 @@ import { BuyerMobileHome, nextHeaderShowroom } from "../components/buyerMobileHo
 import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.js";
 import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
+import { CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 // Home memakai tata letak mobile tersendiri (desain "Home Buyer Carlynk"):
 // di bawah breakpoint md, dan di kolom HP (layout/mobileFrame.js) yang kini
@@ -455,7 +456,7 @@ function buyerHero({ cars, notFound, actions }) {
   imageWrap.className = "absolute bottom-5 right-[-4.5rem] z-0 w-[86%] max-w-[560px] md:bottom-3 md:right-2 md:w-[56%]";
   const image = document.createElement("img");
   image.id = "byr_hero_car_image";
-  image.src = heroImageUrl(cars);
+  image.src = carPhotoUrl(heroImageUrl(cars), CAR_PHOTO_LARGE);
   image.alt = "Mobil premium";
   image.loading = "eager";
   image.className = "block h-auto w-full object-contain drop-shadow-[0_26px_34px_rgba(15,23,42,0.24)]";
@@ -888,7 +889,7 @@ function openBuyerCarModal(car) {
   content.className = "grid min-w-0 gap-4";
 
   const image = document.createElement("img");
-  image.src = carImageUrl(car) || fallbackCarImageUrl();
+  image.src = carPhotoUrl(carImageUrl(car), CAR_PHOTO_LARGE) || fallbackCarImageUrl();
   image.alt = carTitle(car);
   image.loading = "lazy";
   image.className = "block aspect-[1.75/1] w-full rounded-[1.25rem] object-cover";

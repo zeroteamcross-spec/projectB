@@ -3,6 +3,7 @@ import { Badge } from "../../../ui/primitives/badge.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { tw } from "../../../ui/theme/tailwindClasses.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 export function SellerImageCard({
   image,
@@ -32,7 +33,7 @@ export function SellerImageCard({
 
   const img = document.createElement("img");
   img.className = "aspect-[4/3] w-full bg-gray-100 object-cover transition duration-200 group-hover:scale-[1.015]";
-  img.src = image.file_path;
+  img.src = carPhotoUrl(image.file_path, CAR_PHOTO_CARD);
   img.alt = image.file_name ?? `Gambar ${index + 1}`;
   // Not "lazy": this card is only ever created once the gallery is already
   // expanded (see carsPage.js's showGallery toggle) and the list is small,

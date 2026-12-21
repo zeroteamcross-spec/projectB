@@ -4,6 +4,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 export function PublicCarCard({
   car,
@@ -25,7 +26,7 @@ export function PublicCarCard({
   media.className = "relative aspect-[1.82/1] overflow-hidden bg-[var(--pb-surface-muted)]";
 
   const image = document.createElement("img");
-  image.src = primaryImageUrl(car) || fallbackCarImageUrl();
+  image.src = carPhotoUrl(primaryImageUrl(car), CAR_PHOTO_CARD) || fallbackCarImageUrl();
   image.alt = carTitle(car);
   image.loading = "lazy";
   image.className = "block h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]";
