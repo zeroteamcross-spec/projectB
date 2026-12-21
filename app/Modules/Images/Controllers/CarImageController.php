@@ -38,6 +38,22 @@ class CarImageController extends Controller
         ], 'Gambar mobil berhasil diupload.', [], 201);
     }
 
+    /** POST /api/cars/{car_id}/images/{image_id}/replace (multipart, field "image"): ganti file foto hasil crop. */
+    public function replace(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $payload = (new UploadCarImageRequest($request))->validate();
+
+        return JsonResponse::success([
+            'image' => $this->service->replace(
+                (int) $request->routeParam('car_id'),
+                (int) $request->routeParam('image_id'),
+                $user,
+                $payload
+            ),
+        ], 'Foto mobil berhasil diganti.');
+    }
+
     public function setCover(Request $request): JsonResponse
     {
         $user = $this->user($request);

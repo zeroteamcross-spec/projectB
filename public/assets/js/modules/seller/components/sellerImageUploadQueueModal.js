@@ -1,5 +1,6 @@
 import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { cropIcon } from "./sellerImageCropper.js";
 
 export function SellerImageUploadQueueModal({
   queue = [],
@@ -10,6 +11,7 @@ export function SellerImageUploadQueueModal({
   onRetryFailed = null,
   onClose = null,
   onRemove = null,
+  onCrop = null,
   showActions = true,
 } = {}) {
   const section = document.createElement("section");
@@ -27,7 +29,7 @@ export function SellerImageUploadQueueModal({
   title.textContent = "Queue Upload";
   const helper = document.createElement("p");
   helper.className = "mt-1 text-xs leading-6 text-[var(--pb-text-muted)]";
-  helper.textContent = "Upload berjalan berurutan per file dengan progress nyata dari browser.";
+  helper.textContent = "Crop foto bila perlu, lalu tekan Mulai Upload. Upload berjalan berurutan per file.";
   copy.append(title, helper);
 
   const close = Button({
@@ -51,9 +53,10 @@ export function SellerImageUploadQueueModal({
   const totalProgress = calculateTotalProgress(queue);
   const summaryGrid = document.createElement("section");
   summaryGrid.id = "slri_queue_summary_section";
-  summaryGrid.className = "grid gap-3 sm:grid-cols-4";
+  // Satu baris di ponsel juga, supaya foto dan tombol Crop langsung terlihat.
+  summaryGrid.className = "grid grid-cols-4 gap-2";
   summaryGrid.append(
-    summaryMetric("Total file", queue.length),
+    summaryMetric("Total", queue.length),
     summaryMetric("Selesai", summary.success),
     summaryMetric("Gagal", summary.failed + summary.invalid),
     summaryMetric("Upload", summary.uploading)
@@ -69,7 +72,7 @@ export function SellerImageUploadQueueModal({
   list.className = "grid max-h-[48vh] min-w-0 gap-3 overflow-y-auto pr-1";
   if (queue.length) {
     queue.forEach((item) => {
-      list.append(queueItem(item, { uploading, onRemove }));
+      list.append(queueItem(item, { uploading, onRemove, onCrop }));
     });
   } else {
     const empty = document.createElement("section");
@@ -201,7 +204,7 @@ export function queueSaveBlocker(queue = [], uploading = false) {
   return steps.join(" ");
 }
 
-function queueItem(item, { uploading, onRemove }) {
+function queueItem(item, { uploading, onRemove, onCrop }) {
   const card = document.createElement("section");
   card.id = `slri_queue_modal_item_${safeId(item.id)}_section`;
   card.className = "grid min-w-0 gap-3 rounded-[var(--pb-radius-xl)] border border-[var(--pb-border)] bg-white p-3 shadow-sm sm:grid-cols-[96px_minmax(0,1fr)]";
@@ -243,6 +246,18 @@ function queueItem(item, { uploading, onRemove }) {
   });
   remove.id = `slri_queue_remove_${safeId(item.id)}_button`;
   remove.prepend(createIcon("trash", { className: "h-4 w-4" }));
+  // Crop hanya sebelum foto terupload; foto yang sudah tersimpan di-crop dari galeri.
+  if (onCrop && ["queued", "ready", "failed"].includes(item.status)) {
+    const crop = Button({
+      label: item.edited ? "Crop ulang" : "Crop",
+      variant: "netral",
+      disabled: uploading,
+      onClick: () => onCrop(item),
+    });
+    crop.id = `slri_queue_crop_${safeId(item.id)}_button`;
+    crop.prepend(cropIcon("h-4 w-4"));
+    actions.append(crop);
+  }
   actions.append(remove);
   body.append(actions);
 
@@ -278,8 +293,8 @@ function calculateTotalProgress(queue) {
 
 function summaryMetric(label, value) {
   const item = document.createElement("section");
-  item.className = "rounded-[var(--pb-radius-xl)] border border-[var(--pb-border)] bg-white/85 p-3";
-  item.append(textNode("p", "text-[10px] font-bold uppercase text-[var(--pb-text-muted)]", label), textNode("p", "mt-1 text-base font-black text-[var(--pb-text)]", String(value)));
+  item.className = "min-w-0 rounded-[var(--pb-radius-xl)] border border-[var(--pb-border)] bg-white/85 px-2 py-2 text-center";
+  item.append(textNode("p", "truncate text-[10px] font-bold uppercase text-[var(--pb-text-muted)]", label), textNode("p", "mt-0.5 text-base font-black text-[var(--pb-text)]", String(value)));
   return item;
 }
 
@@ -315,9 +330,19 @@ function statusPill(item) {
   }[item.status] ?? "border-gray-200 bg-gray-50 text-gray-600";
   const pill = document.createElement("span");
   pill.className = `inline-flex w-fit rounded-full border px-3 py-1 text-[10px] font-black ${tone}`;
-  pill.textContent = item.status;
+  pill.textContent = QUEUE_STATUS_LABELS[item.status] ?? item.status;
   return pill;
 }
+
+const QUEUE_STATUS_LABELS = {
+  queued: "Menunggu upload",
+  editing: "Sedang di-crop",
+  ready: "Sudah di-crop",
+  uploading: "Mengupload",
+  success: "Terupload",
+  failed: "Gagal",
+  invalid: "Tidak valid",
+};
 
 function formatSize(size) {
   const value = Number(size || 0);

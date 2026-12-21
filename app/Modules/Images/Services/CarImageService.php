@@ -21,11 +21,18 @@ class CarImageService
 
     private StorageServiceInterface $storage;
 
-    public function __construct(PDO $pdo, CarImageRepository $images, StorageServiceInterface $storage)
-    {
+    private CarPhotoVariantService $variants;
+
+    public function __construct(
+        PDO $pdo,
+        CarImageRepository $images,
+        StorageServiceInterface $storage,
+        ?CarPhotoVariantService $variants = null
+    ) {
         $this->pdo = $pdo;
         $this->images = $images;
         $this->storage = $storage;
+        $this->variants = $variants ?? new CarPhotoVariantService();
     }
 
     public function listByCar(int $carId, ?array $user): array
@@ -73,6 +80,44 @@ class CarImageService
             $this->storage->delete($stored['file_path']);
             throw $exception;
         }
+
+        return $this->findImage($imageId);
+    }
+
+    /**
+     * Ganti file sebuah foto dengan hasil crop. Id, urutan, dan sampulnya
+     * tetap. File lama (dan versi kecilnya) dihapus setelah penggantian
+     * tersimpan; bila penyimpanan gagal, file baru yang dibuang.
+     */
+    public function replace(int $carId, int $imageId, array $user, array $payload): array
+    {
+        $car = $this->requireCar($carId);
+        CarImagePolicy::ensureCanManageCarImages($user, $car);
+        $image = $this->findImage($imageId);
+
+        if ((int) $image['car_id'] !== $carId) {
+            throw new NotFoundException('Gambar mobil tidak ditemukan.');
+        }
+
+        $stored = $this->storage->storeUploadedFile($payload['image'], 'cars/' . $carId);
+
+        try {
+            $changed = $this->images->replaceFile($imageId, [
+                'file_path' => $stored['file_path'],
+                'file_name' => $stored['file_name'],
+                'file_size' => (int) ($payload['image']['size'] ?? 0),
+                'mime_type' => $payload['mime_type'],
+            ]);
+
+            if ($changed < 1) {
+                throw new NotFoundException('Gambar mobil tidak ditemukan.');
+            }
+        } catch (Throwable $exception) {
+            $this->storage->delete($stored['file_path']);
+            throw $exception;
+        }
+
+        $this->forgetFile((string) $image['file_path']);
 
         return $this->findImage($imageId);
     }
@@ -184,6 +229,20 @@ class CarImageService
             'deleted_at' => date('Y-m-d H:i:s'),
             'cover_image_id' => $coverImageId,
         ];
+    }
+
+    private function forgetFile(string $filePath): void
+    {
+        if ($filePath === '') {
+            return;
+        }
+
+        try {
+            $this->storage->delete($filePath);
+            $this->variants->forget($filePath);
+        } catch (Throwable $exception) {
+            // Foto sudah diganti; file lama yang tertinggal tidak menggagalkannya.
+        }
     }
 
     private function requireCar(int $carId): array

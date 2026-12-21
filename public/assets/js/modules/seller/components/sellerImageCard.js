@@ -4,6 +4,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { cropIcon } from "./sellerImageCropper.js";
 
 export function SellerImageCard({
   image,
@@ -12,6 +13,7 @@ export function SellerImageCard({
   busy = false,
   onPreview = null,
   onSetCover = null,
+  onCrop = null,
   onDelete = null,
   onMoveUp = null,
   onMoveDown = null,
@@ -73,6 +75,13 @@ export function SellerImageCard({
   const preview = Button({ label: "Preview", variant: "secondary", disabled: busy, onClick: () => onPreview?.(image) });
   preview.id = `slri_image_preview_${imageKey}_button`;
   preview.prepend(createIcon("eye", { className: "h-4 w-4" }));
+
+  if (onCrop) {
+    const crop = Button({ label: "Crop", variant: "netral", disabled: busy, onClick: () => onCrop(image) });
+    crop.id = `slri_image_crop_${imageKey}_button`;
+    crop.prepend(cropIcon("h-4 w-4"));
+    actions.append(crop);
+  }
 
   if (!image.is_cover && onSetCover) {
     const setCover = Button({ label: "Pilih cover", variant: "secondary", disabled: busy, onClick: () => onSetCover(image) });

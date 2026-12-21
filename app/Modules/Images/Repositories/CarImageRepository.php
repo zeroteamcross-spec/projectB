@@ -150,6 +150,31 @@ class CarImageRepository
         ]);
     }
 
+    /**
+     * Ganti file foto (hasil crop) tanpa mengubah urutan, sampul, atau id.
+     * Mengembalikan jumlah baris yang berubah (0 bila foto sudah dihapus).
+     */
+    public function replaceFile(int $id, array $data): int
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE car_images
+             SET file_path = :file_path, file_name = :file_name, file_size = :file_size,
+                 mime_type = :mime_type, updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            'id' => $id,
+            'file_path' => $data['file_path'],
+            'file_name' => $data['file_name'],
+            'file_size' => $data['file_size'],
+            'mime_type' => $data['mime_type'],
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        return $stmt->rowCount();
+    }
+
     public function updateSortOrder(int $id, int $sortOrder): void
     {
         $stmt = $this->pdo->prepare('UPDATE car_images SET sort_order = :sort_order, updated_at = :updated_at WHERE id = :id');

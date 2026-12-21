@@ -1,5 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { imagesResource } from "../../../resources/imagesResource.js";
+import { apiErrorMessage } from "../../../core/apiClient.js";
 import { appStore } from "../../../state/store.js";
 import { markPreloadSnapshotsStale } from "../../../state/sync/sharedMutationSync.js";
 import { SectionHeader } from "../../../ui/composites/sectionHeader.js";
@@ -16,6 +17,7 @@ import { SellerImageGalleryPreviewModal } from "../components/sellerImageGallery
 import { SellerImageUploadPanel } from "../components/sellerImageUploadPanel.js";
 import { SellerImageUploadQueueFooter, SellerImageUploadQueueModal, queueSaveBlocker } from "../components/sellerImageUploadQueueModal.js";
 import { SellerImagesList } from "../components/sellerImagesList.js";
+import { CROP_MODAL_KEY, openImageCropper } from "../components/sellerImageCropper.js";
 
 const RUNTIME_KEY = "sellerCarImages";
 const DEFAULT_RUNTIME = {
@@ -25,7 +27,6 @@ const DEFAULT_RUNTIME = {
   notice: "",
   queueVersion: 0,
   queueModalOpen: false,
-  queueAutoStartVersion: 0,
   // Visible by default: a seller who just uploaded a photo and doesn't
   // notice the toggle would otherwise conclude the upload silently failed.
   showGallery: true,
@@ -33,7 +34,6 @@ const DEFAULT_RUNTIME = {
   previewIndex: 0,
 };
 
-const EDITOR_MODAL_KEY = "seller-image-editor-modal";
 const QUEUE_MODAL_KEY = "seller-image-upload-queue-modal";
 const PREVIEW_MODAL_KEY = "seller-image-gallery-preview-modal";
 const MAX_IMAGE_SIZE = 5242880;
@@ -44,7 +44,6 @@ export function SellerCarImagesPage() {
   let root = null;
   let unsubscribe = null;
   let uploadQueue = [];
-  let lastAutoStartVersion = 0;
 
   const touchQueue = () => setRuntime({ queueVersion: Date.now(), error: "", notice: "" });
 
@@ -66,11 +65,10 @@ export function SellerCarImagesPage() {
 
     uploadQueue = [...uploadQueue, ...accepted];
     const hasInvalid = accepted.some((item) => item.status === "invalid");
-    const nextVersion = Date.now();
+    // Tidak langsung terupload: seller bisa crop dulu, lalu menekan Mulai Upload.
     setRuntime({
-      queueVersion: nextVersion,
+      queueVersion: Date.now(),
       queueModalOpen: true,
-      queueAutoStartVersion: hasInvalid ? 0 : nextVersion,
       error: hasInvalid ? "Sebagian file tidak valid. Cek detail pada Queue Upload." : "",
       notice: "",
     });
@@ -98,60 +96,66 @@ export function SellerCarImagesPage() {
     }
     uploadQueue.forEach(revokeQueueItem);
     uploadQueue = [];
-    lastAutoStartVersion = 0;
     setRuntime({
       queueModalOpen: false,
       queueVersion: Date.now(),
-      queueAutoStartVersion: 0,
       error: "",
       notice: "",
     });
     closeModal({ notify: false });
   }
 
+  function cropQueueItem(item) {
+    if (runtimeState().uploading || !["queued", "ready", "failed"].includes(item?.status)) {
+      return;
+    }
+    const previousStatus = item.status;
+    openImageCropper({
+      source: item.originalFile ?? item.file,
+      fileName: item.name,
+      onSave: async (file) => {
+        revokeQueueItem(item);
+        item.file = file;
+        item.previewUrl = URL.createObjectURL(file);
+        item.size = file.size;
+        item.type = file.type;
+        item.status = "ready";
+        item.error = "";
+        item.progress = 0;
+        item.edited = true;
+        touchQueue();
+      },
+      onCancel: () => {
+        item.status = previousStatus;
+        touchQueue();
+      },
+    });
+    item.status = "editing";
+    touchQueue();
+  }
+
+  const queueApi = {
+    getQueue: () => uploadQueue,
+    addFiles,
+    removeQueueItem,
+    closeQueueModal,
+    cropQueueItem,
+    touchQueue,
+  };
+
   return createPageLifecycle({
     mount({ router, params, query }) {
       ensureRuntime();
       prepareAutoOpenUpload(query);
       root = document.createElement("div");
-      render(root, router, params, {
-        getQueue: () => uploadQueue,
-        addFiles,
-        removeQueueItem,
-        closeQueueModal,
-        markAutoStarted: (version) => {
-          lastAutoStartVersion = version;
-        },
-        hasAutoStarted: (version) => lastAutoStartVersion === version,
-        touchQueue,
-      });
+      render(root, router, params, queueApi);
       return root;
     },
     hydrate({ router, params }) {
-      render(root, router, params, {
-        getQueue: () => uploadQueue,
-        addFiles,
-        removeQueueItem,
-        closeQueueModal,
-        markAutoStarted: (version) => {
-          lastAutoStartVersion = version;
-        },
-        hasAutoStarted: (version) => lastAutoStartVersion === version,
-        touchQueue,
-      });
+      render(root, router, params, queueApi);
     },
     bindEvents({ router, params }) {
-      unsubscribe = appStore.subscribe(() => render(root, router, params, {
-        getQueue: () => uploadQueue,
-        addFiles,
-        removeQueueItem,
-        closeQueueModal,
-        markAutoStarted: (version) => {
-          lastAutoStartVersion = version;
-        },
-        hasAutoStarted: (version) => lastAutoStartVersion === version,
-        touchQueue,
-      }));
+      unsubscribe = appStore.subscribe(() => render(root, router, params, queueApi));
       return () => unsubscribe?.();
     },
     dispose() {
@@ -233,6 +237,7 @@ function render(root, router, params, queueApi) {
           busyImageId: runtime.busyImageId,
           onPreview: (image) => openGalleryPreview(image),
           onSetCover: (image) => setCover(carId, image),
+          onCrop: (image) => cropSavedImage(carId, image),
           onDelete: (image) => deleteImage(carId, image),
           onMoveUp: (image) => reorderImage(carId, image, -1),
           onMoveDown: (image) => reorderImage(carId, image, 1),
@@ -342,7 +347,7 @@ function syncQueueModal({ carId, queueApi, runtime }) {
   }
 
   const activeModalKey = appStore.get("ui.modal.key", "");
-  if (activeModalKey === EDITOR_MODAL_KEY || activeModalKey === PREVIEW_MODAL_KEY) {
+  if (activeModalKey === CROP_MODAL_KEY || activeModalKey === PREVIEW_MODAL_KEY) {
     return;
   }
 
@@ -355,6 +360,7 @@ function syncQueueModal({ carId, queueApi, runtime }) {
     onRetryFailed: () => uploadQueueItems(carId, queueApi.getQueue(), queueApi.touchQueue, ["failed"]),
     onClose: queueApi.closeQueueModal,
     onRemove: queueApi.removeQueueItem,
+    onCrop: queueApi.cropQueueItem,
     showActions: false,
   }), {
     key: QUEUE_MODAL_KEY,
@@ -371,11 +377,6 @@ function syncQueueModal({ carId, queueApi, runtime }) {
     bodyId: "slri_queue_modal_body_section",
     panelClassName: "max-h-[92vh]",
   });
-
-  if (runtime.queueAutoStartVersion && !queueApi.hasAutoStarted(runtime.queueAutoStartVersion) && !runtime.uploading) {
-    queueApi.markAutoStarted(runtime.queueAutoStartVersion);
-    window.setTimeout(() => uploadQueueItems(carId, queueApi.getQueue(), queueApi.touchQueue), 0);
-  }
 }
 
 function syncGalleryPreviewModal(images, runtime) {
@@ -472,6 +473,39 @@ async function uploadQueueItems(carId, queue, touchQueue, statuses = ["queued", 
   });
   invalidateCarImageSnapshots();
   showToast(successCount ? `${successCount} gambar berhasil diupload.` : "Gambar gagal diupload.", { type: successCount ? "success" : "error" });
+}
+
+/**
+ * Crop foto yang sudah tersimpan: hasilnya menggantikan file foto itu di
+ * server (id, urutan, dan cover tetap), lalu kartu memakai alamat barunya.
+ */
+function cropSavedImage(carId, image) {
+  if (runtimeState().busyImageId) {
+    return;
+  }
+  openImageCropper({
+    source: image.file_path,
+    fileName: image.file_name || `foto-${image.id}`,
+    onSave: async (file, report) => {
+      setRuntime({ busyImageId: image.id, error: "", notice: "" });
+      try {
+        const updated = await imagesResource.replaceWithProgress(carId, image.id, file, {
+          onProgress: (progress) => report(`Menyimpan ${Math.round(progress)}%`),
+        });
+        if (updated) {
+          setImages(currentImages().map((item) => (Number(item.id) === Number(updated.id) ? { ...item, ...updated } : item)));
+        }
+        invalidateCarImageSnapshots();
+        setRuntime({ busyImageId: null, notice: "Foto berhasil di-crop." });
+        showToast("Foto berhasil di-crop.", { type: "success" });
+      } catch (error) {
+        const message = apiErrorMessage(error, "Foto gagal disimpan. Coba lagi.");
+        setRuntime({ busyImageId: null, error: message });
+        showToast(message, { type: "error" });
+        throw error;
+      }
+    },
+  });
 }
 
 async function setCover(carId, image) {
@@ -605,7 +639,6 @@ function prepareAutoOpenUpload(query = {}) {
   setRuntime({
     queueModalOpen: true,
     queueVersion: Date.now(),
-    queueAutoStartVersion: 0,
     error: "",
     notice: "",
   });
@@ -661,234 +694,6 @@ function validateImageFile(file) {
     return "Ukuran maksimal 5 MB.";
   }
   return "";
-}
-
-function openImageEditor(item, queueApi) {
-  item.status = "editing";
-  queueApi.touchQueue();
-  const editorState = {
-    ratio: "free",
-    rotation: 0,
-    zoom: 1,
-  };
-  const content = document.createElement("section");
-  content.id = "slri_editor_modal_section";
-  content.className = "grid min-w-0 gap-4";
-
-  const canvasWrap = document.createElement("section");
-  canvasWrap.id = "slri_editor_canvas_section";
-  canvasWrap.className = "grid min-w-0 place-items-center overflow-hidden rounded-[1.25rem] border border-[var(--pb-border)] bg-gray-950 p-3";
-  const canvas = document.createElement("canvas");
-  canvas.id = "slri_editor_canvas_input";
-  canvas.className = "max-h-[58vh] w-full rounded-xl bg-gray-900 object-contain";
-  canvasWrap.append(canvas);
-
-  const controls = imageEditorControls(editorState, () => drawEditorPreview(item.file, canvas, editorState));
-  const actions = document.createElement("section");
-  actions.id = "slri_editor_actions_section";
-  actions.className = "flex flex-wrap justify-end gap-2";
-  const cancel = Button({ label: "Cancel", variant: "secondary", onClick: () => {
-    item.status = item.edited ? "ready" : "queued";
-    queueApi.touchQueue();
-    closeModal();
-  } });
-  cancel.id = "slri_editor_cancel_button";
-  const save = Button({ label: "Simpan edit", variant: "primary", onClick: async () => {
-    try {
-      const editedFile = await canvasToEditedFile(item.file, editorState);
-      if (item.previewUrl) {
-        URL.revokeObjectURL(item.previewUrl);
-      }
-      item.file = editedFile;
-      item.previewUrl = URL.createObjectURL(editedFile);
-      item.size = editedFile.size;
-      item.status = "ready";
-      item.edited = true;
-      queueApi.touchQueue();
-      closeModal();
-      showToast("Edit gambar disimpan.", { type: "success" });
-    } catch (error) {
-      item.status = "failed";
-      item.error = error?.message ?? "Edit gambar gagal.";
-      queueApi.touchQueue();
-      showToast(item.error, { type: "error" });
-    }
-  } });
-  save.id = "slri_editor_save_button";
-  actions.append(cancel, save);
-  content.append(canvasWrap, controls, actions);
-
-  openModal(content, {
-    key: EDITOR_MODAL_KEY,
-    title: "Edit gambar",
-    description: "Crop sederhana, rotate, dan zoom sebelum upload.",
-    size: "xl",
-    footer: null,
-    panelId: "slri_editor_modal_panel_section",
-    headerId: "slri_editor_modal_header_section",
-    bodyId: "slri_editor_modal_body_section",
-    closeButtonId: "slri_editor_modal_close_button",
-    onClose: () => {
-      if (item.status === "editing") {
-        item.status = item.edited ? "ready" : "queued";
-        queueApi.touchQueue();
-      }
-    },
-  });
-
-  drawEditorPreview(item.file, canvas, editorState);
-}
-
-function imageEditorControls(editorState, onChange) {
-  const section = document.createElement("section");
-  section.id = "slri_editor_controls_section";
-  section.className = "grid gap-3 rounded-[1.25rem] border border-[var(--pb-border)] bg-white/85 p-3";
-
-  const ratio = document.createElement("select");
-  ratio.id = "slri_editor_ratio_input";
-  ratio.className = "min-h-10 rounded-xl border border-[var(--pb-form-border)] bg-white px-3 text-xs font-semibold";
-  [
-    ["free", "Bebas"],
-    ["1:1", "1:1"],
-    ["4:3", "4:3"],
-    ["16:9", "16:9"],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    ratio.append(option);
-  });
-  ratio.addEventListener("change", () => {
-    editorState.ratio = ratio.value;
-    onChange();
-  });
-
-  const zoom = document.createElement("input");
-  zoom.id = "slri_editor_zoom_input";
-  zoom.type = "range";
-  zoom.min = "1";
-  zoom.max = "2";
-  zoom.step = "0.05";
-  zoom.value = "1";
-  zoom.addEventListener("input", () => {
-    editorState.zoom = Number(zoom.value);
-    onChange();
-  });
-
-  const buttons = document.createElement("section");
-  buttons.id = "slri_editor_button_group_section";
-  buttons.className = "flex flex-wrap gap-2";
-  const left = Button({ label: "Rotate kiri", variant: "secondary", onClick: () => {
-    editorState.rotation = (editorState.rotation + 270) % 360;
-    onChange();
-  } });
-  left.id = "slri_editor_rotate_left_button";
-  const right = Button({ label: "Rotate kanan", variant: "secondary", onClick: () => {
-    editorState.rotation = (editorState.rotation + 90) % 360;
-    onChange();
-  } });
-  right.id = "slri_editor_rotate_right_button";
-  const reset = Button({ label: "Reset", variant: "secondary", onClick: () => {
-    editorState.ratio = "free";
-    editorState.rotation = 0;
-    editorState.zoom = 1;
-    ratio.value = "free";
-    zoom.value = "1";
-    onChange();
-  } });
-  reset.id = "slri_editor_reset_button";
-  buttons.append(left, right, reset);
-
-  section.append(labelWrap("Rasio crop", ratio), labelWrap("Zoom", zoom), buttons);
-  return section;
-}
-
-async function drawEditorPreview(file, canvas, state) {
-  const image = await loadImage(file);
-  const { width, height } = editorCanvasSize(image, state);
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  context.fillStyle = "#111827";
-  context.fillRect(0, 0, width, height);
-  drawTransformedImage(context, image, width, height, state);
-}
-
-async function canvasToEditedFile(file, state) {
-  const image = await loadImage(file);
-  const { width, height } = editorCanvasSize(image, state, 1600);
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, width, height);
-  drawTransformedImage(context, image, width, height, state);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-  if (!blob) {
-    throw new Error("Gagal memproses gambar.");
-  }
-  return new File([blob], editedFileName(file.name), { type: "image/jpeg", lastModified: Date.now() });
-}
-
-function drawTransformedImage(context, image, width, height, state) {
-  const rotated = state.rotation === 90 || state.rotation === 270;
-  const sourceWidth = rotated ? image.naturalHeight : image.naturalWidth;
-  const sourceHeight = rotated ? image.naturalWidth : image.naturalHeight;
-  const scale = Math.max(width / sourceWidth, height / sourceHeight) * Number(state.zoom || 1);
-  context.save();
-  context.translate(width / 2, height / 2);
-  context.rotate((Math.PI / 180) * Number(state.rotation || 0));
-  context.drawImage(image, -image.naturalWidth * scale / 2, -image.naturalHeight * scale / 2, image.naturalWidth * scale, image.naturalHeight * scale);
-  context.restore();
-}
-
-function editorCanvasSize(image, state, maxWidth = 900) {
-  const rotated = state.rotation === 90 || state.rotation === 270;
-  const naturalWidth = rotated ? image.naturalHeight : image.naturalWidth;
-  const naturalHeight = rotated ? image.naturalWidth : image.naturalHeight;
-  const ratio = ratioValue(state.ratio) || (naturalWidth / naturalHeight);
-  const width = Math.min(maxWidth, naturalWidth);
-  return {
-    width: Math.round(width),
-    height: Math.round(width / ratio),
-  };
-}
-
-function ratioValue(ratio) {
-  if (ratio === "1:1") return 1;
-  if (ratio === "4:3") return 4 / 3;
-  if (ratio === "16:9") return 16 / 9;
-  return null;
-}
-
-function loadImage(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Gambar tidak bisa dibuka."));
-    };
-    image.src = url;
-  });
-}
-
-function editedFileName(name) {
-  const base = String(name || "image").replace(/\.[^.]+$/, "");
-  return `${base}-edited.jpg`;
-}
-
-function labelWrap(label, control) {
-  const wrap = document.createElement("label");
-  wrap.className = "grid gap-1 text-xs font-bold text-gray-700";
-  wrap.textContent = label;
-  wrap.append(control);
-  return wrap;
 }
 
 function isAdminCarsPath() {

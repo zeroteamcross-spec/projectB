@@ -391,7 +391,9 @@ async function main() {
       await page.locator("#slri_upload_image_input").setInputFiles(VALID_IMAGE_FILE);
       await page.locator("#slri_queue_modal_section").waitFor({ state: "visible", timeout: 12000 });
       await page.locator("#slri_queue_modal_item_", { hasText: "tiny-gate.png" }).first().waitFor({ state: "visible", timeout: 12000 }).catch(() => null);
-      await page.locator("#slri_queue_done_button").waitFor({ state: "visible", timeout: 20000 });
+      // Foto menunggu di antrean (bisa di-crop dulu) sampai Mulai Upload ditekan.
+      await page.locator("#slri_queue_start_upload_button").click();
+      await page.locator("#slri_queue_done_button:not([disabled])").waitFor({ state: "visible", timeout: 20000 });
       await page.locator("#slri_queue_done_button").click();
       await page.locator('section[id^="slri_image_card_"]').last().waitFor({ state: "visible", timeout: 15000 });
       const imageCard = page.locator('section[id^="slri_image_card_"]').last();

@@ -30,6 +30,21 @@ export const imagesResource = {
     return response.data?.image ?? null;
   },
 
+  /** Ganti file foto tersimpan dengan hasil crop; id, urutan, dan cover tetap. */
+  async replaceWithProgress(carId, imageId, file, { onProgress = null } = {}) {
+    const formData = new FormData();
+    formData.append("image", file);
+
+    const response = await xhrRequest({
+      method: "POST",
+      path: `/cars/${encodeURIComponent(carId)}/images/${encodeURIComponent(imageId)}/replace`,
+      body: formData,
+      onProgress,
+    });
+
+    return response.data?.image ?? null;
+  },
+
   async setCover(carId, imageId, options = {}) {
     const response = await apiClient.patch(`/cars/${encodeURIComponent(carId)}/images/${encodeURIComponent(imageId)}/cover`, {}, options);
     return response.data?.image ?? null;

@@ -29,6 +29,7 @@ class ImagesHardeningTest extends TestCase
         $this->cleanupPurgesOnlyExpiredSoftDeletedFiles();
         $this->firstUploadBecomesCoverWhenCarHasNone();
         $this->deletingCoverMovesItToFrontPhoto();
+        $this->replacingPhotoKeepsPositionAndCover();
     }
 
     private function coverFixture(): array
@@ -51,7 +52,9 @@ class ImagesHardeningTest extends TestCase
             deleted_at TEXT NULL
         )');
 
-        return [$pdo, new CarImageService($pdo, new CarImageRepository($pdo), new FakeUploadStorage())];
+        $storage = new FakeUploadStorage();
+
+        return [$pdo, new CarImageService($pdo, new CarImageRepository($pdo), $storage), $storage];
     }
 
     private function upload(CarImageService $service, bool $cover = false): array
@@ -102,6 +105,35 @@ class ImagesHardeningTest extends TestCase
         $result = $service->delete(10, (int) $a['id'], $seller);
         $this->assertSame(null, $result['cover_image_id'], 'Foto terakhir dihapus: tidak ada sampul.');
         $this->assertSame([], $this->coverIds($pdo));
+    }
+
+    private function replacingPhotoKeepsPositionAndCover(): void
+    {
+        [$pdo, $service, $storage] = $this->coverFixture();
+        $seller = ['id' => 7, 'role' => 'seller'];
+        $cover = $this->upload($service);
+        $second = $this->upload($service);
+        $payload = ['image' => ['name' => 'crop.jpg', 'size' => 7], 'mime_type' => 'image/jpeg', 'is_cover' => false];
+
+        $replaced = $service->replace(10, (int) $cover['id'], $seller, $payload);
+        $this->assertSame((int) $cover['id'], (int) $replaced['id'], 'Foto hasil crop memakai id yang sama.');
+        $this->assertTrue($replaced['is_cover'], 'Sampul tetap sampul setelah di-crop.');
+        $this->assertSame((int) $cover['sort_order'], (int) $replaced['sort_order'], 'Urutan foto tidak berubah.');
+        $this->assertSame(7, (int) $replaced['file_size']);
+        $this->assertSame(true, $replaced['file_path'] !== $cover['file_path'], 'File foto diganti.');
+        $this->assertSame([$cover['file_path']], $storage->deleted, 'File lama langsung dihapus.');
+        $this->assertSame([(int) $cover['id']], $this->coverIds($pdo));
+        $this->assertSame(2, (int) $pdo->query('SELECT COUNT(*) FROM car_images WHERE car_id = 10 AND deleted_at IS NULL')->fetchColumn(), 'Tidak ada foto baru yang bertambah.');
+
+        $pdo->exec("INSERT INTO cars (id, seller_user_id, showroom_id, listing_status) VALUES (11, 7, 3, 'draft')");
+        $this->expectException(\App\Core\Exceptions\NotFoundException::class, static function () use ($service, $second, $seller, $payload): void {
+            $service->replace(11, (int) $second['id'], $seller, $payload);
+        });
+
+        $this->expectException(ForbiddenException::class, static function () use ($service, $second, $payload): void {
+            $service->replace(10, (int) $second['id'], ['id' => 8, 'role' => 'seller'], $payload);
+        });
+        $this->assertSame(1, count($storage->deleted), 'Penggantian yang ditolak tidak menghapus file apa pun.');
     }
 
     private function sellerCanManageOnlyOwnedCarImages(): void
@@ -274,6 +306,9 @@ class FakeUploadStorage implements StorageServiceInterface
 {
     private int $count = 0;
 
+    /** @var list<string> */
+    public array $deleted = [];
+
     public function storeUploadedFile(array $file, string $directory): array
     {
         $this->count += 1;
@@ -291,6 +326,8 @@ class FakeUploadStorage implements StorageServiceInterface
 
     public function delete(string $relativePath): bool
     {
+        $this->deleted[] = $relativePath;
+
         return true;
     }
 }

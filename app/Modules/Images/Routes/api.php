@@ -18,6 +18,7 @@ return static function (Router $router): void {
         $router->post('', [CarImageController::class, 'upload']);
         $router->patch('/reorder', [CarImageController::class, 'reorder']);
         $router->patch('/{image_id}/cover', [CarImageController::class, 'setCover']);
+        $router->post('/{image_id}/replace', [CarImageController::class, 'replace']);
         $router->delete('/{image_id}', [CarImageController::class, 'delete']);
     }, [AuthenticatedUserMiddleware::class]);
 };
