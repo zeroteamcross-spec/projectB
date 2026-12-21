@@ -17,7 +17,16 @@ test("buyer account pages use the phone column only for buyers", () => {
     assert.equal(isMobileFrameRoute({ shell: "app", role: "seller", path }), false, path);
   }
   assert.equal(isMobileFrameRoute({ shell: "app", role: "buyer", path: "/seller" }), false);
-  assert.equal(isMobileFrameRoute({ shell: "app", role: "affiliate_admin", path: "/affiliate" }), false);
+  assert.equal(isMobileFrameRoute({ shell: "app", role: "buyer", path: "/affiliate" }), false);
+});
+
+test("marketing account pages use the phone column only for marketing", () => {
+  for (const path of ["/affiliate", "/affiliate/ledger", "/profile", "/notifications"]) {
+    assert.equal(isMobileFrameRoute({ shell: "app", role: "affiliate_admin", path }), true, path);
+    assert.equal(isMobileFrameRoute({ shell: "app", role: "seller", path }), false, path);
+  }
+  assert.equal(isMobileFrameRoute({ shell: "app", role: "affiliate_admin", path: "/seller" }), false);
+  assert.equal(isMobileFrameRoute({ shell: "app", role: "affiliate_admin", path: "/buyer" }), false);
 });
 
 test("showroom, marketing, checkout and buyer login pages use the phone column", () => {
@@ -37,6 +46,8 @@ test("showroom, marketing, checkout and buyer login pages use the phone column",
     "public.transaction-entry",
     "auth.login.buyer",
     "auth.google-login.buyer",
+    "auth.login.affiliate",
+    "auth.google-login.affiliate",
   ];
   for (const name of names) {
     assert.equal(isMobileFrameRoute({ shell: "public", name }), true, name);
@@ -50,7 +61,7 @@ test("landing, owner, seller and admin pages keep their own layout", () => {
     "public.showroom-register",
     "public.terms-and-conditions",
     "auth.login.seller",
-    "auth.google-login.affiliate",
+    "auth.google-login.seller",
     "seller.car-preview",
     "admin.car-preview",
   ];

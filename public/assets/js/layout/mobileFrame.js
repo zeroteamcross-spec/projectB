@@ -1,5 +1,6 @@
 /**
- * Kolom HP: halaman pembeli dan halaman showroom selalu memakai tampilan HP.
+ * Kolom HP: halaman pembeli, halaman showroom, dan akun marketing selalu
+ * memakai tampilan HP.
  *
  * Di layar lebar halaman-halaman ini tampil sebagai satu kolom selebar HP
  * (paling lebar MOBILE_FRAME_MAX_WIDTH) di tengah layar, sisi kiri dan
@@ -46,6 +47,10 @@ const BUYER_PUBLIC_ROUTE_NAMES = Object.freeze([
   // Login pembeli.
   "auth.login.buyer",
   "auth.google-login.buyer",
+  // Login marketing (password dan Google): akun marketing juga tampil di
+  // kolom HP.
+  "auth.login.affiliate",
+  "auth.google-login.affiliate",
 ]);
 
 const listeners = new Set();
@@ -62,7 +67,8 @@ const listeners = new Set();
  */
 export function isMobileFrameRoute({ name = null, path = "", shell = "public", role = "", customDomainShowroom = false } = {}) {
   if (shell === "app") {
-    return role === "buyer" && isBuyerAccountPath(path);
+    return (role === "buyer" && isBuyerAccountPath(path))
+      || (role === "affiliate_admin" && isAffiliateAccountPath(path));
   }
   const routeName = String(name ?? "");
   if (!routeName) {
@@ -75,6 +81,12 @@ export function isMobileFrameRoute({ name = null, path = "", shell = "public", r
   }
   return BUYER_PUBLIC_ROUTE_NAMES.includes(routeName)
     || SHOWROOM_ROUTE_PREFIXES.some((prefix) => routeName.startsWith(prefix));
+}
+
+/** Halaman akun marketing di shell app (sama dengan AppShell.isAffiliateAccountExperiencePath). */
+export function isAffiliateAccountPath(path) {
+  const value = String(path ?? "");
+  return value === "/profile" || value === "/notifications" || value.startsWith("/affiliate");
 }
 
 /** Halaman akun pembeli di shell app (sama dengan AppShell.isBuyerExperiencePath). */
