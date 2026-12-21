@@ -317,3 +317,86 @@ test("Langganan memakai loadOnce untuk keempat datanya", () => {
   }
   assert.equal(page.split('state.loading.delete("history");').length - 1, 2, "sesudah bayar dan sesudah beli add-on");
 });
+
+// Simpan/ubah/hapus: data sebelum perubahan tidak boleh terpakai sesudahnya,
+// walau urutan jawaban server berbeda dari urutan permintaan.
+function controlledServer() {
+  const calls = [];
+  let version = 1;
+  const fetchImpl = (url, options) => new Promise((resolve) => {
+    const call = { url, method: options.method, seen: version };
+    call.respond = () => {
+      if (options.method !== "GET") {
+        version += 1;
+      }
+      resolve({ ok: true, status: 200, text: async () => ok({ version: call.seen }) });
+    };
+    calls.push(call);
+  });
+  return { calls, fetchImpl };
+}
+
+function writeClient() {
+  const clock = { t: 1000 };
+  const server = controlledServer();
+  const api = new ApiClient({ fetchImpl: server.fetchImpl, now: () => clock.t, fixedCache: null });
+  api.beginNavigation();
+  return { api, server };
+}
+
+test("memuat ulang sesudah simpan tidak ikut muatan lama yang belum selesai", async () => {
+  const { api, server } = writeClient();
+  const before = api.get("/seller/cars");
+  await flush();
+  const save = api.put("/seller/cars/1", {});
+  await flush();
+  server.calls[1].respond();
+  await save;
+  const after = api.get("/seller/cars");
+  await flush();
+  assert.equal(server.calls.length, 3, "muat ulang mengirim permintaan baru");
+  server.calls[0].respond();
+  server.calls[2].seen = 2;
+  server.calls[2].respond();
+  assert.equal((await after).data.version, 2);
+  await before;
+});
+
+test("muatan lama yang selesai selagi simpan berjalan tidak dipakai ulang sesudahnya", async () => {
+  const { api, server } = writeClient();
+  const before = api.get("/seller/cars");
+  await flush();
+  const save = api.put("/seller/cars/1", {});
+  await flush();
+  server.calls[0].respond();
+  await before;
+  server.calls[1].respond();
+  await save;
+  const after = api.get("/seller/cars");
+  await flush();
+  assert.equal(server.calls.length, 3, "muat ulang mengirim permintaan baru");
+  server.calls[2].seen = 2;
+  server.calls[2].respond();
+  assert.equal((await after).data.version, 2);
+});
+
+test("simpan yang gagal tetap membuang jawaban yang disimpan", async () => {
+  const clock = { t: 1000 };
+  const calls = [];
+  const api = new ApiClient({
+    now: () => clock.t,
+    fixedCache: null,
+    fetchImpl: async (url, options) => {
+      calls.push(options.method);
+      if (options.method === "GET") {
+        return { ok: true, status: 200, text: async () => ok({ n: calls.length }) };
+      }
+      return { ok: false, status: 422, text: async () => JSON.stringify({ success: false, message: "Tidak valid", data: null, meta: {}, errors: {} }) };
+    },
+  });
+  api.beginNavigation();
+  await api.get("/showrooms/me");
+  await assert.rejects(api.put("/showrooms/me", {}));
+  await api.get("/showrooms/me");
+  assert.deepEqual(calls, ["GET", "PUT", "GET"]);
+});

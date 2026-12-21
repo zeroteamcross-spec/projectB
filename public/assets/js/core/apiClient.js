@@ -74,6 +74,9 @@ export class ApiClient {
     this.inflight = new Map();
     this.recent = new Map();
     this.navigationEndsAt = 0;
+    // Naik saat permintaan pengubah data (selain GET) dikirim dan saat selesai.
+    // GET yang sempat "bertemu" perubahan itu tidak dibagi atau dipakai ulang.
+    this.writeSeq = 0;
   }
 
   /** Dipanggil router setiap kali mulai membuka halaman. */
@@ -122,12 +125,17 @@ export class ApiClient {
     }
 
     if (String(method).toUpperCase() !== "GET") {
-      // Data bisa berubah karena permintaan ini: jawaban yang disimpan tidak dipakai lagi.
-      this.recent.clear();
-      this.fixedCache?.forgetPath(url);
-      return this.finish(await this.send(url, { ...requestOptions, signal }));
+      // Data bisa berubah karena permintaan ini: jawaban yang disimpan tidak
+      // dipakai lagi, baik yang tiba sebelum maupun selagi permintaan ini berjalan.
+      this.markWrite(url);
+      try {
+        return this.finish(await this.send(url, { ...requestOptions, signal }));
+      } finally {
+        this.markWrite(url);
+      }
     }
 
+    const seq = this.writeSeq;
     const key = `${url}|${JSON.stringify(requestOptions.headers)}`;
     if (!fresh) {
       const fixed = this.fixedCache?.read(url);
@@ -141,13 +149,23 @@ export class ApiClient {
       }
     }
 
-    const raw = await this.sharedGet(key, url, requestOptions, signal);
+    // GET yang dimulai sebelum/selagi ada perubahan tidak dibagi dengan GET sesudahnya.
+    const raw = await this.sharedGet(`${key}|${seq}`, url, requestOptions, signal);
     const payload = this.finish(raw);
-    if (this.now() <= this.navigationEndsAt) {
-      this.recent.set(key, { at: this.now(), raw });
+    if (seq === this.writeSeq) {
+      if (this.now() <= this.navigationEndsAt) {
+        this.recent.set(key, { at: this.now(), raw });
+      }
+      this.fixedCache?.write(url, raw);
     }
-    this.fixedCache?.write(url, raw);
     return payload;
+  }
+
+  /** Membuang jawaban yang disimpan karena data mungkin berubah. */
+  markWrite(url) {
+    this.writeSeq += 1;
+    this.recent.clear();
+    this.fixedCache?.forgetPath(url);
   }
 
   /**
