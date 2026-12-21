@@ -14,6 +14,7 @@ import { PublicSellerSummary } from "../components/publicSellerSummary.js";
 import { PublicSpecSummary } from "../components/publicSpecSummary.js";
 import { PublicStickyCta } from "../components/publicStickyCta.js";
 import { PublicMobileCarDetail } from "../components/publicMobileCarDetail.js";
+import { closePhotoViewer } from "../components/publicPhotoViewer.js";
 import { applyShowroomActionColor, syncShowroomActionColor } from "../services/publicShowroomColorService.js";
 import { isPreviewFrame, loadPreviewShowroomColor, markPreviewFrame, previewFrameSrc, previewOnlyNotice } from "../services/carPreviewFrame.js";
 import { PhonePreviewFrame } from "../../../ui/composites/phonePreviewFrame.js";
@@ -109,6 +110,7 @@ export function PublicCarDetailPage({
     },
     unmount() {},
     dispose() {
+      closePhotoViewer();
       releasePhoneFrame(root);
       backgroundVideoLayer?.dispose?.();
       backgroundVideoLayer = null;

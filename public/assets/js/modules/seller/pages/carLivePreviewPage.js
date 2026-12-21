@@ -1,6 +1,7 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { PublicMobileCarDetail } from "../../public/components/publicMobileCarDetail.js";
+import { closePhotoViewer } from "../../public/components/publicPhotoViewer.js";
 import { applyShowroomActionColor } from "../../public/services/publicShowroomColorService.js";
 import {
   LIVE_PREVIEW_DATA,
@@ -69,6 +70,7 @@ export function SellerCarLivePreviewPage() {
       return () => window.removeEventListener("message", onMessage);
     },
     dispose() {
+      closePhotoViewer();
       root = null;
       latest = null;
     },

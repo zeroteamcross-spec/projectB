@@ -3,6 +3,7 @@ import { carBodyTypeLabel } from "../../../core/carBodyTypes.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
 import { CAR_PHOTO_CARD, CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { openPhotoViewer } from "./publicPhotoViewer.js";
 
 const STYLE_ID = "pb-public-mobile-car-detail-style";
 
@@ -41,6 +42,7 @@ function gallery(car, images) {
   const urls = normalizeImages(car, images);
   const wrap = document.createElement("section");
   wrap.className = "pcdm-gallery";
+  let current = 0;
 
   const main = document.createElement("img");
   main.id = "pcdm_main_image";
@@ -48,7 +50,42 @@ function gallery(car, images) {
   main.alt = carName(car);
   main.src = carPhotoUrl(urls[0], CAR_PHOTO_LARGE) || fallbackCarImageUrl();
   main.addEventListener("error", () => { main.src = fallbackCarImageUrl(); }, { once: true });
-  wrap.append(main);
+
+  if (urls.length) {
+    // Ketuk foto untuk melihatnya layar penuh.
+    const open = document.createElement("button");
+    open.type = "button";
+    open.id = "pcdm_main_photo_button";
+    open.className = "pcdm-gallery__open";
+    open.setAttribute("aria-label", "Lihat foto layar penuh");
+    const badge = document.createElement("span");
+    badge.className = "pcdm-gallery__expand";
+    badge.setAttribute("aria-hidden", "true");
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-expand";
+    badge.append(icon);
+    open.append(main, badge);
+    open.addEventListener("click", () => openPhotoViewer({
+      urls,
+      index: current,
+      alt: carName(car),
+      onClose: (index) => showPhoto(index),
+    }));
+    wrap.append(open);
+  } else {
+    wrap.append(main);
+  }
+
+  // Halaman bisa sudah digambar ulang saat foto layar penuh ditutup, jadi
+  // foto utama dan thumbnail dicari lagi dari dokumen.
+  function showPhoto(index) {
+    current = index;
+    const target = document.getElementById("pcdm_main_image") ?? main;
+    target.src = carPhotoUrl(urls[index], CAR_PHOTO_LARGE);
+    document.querySelectorAll("#pcdm_thumbs .pcdm-thumb").forEach((node, position) => {
+      node.dataset.active = String(position === index);
+    });
+  }
 
   if (urls.length > 1) {
     const strip = document.createElement("div");
@@ -66,6 +103,7 @@ function gallery(car, images) {
       img.loading = "lazy";
       button.append(img);
       button.addEventListener("click", () => {
+        current = index;
         main.src = carPhotoUrl(url, CAR_PHOTO_LARGE);
         strip.querySelectorAll(".pcdm-thumb").forEach((node) => { node.dataset.active = String(node === button); });
       });
@@ -247,6 +285,19 @@ function ensureStyles() {
     .pcdm-gallery__main {
       width: 100%; aspect-ratio: 15 / 8; object-fit: cover;
       border-radius: 12px; background: #f0f0f0;
+    }
+    .pcdm-gallery__open {
+      position: relative; display: block; width: 100%; padding: 0; border: 0;
+      border-radius: 12px; background: none; cursor: zoom-in;
+    }
+    .pcdm-gallery__open .pcdm-gallery__main { display: block; }
+    .pcdm-gallery__open:focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+    .pcdm-gallery__expand {
+      position: absolute; right: 10px; bottom: 10px;
+      display: grid; place-items: center; width: 32px; height: 32px;
+      border-radius: 999px; color: #fff; font-size: 13px;
+      background: rgba(0, 0, 0, 0.45);
+      -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     }
     .pcdm-gallery__thumbs {
       display: flex; gap: 8px; overflow-x: auto; margin-right: -16px; padding-right: 16px;
