@@ -3,7 +3,6 @@ import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { appStore } from "../../../state/store.js";
 import { PhonePreviewFrame } from "../../../ui/composites/phonePreviewFrame.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
-import { hostForRole } from "../../../core/roleHosts.js";
 import { BUYER_PREVIEW_FRAME_NAME, receiveBuyerPreviewNotices } from "../../../core/buyerPreviewFrame.js";
 
 export const BUYER_SHOWROOM_PREVIEW_MODAL_KEY = "seller-cars-buyer-preview-modal";
@@ -11,12 +10,16 @@ const STYLE_ID = "slrcat-buyer-preview-style";
 const FRAME_TITLE = "Tampilan halaman showroom di HP pembeli";
 
 /**
- * Alamat halaman showroom untuk pembeli: host publik (carlynk.id) dari
- * roleHosts, sama seperti tautan showroom di halaman Showroom Saya.
+ * Alamat halaman showroom di dalam bingkai: alamat halaman seller ini sendiri
+ * (showroom.carlynk.id), bukan carlynk.id. Dengan alamat yang sama, bingkai
+ * memakai ulang file aplikasi, huruf, dan data tetap (daftar kota, banner)
+ * yang sudah diunduh halaman seller, tidak mengunduhnya lagi. Isinya sama
+ * dengan carlynk.id/<slug>; penjaga alamat membiarkan halaman showroom tetap
+ * di sini hanya di dalam bingkai ini (domainRouteGuard).
  */
 export function buyerShowroomPreviewUrl(slug, {
   protocol = typeof window === "undefined" ? "https:" : window.location.protocol,
-  host = hostForRole("default") || (typeof window === "undefined" ? "" : window.location.host),
+  host = typeof window === "undefined" ? "" : window.location.host,
 } = {}) {
   const value = String(slug ?? "").trim();
   return value && host ? `${protocol}//${host}/${encodeURIComponent(value)}` : "";

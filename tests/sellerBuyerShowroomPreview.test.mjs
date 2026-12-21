@@ -97,11 +97,12 @@ test("links leaving the page are recognised: WhatsApp, phone, other sites, new t
   });
 });
 
-test("buyer showroom address uses the public host and the showroom address", async () => {
-  // roleHosts membaca window saat dimuat; cukup alamat yang diberikan langsung.
+test("buyer showroom address uses the seller page's own host and the showroom address", async () => {
   globalThis.window = { location: { protocol: "https:", host: "showroom.carlynk.id", hostname: "showroom.carlynk.id" } };
   try {
     const { buyerShowroomPreviewUrl } = await import("../public/assets/js/modules/seller/components/sellerBuyerShowroomPreview.js");
+    // Bawaan: alamat halaman seller sendiri, supaya file yang sudah diunduh dipakai ulang.
+    assert.equal(buyerShowroomPreviewUrl("toko-jaya"), "https://showroom.carlynk.id/toko-jaya");
     assert.equal(buyerShowroomPreviewUrl("toko-jaya", { protocol: "https:", host: "carlynk.id" }), "https://carlynk.id/toko-jaya");
     assert.equal(buyerShowroomPreviewUrl("a b", { protocol: "https:", host: "carlynk.id" }), "https://carlynk.id/a%20b");
     assert.equal(buyerShowroomPreviewUrl("", { protocol: "https:", host: "carlynk.id" }), "");

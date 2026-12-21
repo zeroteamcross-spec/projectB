@@ -11,6 +11,7 @@
  * melakukan apa pun -- itu yang membuat localhost dan preview tidak terganggu.
  */
 
+import { isBuyerPreviewFrame } from "./buyerPreviewFrame.js";
 import { normalizeHost, roleHosts as petaHost } from "./roleHosts.js";
 
 function hostUntukPeran(peta, peran) {
@@ -106,7 +107,12 @@ export function enforceDomainRoute({ locationRef = window.location } = {}) {
  * sempat ter-render sesaat di host yang salah sebelum benar-benar pindah --
  * terlihat sebagai "berkedip" atau "muncul dua kali".
  */
-export function resolveCrossDomainTarget(path, { locationRef = window.location, peta = petaHost(), currentHost: host = normalizeHost(locationRef.hostname || locationRef.host) } = {}) {
+export function resolveCrossDomainTarget(path, {
+  locationRef = window.location,
+  peta = petaHost(),
+  currentHost: host = normalizeHost(locationRef.hostname || locationRef.host),
+  inBuyerPreview = isBuyerPreviewFrame(),
+} = {}) {
   if (!peta.default || !hostTerdaftar(peta).has(host)) {
     return null;
   }
@@ -132,6 +138,17 @@ export function resolveCrossDomainTarget(path, { locationRef = window.location, 
     // admin.carlynk.id; sekarang berlaku sama untuk semua host peran yang
     // sudah dikonfigurasi lewat ROLE_HOST_*.
     if (isOwnPath(hostRole, normalizedPath) || isOwnLoginPath(hostRole, normalizedPath) || isSharedAuthenticatedPath(normalizedPath)) {
+      return null;
+    }
+
+    // Tampilan pembeli di Katalog seller dimuat dari alamat halaman seller
+    // itu sendiri (showroom.carlynk.id), supaya file aplikasi, huruf, dan
+    // data tetap yang sudah diunduh halaman seller dipakai ulang. Di dalam
+    // bingkai itu halaman publik (halaman showroom, detail mobil) tetap di
+    // sini; halaman milik peran tetap dijaga seperti biasa. Bingkai itu
+    // sendiri hanya membuka halaman showroom dan detail mobilnya
+    // (buyerPreviewAllowsPath) dan tampil sebagai pengunjung belum login.
+    if (inBuyerPreview && hostRole === "seller" && !roleForHashPath(normalizedPath)) {
       return null;
     }
 
