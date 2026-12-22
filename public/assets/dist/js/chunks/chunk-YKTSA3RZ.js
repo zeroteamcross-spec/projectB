@@ -1,0 +1,1 @@
+function o(n=[],t=""){let r=String(t??"").trim().toLowerCase();return r?(Array.isArray(n)?n:[]).find(e=>[e?.slug,e?.id,e?.bank_code,e?.bank_name].filter(Boolean).some(i=>String(i).trim().toLowerCase()===r))??null:null}function a(n,t=[]){let r=String(n??"").trim();return r?o(t,r)?.bank_name||r:""}export{o as a,a as b};
