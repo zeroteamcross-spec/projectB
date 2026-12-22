@@ -97,6 +97,22 @@ export function AdminStats({ id = "", items = [], loading = false } = {}) {
     label.append(text("span", "", item.label));
     const shown = typeof item.value === "number" ? formatCount(item.value) : String(item.value ?? "–");
     const value = text("dd", "adu-stat-value", loading ? "–" : shown);
+    // Nominal rupiah panjang ("Rp 29.775.000") dikecilkan supaya tetap satu baris.
+    if (!loading && shown.length > 9) {
+      value.classList.add("is-long");
+    }
+    if (item.onClick) {
+      tile.classList.add("is-link");
+      tile.tabIndex = 0;
+      tile.setAttribute("role", "link");
+      tile.addEventListener("click", item.onClick);
+      tile.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          item.onClick(event);
+        }
+      });
+    }
     tile.append(label, value);
     if (item.hint) {
       tile.append(text("dd", "adu-stat-hint", item.hint));
@@ -586,12 +602,22 @@ export function adminMain({ lead = null, title = "", subtitle = "", meta = [], e
       image.alt = lead.alt ?? "";
       image.loading = "lazy";
       image.decoding = "async";
+      // Gambar yang gagal dimuat diganti ikon, bukan kotak putih kosong.
+      image.addEventListener("error", () => {
+        badge.classList.remove("is-image");
+        badge.classList.add("is-missing");
+        badge.replaceChildren(createIcon(lead.fallbackIcon || "image"));
+      }, { once: true });
       badge.append(image);
     } else if (lead.initials) {
       badge.classList.add("is-initials");
       badge.textContent = lead.initials;
     } else if (lead.icon) {
       badge.append(createIcon(lead.icon));
+      if (lead.placeholder) {
+        badge.classList.add("is-missing");
+        badge.append(text("span", "adu-lead-text", lead.placeholder));
+      }
     }
     if (lead.wide) {
       badge.classList.add("is-wide");
@@ -602,13 +628,33 @@ export function adminMain({ lead = null, title = "", subtitle = "", meta = [], e
   copy.className = "adu-main-copy";
   copy.append(text("p", "adu-main-title", title));
   if (subtitle) {
-    copy.append(text("p", "adu-main-sub", subtitle));
+    // Satu baris; teks lengkap (mis. email panjang) tetap terbaca lewat tooltip.
+    const sub = text("p", "adu-main-sub", subtitle);
+    sub.title = subtitle;
+    copy.append(sub);
   }
-  const metaItems = meta.filter((item) => item !== null && item !== undefined && item !== "");
+  // Item meta boleh berupa { icon, text }: baris berikon tidak memakai titik
+  // pemisah, jadi tetap rapi saat terlipat ke baris berikutnya.
+  const metaItems = meta.filter((item) => item !== null && item !== undefined && item !== "" && !(typeof item === "object" && !(item instanceof Node) && !item.text));
   if (metaItems.length) {
     const line = document.createElement("p");
     line.className = "adu-meta";
-    metaItems.forEach((item) => line.append(item instanceof Node ? item : text("span", "", String(item))));
+    metaItems.forEach((item) => {
+      if (item instanceof Node) {
+        line.append(item);
+      } else if (typeof item === "object") {
+        line.classList.add("has-icons");
+        const part = document.createElement("span");
+        part.className = "adu-meta-item";
+        if (item.icon) {
+          part.append(createIcon(item.icon));
+        }
+        part.append(text("span", "", String(item.text)));
+        line.append(part);
+      } else {
+        line.append(text("span", "", String(item)));
+      }
+    });
     copy.append(line);
   }
   if (extra) {
@@ -759,6 +805,13 @@ const ADMIN_UI_CSS = `
     background: rgba(255, 255, 255, 0.2); font-size: 0.75rem; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
   }
   .adu-stat-value { margin: 0; font-size: 1.5rem; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  /* Lebar petak = wadah: nominal panjang mengecil mengikuti lebar petak. */
+  .adu-stat { container-type: inline-size; }
+  .adu-stat-value.is-long { font-size: clamp(0.9375rem, 10cqi, 1.375rem); line-height: 1.4; white-space: nowrap; overflow-wrap: normal; }
+  .adu-stat.is-link { cursor: pointer; transition: transform 150ms, box-shadow 150ms; }
+  .adu-stat.is-link:hover { transform: translateY(-1px); box-shadow: 0 18px 30px -18px var(--adu-from); }
+  .adu-stat.is-link:focus-visible { outline: 3px solid color-mix(in srgb, var(--adu-from) 45%, #ffffff); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .adu-stat.is-link:hover { transform: none; } }
   .adu-stat-hint { margin: 0; font-size: 0.6875rem; line-height: 1.4; opacity: 0.88; }
   .adu-stat-mark {
     position: absolute; z-index: -1; right: -0.5rem; bottom: -1rem; font-size: 4.25rem; line-height: 1;
@@ -794,6 +847,7 @@ const ADMIN_UI_CSS = `
 
   /* Label status */
   .adu-pills { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.375rem; min-width: 0; }
+  .adu-pills.is-column { flex-direction: column; flex-wrap: nowrap; }
   .adu-pill {
     display: inline-flex; align-items: center; gap: 0.3rem; min-height: 1.5rem; padding: 0 0.5625rem; border-radius: 999px;
     font-size: 0.6875rem; line-height: 1.2; font-weight: 600; white-space: nowrap; background: var(--adu-soft); color: #44403c;
@@ -828,15 +882,24 @@ const ADMIN_UI_CSS = `
     font-size: 0.875rem; color: color-mix(in srgb, var(--adu-c) 82%, #000000); background: color-mix(in srgb, var(--adu-c) 11%, #ffffff);
   }
   .adu-lead.is-initials { border-radius: 999px; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; }
-  .adu-lead.is-image { background: #ffffff; box-shadow: inset 0 0 0 1px var(--adu-line); }
+  .adu-lead.is-image { background: var(--adu-soft); box-shadow: inset 0 0 0 1px var(--adu-line); }
   .adu-lead.is-image img { width: 100%; height: 100%; object-fit: contain; padding: 0.25rem; }
   .adu-lead.is-wide { width: 5rem; height: 3.25rem; border-radius: 0.625rem; }
   .adu-lead.is-wide img { object-fit: cover; padding: 0; }
+  .adu-lead.is-missing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1875rem; color: #a8a29e; background: var(--adu-soft); box-shadow: inset 0 0 0 1px var(--adu-line); }
+  .adu-lead-text { font-size: 0.5625rem; line-height: 1.1; font-weight: 600; text-align: center; color: #8a817a; }
   .adu-main-copy { display: grid; gap: 0.125rem; min-width: 0; }
-  .adu-main-title { margin: 0; font-size: 0.875rem; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
-  .adu-main-sub { margin: 0; font-size: 0.75rem; line-height: 1.4; color: var(--adu-muted); overflow-wrap: anywhere; }
+  .adu-main-title {
+    margin: 0; font-size: 0.875rem; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .adu-main-sub { margin: 0; font-size: 0.75rem; line-height: 1.4; color: var(--adu-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .adu-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.5rem; margin: 0.125rem 0 0; font-size: 0.75rem; color: var(--adu-muted); }
   .adu-meta > * + *::before { content: "·"; margin-right: 0.5rem; color: #c4bcb2; }
+  .adu-meta.has-icons { gap: 0.1875rem 0.875rem; }
+  .adu-meta.has-icons > * + *::before { content: none; }
+  .adu-meta-item { display: inline-flex; align-items: center; gap: 0.3125rem; min-width: 0; }
+  .adu-meta-item > i { flex: none; font-size: 0.625rem; color: #a8a29e; }
   .adu-stack { display: grid; gap: 0.125rem; min-width: 0; }
   .adu-stack-main { font-size: 0.8125rem; color: var(--adu-text); }
   .adu-stack-main.is-strong { font-weight: 700; }
@@ -951,10 +1014,23 @@ const ADMIN_UI_CSS = `
   .awc-preview-name { margin: 0; font-size: 1rem; font-weight: 800; color: var(--adu-text); overflow-wrap: anywhere; }
   .awc-preview-tagline { margin: 0; font-size: 0.75rem; color: var(--adu-muted); overflow-wrap: anywhere; }
   .awc-preview-line {
-    display: flex; align-items: center; gap: 0.5rem; margin: 0; padding: 0.625rem 0.75rem; border-radius: 0.75rem;
-    background: var(--adu-soft); font-size: 0.75rem; font-weight: 600; color: #374151;
+    display: inline-flex; align-items: center; gap: 0.5rem; width: fit-content; margin: 0; padding: 0.5rem 0.875rem; border-radius: 999px;
+    background: #16a34a; font-size: 0.75rem; font-weight: 700; color: #ffffff;
   }
-  .awc-preview-line > i { color: #16a34a; }
+  .awc-preview-line > i { font-size: 0.875rem; }
+  .awc-preview-block { display: grid; gap: 0.375rem; min-width: 0; padding-bottom: 0.75rem; border-bottom: 1px dashed var(--adu-line); }
+  .awc-preview-block:last-child { padding-bottom: 0; border-bottom: 0; }
+  .awc-preview-label { margin: 0; font-size: 0.6875rem; font-weight: 600; color: var(--adu-muted); }
+  .awc-tabbar { display: flex; padding: 0.375rem 0.5rem 0; border-radius: 0.625rem 0.625rem 0 0; background: #e7e2dc; }
+  .awc-tab {
+    display: flex; align-items: center; gap: 0.5rem; min-width: 0; max-width: 15rem; padding: 0.4375rem 0.625rem;
+    border-radius: 0.5rem 0.5rem 0 0; background: #ffffff; font-size: 0.75rem; color: #374151;
+  }
+  .awc-tab > i { flex: none; font-size: 0.625rem; color: #a8a29e; }
+  .awc-tab-icon { flex: none; display: grid; place-items: center; width: 1rem; height: 1rem; overflow: hidden; font-size: 0.75rem; color: var(--adu-c); }
+  .awc-tab-icon img { width: 100%; height: 100%; object-fit: contain; }
+  .awc-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .awc-preview .adu-card-head .adu-pill[hidden] { display: none; }
   @container adu (min-width: 900px) {
     .awc-grid { grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr); }
   }
@@ -969,10 +1045,55 @@ const ADMIN_UI_CSS = `
   .adu-linkbtn:focus-visible { outline: 2px solid var(--adu-c); outline-offset: 2px; }
   .adu-main-copy > .adu-pills { margin-top: 0.375rem; }
 
+  /* User Management: kolom kontak + modal Detail (di luar .adu, jadi variabelnya diulang) */
+  .adusr-showroom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adud {
+    --adu-c: var(--pb-brand-primary, #1e81b0);
+    --adu-text: #111827; --adu-muted: #6b7280; --adu-line: #eee8e1; --adu-soft: #f6f3ef;
+    display: grid; gap: 0.875rem; min-width: 0; color: var(--adu-text);
+  }
+  .adud-head { display: flex; align-items: flex-start; gap: 0.875rem; min-width: 0; }
+  .adud-avatar {
+    flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 999px;
+    font-size: 0.9375rem; font-weight: 700; color: color-mix(in srgb, var(--adu-c) 85%, #000000); background: color-mix(in srgb, var(--adu-c) 12%, #ffffff);
+  }
+  .adud-head-copy { display: grid; gap: 0.125rem; min-width: 0; }
+  .adud-head-copy > .adu-pills { margin-top: 0.375rem; }
+  .adud-name { margin: 0; font-size: 1.0625rem; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+  .adud-email { margin: 0; font-size: 0.8125rem; color: var(--adu-muted); overflow-wrap: anywhere; }
+  .adud-block { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; border: 1px solid var(--adu-line); border-radius: 1rem; background: #ffffff; }
+  .adud-block-title { margin: 0; font-size: 0.75rem; font-weight: 700; color: #57534e; }
+  .adud-facts { display: grid; gap: 0.625rem 1.25rem; margin: 0; }
+  .adud-fact { display: grid; gap: 0.0625rem; min-width: 0; }
+  .adud-fact dt { font-size: 0.75rem; color: var(--adu-muted); }
+  .adud-fact dd { margin: 0; font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
+  .adud-actions { display: grid; gap: 0.625rem; }
+  .adud-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .adud-buttons > .adu-btn { min-height: 2.5rem; padding: 0 1rem; font-size: 0.8125rem; }
+  .adud-note { margin: 0; padding: 0.5rem 0.75rem; border-radius: 0.625rem; background: #fff7e6; font-size: 0.75rem; line-height: 1.5; color: #92400e; }
+  @media (min-width: 560px) {
+    .adud-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .adud-fact.is-wide { grid-column: 1 / -1; }
+  }
+
+  /* Settlements */
+  .adst-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adst-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
   /* Tagihan Berulang */
   .admdue-warn { font-size: 0.75rem; font-weight: 600; color: #b91c1c; }
-  .admdue-notes { grid-column: 1 / -1; display: grid; gap: 0.125rem; min-width: 0; padding: 0.5rem 0.75rem; border-radius: 0.625rem; background: #fdf2f2; }
-  .admdue-notes p { margin: 0; }
+  .admdue-row.is-inactive { background: #fcfbfa; }
+  .admdue-row.is-inactive .adu-lead { color: #9ca3af; background: #f1efec; }
+  .admdue-total { margin-top: 0.125rem; font-size: 0.8125rem; font-weight: 700; color: var(--adu-text); }
+  .admdue-quote { font-size: 0.75rem; font-style: italic; color: #57534e; overflow-wrap: anywhere; }
+  .admdue-late { width: fit-content; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 600; color: #b45309; }
+  .admdue-late.is-bad { color: #b91c1c; }
+  .admdue-notes {
+    grid-column: 1 / -1; display: grid; gap: 0.25rem; min-width: 0; padding: 0.5rem 0.75rem; border-radius: 0.625rem;
+    background: #fdf2f2; box-shadow: inset 3px 0 0 #dc2626; font-size: 0.75rem; line-height: 1.5; color: #7f1d1d;
+  }
+  .admdue-notes p { margin: 0; overflow-wrap: anywhere; }
+  .admdue-notes strong { font-weight: 700; }
   /* Di HP (satu kolom) alasan tampil sebelum tombol, bukan sesudahnya. */
   @container adulist (max-width: 759.98px) {
     .admdue-notes { order: 1; }
@@ -982,7 +1103,12 @@ const ADMIN_UI_CSS = `
   .admdue-history-panel { grid-column: 1 / -1; min-width: 0; }
   .admdue-history { display: grid; gap: 0.5rem; padding: 0.75rem; border-radius: 0.875rem; background: var(--adu-soft); }
   .admdue-history-empty { margin: 0; font-size: 0.75rem; color: var(--adu-muted); }
-  .admdue-history-row { display: grid; gap: 0.25rem; padding: 0.625rem 0.75rem; border: 1px solid var(--adu-line); border-radius: 0.75rem; background: #ffffff; font-size: 0.75rem; color: #4b5563; }
+  .admdue-history-row {
+    display: grid; gap: 0.25rem; padding: 0.625rem 0.75rem 0.625rem 0.9375rem; border: 1px solid var(--adu-line); border-radius: 0.75rem;
+    background: #ffffff; font-size: 0.75rem; color: #4b5563; box-shadow: inset 3px 0 0 var(--admdue-tone, #d6d3d1);
+  }
+  .admdue-history-row[data-tone="ok"] { --admdue-tone: #16a34a; }
+  .admdue-history-row[data-tone="bad"] { --admdue-tone: #dc2626; }
   .admdue-history-row p { margin: 0; }
   .admdue-history-row .is-strong { font-weight: 700; color: var(--adu-text); }
   .admdue-history-row .is-soft { color: var(--adu-muted); }
@@ -1002,14 +1128,29 @@ const ADMIN_UI_CSS = `
   .prf-identity-copy > .adu-pills { margin-top: 0.375rem; }
   .prf-identity-name { margin: 0; font-size: 1.125rem; font-weight: 800; line-height: 1.3; color: var(--adu-text); overflow-wrap: anywhere; }
   .prf-identity-email { margin: 0; font-size: 0.8125rem; color: var(--adu-muted); overflow-wrap: anywhere; }
-  .prf-identity-foot { display: grid; padding-top: 1rem; border-top: 1px solid var(--adu-line); }
-  .prf-identity-foot > button:not([hidden]) { width: 100%; justify-content: center; min-height: 2.625rem; }
+  .prf-dates { display: grid; gap: 0.5rem; margin: 0; padding: 0.75rem 0.875rem; border-radius: 0.875rem; background: var(--adu-soft); }
+  .prf-date { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; font-size: 0.75rem; }
+  .prf-date dt { display: inline-flex; align-items: center; gap: 0.4375rem; color: var(--adu-muted); }
+  .prf-date dt > i { font-size: 0.6875rem; color: #a8a29e; }
+  .prf-date dd { margin: 0; font-weight: 600; color: #374151; font-variant-numeric: tabular-nums; }
+  .prf-identity-foot { display: flex; justify-content: flex-end; padding-top: 1rem; border-top: 1px solid var(--adu-line); }
+  .prf-identity-foot > button:not([hidden]) { min-height: 2.375rem; padding-inline: 1rem; }
   .prf-details { display: grid; gap: 1rem; min-width: 0; }
-  .prf-facts { margin: 0; display: grid; gap: 0; }
-  .prf-fact { display: grid; grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr); gap: 0.75rem; padding: 0.625rem 0; border-top: 1px solid var(--adu-line); font-size: 0.8125rem; }
-  .prf-fact:first-child { border-top: 0; padding-top: 0; }
-  .prf-fact dt { color: var(--adu-muted); }
-  .prf-fact dd { margin: 0; font-weight: 600; color: var(--adu-text); overflow-wrap: anywhere; }
+  .prf-facts { margin: 0; display: grid; gap: 0.75rem; }
+  .prf-fact {
+    display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.75rem 0.875rem;
+    border: 1px solid var(--adu-line); border-radius: 0.875rem; background: #ffffff;
+  }
+  .prf-fact-icon {
+    flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; font-size: 0.8125rem;
+    color: color-mix(in srgb, var(--adu-c) 85%, #000000); background: color-mix(in srgb, var(--adu-c) 10%, #ffffff);
+  }
+  .prf-fact-copy { display: grid; gap: 0.0625rem; min-width: 0; }
+  .prf-fact dt { font-size: 0.75rem; color: var(--adu-muted); }
+  .prf-fact dd { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--adu-text); overflow-wrap: anywhere; }
+  @container adu (min-width: 640px) {
+    .prf-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   @container adu (min-width: 900px) {
     .prf-grid { grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr); }
     .prf-identity-top { flex-direction: column; align-items: flex-start; }

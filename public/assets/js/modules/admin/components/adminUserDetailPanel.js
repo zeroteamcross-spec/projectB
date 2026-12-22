@@ -1,10 +1,10 @@
-import { Badge } from "../../../ui/primitives/badge.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
+import { roleLabel } from "../../../core/roleLabels.js";
 import { formatDate } from "../../../utils/formatDate.js";
-import { tw } from "../../../theme/tailwindClasses.js";
-import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminUserManagementService } from "../services/adminUserManagementService.js";
+import { adminAction, adminInitials, adminPill, adminPills, ensureAdminUiStyle } from "./adminUi.js";
+
+const TONE = { success: "success", warning: "warning", danger: "danger", info: "info" };
 
 const CUSTOM_DOMAIN_STATUS_LABEL = {
   pending_dns: "Menunggu DNS",
@@ -12,6 +12,11 @@ const CUSTOM_DOMAIN_STATUS_LABEL = {
   active: "Aktif",
 };
 
+/**
+ * Isi modal Detail di User Management: identitas, data akun, data
+ * showroom, lalu tindakan admin. Tombol: hijau = setujui/aktifkan,
+ * merah = nonaktifkan, biru = netral.
+ */
 export function AdminUserDetailPanel({
   user = null,
   isHydrating = false,
@@ -24,150 +29,193 @@ export function AdminUserDetailPanel({
   onActivateShowroom = null,
   activatingCustomDomainId = null,
   onActivateCustomDomain = null,
-  presentation = "panel",
 } = {}) {
+  ensureAdminUiStyle();
   const panel = document.createElement("section");
   panel.id = "adusr_detail_section";
-  panel.className = "grid gap-5";
+  panel.className = "adud";
 
   if (!user) {
     panel.append(EmptyState({
       title: isHydrating ? "Memuat detail user" : "Pilih user",
-      description: "Pilih salah satu user dari daftar untuk melihat ringkasan detail dan tindakan admin.",
+      description: "Pilih salah satu user dari daftar untuk melihat detailnya.",
     }));
     return panel;
   }
 
-  const heading = document.createElement("div");
-  heading.className = "grid gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/72 p-4 shadow-sm sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start";
-  const icon = document.createElement("span");
-  icon.className = "grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_14px_34px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("user", { className: "h-5 w-5" }));
+  panel.append(identity(user), accountFacts(user));
+  if (user.showroom) {
+    panel.append(showroomFacts(user));
+  }
+  const actions = actionsBlock({
+    user,
+    activeUserId,
+    approvingUserId,
+    togglingShowroomId,
+    activatingCustomDomainId,
+    onApprove,
+    onImpersonate,
+    onDeactivateShowroom,
+    onActivateShowroom,
+    onActivateCustomDomain,
+  });
+  if (actions) {
+    panel.append(actions);
+  }
+  return panel;
+}
+
+function identity(user) {
+  const head = document.createElement("div");
+  head.className = "adud-head";
+  const avatar = text("span", "adud-avatar", adminInitials(user.name || user.email));
+  avatar.setAttribute("aria-hidden", "true");
   const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-2";
+  copy.className = "adud-head-copy";
   copy.append(
-    textBlock("text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", "User dossier"),
-    textBlock("text-lg font-black text-gray-950", user.name || user.email || `User #${user.id}`),
-    textBlock(`text-xs ${tw.text.muted}`, `${user.email || "-"} | ${user.role}`),
+    text("p", "adud-name", user.name || user.email || `User #${user.id}`),
+    text("p", "adud-email", user.email || "-"),
   );
+  const pills = [adminPill(roleLabel(user.role), "info"), pill(adminUserManagementService.statusMeta(user.account_status))];
+  if (adminUserManagementService.isPendingApproval(user)) {
+    pills.push(pill(adminUserManagementService.approvalMeta(user)));
+  }
+  copy.append(adminPills(pills));
+  head.append(avatar, copy);
+  return head;
+}
 
-  const badges = document.createElement("div");
-  badges.className = "flex flex-wrap gap-2";
-  badges.append(
-    Badge(adminUserManagementService.statusMeta(user.account_status)),
-    Badge(adminUserManagementService.approvalMeta(user)),
-  );
-  copy.append(badges);
-  heading.append(icon, copy);
-
-  const facts = document.createElement("div");
-  facts.className = `grid gap-2 ${tw.surface.insetGrid} border border-[var(--pb-card-border)] bg-white/60 sm:grid-cols-2`;
-  [
-    ["User ID", String(user.id)],
+function accountFacts(user) {
+  return factsBlock("Akun", [
+    ["ID user", `#${user.id}`],
     ["Telepon", user.phone_number || "-"],
     ["Dibuat", formatDate(user.created_at)],
-    ["Diupdate", formatDate(user.updated_at)],
-    ["Alamat", user.address || "-"],
-  ].forEach(([label, value]) => facts.append(infoRow(label, value)));
+    ["Diubah", formatDate(user.updated_at)],
+    ["Alamat", user.address || "-", true],
+  ]);
+}
 
-  if (user.showroom) {
-    facts.append(infoRow("Showroom", user.showroom.name || "-"));
-    facts.append(infoRow("Status Showroom", user.showroom.is_active === false ? "Nonaktif" : "Aktif"));
-    if (user.showroom.is_active === false && user.showroom.deactivated_reason) {
-      facts.append(infoRow("Alasan Nonaktif", user.showroom.deactivated_reason));
-    }
-    if (user.showroom.custom_domain) {
-      const lockedByPlan = user.showroom.custom_domain_allowed === false ? ", paket tidak termasuk Domain Custom" : "";
-      facts.append(infoRow("Domain Custom", `${user.showroom.custom_domain} (${CUSTOM_DOMAIN_STATUS_LABEL[user.showroom.custom_domain_status] ?? user.showroom.custom_domain_status}${lockedByPlan})`));
-    }
+function showroomFacts(user) {
+  const showroom = user.showroom;
+  const rows = [
+    ["Nama", showroom.name || "-"],
+    ["Status", showroom.is_active === false ? "Nonaktif" : "Aktif"],
+  ];
+  if (showroom.is_active === false && showroom.deactivated_reason) {
+    rows.push(["Alasan nonaktif", showroom.deactivated_reason, true]);
   }
+  if (showroom.custom_domain) {
+    const lockedByPlan = showroom.custom_domain_allowed === false ? ", paket tidak termasuk Domain Custom" : "";
+    rows.push(["Domain Custom", `${showroom.custom_domain} (${CUSTOM_DOMAIN_STATUS_LABEL[showroom.custom_domain_status] ?? showroom.custom_domain_status}${lockedByPlan})`, true]);
+  }
+  return factsBlock("Showroom", rows);
+}
 
-  const actions = document.createElement("div");
-  actions.className = "grid gap-2 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/74 p-4 shadow-sm sm:grid-cols-2";
+function factsBlock(title, rows) {
+  const block = document.createElement("div");
+  block.className = "adud-block";
+  block.append(text("p", "adud-block-title", title));
+  const list = document.createElement("dl");
+  list.className = "adud-facts";
+  rows.forEach(([label, value, wide]) => {
+    const row = document.createElement("div");
+    row.className = wide ? "adud-fact is-wide" : "adud-fact";
+    row.append(text("dt", "", label), text("dd", "", value));
+    list.append(row);
+  });
+  block.append(list);
+  return block;
+}
+
+function actionsBlock({
+  user,
+  activeUserId,
+  approvingUserId,
+  togglingShowroomId,
+  activatingCustomDomainId,
+  onApprove,
+  onImpersonate,
+  onDeactivateShowroom,
+  onActivateShowroom,
+  onActivateCustomDomain,
+}) {
+  const buttons = [];
+  const notes = [];
 
   if (adminUserManagementService.isPendingApproval(user)) {
-    const approve = Button({
-      label: approvingUserId === user.id ? "Memproses approval..." : "Approve showroom",
-      variant: "secondary",
+    buttons.push(adminAction({
+      id: `adusr_modal_approve_button_${user.id}`,
+      label: approvingUserId === user.id ? "Memproses..." : "Approve",
+      icon: "circleCheck",
+      variant: "ya",
       disabled: approvingUserId !== null,
       onClick: () => onApprove?.(user),
-    });
-    approve.id = `adusr_modal_approve_button_${user.id}`;
-    approve.prepend(createIcon("sparkles", { className: "h-4 w-4" }));
-    actions.append(approve);
+    }));
   }
 
-  const impersonationLabel = adminUserManagementService.impersonationLabel(user);
-  const impersonate = Button({
-    label: activeUserId === user.id ? "Memproses..." : `Login sebagai ${impersonationLabel}`,
-    variant: adminUserManagementService.isImpersonatable(user) ? "primary" : "secondary",
-    disabled: !adminUserManagementService.isImpersonatable(user) || activeUserId !== null,
-  });
-  impersonate.id = `adusr_modal_impersonate_button_${user.id}`;
-  impersonate.onclick = () => onImpersonate?.(user);
-  impersonate.prepend(createIcon("user", { className: "h-4 w-4" }));
   if (adminUserManagementService.isImpersonatable(user)) {
-    actions.append(impersonate);
-  }
-
-  if (adminUserManagementService.isPendingApproval(user)) {
-    actions.append(textBlock("text-xs leading-6 text-[color-mix(in_srgb,var(--pb-warning)_84%,black)] sm:col-span-2",
-      "Approval showroom akan mengubah akun menjadi active dan approved sebelum user dipakai normal di flow showroom."));
+    const impersonate = adminAction({
+      id: `adusr_modal_impersonate_button_${user.id}`,
+      label: activeUserId === user.id ? "Memproses..." : `Login sebagai ${adminUserManagementService.impersonationLabel(user)}`,
+      icon: "user",
+      variant: "netral",
+      disabled: activeUserId !== null,
+    });
+    impersonate.onclick = () => onImpersonate?.(user);
+    buttons.push(impersonate);
   }
 
   if (user.showroom) {
     const isTogglingThis = togglingShowroomId === user.showroom.id;
     const isActive = user.showroom.is_active !== false;
-
-    const toggle = Button({
-      label: isTogglingThis
-        ? "Memproses..."
-        : (isActive ? "Nonaktifkan Showroom" : "Aktifkan Showroom"),
-      variant: isActive ? "danger" : "secondary",
+    const toggle = adminAction({
+      id: `adusr_modal_${isActive ? "deactivate" : "activate"}_showroom_button_${user.id}`,
+      label: isTogglingThis ? "Memproses..." : (isActive ? "Nonaktifkan showroom" : "Aktifkan showroom"),
+      icon: isActive ? "circleXmark" : "circleCheck",
+      variant: isActive ? "tidak" : "ya",
       disabled: isTogglingThis,
       onClick: () => (isActive ? onDeactivateShowroom?.(user) : onActivateShowroom?.(user)),
     });
-    toggle.id = `adusr_modal_${isActive ? "deactivate" : "activate"}_showroom_button_${user.id}`;
-    toggle.prepend(createIcon(isActive ? "circleXmark" : "sparkles", { className: "h-4 w-4" }));
-    actions.append(toggle);
+    buttons.push(toggle);
   }
 
   // Paket tanpa Domain Custom: server menolak aktivasinya, jadi tombolnya
   // tidak ditampilkan.
   if (user.showroom?.custom_domain_status === "verified" && user.showroom.custom_domain_allowed !== false) {
     const isActivatingThis = activatingCustomDomainId === user.showroom.id;
-    const activateDomain = Button({
-      label: isActivatingThis ? "Memproses..." : "Aktifkan Domain",
-      variant: "secondary",
+    buttons.push(adminAction({
+      id: `adusr_modal_activate_custom_domain_button_${user.id}`,
+      label: isActivatingThis ? "Memproses..." : "Aktifkan domain",
+      icon: "globe",
+      variant: "ya",
       disabled: isActivatingThis,
       onClick: () => onActivateCustomDomain?.(user),
-    });
-    activateDomain.id = `adusr_modal_activate_custom_domain_button_${user.id}`;
-    activateDomain.prepend(createIcon("sparkles", { className: "h-4 w-4" }));
-    actions.append(textBlock(
-      "text-xs leading-6 text-[color-mix(in_srgb,var(--pb-warning)_84%,black)] sm:col-span-2",
-      "Pastikan nginx & SSL untuk domain ini sudah disiapkan manual di server SEBELUM menekan tombol ini."
-    ));
-    actions.append(activateDomain);
+    }));
+    notes.push("Siapkan nginx & SSL untuk domain ini di server sebelum menekan Aktifkan domain.");
   }
 
-  panel.append(heading, facts, actions);
-  return panel;
-}
-
-function infoRow(label, value) {
+  if (!buttons.length) {
+    return null;
+  }
+  const block = document.createElement("div");
+  block.className = "adud-actions";
+  notes.forEach((note) => block.append(text("p", "adud-note", note)));
   const row = document.createElement("div");
-  row.className = "flex flex-col gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-white/90 px-3 py-3 shadow-sm";
-  row.append(
-    textBlock("text-gray-500", label),
-    textBlock("font-semibold text-gray-900 sm:text-right", value),
-  );
-  return row;
+  row.className = "adud-buttons";
+  row.append(...buttons);
+  block.append(row);
+  return block;
 }
 
-function textBlock(className, text) {
-  const node = document.createElement("p");
-  node.className = `${className} break-words`;
-  node.textContent = text;
+function pill(meta) {
+  return adminPill(meta.label, TONE[meta.variant] ?? "neutral");
+}
+
+function text(tagName, className, value) {
+  const node = document.createElement(tagName);
+  if (className) {
+    node.className = className;
+  }
+  node.textContent = value;
   return node;
 }

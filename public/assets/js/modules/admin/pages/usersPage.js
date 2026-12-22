@@ -116,7 +116,7 @@ export function AdminUsersPage() {
       // Cuma membuka langkah konfirmasi -- API baru dipanggil dari
       // confirmDeactivateShowroom(). Disimpan sebagai state halaman (bukan
       // openModal() langsung dari sini) supaya modalnya ikut siklus render()
-      // yang sama dengan modal "Review user" -- kalau tidak, openModal() di
+      // yang sama dengan modal "Detail user" -- kalau tidak, openModal() di
       // sini memicu appStore berubah, usersPage.js re-render karena
       // subscribe-nya, dan render() itu SELALU membuka ulang modal review
       // ketika shouldOpenDetailModal true, langsung menimpa modal konfirmasi
@@ -377,8 +377,7 @@ function render(root, context, state, actions) {
       presentation: "modal",
     }), "admin.users.detail"), {
       key: `adusr-detail-${filters.userId}`,
-      title: "Review user",
-      description: "Periksa ringkasan akun, approval state, dan action admin dari satu modal yang fokus.",
+      title: "Detail user",
       size: "lg",
       footer: null,
       panelId: "adusr_detail_modal_section",
@@ -414,7 +413,7 @@ function usersHero({ action, counts = {}, loading = false }) {
         { id: "adusr_hero_stat_total_section", label: "Total user", value: counts.total ?? 0, icon: "users", tone: "brand" },
         { id: "adusr_hero_stat_pending_section", label: "Menunggu approval", value: counts.pendingApproval ?? 0, icon: "clock", tone: "amber" },
         { id: "adusr_hero_stat_active_section", label: "Aktif", value: counts.active ?? 0, icon: "circleCheck", tone: "green" },
-        { id: "adusr_hero_stat_suspended_section", label: "Suspended", value: counts.suspended ?? 0, icon: "lock", tone: "rose" },
+        { id: "adusr_hero_stat_suspended_section", label: "Ditangguhkan", value: counts.suspended ?? 0, icon: "lock", tone: "rose" },
       ],
     }),
   );
@@ -563,7 +562,7 @@ async function hydrateUserDetail(userId) {
  * Fungsi render murni (bukan pemilik state/openModal sendiri) -- dipanggil
  * ulang dari render() halaman setiap kali state.deactivateReasonDraft atau
  * state.togglingShowroomId berubah, supaya modal ini ikut siklus reaktif
- * yang sama dengan modal "Review user" alih-alih bersaing dengannya.
+ * yang sama dengan modal "Detail user" alih-alih bersaing dengannya.
  */
 function deactivateShowroomConfirmForm({ user, processing, reasonValue, onReasonChange, onCancel, onSubmit }) {
   const showroomName = user.showroom?.name || `Showroom #${user.showroom?.id ?? "-"}`;

@@ -642,12 +642,28 @@ function identityCard(profile, actions) {
   );
   top.append(avatarNode(profile), copy);
 
+  // Tanggal akun cukup dua baris kecil di sini, tidak perlu kartu sendiri.
+  const login = document.createElement("dl");
+  login.id = "profile_login_section";
+  login.className = "prf-dates";
+  [
+    ["calendar", "Dibuat", formatDate(profile.created_at)],
+    ["history", "Diperbarui", formatDate(profile.updated_at)],
+  ].forEach(([icon, label, value]) => {
+    const row = document.createElement("div");
+    row.className = "prf-date";
+    const term = document.createElement("dt");
+    term.append(createIcon(icon), document.createTextNode(label));
+    row.append(term, textNode("dd", "", cleanValue(value)));
+    login.append(row);
+  });
+
   const foot = document.createElement("div");
   foot.className = "prf-identity-foot";
   const logout = adminAction({ id: "profile_role_specific_logout_button", label: "Logout", icon: "logout", variant: "tidak", onClick: actions.logout });
   foot.append(hiddenLegacyLogoutButton("profile_logout_button", actions.logout), logout);
 
-  card.append(top, foot);
+  card.append(top, login, foot);
   return card;
 }
 
@@ -659,18 +675,13 @@ function detailPanel(profile) {
     panel.append(adminMessage({ id: "profile_locked_notice", tone: "warning", text: "Anda sedang login sebagai marketing melalui akun admin. Perubahan profil dan password diblokir untuk menjaga keamanan akun target." }));
   }
 
+  // Status akun sudah tampil sebagai label di kartu kiri, jadi tidak diulang.
   panel.append(
     detailSection("profile_account_section", "Informasi akun", "idCard", [
-      ["Username", profile.username || profile.email || "-"],
-      ["Nama lengkap", profileName(profile)],
-      ["Email", profile.email || "-"],
-      ["Nomor HP", profile.phone_number || profile.phone || "-"],
-      ["Foto profil", avatarSource(profile) ? "Tersedia" : "Belum tersedia"],
-      ["Status akun", accountStatusLabel(profile.account_status)],
-    ]),
-    detailSection("profile_login_section", "Info login", "clock", [
-      ["Tanggal dibuat", formatDate(profile.created_at)],
-      ["Terakhir diperbarui", formatDate(profile.updated_at)],
+      ["user", "Username", profile.username || profile.email || "-"],
+      ["idCard", "Nama lengkap", profileName(profile)],
+      ["envelope", "Email", profile.email || "-"],
+      ["phone", "Nomor HP", profile.phone_number || profile.phone || "-"],
     ]),
   );
 
@@ -682,10 +693,17 @@ function detailSection(id, title, icon, rows) {
   card.append(AdminCardHead({ title, icon }));
   const list = document.createElement("dl");
   list.className = "adu-card-body prf-facts";
-  rows.forEach(([label, value]) => {
+  rows.forEach(([rowIcon, label, value]) => {
     const item = document.createElement("div");
     item.className = "prf-fact";
-    item.append(textNode("dt", "", label), textNode("dd", "", cleanValue(value)));
+    const badge = document.createElement("span");
+    badge.className = "prf-fact-icon";
+    badge.setAttribute("aria-hidden", "true");
+    badge.append(createIcon(rowIcon));
+    const copy = document.createElement("div");
+    copy.className = "prf-fact-copy";
+    copy.append(textNode("dt", "", label), textNode("dd", "", cleanValue(value)));
+    item.append(badge, copy);
     list.append(item);
   });
   card.append(list);

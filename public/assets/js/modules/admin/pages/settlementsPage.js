@@ -10,7 +10,7 @@ import { adminShowroomFilterService } from "../services/adminShowroomFilterServi
 import { adminSettlementService } from "../services/adminSettlementService.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getTransactionStatusMeta } from "../../../utils/transactionStatus.js";
-import { AdminFilterBar, AdminList, AdminPage, AdminPageHeader, AdminStats, adminMain, adminMessage, adminPill, adminPills, adminStack, formatCount } from "../components/adminUi.js";
+import { AdminFilterBar, AdminList, AdminPage, AdminPageHeader, AdminStats, adminMain, adminMessage, adminPill, adminStack, formatCount } from "../components/adminUi.js";
 
 export function AdminSettlementsPage() {
   let root = null;
@@ -273,34 +273,35 @@ function render(root, context, state, actions) {
 function eligibleDpPaidSection({ ledgers = [], loading = false } = {}) {
   const list = AdminList({
     id: "adst_dp_paid_section",
-    title: "Transaksi lunas siap settlement",
-    count: `${formatCount(ledgers.length)} ledger`,
-    icon: "receipt",
+    title: "Komisi siap dicairkan",
+    subtitle: "Komisi marketing dari transaksi yang sudah dibayar, belum masuk batch.",
+    count: `${formatCount(ledgers.length)} komisi`,
+    icon: "commission",
     loading,
     rows: ledgers,
     rowId: (ledger) => `adst_dp_paid_row_${ledger.id}`,
-    template: "minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1.3fr) 9rem",
+    template: "minmax(0, 1.5fr) minmax(0, 1.2fr) 9rem 9rem",
     columns: [
       {
         label: "Transaksi",
-        render: (ledger) => adminMain({ lead: { icon: "transaction" }, title: ledger.transactionCodeLabel, subtitle: ledger.carLabel }),
+        render: (ledger) => adminMain({ title: ledger.transactionCodeLabel, subtitle: ledger.carLabel }),
       },
-      { label: "Marketing", render: (ledger) => adminStack(ledger.affiliateLabel, `Ledger #${ledger.id}`) },
+      { label: "Marketing", render: (ledger) => adminStack(ledger.affiliateLabel, `Komisi #${ledger.id}`) },
       {
-        label: "Status",
+        // Semua baris di sini berstatus komisi "belum dibayar" (judul daftar),
+        // jadi yang ditampilkan hanya status pembayaran transaksinya.
+        label: "Transaksi",
         render: (ledger) => {
           const payment = adminPill(ledger.paymentStatusMeta?.label || "Lunas", toneOf(ledger.paymentStatusMeta?.variant, "success"));
           payment.id = `adst_dp_paid_status_badge_${ledger.id}`;
-          const status = adminPill(ledger.statusMeta?.label || "Belum Dibayar", toneOf(ledger.statusMeta?.variant, "warning"));
-          status.id = `adst_dp_paid_ledger_status_badge_${ledger.id}`;
-          return adminPills([payment, status]);
+          return payment;
         },
       },
       { label: "Komisi", align: "end", render: (ledger) => adminStack(ledger.amountLabel, "", { strong: true }) },
     ],
-    emptyTitle: "Belum ada transaksi lunas",
-    emptyText: "Transaksi lunas yang siap masuk settlement akan muncul di sini.",
-    emptyIcon: "receipt",
+    emptyTitle: "Belum ada komisi siap dicairkan",
+    emptyText: "Komisi dari transaksi yang sudah dibayar akan muncul di sini.",
+    emptyIcon: "commission",
   });
   const rows = list.querySelector(".adu-rows");
   if (rows) {
@@ -354,7 +355,7 @@ function settlementFilterBar(filters, actions, showrooms = []) {
         value: filters.status ?? "",
         options: [
           { value: "", label: "Semua status" },
-          { value: "pending", label: "Pending" },
+          { value: "pending", label: "Menunggu dibayar" },
           { value: "settled", label: "Sudah dibayar" },
           { value: "cancelled", label: "Dibatalkan" },
         ],

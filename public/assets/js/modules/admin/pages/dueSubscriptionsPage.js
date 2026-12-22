@@ -10,18 +10,13 @@ import { AdminList, AdminPage, AdminPageHeader, AdminStats, adminAction, adminAc
 
 const TONE = { success: "success", warning: "warning", danger: "danger", info: "info" };
 
+// Sama dengan ShowroomService::AUTO_SUSPEND_GRACE_DAYS (cron suspendOverdue).
+const AUTO_SUSPEND_DAYS = 14;
+
 const STATUS_LABEL = {
   unpaid: "Belum bayar",
   pending_verification: "Menunggu verifikasi",
-  paid: "Lunas",
   rejected: "Bukti ditolak",
-};
-
-const STATUS_VARIANT = {
-  unpaid: "default",
-  pending_verification: "warning",
-  paid: "success",
-  rejected: "danger",
 };
 
 const HISTORY_STATUS_LABEL = {
@@ -173,6 +168,10 @@ export function AdminDueSubscriptionsPage() {
       currentContext = context;
       state.processingShowroomId = null;
       state.error = "";
+      // Tautan dari Dashboard (?tab=pending) langsung membuka "Butuh konfirmasi".
+      if (context?.query?.tab === "pending") {
+        state.activeTab = "pending";
+      }
     },
     mount(context) {
       currentContext = context;
@@ -273,7 +272,7 @@ function hero({ loading = false, due = 0, pending = 0, inactive = 0 } = {}) {
     AdminPageHeader({
       id: "admdue_hero_section",
       title: "Tagihan Berulang",
-      subtitle: "Tinjau siklus tagihan showroom yang jatuh tempo atau bukti pembayaran yang menunggu konfirmasi.",
+      subtitle: "Tagihan paket showroom yang jatuh tempo, dan bukti transfer yang menunggu konfirmasi.",
     }),
     AdminStats({
       id: "admdue_hero_stats_section",
@@ -312,17 +311,20 @@ function subscriptionTabs(dueShowrooms, pendingShowrooms, addonPayments, state, 
   const panel = AdminList({
     id: "admdue_tab_panel",
     title: pendingTab ? "Butuh konfirmasi" : "Tagihan jatuh tempo",
-    subtitle: pendingTab ? "Periksa bukti transfer lalu konfirmasi atau tolak." : "Menunggu showroom mengunggah bukti transfer perpanjangan.",
+    // Aturan nonaktif otomatis ditulis sekali di sini, bukan di setiap baris.
+    subtitle: pendingTab
+      ? "Periksa bukti transfer, lalu konfirmasi atau tolak."
+      : `Showroom yang menunggak lebih dari ${AUTO_SUSPEND_DAYS} hari dinonaktifkan otomatis. Aktifkan lagi lewat User Management setelah lunas.`,
     count: `${allRows.length} tagihan`,
     loading,
     rows,
     rowId: (row) => (row.kind === "addon" ? `admdue_addon_card_${row.data.id}` : `admdue_card_${row.data.id}`),
-    rowClassName: (row) => (row.kind === "showroom" && row.data.is_active === false ? "is-muted" : ""),
-    template: pendingTab ? "minmax(0, 1.5fr) minmax(0, 1.6fr) minmax(0, 1fr) 17rem" : "minmax(0, 1.6fr) minmax(0, 1.6fr) minmax(0, 1fr) 8rem",
+    rowClassName: (row) => (row.kind === "showroom" && row.data.is_active === false ? "admdue-row is-inactive" : "admdue-row"),
+    template: pendingTab ? "minmax(0, 1.5fr) minmax(0, 1.4fr) 10rem 18rem" : "minmax(0, 1.6fr) minmax(0, 1.3fr) 10rem 7rem",
     columns: [
-      { label: "Showroom", render: (row) => (row.kind === "addon" ? addonIdentity(row.data) : showroomIdentity(row.data)) },
-      { label: "Tagihan", render: (row) => (row.kind === "addon" ? addonBill(row.data) : showroomBill(row.data)) },
-      { label: "Waktu", render: (row) => (row.kind === "addon" ? addonTiming(row.data) : showroomTiming(row.data)) },
+      { label: "Showroom", render: (row) => (row.kind === "addon" ? addonIdentity(row.data) : showroomIdentity(row.data, pendingTab)) },
+      { label: "Tagihan", render: (row) => (row.kind === "addon" ? addonBill(row.data) : showroomBill(row.data, pendingTab)) },
+      { label: pendingTab ? "Dikirim" : "Jatuh tempo", render: (row) => (row.kind === "addon" ? addonTiming(row.data) : showroomTiming(row.data, pendingTab)) },
       { label: "Aksi", actions: true, render: (row) => (row.kind === "addon" ? addonActions(row.data, state, actions) : showroomActions(row.data, state, actions)) },
     ],
     emptyTitle: pendingTab ? "Tidak ada showroom yang butuh konfirmasi" : "Tidak ada tagihan berulang yang jatuh tempo",
@@ -376,23 +378,39 @@ function subscriptionTab(key, label, count, state, actions) {
   return button;
 }
 
-function showroomIdentity(showroom) {
+/**
+ * Satu label status per baris. Di tab jatuh tempo status "paid" berarti
+ * periode LALU sudah lunas, periode ini belum dibayar -- jadi tampil
+ * "Belum bayar", bukan "Lunas" di samping "Jatuh tempo".
+ */
+function billStatusPill(showroom, pendingTab) {
   const status = showroom.subscription_payment_status || "unpaid";
-  const pills = [adminPill(STATUS_LABEL[status] || status, TONE[STATUS_VARIANT[status]] ?? "neutral")];
-  if (showroom.subscription_is_due && status !== "pending_verification") {
-    pills.push(adminPill("Jatuh tempo", "danger"));
+  if (pendingTab || status === "pending_verification") {
+    return adminPill(STATUS_LABEL.pending_verification, "warning");
   }
+  if (status === "rejected") {
+    return adminPill(STATUS_LABEL.rejected, "danger");
+  }
+  return adminPill(STATUS_LABEL.unpaid, "warning");
+}
+
+function showroomIdentity(showroom, pendingTab = false) {
+  const pills = [];
+  if (pendingTab) {
+    pills.push(adminPill("Paket", "info"));
+  }
+  pills.push(billStatusPill(showroom, pendingTab));
   // Fitur multi-cabang: satu akun (seller_email yang sama) bisa punya
   // beberapa baris di daftar ini -- label ini mencegah admin mengira dua
   // baris beda akun.
   if ((showroom.branch_count ?? 1) > 1) {
     pills.push(adminPill(`${showroom.branch_count} cabang`, "info"));
   }
-  // Backlog #6: showroom yang menunggak >14 hari disuspend otomatis lewat
-  // cron (lihat ShowroomService::suspendOverdue()); alasannya ditampilkan
-  // apa adanya di kolom Waktu.
+  // Showroom yang menunggak >14 hari disuspend otomatis lewat cron (lihat
+  // ShowroomService::suspendOverdue()); aturannya ditulis sekali di judul
+  // daftar, alasan lain (dari admin) tampil di catatan baris.
   if (showroom.is_active === false) {
-    pills.push(adminPill("Nonaktif", "danger"));
+    pills.push(adminPill(isAutoSuspended(showroom) ? "Nonaktif otomatis" : "Nonaktif", "danger"));
   }
   return adminMain({
     lead: { initials: adminInitials(showroom.name) },
@@ -402,47 +420,86 @@ function showroomIdentity(showroom) {
   });
 }
 
-function showroomBill(showroom) {
-  const lines = [];
+function showroomBill(showroom, pendingTab = false) {
+  const status = showroom.subscription_payment_status || "unpaid";
+  const stack = adminStack(showroom.selected_plan_name ? `Paket ${showroom.selected_plan_name}` : "Paket -", "", { strong: true });
+  stack.append(textNode("span", "adu-stack-sub", `${formatCurrency(showroom.selected_plan_price || 0)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`));
   // Add-on yang ikut ditagih bersama paket di siklus ini.
   const addonLines = subscriptionBillAddons(showroom);
   addonLines.forEach((line) => {
-    lines.push(`+ ${line.type_label} ${line.label} · ${formatCurrency(line.amount || 0)} (${line.months} bulan)`);
+    stack.append(textNode("span", "adu-stack-sub", `+ ${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
   });
-  const stack = linesStack(
-    `${showroom.selected_plan_name || "-"} · ${formatCurrency(showroom.selected_plan_price || 0)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`,
-    lines,
-  );
   if (addonLines.length) {
-    stack.append(textNode("span", "adu-stack-main is-strong", `Total tagihan: ${formatCurrency(showroom.subscription_bill?.total_amount || 0)}`));
+    stack.append(textNode("span", "admdue-total", `Total ${formatCurrency(showroom.subscription_bill?.total_amount || 0)}`));
   }
-  if (showroom.subscription_proof_path) {
+  if (pendingTab && showroom.subscription_proof_note) {
+    stack.append(textNode("span", "admdue-quote", `Catatan: ${showroom.subscription_proof_note}`));
+  }
+  // Bukti yang masih tersimpan saat status "paid" adalah bukti periode lalu
+  // (sudah ada di Riwayat), jadi hanya bukti yang sedang ditinjau atau yang
+  // ditolak yang ditampilkan di sini.
+  if (showroom.subscription_proof_path && (pendingTab || status === "pending_verification")) {
     stack.append(proofButton(showroom.subscription_proof_path, "Lihat bukti transfer", `admdue_proof_button_${showroom.id}`));
+  } else if (showroom.subscription_proof_path && status === "rejected") {
+    stack.append(proofButton(showroom.subscription_proof_path, "Lihat bukti yang ditolak", `admdue_proof_button_${showroom.id}`));
   }
   return stack;
 }
 
-function showroomTiming(showroom) {
-  return linesStack(formatDate(showroom.subscription_next_due_at), ["Jatuh tempo"]);
+function showroomTiming(showroom, pendingTab = false) {
+  const dueAt = parseServerDateTime(showroom.subscription_next_due_at);
+  if (pendingTab) {
+    const submitted = parseServerDateTime(showroom.subscription_proof_submitted_at);
+    return linesStack(submitted ? formatDate(submitted.toISOString()) : "-", dueAt ? [`Jatuh tempo ${dateOnly(dueAt)}`] : []);
+  }
+  const stack = adminStack(dueAt ? dateOnly(dueAt) : "-", "");
+  const days = overdueDays(dueAt);
+  if (days !== null) {
+    stack.append(textNode("span", days >= AUTO_SUSPEND_DAYS ? "admdue-late is-bad" : "admdue-late", days === 0 ? "Jatuh tempo hari ini" : `Lewat ${days} hari`));
+  }
+  return stack;
 }
 
 function showroomNotes(showroom) {
   const status = showroom.subscription_payment_status || "unpaid";
-  const lines = [];
-  if (showroom.is_active === false && showroom.deactivated_reason) {
-    lines.push(`${showroom.deactivated_reason} Aktifkan lewat User Management setelah tagihan lunas.`);
-  }
+  const notes = [];
   if (status === "rejected" && showroom.subscription_rejected_reason) {
-    lines.push(`Alasan ditolak: ${showroom.subscription_rejected_reason}`);
+    notes.push({ label: "Alasan ditolak", text: showroom.subscription_rejected_reason });
   }
-  if (!lines.length) {
+  // Alasan nonaktif otomatis sudah dijelaskan di judul daftar; alasan yang
+  // ditulis admin tetap ditampilkan karena isinya berbeda-beda.
+  if (showroom.is_active === false && showroom.deactivated_reason && !isAutoSuspended(showroom)) {
+    notes.push({ label: "Alasan nonaktif", text: showroom.deactivated_reason });
+  }
+  if (!notes.length) {
     return null;
   }
   const box = document.createElement("div");
   box.id = `admdue_notes_${showroom.id}`;
   box.className = "admdue-notes";
-  lines.forEach((line) => box.append(textNode("p", "admdue-warn", line)));
+  notes.forEach((note) => {
+    const line = document.createElement("p");
+    line.append(textNode("strong", "", `${note.label}: `), document.createTextNode(note.text));
+    box.append(line);
+  });
   return box;
+}
+
+function isAutoSuspended(showroom) {
+  return /^otomatis\b/i.test(String(showroom?.deactivated_reason ?? "").trim());
+}
+
+/** Hari sejak jatuh tempo (0 = hari ini), null kalau belum lewat / tidak ada. */
+function overdueDays(dueAt) {
+  if (!dueAt) {
+    return null;
+  }
+  const diff = Date.now() - dueAt.getTime();
+  return diff < 0 ? null : Math.floor(diff / 86400000);
+}
+
+function dateOnly(date) {
+  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
 function showroomActions(showroom, state, actions) {
@@ -477,11 +534,11 @@ function addonIdentity(payment) {
 
 function addonBill(payment) {
   const upgrade = payment.kind === "upgrade" && payment.previous_label ? ` (naik dari ${payment.previous_label})` : "";
-  const stack = linesStack(`${payment.type_label} ${payment.label}${upgrade}`, [
-    `${formatCurrency(payment.amount || 0)} untuk ${payment.months} bulan${payment.plan_name ? ` · Paket ${payment.plan_name}` : ""}`,
-    payment.proof_note ? `Catatan: ${payment.proof_note}` : "",
-  ]);
-  stack.querySelector(".adu-stack-main")?.classList.add("is-strong");
+  const stack = adminStack(`${payment.type_label} ${payment.label}${upgrade}`, "", { strong: true });
+  stack.append(textNode("span", "adu-stack-sub", `${formatCurrency(payment.amount || 0)} untuk ${payment.months} bulan${payment.plan_name ? ` · Paket ${payment.plan_name}` : ""}`));
+  if (payment.proof_note) {
+    stack.append(textNode("span", "admdue-quote", `Catatan: ${payment.proof_note}`));
+  }
   if (payment.proof_url) {
     stack.append(proofButton(payment.proof_url, "Lihat bukti transfer", `admdue_addon_proof_button_${payment.id}`));
   }
@@ -489,10 +546,8 @@ function addonBill(payment) {
 }
 
 function addonTiming(payment) {
-  return linesStack(formatDate(serverDate(payment.period_ends_at)), [
-    "Aktif sampai",
-    `Dikirim ${formatDate(serverDate(payment.proof_submitted_at || payment.created_at))}`,
-  ]);
+  const endsAt = parseServerDateTime(payment.period_ends_at);
+  return linesStack(formatDate(serverDate(payment.proof_submitted_at || payment.created_at)), endsAt ? [`Aktif sampai ${dateOnly(endsAt)}`] : []);
 }
 
 function addonActions(payment, state, actions) {
@@ -536,6 +591,7 @@ function historySection(history) {
 function historyRow(entry) {
   const row = document.createElement("div");
   row.className = "admdue-history-row";
+  row.dataset.tone = entry.status === "paid" ? "ok" : entry.status === "rejected" ? "bad" : "";
 
   const top = document.createElement("div");
   top.className = "admdue-history-top";

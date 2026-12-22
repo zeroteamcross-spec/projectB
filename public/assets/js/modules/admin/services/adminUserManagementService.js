@@ -1,11 +1,11 @@
 const STATUS_META = {
-  active: { label: "Active", variant: "success" },
-  pending: { label: "Pending", variant: "warning" },
-  suspended: { label: "Suspended", variant: "danger" },
+  active: { label: "Aktif", variant: "success" },
+  pending: { label: "Belum aktif", variant: "warning" },
+  suspended: { label: "Ditangguhkan", variant: "danger" },
 };
 
 const APPROVAL_META = {
-  approved: { label: "Approved", variant: "success" },
+  approved: { label: "Disetujui", variant: "success" },
   pending: { label: "Menunggu approval", variant: "warning" },
 };
 const IMPERSONATION_ROLES = new Set(["seller", "affiliate_admin"]);

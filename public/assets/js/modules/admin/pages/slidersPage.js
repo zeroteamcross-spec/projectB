@@ -325,22 +325,25 @@ function sliderTable({ sliders, allSliders, loading, page, pageSize, totalItems,
     rows: sliders,
     rowId: (slider) => `adsl_slider_row_${slider.id}`,
     rowClassName: (slider) => (slider.is_active && !isArchived(slider) ? "" : "is-muted"),
-    template: "minmax(0, 1.7fr) 7.5rem 7rem minmax(0, 1fr) 17rem",
+    template: "minmax(0, 1fr) 6.5rem 6.75rem 9rem 17.5rem",
     columns: [
       {
         label: "Slider",
         render: (slider) => adminMain({
           lead: slider.image_url
-            ? { image: normalizeImageUrl(slider.image_url), alt: slider.image_alt || slider.title || "Preview slider", wide: true }
-            : { icon: "image", wide: true },
+            ? { image: normalizeImageUrl(slider.image_url), alt: slider.image_alt || slider.title || "Preview slider", wide: true, fallbackIcon: "image" }
+            : { icon: "image", wide: true, placeholder: "Tanpa gambar" },
           title: slider.title || "-",
           subtitle: slider.code || slider.template_key || "-",
-          meta: [positionLabel(slider.position_key), slider.animation_key ? `Animasi ${slider.animation_key}` : ""],
+          meta: [
+            { icon: "globe", text: positionLabel(slider.position_key) },
+            { icon: "sparkles", text: slider.animation_key ? `Animasi ${slider.animation_key}` : "" },
+          ],
         }),
       },
       { label: "Status", render: statusCell },
       { label: "Urutan", render: (slider) => orderCell(slider, allSliders, state, actions) },
-      { label: "Jadwal", render: (slider) => adminStack(slider.start_at ? `Mulai ${slider.start_at}` : "Mulai langsung", slider.end_at ? `Selesai ${slider.end_at}` : "Tanpa batas selesai") },
+      { label: "Jadwal", render: scheduleCell },
       { label: "Aksi", actions: true, render: (slider) => actionCell(slider, state, actions) },
     ],
     emptyTitle: "Belum ada slider",
@@ -348,6 +351,28 @@ function sliderTable({ sliders, allSliders, loading, page, pageSize, totalItems,
     emptyIcon: "image",
     pager: adminPagerFor("adsl", { page, perPage: pageSize, totalItems, itemLabel: "slider", onPageChange: actions.changePage, onPerPageChange: actions.changePerPage }),
   }), "admin.sliders.table");
+}
+
+/** Jadwal tayang dalam tanggal biasa; tanpa jadwal = "Selalu tayang". */
+function scheduleCell(slider) {
+  const start = scheduleDate(slider.start_at);
+  const end = scheduleDate(slider.end_at);
+  if (!start && !end) {
+    return adminStack("Selalu tayang", "");
+  }
+  if (start && end) {
+    return adminStack(start, `sampai ${end}`);
+  }
+  return start ? adminStack(`Mulai ${start}`, "") : adminStack(`Sampai ${end}`, "");
+}
+
+function scheduleDate(value) {
+  const text = String(value ?? "").trim();
+  if (!text) {
+    return "";
+  }
+  const date = new Date(text.includes("T") ? text : text.replace(" ", "T"));
+  return Number.isNaN(date.getTime()) ? text : new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
 function statusCell(slider) {
@@ -372,19 +397,23 @@ function orderCell(slider, allSliders, state, actions) {
 function actionCell(slider, state, actions) {
   const archived = isArchived(slider);
   const toggling = state.togglingId === slider.id;
+  // Slider arsip tidak bisa diaktifkan sebelum dipulihkan, jadi tombol
+  // Aktifkan diganti tombol Pulihkan (bukan tombol pucat yang tidak bisa diklik).
   return adminActions([
     adminAction({ id: `adsl_edit_button_${slider.id}`, label: "Edit", icon: "edit", variant: "netral", onClick: () => actions.openEdit(slider) }),
-    adminAction({
-      id: `adsl_toggle_button_${slider.id}`,
-      label: toggling ? "..." : slider.is_active ? "Nonaktifkan" : "Aktifkan",
-      icon: slider.is_active ? "eyeSlash" : "eye",
-      variant: slider.is_active ? "tidak" : "ya",
-      disabled: archived || toggling,
-      onClick: () => actions.toggleSlider(slider),
-    }),
+    archived
+      ? adminAction({ id: `adsl_restore_button_${slider.id}`, label: state.restoringId === slider.id ? "..." : "Pulihkan", icon: "history", variant: "ya", disabled: state.restoringId === slider.id, onClick: () => actions.restoreSlider(slider) })
+      : adminAction({
+        id: `adsl_toggle_button_${slider.id}`,
+        label: toggling ? "..." : slider.is_active ? "Nonaktifkan" : "Aktifkan",
+        icon: slider.is_active ? "eyeSlash" : "eye",
+        variant: slider.is_active ? "tidak" : "ya",
+        disabled: toggling,
+        onClick: () => actions.toggleSlider(slider),
+      }),
     adminAction({ id: `adsl_preview_button_${slider.id}`, label: "Preview", icon: "image", variant: "netral", iconOnly: true, onClick: () => actions.openPreview(slider) }),
     archived
-      ? adminAction({ id: `adsl_restore_button_${slider.id}`, label: state.restoringId === slider.id ? "..." : "Pulihkan", icon: "history", variant: "ya", iconOnly: true, disabled: state.restoringId === slider.id, onClick: () => actions.restoreSlider(slider) })
+      ? null
       : adminAction({ id: `adsl_archive_button_${slider.id}`, label: state.deletingId === slider.id ? "..." : "Arsipkan", icon: "trash", variant: "tidak", iconOnly: true, disabled: state.deletingId === slider.id, onClick: () => actions.deleteSlider(slider) }),
   ]);
 }
@@ -863,8 +892,10 @@ function filterSliders(sliders, query) {
     const haystack = [slider.code, slider.title, slider.description, slider.body_text, slider.cta_text].filter(Boolean).join(" ").toLowerCase();
     if (keyword && !haystack.includes(keyword)) return false;
     if (position && slider.position_key !== position) return false;
-    if (status === "active" && !slider.is_active) return false;
-    if (status === "inactive" && slider.is_active) return false;
+    // Sama dengan label Status di tabel: slider arsip tampil "Diarsipkan",
+    // jadi tidak ikut filter Aktif/Nonaktif walau flag is_active-nya masih 1.
+    if (status === "active" && (!slider.is_active || isArchived)) return false;
+    if (status === "inactive" && (slider.is_active || isArchived)) return false;
     if (archive === "active" && isArchived) return false;
     if (archive === "archived" && !isArchived) return false;
     return true;

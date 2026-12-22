@@ -1,7 +1,7 @@
 import { roleLabel } from "../../../core/roleLabels.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { adminUserManagementService } from "../services/adminUserManagementService.js";
-import { AdminList, adminAction, adminActions, adminInitials, adminMain, adminPagerFor, adminPill, adminPills, adminStack, formatCount } from "./adminUi.js";
+import { AdminList, adminAction, adminActions, adminInitials, adminMain, adminPagerFor, adminPill, adminStack, formatCount } from "./adminUi.js";
 
 const TONE = { success: "success", warning: "warning", danger: "danger", info: "info" };
 
@@ -28,7 +28,7 @@ export function AdminUsersList({
     rows: users,
     rowId: (user) => `adusr_user_row_${user.id}`,
     rowClassName: (user) => (Number(selectedUserId) === Number(user.id) ? "is-selected" : ""),
-    template: `minmax(0, 2fr) 7.5rem 11rem minmax(0, 1.3fr) 8rem ${users.some((user) => adminUserManagementService.isPendingApproval(user)) || users.some((user) => adminUserManagementService.isImpersonatable(user)) ? "13rem" : "6.5rem"}`,
+    template: `minmax(0, 1.9fr) 7rem 8.5rem minmax(0, 1.3fr) 8.75rem ${users.some((user) => adminUserManagementService.isPendingApproval(user)) || users.some((user) => adminUserManagementService.isImpersonatable(user)) ? "13rem" : "6.5rem"}`,
     columns: [
       {
         label: "User",
@@ -39,11 +39,10 @@ export function AdminUsersList({
         }),
       },
       { label: "Level user", render: (user) => adminPill(roleLabel(user.role), "info") },
-      {
-        label: "Status",
-        render: (user) => adminPills([statusPill(adminUserManagementService.statusMeta(user.account_status)), statusPill(adminUserManagementService.approvalMeta(user))]),
-      },
-      { label: "Kontak", render: (user) => adminStack(user.phone_number || "-", user.showroom?.name || "") },
+      // Satu label status: "Menunggu approval" lebih penting dari status akun,
+      // dan "Disetujui" tidak perlu ditulis di setiap baris.
+      { label: "Status", render: (user) => statusPill(userStatusMeta(user)) },
+      { label: "Kontak", render: (user) => contactStack(user) },
       { label: "Dibuat", render: (user) => formatDate(user.created_at) },
       {
         label: "Aksi",
@@ -60,6 +59,25 @@ export function AdminUsersList({
 
 function statusPill(meta) {
   return adminPill(meta.label, TONE[meta.variant] ?? "neutral");
+}
+
+function userStatusMeta(user) {
+  if (adminUserManagementService.isPendingApproval(user)) {
+    return adminUserManagementService.approvalMeta(user);
+  }
+  return adminUserManagementService.statusMeta(user.account_status);
+}
+
+function contactStack(user) {
+  const stack = adminStack(user.phone_number || "-", "");
+  if (user.showroom?.name) {
+    const showroom = document.createElement("span");
+    showroom.className = "adu-stack-sub adusr-showroom";
+    showroom.textContent = user.showroom.name;
+    showroom.title = user.showroom.name;
+    stack.append(showroom);
+  }
+  return stack;
 }
 
 function actionGroup({ user, selected, activeUserId, approvingUserId, onSelect, onApprove, onImpersonate }) {

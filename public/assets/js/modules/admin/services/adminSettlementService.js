@@ -1,8 +1,8 @@
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 
 const STATUS_META = {
-  pending: { label: "Pending", variant: "warning" },
-  settled: { label: "Sudah Dibayar", variant: "success" },
+  pending: { label: "Menunggu dibayar", variant: "warning" },
+  settled: { label: "Sudah dibayar", variant: "success" },
   cancelled: { label: "Dibatalkan", variant: "danger" },
 };
 
@@ -34,25 +34,25 @@ export const adminSettlementService = {
     return [
       {
         key: "batches",
-        label: "Total Batch",
+        label: "Total batch",
         value: String(summary.totalBatches),
         helper: "Semua batch settlement marketing yang sudah tercatat.",
       },
       {
         key: "pending-batches",
-        label: "Batch Pending",
+        label: "Menunggu dibayar",
         value: String(summary.pendingBatches),
         helper: summary.pendingBatches > 0 ? "Batch ini menunggu finalisasi admin." : "Tidak ada batch pending saat ini.",
       },
       {
         key: "pending-amount",
-        label: "Nominal Pending",
+        label: "Nominal menunggu",
         value: formatCurrency(summary.pendingAmount),
         helper: "Akumulasi batch yang belum selesai atau dibatalkan.",
       },
       {
         key: "settled-amount",
-        label: "Nominal Settled",
+        label: "Sudah dibayar",
         value: formatCurrency(summary.settledAmount),
         helper: "Akumulasi batch yang sudah ditandai settled.",
       },

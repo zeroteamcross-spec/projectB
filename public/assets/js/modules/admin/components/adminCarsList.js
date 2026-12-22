@@ -33,20 +33,20 @@ export function AdminCarsList({
     rows: cars,
     rowId: (car) => `slrc_car_row_${car.id}_section`,
     rowClassName: (car) => (car.listing_status === "archived" ? "is-muted" : ""),
-    template: "minmax(0, 1fr) 10.5rem 8.5rem 18.5rem",
+    template: "minmax(0, 1fr) 11rem 8.5rem 18.5rem",
     columns: [
       {
         label: "Mobil",
         render: (car) => {
           const cover = coverUrl(car);
           const main = adminMain({
-            lead: cover ? { image: cover, alt: carTitle(car), wide: true } : { icon: "car", wide: true },
+            lead: cover ? { image: cover, alt: carTitle(car), wide: true, fallbackIcon: "car" } : { icon: "car", wide: true, placeholder: "Belum ada foto" },
             title: carTitle(car),
             subtitle: carMeta(car),
             meta: [
-              showroomName(car),
-              `${Number(car.mileage_km ?? 0).toLocaleString("id-ID")} km`,
-              car.location_name || "",
+              { icon: "showroom", text: showroomName(car) },
+              { icon: "gauge", text: `${Number(car.mileage_km ?? 0).toLocaleString("id-ID")} km` },
+              { icon: "location", text: car.location_name || "" },
             ],
           });
           main.id = `slrc_car_identity_${car.id}_section`;
@@ -69,13 +69,15 @@ export function AdminCarsList({
             adminPill(listing.label, TONE[listing.variant] ?? "neutral"),
             adminPill(inspection.label, inspection.tone),
           ]);
+          // Selalu bertumpuk: status listing di atas, inspeksi di bawah.
+          pills.classList.add("is-column");
           pills.id = `slrc_car_status_${car.id}_section`;
           return pills;
         },
       },
       {
         label: "Harga",
-        render: (car) => adminStack(formatCurrency(car.price_discount || car.price_cash || 0), "", { strong: true }),
+        render: (car) => priceStack(car),
       },
       {
         label: "Aksi",
@@ -107,6 +109,20 @@ function actionButtons(car, { onEdit, onArchive, onImages, onInspection, onPrevi
   const wrap = adminActions(buttons);
   wrap.id = `slrc_car_actions_${carId}_section`;
   return wrap;
+}
+
+/** Harga jual; harga cash dicoret bila ada harga diskon yang lebih rendah. */
+function priceStack(car) {
+  const cash = Number(car.price_cash || 0);
+  const discount = Number(car.price_discount || 0);
+  const stack = adminStack(formatCurrency(discount || cash || 0), "", { strong: true });
+  if (discount && cash > discount) {
+    const old = document.createElement("s");
+    old.className = "adu-stack-sub";
+    old.textContent = formatCurrency(cash);
+    stack.append(old);
+  }
+  return stack;
 }
 
 function showroomName(car) {

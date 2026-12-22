@@ -56,23 +56,43 @@ export const adminRoutes = [
     role: "admin",
     page: AdminDashboardPage,
     workingStateKey: "adminDashboard",
+    // Dimuat sesudah halaman tampil (hydrateRoute), jadi tidak menahan
+    // Dashboard. Angka diambil dari jumlah total server (meta.total) atau
+    // daftar utuh, bukan dari 8 baris pertama.
     preload: {
       working: [
         {
-          key: "users",
-          loader: ({ signal }) => adminSessionService.listUsers({ limit: 8 }, { signal }).catch(() => ({ users: [] })),
-        },
-        {
           key: "pendingUsers",
-          loader: ({ signal }) => adminSessionService.pendingUsers({ limit: 8 }, { signal }).catch(() => ({ users: [] })),
+          loader: ({ signal }) => adminSessionService.pendingUsers({ limit: 100 }, { signal }).catch(() => ({ users: [] })),
         },
         {
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 8 }, { signal }).catch(() => ({ transactions: [], meta: {} })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 6 }, { signal }).catch(() => ({ transactions: [], meta: {} })),
         },
         {
           key: "cars",
           loader: ({ signal }) => carsResource.adminList({ limit: 8 }, { signal }).catch(() => ({ cars: [], meta: {} })),
+        },
+        {
+          key: "publishedCars",
+          loader: ({ signal }) => carsResource.adminList({ listing_status: "published", limit: 1 }, { signal }).catch(() => ({ cars: [], meta: {} })),
+        },
+        {
+          key: "dueSubscriptions",
+          loader: ({ signal }) => showroomsResource.dueSubscriptions({ signal }).catch(() => []),
+        },
+        {
+          key: "addonPayments",
+          loader: ({ signal }) => showroomsResource.pendingAddonPayments({ signal }).catch(() => []),
+        },
+        {
+          key: "settlements",
+          loader: ({ signal }) => adminSessionService.listSettlements({ limit: 100 }, { signal }).catch(() => ({ settlements: [], meta: {} })),
+        },
+        {
+          key: "readyLedgers",
+          // Disaring di halaman seperti di Settlements: hanya komisi dari transaksi yang sudah dibayar.
+          loader: ({ signal }) => adminSessionService.listAffiliateLedgers({ ledger_status: "accrued", limit: 100 }, { signal }).catch(() => ({ ledgers: [], meta: {} })),
         },
       ],
     },

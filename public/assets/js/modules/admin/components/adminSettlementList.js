@@ -1,4 +1,4 @@
-import { formatDate } from "../../../utils/formatDate.js";
+import { parseServerDateTime } from "../../../utils/subscriptionPaymentState.js";
 import { adminSettlementService } from "../services/adminSettlementService.js";
 import { AdminList, adminAction, adminActions, adminPagerFor, adminPill, adminStack, formatCount } from "./adminUi.js";
 
@@ -25,14 +25,14 @@ export function AdminSettlementList({
     rows: settlements,
     rowId: (settlement) => `adst_settlement_row_${settlement.id}`,
     rowClassName: (settlement) => (settlement.status === "cancelled" ? "is-muted" : ""),
-    template: `6.5rem minmax(0, 1.2fr) minmax(0, 1.5fr) 8.5rem minmax(0, 1fr) ${settlements.some((settlement) => settlement.status === "pending") ? "13rem" : "6.5rem"}`,
+    template: `6rem minmax(0, 1.2fr) minmax(0, 1.3fr) 8.5rem 8.5rem ${settlements.some((settlement) => settlement.status === "pending") ? "16.5rem" : "6.5rem"}`,
     columns: [
       {
         label: "Batch",
-        render: (settlement) => adminStack(`Batch #${settlement.id}`, `${formatCount(settlement.ledger_count ?? 0)} ledger`, { strong: true }),
+        render: (settlement) => adminStack(`Batch #${settlement.id}`, `${formatCount(settlement.ledger_count ?? 0)} komisi`, { strong: true }),
       },
-      { label: "Marketing", render: (settlement) => adminStack(settlement.affiliateLabel || "-", settlement.affiliate?.referral_code || "") },
-      { label: "Nominal", render: (settlement) => adminStack(settlement.requestedAmountLabel, settlement.notes || "Tidak ada catatan", { strong: true }) },
+      { label: "Marketing", render: (settlement) => clippedStack(settlement.affiliateLabel || "-", settlement.affiliate?.referral_code || "") },
+      { label: "Nominal", render: (settlement) => clippedStack(settlement.requestedAmountLabel, settlement.notes || "", { strong: true, clamp: true }) },
       {
         label: "Status",
         render: (settlement) => {
@@ -43,12 +43,12 @@ export function AdminSettlementList({
       {
         label: "Waktu",
         render: (settlement) => adminStack(
-          formatDate(settlement.requested_at),
+          `Dibuat ${dateOnly(settlement.requested_at)}`,
           settlement.settled_at
-            ? `Dibayar ${formatDate(settlement.settled_at)}`
+            ? `Dibayar ${dateOnly(settlement.settled_at)}`
             : settlement.cancelled_at
-              ? `Dibatalkan ${formatDate(settlement.cancelled_at)}`
-              : "Menunggu finalisasi",
+              ? `Dibatalkan ${dateOnly(settlement.cancelled_at)}`
+              : "",
         ),
       },
       {
@@ -88,13 +88,32 @@ function actionGroup({ settlement, isUpdatingId, onView, onMarkSettled, onCancel
       disabled: isBusy,
       onClick: () => onMarkSettled?.(settlement),
     }),
+    // Ikon saja supaya tiga tombol muat satu baris; labelnya ada di tooltip.
     adminAction({
       id: `adst_cancel_button_desktop_${settlement.id}`,
-      label: isBusy ? "Memproses..." : "Batalkan",
+      label: "Batalkan batch",
       icon: "circleXmark",
       variant: "tidak",
       disabled: isBusy,
+      iconOnly: true,
       onClick: () => onCancel?.(settlement),
     }),
   ]);
+}
+
+function clippedStack(primary, secondary, { strong = false, clamp = false } = {}) {
+  const stack = adminStack(primary, "", { strong });
+  if (secondary) {
+    const sub = document.createElement("span");
+    sub.className = clamp ? "adu-stack-sub adst-clamp" : "adu-stack-sub adst-clip";
+    sub.textContent = secondary;
+    sub.title = secondary;
+    stack.append(sub);
+  }
+  return stack;
+}
+
+function dateOnly(value) {
+  const date = parseServerDateTime(value);
+  return date ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric" }).format(date) : "-";
 }

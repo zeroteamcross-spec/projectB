@@ -6,7 +6,7 @@ import { brandConfig } from "../../../theme/brandConfig.js";
 import { getAsset } from "../../../theme/assetRegistry.js";
 import { webConfigResource } from "../../../resources/webConfigResource.js";
 import { tw } from "../../../theme/tailwindClasses.js";
-import { AdminCard, AdminCardHead, AdminPage, AdminPageHeader, adminAction, adminMessage } from "../components/adminUi.js";
+import { AdminCard, AdminCardHead, AdminPage, AdminPageHeader, adminAction, adminMessage, adminPill } from "../components/adminUi.js";
 
 export function AdminWebConfigPage() {
   let root = null;
@@ -30,6 +30,7 @@ export function AdminWebConfigPage() {
         state.draft = { ...(state.draft ?? {}), icon_url: path };
         iconUrlInput.value = path;
         renderIconPreview(preview, path);
+        iconUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
         showToast("Icon aplikasi berhasil diupload.", { type: "success" });
       } catch (error) {
         state.error = error.message || "Gagal upload icon aplikasi.";
@@ -110,7 +111,8 @@ function render(root, context, state, actions) {
 
   const grid = document.createElement("div");
   grid.className = "awc-grid";
-  grid.append(formSection(draft, state, actions), currentPreview(draft));
+  const preview = livePreview(config, draft);
+  grid.append(formSection(draft, state, actions, preview.update), preview.card);
   page.append(grid);
   root.replaceChildren(page);
 }
@@ -123,32 +125,89 @@ function hero() {
   });
 }
 
-function currentPreview(config) {
+/**
+ * Pratinjau langsung: tab browser, header, dan tombol WhatsApp ikut berubah
+ * saat admin mengetik, sebelum disimpan. Label "Belum disimpan" muncul bila
+ * isian berbeda dari konfigurasi yang tersimpan.
+ */
+function livePreview(saved, draft) {
   const card = AdminCard({ id: "awc_preview_section", className: "awc-preview" });
-  card.append(AdminCardHead({ title: "Tampilan saat ini", icon: "eye" }));
+  const unsaved = adminPill("Belum disimpan", "warning");
+  unsaved.id = "awc_preview_unsaved_badge";
+  card.append(AdminCardHead({ title: "Pratinjau", icon: "eye", tools: [unsaved] }));
   const body = document.createElement("div");
   body.className = "adu-card-body awc-preview-body";
-  const icon = document.createElement("div");
-  icon.className = "awc-icon is-small";
-  renderIconPreview(icon, config.icon_url ?? "");
+
+  const tabIcon = document.createElement("span");
+  tabIcon.className = "awc-tab-icon";
+  const tabName = textNode("span", "awc-tab-name", "");
+  const tab = document.createElement("div");
+  tab.className = "awc-tab";
+  tab.append(tabIcon, tabName, createIcon("circleXmark"));
+  const tabBar = document.createElement("div");
+  tabBar.className = "awc-tabbar";
+  tabBar.append(tab);
+
+  const headIcon = document.createElement("div");
+  headIcon.className = "awc-icon is-small";
+  const headName = textNode("p", "awc-preview-name", "");
+  const headTagline = textNode("p", "awc-preview-tagline", "");
   const copy = document.createElement("div");
   copy.className = "awc-preview-copy";
-  copy.append(
-    textNode("p", "awc-preview-name", brandConfig.appName),
-    textNode("p", "awc-preview-tagline", brandConfig.appTagline),
-  );
+  copy.append(headName, headTagline);
   const brand = document.createElement("div");
   brand.className = "awc-preview-brand";
-  brand.append(icon, copy);
+  brand.append(headIcon, copy);
+
+  const waNumber = textNode("span", "", "");
   const whatsapp = document.createElement("p");
   whatsapp.className = "awc-preview-line";
-  whatsapp.append(createIcon("whatsapp"), document.createTextNode(brandConfig.contact?.whatsapp || "-"));
-  body.append(brand, whatsapp);
+  whatsapp.append(createIcon("whatsapp"), waNumber);
+
+  body.append(
+    previewBlock("Tab browser", tabBar),
+    previewBlock("Header", brand),
+    previewBlock("Tombol WhatsApp", whatsapp),
+  );
   card.append(body);
-  return card;
+
+  let shownIcon = null;
+  const savedValues = {
+    icon_url: String(saved.icon_url ?? "").trim(),
+    app_name: String(saved.app_name ?? brandConfig.appName ?? "").trim(),
+    tagline: String(saved.tagline ?? brandConfig.appTagline ?? "").trim(),
+    whatsapp_number: String(saved.whatsapp_number ?? brandConfig.contact?.whatsapp ?? "").trim(),
+  };
+  const update = (values) => {
+    const name = values.app_name || "Nama aplikasi";
+    tabName.textContent = name;
+    headName.textContent = name;
+    headTagline.textContent = values.tagline || "Tagline";
+    waNumber.textContent = values.whatsapp_number || "-";
+    if (shownIcon !== values.icon_url) {
+      shownIcon = values.icon_url;
+      renderIconPreview(tabIcon, values.icon_url);
+      renderIconPreview(headIcon, values.icon_url);
+    }
+    unsaved.hidden = Object.keys(savedValues).every((key) => savedValues[key] === String(values[key] ?? "").trim());
+  };
+  update({
+    icon_url: String(draft.icon_url ?? "").trim(),
+    app_name: String(draft.app_name ?? brandConfig.appName ?? "").trim(),
+    tagline: String(draft.tagline ?? brandConfig.appTagline ?? "").trim(),
+    whatsapp_number: String(draft.whatsapp_number ?? brandConfig.contact?.whatsapp ?? "").trim(),
+  });
+  return { card, update };
 }
 
-function formSection(config, state, actions) {
+function previewBlock(label, content) {
+  const block = document.createElement("div");
+  block.className = "awc-preview-block";
+  block.append(textNode("p", "awc-preview-label", label), content);
+  return block;
+}
+
+function formSection(config, state, actions, onPreview = null) {
   const card = AdminCard({ id: "awc_form_section", tag: "form" });
   const form = card;
   form.noValidate = true;
@@ -174,14 +233,25 @@ function formSection(config, state, actions) {
 
   const fields = document.createElement("div");
   fields.className = "adu-form-grid is-2";
-  const iconField = labelWrap("Icon URL", iconUrl);
+  const taglineField = labelWrap("Tagline", tagline);
+  taglineField.classList.add("is-full");
+  const iconField = labelWrap("Path icon", iconUrl);
   iconField.classList.add("is-full");
   fields.append(
     labelWrap("Nama Web / Aplikasi", appName),
-    labelWrap("Tagline", tagline),
-    iconField,
     labelWrap("Nomor WhatsApp Aplikasi", whatsapp),
+    taglineField,
+    iconField,
   );
+  // Isian disimpan di state.draft supaya tidak hilang saat halaman digambar
+  // ulang, dan pratinjau ikut berubah selagi mengetik.
+  [iconUrl, appName, tagline, whatsapp].forEach((control) => {
+    control.addEventListener("input", () => {
+      const values = collectPayload();
+      state.draft = values;
+      onPreview?.(values);
+    });
+  });
 
   const body = document.createElement("div");
   body.className = "adu-card-body";

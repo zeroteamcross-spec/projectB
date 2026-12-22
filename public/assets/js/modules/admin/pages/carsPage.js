@@ -359,9 +359,11 @@ function carsHero({ cars, filteredCars, isForm }) {
       id: "adcars_summary_section",
       items: [
         { id: "adcars_summary_total_section", label: "Total", value: cars.length, icon: "car", tone: "brand" },
-        { id: "adcars_summary_tampil_section", label: "Sesuai filter", value: filteredCars.length, icon: "filter", tone: "sky" },
         { id: "adcars_summary_published_section", label: "Tersedia", value: cars.filter((car) => car.listing_status === "published").length, icon: "circleCheck", tone: "green" },
         { id: "adcars_summary_terjual_section", label: "Terjual", value: cars.filter((car) => car.listing_status === "sold" || car.listing_status === "view_sold").length, icon: "tag", tone: "violet" },
+        // Jumlah "sesuai filter" sudah tertulis di judul daftar, jadi petak ini
+        // dipakai untuk mobil yang dikeluarkan dari listing.
+        { id: "adcars_summary_archived_section", label: "Dikeluarkan", value: cars.filter((car) => car.listing_status === "archived").length, icon: "folder", tone: "slate" },
       ],
     }),
   );
