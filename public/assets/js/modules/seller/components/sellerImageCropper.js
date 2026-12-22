@@ -192,8 +192,12 @@ export function openImageCropper({ source, fileName = "foto", onSave, onCancel =
   const actions = document.createElement("div");
   actions.className = "slrc-actions";
   actions.append(cancel, save);
+  // Ukuran hasil sebaris dengan tombol, supaya tinggi yang tersisa untuk foto.
+  const foot = document.createElement("div");
+  foot.className = "slrc-foot";
+  foot.append(info, actions);
 
-  content.append(stage, tools, info, actions);
+  content.append(stage, tools, foot);
 
   openModal(content, {
     key: CROP_MODAL_KEY,
@@ -201,6 +205,8 @@ export function openImageCropper({ source, fileName = "foto", onSave, onCancel =
     description: "Geser kotak ke bagian foto yang ingin dipakai. Tarik sudutnya untuk mengubah ukuran.",
     size: "lg",
     footer: null,
+    // Besar jendela diatur gaya slrc di bawah: layar penuh di HP, lebar di layar besar.
+    rootClassName: "slrc-root",
     panelId: "slrc_modal_panel",
     bodyId: "slrc_modal_body",
     closeButtonId: "slrc_modal_close_button",
@@ -215,6 +221,14 @@ export function openImageCropper({ source, fileName = "foto", onSave, onCancel =
 
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => layout()) : null;
   observer?.observe(stage);
+  // Tinggi layar bisa berubah tanpa lebar area foto ikut berubah (mis. jendela
+  // browser ditinggikan), jadi ukur ulang juga saat jendela berubah.
+  let resizeFrame = 0;
+  const onWindowResize = () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => layout());
+  };
+  window.addEventListener("resize", onWindowResize);
   syncRatioChips();
 
   loadSource(source)
@@ -293,9 +307,11 @@ export function openImageCropper({ source, fileName = "foto", onSave, onCancel =
     if (!state.base || !stage.isConnected) {
       return;
     }
-    const maxWidth = Math.max(160, stage.clientWidth - 24);
-    // Sisakan tempat untuk judul, pilihan rasio, dan tombol Simpan di layar pendek.
-    const maxHeight = Math.min(520, Math.max(180, window.innerHeight - 430));
+    const stageStyle = window.getComputedStyle(stage);
+    const padX = parseFloat(stageStyle.paddingLeft) + parseFloat(stageStyle.paddingRight);
+    const padY = parseFloat(stageStyle.paddingTop) + parseFloat(stageStyle.paddingBottom);
+    const maxWidth = Math.max(160, stage.clientWidth - padX);
+    const maxHeight = Math.max(140, availableStageHeight() - padY);
     const scale = Math.min(maxWidth / state.base.width, maxHeight / state.base.height, 1);
     const width = Math.max(1, Math.round(state.base.width * scale));
     const height = Math.max(1, Math.round(state.base.height * scale));
@@ -309,6 +325,25 @@ export function openImageCropper({ source, fileName = "foto", onSave, onCancel =
     context.imageSmoothingQuality = "high";
     context.drawImage(state.base, 0, 0, canvas.width, canvas.height);
     placeBox();
+  }
+
+  /**
+   * Tinggi terbesar area foto: tinggi jendela paling besar (batas CSS panel)
+   * dikurangi judul, pilihan rasio, dan tombol. Dihitung dari ukuran yang
+   * tampil, jadi tetap pas saat judul turun ke dua baris atau pilihan rasio
+   * terlipat.
+   */
+  function availableStageHeight() {
+    const body = content.parentElement;
+    const panel = body?.parentElement;
+    if (!body || !panel) {
+      return Math.max(180, window.innerHeight - 430);
+    }
+    const limit = parseFloat(window.getComputedStyle(panel).maxHeight);
+    const panelMax = Number.isFinite(limit) ? Math.min(limit, window.innerHeight) : window.innerHeight;
+    const outsideBody = panel.offsetHeight - body.clientHeight;
+    const besideStage = body.scrollHeight - stage.offsetHeight;
+    return panelMax - outsideBody - besideStage;
   }
 
   function placeBox() {
@@ -440,6 +475,8 @@ export function openImageCropper({ source, fileName = "foto", onSave, onCancel =
 
   function cleanup() {
     observer?.disconnect();
+    window.removeEventListener("resize", onWindowResize);
+    cancelAnimationFrame(resizeFrame);
   }
 }
 
@@ -554,8 +591,21 @@ function ensureStyle() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    .slrc { display: grid; min-width: 0; gap: 0.85rem; }
-    .slrc-stage { position: relative; display: grid; place-items: center; min-height: 14rem; overflow: hidden; border-radius: 1rem; padding: 12px; background: #0f172a; }
+    /* Jendela crop. HP dan layar pendek: layar penuh, foto selebar layar.
+       Layar lebar: panel sampai 64rem, setinggi layar bila perlu. Selektor id
+       supaya menang dari kelas bawaan modal (max-w-lg dan max-h-nya). */
+    #modal-root.slrc-root { padding: 0; }
+    #modal-root > #slrc_modal_panel { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: 100vh; max-height: 100dvh; border-width: 0; border-radius: 0; }
+    #slrc_modal_body { display: flex; flex-direction: column; padding: 0 0.875rem 0.875rem; }
+    .slrc { display: grid; flex: 1 0 auto; grid-template-rows: 1fr auto auto; min-width: 0; gap: 0.75rem; }
+    .slrc-stage { position: relative; display: grid; place-items: center; min-height: 8rem; overflow: hidden; margin: 0 -0.875rem; border-radius: 0; padding: 10px; background: #0f172a; }
+    @media (min-width: 640px) and (min-height: 560px) {
+      #modal-root.slrc-root { padding: 1rem; }
+      #modal-root > #slrc_modal_panel { max-width: 64rem; height: auto; max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); border-width: 1px; border-radius: 1.75rem; }
+      #slrc_modal_body { padding: 1.25rem 1.5rem; }
+      .slrc { gap: 0.85rem; }
+      .slrc-stage { min-height: 14rem; margin: 0; border-radius: 1rem; padding: 12px; }
+    }
     .slrc-frame { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; }
     .slrc-canvas { display: block; width: 100%; height: 100%; }
     .slrc-box { position: absolute; cursor: move; outline: none; box-shadow: 0 0 0 9999px rgba(2, 6, 23, 0.62); border: 2px solid #ffffff; touch-action: none; }
@@ -586,11 +636,20 @@ function ensureStyle() {
     .slrc-icon-btn:hover { background: color-mix(in srgb, var(--pb-brand-primary, #1e81b0) 17%, white); }
     .slrc-chip:focus-visible, .slrc-icon-btn:focus-visible { outline: 2px solid var(--pb-brand-primary, #1e81b0); outline-offset: 2px; }
     .slrc-flip { transform: scaleX(-1); }
-    .slrc-info { font-size: 11.5px; color: #6b7280; font-variant-numeric: tabular-nums; }
+    .slrc-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; border-top: 1px solid var(--pb-border, #e5e7eb); padding-top: 0.75rem; }
+    .slrc-info { flex: 1 1 9rem; min-width: 0; font-size: 11.5px; color: #6b7280; font-variant-numeric: tabular-nums; }
     .slrc-info.is-warn { color: #a16207; }
     .slrc-info.is-error { color: #b91c1c; font-weight: 600; }
-    .slrc-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; border-top: 1px solid var(--pb-border, #e5e7eb); padding-top: 0.85rem; }
+    .slrc-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
     .slrc.is-busy .slrc-stage, .slrc.is-busy .slrc-tools { opacity: 0.6; pointer-events: none; }
+    /* Layar penuh (kebalikan media query lebar di atas): panel putih tidak
+       tembus pandang, dan pilihan rasio + tombol putar muat satu baris di
+       HP 390 piksel. */
+    @media (max-width: 639.98px), (max-height: 559.98px) {
+      #modal-root > #slrc_modal_panel { background: #ffffff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+      .slrc-chip { padding: 0 0.7rem; }
+      .slrc-icon-btn { width: 2.25rem; height: 2.25rem; }
+    }
   `;
   document.head.append(style);
 }
