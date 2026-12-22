@@ -23,12 +23,13 @@ import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { BillingActivePlanCard } from "../components/billingActivePlanCard.js";
 import { createBillingAddons } from "../components/billingAddons.js";
 import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessDialog.js";
-import { parseServerDateTime, subscriptionMidtransMethod, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
+import { parseServerDateTime, subscriptionBillTotal, subscriptionMidtransMethod, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureBillingPageStyle } from "../components/billingPageStyle.js";
+import { BillingTransferDestination } from "../components/billingTransferDestination.js";
 import { loadOnce } from "../../../utils/loadOnce.js";
 
 /**
@@ -440,14 +441,12 @@ function paymentForm(showroom, state, actions, destinationMaster) {
 
   const destination = destinationMaster?.data;
   if (destination?.account_number) {
-    const recap = document.createElement("div");
-    recap.className = "grid gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
-    recap.append(
-      textNode("p", "text-gray-600", `Bank: ${destination.bank_name || "-"}`),
-      textNode("p", "text-gray-600", `Nomor rekening: ${destination.account_number}`),
-      textNode("p", "text-gray-600", `Atas nama: ${destination.account_holder || "-"}`),
-    );
-    body.append(recap);
+    // Jumlahnya sama dengan "Bayar Rp ..." di kartu paket di atas.
+    body.append(BillingTransferDestination({
+      id: "slrbil_transfer_destination",
+      destination,
+      amount: subscriptionBillTotal(showroom),
+    }));
     // Rekening tujuan tampil: arahan transfernya juga dikirim ke email
     // pemilik, sekali per tagihan.
     requestManualTransferEmailOnce(subscriptionManualTransferKey(showroom), () => {
@@ -471,7 +470,8 @@ function paymentForm(showroom, state, actions, destinationMaster) {
   const noteInput = document.createElement("textarea");
   noteInput.id = "slrbil_proof_note_input";
   noteInput.rows = 2;
-  noteInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+  // Huruf 16px di HP: iPhone tidak memperbesar halaman saat kolom diketuk.
+  noteInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-base text-[var(--pb-text)] outline-none transition sm:text-xs focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
   noteInput.value = state.note;
   noteInput.addEventListener("input", (event) => actions.updateNote(event.target.value));
   noteLabel.append(noteInput);
@@ -956,6 +956,7 @@ function historyFrame({ status, title, amount, amountHint = "" }) {
   const row = document.createElement("article");
   row.className = "slrbil-hist-row";
   const tone = HISTORY_STATUS_TONE[status] || "info";
+  row.dataset.tone = tone;
 
   const icon = document.createElement("span");
   icon.className = "slrbil-hist-icon";
@@ -998,16 +999,17 @@ function historyRow(entry) {
     amountHint: addonLines.length ? "Total tagihan" : entry.plan_billing_period || "",
   });
 
-  body.append(textNode("p", "", addonLines.length ? `Paket ${formatCurrency(entry.plan_price || 0)}${period} · ${method}` : method));
+  const methodIcon = entry.payment_method === "midtrans" ? "bolt" : "bank";
+  body.append(historyLine(methodIcon, addonLines.length ? `Paket ${formatCurrency(entry.plan_price || 0)}${period} · ${method}` : method));
   addonLines.forEach((line) => {
-    body.append(textNode("p", "", `+ ${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
+    body.append(historyLine("plus", `${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
   });
-  body.append(textNode("p", "", `Diputuskan: ${formatDate(entry.decided_at)}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
+  body.append(historyLine("calendar", `Diputuskan: ${formatDate(entry.decided_at)}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
 
   if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.va_number) {
-    body.append(textNode("p", "", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
+    body.append(historyLine("creditCard", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
   } else if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.bill_key) {
-    body.append(textNode("p", "", `Mandiri kode ${entry.midtrans_payment_data.biller_code || "-"} / ${entry.midtrans_payment_data.bill_key}`));
+    body.append(historyLine("creditCard", `Mandiri kode ${entry.midtrans_payment_data.biller_code || "-"} / ${entry.midtrans_payment_data.bill_key}`));
   }
 
   if (entry.status === "rejected" && entry.rejected_reason) {
@@ -1036,9 +1038,9 @@ function addonHistoryRow(entry) {
     amountHint: `untuk ${entry.months} bulan`,
   });
 
-  body.append(textNode("p", "", `${what} · ${method}`));
+  body.append(historyLine(entry.payment_method === "free" ? "tag" : entry.payment_method === "midtrans" ? "bolt" : "bank", `${what} · ${method}`));
   if (entry.decided_at) {
-    body.append(textNode("p", "", `Diputuskan: ${formatDate(String(entry.decided_at).replace(" ", "T"))}`));
+    body.append(historyLine("calendar", `Diputuskan: ${formatDate(String(entry.decided_at).replace(" ", "T"))}`));
   }
   if (entry.status === "rejected" && entry.rejected_reason) {
     body.append(textNode("p", "slrbil-hist-reason", `Alasan ditolak: ${entry.rejected_reason}`));
@@ -1047,6 +1049,14 @@ function addonHistoryRow(entry) {
     body.append(proofLink(entry.proof_url));
   }
   return row;
+}
+
+/** Satu baris keterangan riwayat dengan ikon kecil di depannya. */
+function historyLine(icon, value) {
+  const line = document.createElement("p");
+  line.className = "slrbil-hist-line";
+  line.append(createIcon(icon), textNode("span", "", value));
+  return line;
 }
 
 function proofLink(href) {

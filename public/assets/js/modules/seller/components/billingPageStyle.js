@@ -108,7 +108,11 @@ export function ensureBillingPageStyle() {
       font-size: 0.6875rem; line-height: 1rem; font-weight: 800;
     }
     .slrbil-pc-desc { margin-top: -0.25rem; font-size: 0.75rem; line-height: 1.5; color: var(--slrs-muted); overflow-wrap: anywhere; }
-    .slrbil-pc-price { display: grid; gap: 0.25rem; padding-bottom: 1rem; border-bottom: 1px solid var(--slrs-line); }
+    /* Harga di kotak berwarna lembut: abu krem biasa, emas untuk yang
+       direkomendasikan, warna showroom untuk paket yang sedang dipakai. */
+    .slrbil-pc-price { display: grid; gap: 0.25rem; padding: 0.75rem 0.875rem; border-radius: 0.875rem; background: var(--slrs-soft); }
+    .slrbil-pc.is-rec .slrbil-pc-price { background: color-mix(in srgb, var(--slrbil-gold) 15%, #ffffff); }
+    .slrbil-pc.is-current .slrbil-pc-price { background: color-mix(in srgb, var(--slrs-c) 12%, #ffffff); }
     .slrbil-price-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.3rem; min-width: 0; }
     .slrbil-price-big { font-size: 1.625rem; line-height: 1.15; font-weight: 800; color: var(--slrs-ink); font-variant-numeric: tabular-nums; }
     .slrbil-price-small { font-size: 0.875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -165,12 +169,24 @@ export function ensureBillingPageStyle() {
       color: color-mix(in srgb, var(--pb-warning, #b45309) 82%, #000000); font-size: 0.6875rem; line-height: 1.5; font-weight: 600;
     }
 
-    /* Riwayat pembayaran */
-    .slrbil-hist { display: grid; margin: 0 0 -0.75rem; }
+    /* Riwayat pembayaran: satu kartu per pembayaran, garis tepi hijau
+       untuk yang lunas dan merah untuk yang ditolak. */
+    .slrbil-hist { display: grid; gap: 0.625rem; margin: 0; }
     .slrbil-hist-row {
-      display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.25rem 0.75rem;
-      min-width: 0; padding: 0.875rem 0; border-top: 1px solid var(--slrs-line);
+      --slrbil-hist-tone: var(--slrs-c);
+      position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.25rem 0.75rem;
+      min-width: 0; padding: 0.875rem 1rem 0.875rem 1.125rem; border: 1px solid var(--slrs-line); border-radius: 1rem;
+      background: var(--pb-surface-card, #ffffff);
     }
+    .slrbil-hist-row::before {
+      content: ""; position: absolute; left: -1px; top: 0.875rem; bottom: 0.875rem; width: 0.25rem; border-radius: 0 999px 999px 0;
+      background: var(--slrbil-hist-tone);
+    }
+    .slrbil-hist-row[data-tone="ok"] { --slrbil-hist-tone: #15803d; }
+    .slrbil-hist-row[data-tone="bad"] { --slrbil-hist-tone: #b91c1c; }
+    .slrbil-hist-line { display: flex; align-items: flex-start; gap: 0.4375rem; min-width: 0; }
+    .slrbil-hist-line > i { flex: none; width: 0.875rem; margin-top: 0.25rem; font-size: 0.6875rem; text-align: center; opacity: 0.8; }
+    .slrbil-hist-line > span { min-width: 0; overflow-wrap: anywhere; }
     .slrbil-hist-icon {
       grid-row: 1 / span 2; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.75rem;
       background: var(--slrs-tint); color: var(--slrs-ink); font-size: 0.875rem;
@@ -180,7 +196,7 @@ export function ensureBillingPageStyle() {
     .slrbil-hist-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 0.75rem; min-width: 0; }
     .slrbil-hist-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
     .slrbil-hist-title { font-size: 0.875rem; line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
-    .slrbil-hist-amount { display: grid; justify-items: end; text-align: right; }
+    .slrbil-hist-amount { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 0.25rem; text-align: right; }
     .slrbil-hist-total { font-size: 0.9375rem; line-height: 1.3; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .slrbil-hist-total-hint { font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
     .slrbil-hist-body { display: grid; gap: 0.25rem; min-width: 0; font-size: 0.75rem; line-height: 1.5; color: var(--slrs-muted); }
@@ -197,6 +213,47 @@ export function ensureBillingPageStyle() {
     .slrbil-hist-link:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
     .slrbil-hist-link i { font-size: 0.6875rem; }
     .slrbil-empty { font-size: 0.8125rem; color: var(--slrs-muted); }
+
+    /* Rekening tujuan transfer manual (billingTransferDestination.js). Juga
+       tampil di jendela beli add-on, di luar .slrs, jadi warnanya punya
+       cadangan sendiri. */
+    .slrbil-transfer {
+      display: grid; min-width: 0; overflow: hidden; border-radius: 1rem;
+      border: 1px solid color-mix(in srgb, var(--slr-header-start, #1e81b0) 24%, #ffffff); background: var(--pb-surface-card, #ffffff);
+    }
+    .slrbil-transfer-head {
+      display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 1rem;
+      background: linear-gradient(135deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e)); color: var(--slr-header-fg, #ffffff);
+    }
+    .slrbil-transfer-icon {
+      flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.75rem;
+      background: color-mix(in srgb, currentColor 16%, transparent); font-size: 1rem;
+    }
+    .slrbil-transfer-who { display: grid; gap: 0.125rem; min-width: 0; }
+    .slrbil-transfer-bank { font-size: 0.9375rem; line-height: 1.3; font-weight: 800; overflow-wrap: anywhere; }
+    .slrbil-transfer-holder { font-size: 0.75rem; line-height: 1.4; font-weight: 600; opacity: 0.9; overflow-wrap: anywhere; }
+    .slrbil-transfer-rows { display: grid; margin: 0; }
+    .slrbil-transfer-row {
+      position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem;
+      padding: 0.875rem 1rem;
+    }
+    .slrbil-transfer-row + .slrbil-transfer-row { border-top: 1px dashed var(--pb-border, #e7dccd); }
+    .slrbil-transfer-row.is-amount { background: color-mix(in srgb, var(--pb-success, #15803d) 6%, #ffffff); }
+    .slrbil-transfer-copy { display: grid; gap: 0.125rem; min-width: 0; }
+    .slrbil-transfer-label { font-size: 0.6875rem; font-weight: 600; color: var(--pb-text-muted, #6f665e); }
+    .slrbil-transfer-value {
+      margin: 0; font-size: 1.25rem; line-height: 1.3; font-weight: 800; letter-spacing: 0.02em;
+      font-variant-numeric: tabular-nums; color: var(--pb-text, #1c1917); overflow-wrap: anywhere;
+    }
+    .slrbil-transfer-row.is-amount .slrbil-transfer-value { color: color-mix(in srgb, var(--pb-success, #15803d) 88%, #000000); }
+    .slrbil-copy { flex: none; min-height: 2.25rem; padding: 0 0.875rem; gap: 0.375rem; border-radius: 999px; font-size: 0.75rem; }
+    .slrbil-copy i { font-size: 0.75rem; }
+    /* Hanya pembaca layar yang membaca "... disalin"; gagal menyalin tampil. */
+    .slrbil-copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .slrbil-copy-status.is-bad {
+      position: static; width: auto; height: auto; clip: auto; flex-basis: 100%; white-space: normal;
+      font-size: 0.6875rem; font-weight: 600; color: var(--pb-danger, #b91c1c);
+    }
   `;
   document.head.append(style);
 }

@@ -15,6 +15,7 @@ import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { limitDropSentence } from "../../../utils/planAddons.js";
 import { addonManualTransferKey, requestManualTransferEmailOnce } from "../../../utils/manualTransferEmail.js";
 import { ShowroomSectionCard } from "./sellerShowroomView.js";
+import { BillingTransferDestination } from "./billingTransferDestination.js";
 
 const TYPE_ICON = { listing: "car", marketing: "users" };
 const TYPE_UNIT = { listing: "listing", marketing: "marketing" };
@@ -585,18 +586,14 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
     const nodes = [];
     const destination = destinationMaster?.data;
     if (destination?.account_number) {
-      const recap = document.createElement("div");
-      recap.id = "slrbil_addon_destination";
-      recap.className = "grid gap-1 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50 p-3 text-xs";
-      recap.append(
-        textNode("p", "text-gray-600", `Bank: ${destination.bank_name || "-"}`),
-        textNode("p", "text-gray-600", `Nomor rekening: ${destination.account_number}`),
-        textNode("p", "text-gray-600", `Atas nama: ${destination.account_holder || "-"}`),
-      );
-      nodes.push(recap);
+      const found = findOption(optionId);
+      nodes.push(BillingTransferDestination({
+        id: "slrbil_addon_destination",
+        destination,
+        amount: found?.option?.pay_amount,
+      }));
       // Rekening tujuan tampil: arahan transfernya juga dikirim ke email
       // pemilik, sekali per pilihan add-on dan jumlah.
-      const found = findOption(optionId);
       requestManualTransferEmailOnce(
         addonManualTransferKey(state.overview?.showroom_id, found?.option),
         () => showroomsResource.sendAddonManualInstructions(optionId),
@@ -620,7 +617,7 @@ export function createBillingAddons({ requestRender, onPurchased = null, onRenew
     const noteInput = document.createElement("textarea");
     noteInput.id = "slrbil_addon_proof_note_input";
     noteInput.rows = 2;
-    noteInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+    noteInput.className = "min-h-10 rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-white px-3 py-2 text-base text-[var(--pb-text)] outline-none transition sm:text-xs focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
     noteInput.value = state.note;
     noteInput.addEventListener("input", (event) => {
       state.note = event.target.value;
