@@ -349,7 +349,6 @@ function carsHero({ cars, filteredCars, isForm }) {
   const header = AdminPageHeader({
     id: "adcars_hero_section",
     title: isForm ? "Form listing mobil" : "Katalog Mobil",
-    subtitle: "Kelola listing mobil semua showroom: data, foto, inspeksi, dan status.",
     actions: [main],
   });
   header.dataset.ds = "admin.cars.hero";

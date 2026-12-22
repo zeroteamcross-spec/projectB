@@ -272,7 +272,6 @@ function hero({ loading = false, due = 0, pending = 0, inactive = 0 } = {}) {
     AdminPageHeader({
       id: "admdue_hero_section",
       title: "Tagihan Berulang",
-      subtitle: "Tagihan paket showroom yang jatuh tempo, dan bukti transfer yang menunggu konfirmasi.",
     }),
     AdminStats({
       id: "admdue_hero_stats_section",

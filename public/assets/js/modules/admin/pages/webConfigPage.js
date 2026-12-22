@@ -124,7 +124,6 @@ function hero() {
   return AdminPageHeader({
     id: "awc_hero_section",
     title: "Konfigurasi WEB",
-    subtitle: "Atur logo, favicon, nama, tagline, dan nomor WhatsApp aplikasi.",
   });
 }
 

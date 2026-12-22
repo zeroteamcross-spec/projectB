@@ -318,7 +318,6 @@ function settlementsHero() {
   return AdminPageHeader({
     id: "adst_hero_section",
     title: "Settlements",
-    subtitle: "Kelola batch pembayaran komisi marketing dan tandai yang sudah dibayar.",
   });
 }
 

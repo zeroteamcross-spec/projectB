@@ -163,7 +163,6 @@ function createPartnerAdminPage(tab) {
       AdminPageHeader({
         id: "admptr_header",
         title: "Mitra Carlynk",
-        subtitle: "Orang luar yang menjual langganan Carlynk ke pemilik showroom lewat link khusus.",
         actions: [adminAction({ id: "admptr_reload_button", label: "Muat ulang", icon: "refresh", variant: "netral", onClick: () => load() })],
       }),
       tabs(tab),

@@ -403,7 +403,6 @@ function usersHero({ action, counts = {}, loading = false }) {
     AdminPageHeader({
       id: "adusr_hero_section",
       title: "User Management",
-      subtitle: "Kelola akun buyer, showroom, marketing, dan admin.",
       actions: [action],
     }),
     AdminStats({

@@ -363,7 +363,6 @@ function approvalsHeader({ action }) {
   const copy = document.createElement("div");
   copy.append(
     textNode("h1", "adpv-title", "Approval Queue"),
-    textNode("p", "adpv-sub", "Akun baru menunggu diperiksa. Tekan Approve untuk melihat datanya sebelum disetujui."),
   );
   header.append(copy, action);
   return header;

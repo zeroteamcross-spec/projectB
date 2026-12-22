@@ -264,7 +264,6 @@ function transactionsHero({ action, counts = {}, loading = false }) {
     AdminPageHeader({
       id: "adtr_hero_section",
       title: "Transaksi",
-      subtitle: "Pantau booking buyer, pembayaran DP, dan status transaksi di semua showroom.",
       actions: [action],
     }),
     AdminStats({

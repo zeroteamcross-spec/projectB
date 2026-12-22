@@ -613,7 +613,6 @@ function pageHeader(profile, actions) {
   return AdminPageHeader({
     id: "profile_header_section",
     title: "Profil Saya",
-    subtitle: "Data akun yang Anda pakai untuk masuk ke panel admin.",
     actions: [password, edit],
   });
 }

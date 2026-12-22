@@ -266,7 +266,6 @@ function hero({ action, sliders }) {
     AdminPageHeader({
       id: "adsl_hero_section",
       title: "Manajemen Slider",
-      subtitle: "Kelola banner slider untuk halaman publik dan dashboard buyer.",
       actions: [action],
     }),
     AdminStats({
