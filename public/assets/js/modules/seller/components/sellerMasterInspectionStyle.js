@@ -61,9 +61,13 @@ export function ensureSellerMasterInspectionStyle() {
     textarea.slrmi-input { min-height: 6rem; resize: vertical; line-height: 1.5; }
     .slrmi-hint { font-size: 0.75rem; font-weight: 400; line-height: 1.4; color: var(--slrs-muted); }
 
-    /* Ringkasan: cabang dan tombol tambah */
-    .slrmi-manage { display: grid; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
-    .slrmi-manage > button { width: 100%; min-height: 2.75rem; }
+    /* Judul halaman dan tombol Tambah Item */
+    .slrmi-head { display: grid; gap: 0.75rem; }
+    .slrmi-head > button { width: 100%; }
+    .slrmi .slrmi-main-btn { min-height: 2.75rem; padding-inline: 1.25rem; }
+
+    /* Ringkasan: pilihan cabang di bawah petak angka */
+    .slrmi-manage { display: grid; gap: 0.75rem; margin-bottom: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
 
     .slrmi-layout { display: grid; gap: 1rem; min-width: 0; align-items: start; }
     .slrmi-side { display: grid; gap: 1rem; min-width: 0; }
@@ -167,8 +171,9 @@ export function ensureSellerMasterInspectionStyle() {
     .slrmi-modal-pair { display: grid; gap: 1rem; min-width: 0; }
 
     @container slrs (min-width: 560px) {
-      .slrmi-manage { grid-template-columns: minmax(0, 24rem) auto; justify-content: space-between; align-items: end; }
-      .slrmi-manage > button { width: auto; }
+      .slrmi-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+      .slrmi-head > button { width: auto; }
+      .slrmi-manage { grid-template-columns: minmax(0, 24rem); }
       .slrmi-order-actions.slrs-sec-aside { flex: 0 1 auto; margin-left: auto; }
       .slrmi-order-actions > button { flex: none; }
     }

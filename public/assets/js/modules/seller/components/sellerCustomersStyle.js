@@ -85,11 +85,13 @@ export function ensureSellerCustomersStyle() {
     .slrcust-num { font-variant-numeric: tabular-nums; }
     .slrcust-meta-icon { flex: none; display: inline-flex; font-size: 0.6875rem; color: var(--slrs-muted); }
 
-    /* Tombol chat di tiap baris: garis tipis (bukan tombol utama), di HP hanya ikon WhatsApp. */
+    /* Tombol chat di tiap baris: hijau WhatsApp supaya mudah terlihat, di HP hanya ikon. Hijau #15803d >= 4.5:1 dengan teks putih. */
     .slrs .slrcust-chat {
       min-width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 999px; gap: 0.5rem;
       font-size: 0.75rem; font-weight: 600;
     }
+    .slrs .slrcust-chat.slrs-btn-quiet { border-color: #15803d; background-color: #15803d; color: #ffffff; box-shadow: 0 8px 18px -14px #15803d; }
+    .slrs .slrcust-chat.slrs-btn-quiet:hover { border-color: #166534; background-color: #166534; }
     .slrs .slrcust-chat i { font-size: 1.125rem; }
     .slrcust-chat-label {
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;

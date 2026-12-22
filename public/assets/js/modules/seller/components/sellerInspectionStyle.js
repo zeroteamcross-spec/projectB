@@ -49,15 +49,6 @@ export function ensureSellerInspectionStyle() {
       background: color-mix(in srgb, var(--pb-danger, #b91c1c) 8%, #ffffff); color: color-mix(in srgb, var(--pb-danger, #b91c1c) 84%, #000000);
     }
 
-    /* Progres */
-    .slri-bar { height: 0.625rem; overflow: hidden; border-radius: 999px; background: var(--slrs-soft); }
-    .slri-bar-fill {
-      display: block; height: 100%; min-width: 0; border-radius: inherit;
-      background: linear-gradient(90deg, var(--slrs-c), color-mix(in srgb, var(--pb-success, #15803d) 80%, var(--slrs-c)));
-    }
-    .slri-progress-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); }
-    .slri-progress-foot strong { color: var(--pb-text, #1c1917); font-weight: 600; }
-
     .slri-layout { display: grid; gap: 1rem; min-width: 0; align-items: start; }
 
     /* Cari dan saring */
@@ -88,6 +79,9 @@ export function ensureSellerInspectionStyle() {
     .slri-cars { display: grid; min-width: 0; margin-bottom: -0.75rem; container: slri-cars / inline-size; }
     .slri-car { padding: 0.375rem 0; border-top: 1px solid var(--slrs-line); }
     .slri-car[hidden] { display: none; }
+    /* Bila ada tombol pindah halaman, daftar tidak menempel ke bawah kartu. */
+    .slri-cars:has(+ .slri-pager-host:not(:empty)) { margin-bottom: 0; }
+    .slri-pager-host:not(:empty) { padding-bottom: 0.75rem; }
     .slri-car-btn {
       display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: 0.75rem; align-items: center;
       width: calc(100% + 1rem); margin: 0 -0.5rem; padding: 0.5rem; border: 0; border-radius: 0.875rem;

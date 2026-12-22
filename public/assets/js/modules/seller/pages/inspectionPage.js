@@ -9,6 +9,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerState } from "../state/sellerState.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerInspectionStyle } from "../components/sellerInspectionStyle.js";
+import { SellerListPager, SellerStatTiles } from "../components/sellerStatTiles.js";
 
 const RUNTIME_KEY = "sellerInspection";
 const INSPECTION_MODAL_KEY = "seller-inspection-workspace-modal";
@@ -53,6 +54,9 @@ const DEFAULT_RUNTIME = {
   publishing: false,
   error: "",
   notice: "",
+  // Halaman daftar mobil: diatur di frontend (applyKeywordFilter).
+  page: 1,
+  perPage: 10,
   filters: {
     keyword: "",
     status: "",
@@ -190,37 +194,61 @@ function summarySection(overview, isHydrated) {
   const total = counts[""];
   const done = counts.completed;
   const percent = total ? Math.round((done / total) * 100) : 0;
+  const legacy = overview.cars.filter((car) => inspectionState(car, overview).legacy).length;
   const { card, body } = ShowroomSectionCard({
     id: "slrinsp_hero_section",
-    icon: "clipboard",
-    title: "Progres inspeksi",
-    note: total ? `${done} dari ${total} mobil selesai diinspeksi` : "Belum ada mobil untuk diinspeksi.",
-    aside: ShowroomPill(`${percent}%`, total && done === total ? "ok" : "info"),
+    icon: "chart",
+    title: "Ringkasan",
+    note: isHydrated ? "" : "Memuat data terbaru...",
   });
   card.dataset.ds = "seller.inspection.hero";
+  const note = card.querySelector(".slrs-sec-note");
+  if (note) {
+    note.id = "slrinsp_hydrate_status_section";
+  }
 
-  const bar = node("div", "slrinsp_progress_bar", "slri-bar");
+  const bar = node("div", "slrinsp_progress_bar", "slrst-bar");
   bar.setAttribute("role", "progressbar");
   bar.setAttribute("aria-label", "Mobil selesai diinspeksi");
   bar.setAttribute("aria-valuemin", "0");
   bar.setAttribute("aria-valuemax", String(total));
   bar.setAttribute("aria-valuenow", String(done));
   const fill = document.createElement("span");
-  fill.className = "slri-bar-fill";
+  fill.className = "slrst-bar-fill";
   fill.style.width = `${percent}%`;
   bar.append(fill);
 
-  const foot = node("div", "slrinsp_summary_section", "slri-progress-foot");
-  const published = document.createElement("p");
-  published.append(textNode("strong", "", `${counts.published} laporan`), document.createTextNode(" sudah diterbitkan untuk pembeli"));
-  foot.append(published);
-  if (!isHydrated) {
-    const status = textNode("p", "", "Memuat data terbaru...");
-    status.id = "slrinsp_hydrate_status_section";
-    foot.append(status);
-  }
-
-  body.append(bar, foot);
+  body.append(SellerStatTiles({
+    id: "slrinsp_summary_section",
+    items: [
+      {
+        id: "slrinsp_summary_progress",
+        tone: "main",
+        icon: "clipboard",
+        label: "Progres inspeksi",
+        value: `${percent}%`,
+        help: total ? `${number(done)} dari ${number(total)} mobil selesai diinspeksi` : "Belum ada mobil untuk diinspeksi",
+        extra: bar,
+      },
+      {
+        id: "slrinsp_summary_not_checked",
+        tone: "orange",
+        icon: "clock",
+        label: "Belum dicek",
+        value: number(counts.not_checked),
+        help: legacy ? `${number(legacy)} wajib inspeksi ulang` : "",
+      },
+      { id: "slrinsp_summary_partial", tone: "indigo", icon: "list", label: "Sebagian", value: number(counts.partial) },
+      {
+        id: "slrinsp_summary_completed",
+        tone: "green",
+        icon: "circleCheck",
+        label: "Selesai",
+        value: number(done),
+        help: `${number(counts.published)} laporan diterbitkan untuk pembeli`,
+      },
+    ],
+  }));
   return card;
 }
 
@@ -270,7 +298,7 @@ function carQueueSection({ overview, filters, router }) {
     label: "Tampilkan semua mobil",
     variant: "netral",
     onClick: () => {
-      setRuntime({ filters: { keyword: "", status: "" } });
+      setRuntime({ filters: { keyword: "", status: "" }, page: 1 });
     },
   });
   reset.id = "slrinsp_reset_filter_button";
@@ -281,7 +309,7 @@ function carQueueSection({ overview, filters, router }) {
     text: "Coba kata kunci lain atau pilih status yang berbeda.",
     action: reset,
   }));
-  body.append(list);
+  body.append(list, node("div", "slrinsp_pager_host", "slri-pager-host"));
   applyKeywordFilter(card, filters.keyword);
   return card;
 }
@@ -303,6 +331,7 @@ function toolbarSection(filters, counts) {
     const current = runtimeState();
     appStore.patchState(`runtime.${RUNTIME_KEY}`, {
       ...current,
+      page: 1,
       filters: { ...current.filters, keyword: search.value },
     }, "seller:inspection-filter-draft");
     applyKeywordFilter(search.closest("#slrinsp_queue_section"), search.value);
@@ -322,7 +351,7 @@ function toolbarSection(filters, counts) {
     chip.append(document.createTextNode(label), textNode("span", "slri-chip-count", String(counts[value] ?? 0)));
     chip.addEventListener("click", () => {
       if (!active) {
-        setRuntime({ filters: { ...runtimeState().filters, status: value } });
+        setRuntime({ filters: { ...runtimeState().filters, status: value }, page: 1 });
       }
     });
     chips.append(chip);
@@ -333,29 +362,60 @@ function toolbarSection(filters, counts) {
 }
 
 /**
- * Saring daftar yang sudah tampil menurut kata kunci, tanpa render ulang.
- * Status sudah disaring saat daftar dibuat (carQueueSection).
+ * Saring daftar yang sudah tampil menurut kata kunci, lalu tampilkan satu
+ * halaman, tanpa render ulang. Status sudah disaring saat daftar dibuat
+ * (carQueueSection).
  */
 function applyKeywordFilter(card, keyword) {
   if (!card) {
     return;
   }
+  const runtime = runtimeState();
   const needle = String(keyword ?? "").trim().toLowerCase();
-  let visible = 0;
-  card.querySelectorAll(".slri-car").forEach((row) => {
-    const match = !needle || (row.dataset.search ?? "").includes(needle);
-    row.hidden = !match;
-    if (match) {
-      visible += 1;
-    }
+  const rows = Array.from(card.querySelectorAll(".slri-car"));
+  const matched = rows.filter((row) => !needle || (row.dataset.search ?? "").includes(needle));
+  const perPage = Math.max(1, Number(runtime.perPage) || DEFAULT_RUNTIME.perPage);
+  const totalPages = Math.max(1, Math.ceil(matched.length / perPage));
+  const page = Math.min(Math.max(1, Number(runtime.page) || 1), totalPages);
+  const shown = new Set(matched.slice((page - 1) * perPage, page * perPage));
+  rows.forEach((row) => {
+    row.hidden = !shown.has(row);
   });
   const empty = card.querySelector("#slrinsp_queue_empty_section");
   if (empty) {
-    empty.hidden = visible > 0;
+    empty.hidden = matched.length > 0;
   }
   const count = card.querySelector("#slrinsp_queue_count");
   if (count) {
-    count.textContent = `${visible} mobil`;
+    count.textContent = `${matched.length} mobil`;
+  }
+  const host = card.querySelector("#slrinsp_pager_host");
+  if (host) {
+    const pager = SellerListPager({
+      prefix: "slrinsp",
+      page,
+      perPage,
+      totalItems: matched.length,
+      itemLabel: "mobil",
+      onPageChange: (next) => changeListPage(card, { page: next }),
+      onPerPageChange: (size) => changeListPage(card, { page: 1, perPage: size }),
+    });
+    host.replaceChildren(...(pager ? [pager] : []));
+  }
+}
+
+/**
+ * Pindah halaman tanpa render ulang (sama seperti kolom cari), lalu
+ * kembalikan fokus ke tombol yang sama dan gulir ke awal daftar.
+ */
+function changeListPage(card, patch) {
+  const focusedId = document.activeElement?.id ?? "";
+  appStore.patchState(`runtime.${RUNTIME_KEY}`, { ...runtimeState(), ...patch }, "seller:inspection-filter-draft");
+  applyKeywordFilter(card, runtimeState().filters?.keyword ?? "");
+  const target = focusedId ? card.querySelector(`#${CSS.escape(focusedId)}`) : null;
+  (target && !target.disabled ? target : card.querySelector("#slrinsp_pagination_section button:not([disabled])"))?.focus({ preventScroll: true });
+  if (card.getBoundingClientRect().top < 0) {
+    card.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 }
 
@@ -1141,6 +1201,10 @@ function textNode(tagName, className, text) {
   element.className = className;
   element.textContent = text ?? "";
   return element;
+}
+
+function number(value) {
+  return Number(value || 0).toLocaleString("id-ID");
 }
 
 function ensureRuntime() {

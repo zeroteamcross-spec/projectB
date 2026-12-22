@@ -866,12 +866,15 @@ function affiliateRow(affiliate, { runtime, actions, showroomSlug }) {
   const main = document.createElement("button");
   main.type = "button";
   main.id = `slraf_detail_button_${affiliateId}`;
-  main.className = "slraf-row-main";
+  main.className = "slraf-row-main has-avatar";
   main.title = "Lihat detail marketing";
   main.addEventListener("click", () => actions.showDetail(affiliate));
+  const avatar = textNode("span", affiliate?.status === "active" ? "slraf-row-avatar is-active" : "slraf-row-avatar", initials(affiliateName(affiliate)));
+  avatar.setAttribute("aria-hidden", "true");
   const head = node("span", `slraf_affiliate_identity_${affiliateId}_section`, "slraf-row-head");
   head.append(textNode("span", "slraf-row-name", affiliateName(affiliate)), affiliateStatusPill(affiliate?.status));
   main.append(
+    avatar,
     head,
     textNode("span", "slraf-row-sub", affiliateContact(affiliate)),
     createIcon("chevronRight", { className: "slraf-row-go" }),
@@ -894,6 +897,7 @@ function affiliateRow(affiliate, { runtime, actions, showroomSlug }) {
       id: `slraf_copy_link_button_${affiliateId}`,
       label: copying ? "Menyalin..." : "Salin link",
       icon: "link",
+      variant: "netral",
       disabled: copying,
       onClick: () => actions.copyLanding(affiliate),
     }),
@@ -901,20 +905,23 @@ function affiliateRow(affiliate, { runtime, actions, showroomSlug }) {
       id: `slraf_open_landing_button_${affiliateId}`,
       label: "Buka",
       icon: "globe",
+      variant: "netral",
       onClick: () => actions.openLanding(affiliate),
     }),
     rowTool({
       id: `slraf_edit_button_${affiliateId}`,
       label: "Edit",
       icon: "edit",
+      variant: "netral",
       onClick: () => actions.editAffiliate(affiliate),
     }),
     rowTool({
       id: `slraf_toggle_status_button_${affiliateId}`,
       label: toggling ? "Memproses..." : isActive ? "Nonaktifkan" : "Aktifkan",
       icon: isActive ? "lock" : "unlock",
+      // Hijau = mengaktifkan, merah = menonaktifkan (aturan warna tombol).
+      variant: isActive ? "tidak" : "ya",
       disabled: toggling,
-      danger: isActive,
       onClick: () => actions.toggleStatus(affiliate),
     }),
   );
@@ -923,14 +930,23 @@ function affiliateRow(affiliate, { runtime, actions, showroomSlug }) {
   return row;
 }
 
-function rowTool({ id, label, icon, onClick, disabled = false, danger = false }) {
-  const button = Button({ id, label, variant: "ghost", disabled, onClick });
-  button.classList.add("slrs-btn-quiet");
-  if (danger) {
-    button.classList.add("slraf-btn-danger");
-  }
+/** Tombol baris berwarna penuh supaya mudah terlihat: biru netral, hijau ya, merah tidak. */
+function rowTool({ id, label, icon, onClick, disabled = false, variant = "netral" }) {
+  const button = Button({ id, label, variant, disabled, onClick });
+  button.classList.add("slraf-row-btn");
   button.prepend(createIcon(icon, { className: "h-4 w-4" }));
   return button;
+}
+
+function initials(name) {
+  return String(name ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
 }
 
 function quietButton({ id, label, icon, onClick, disabled = false }) {
@@ -955,16 +971,25 @@ function performanceParts(affiliate) {
     ?? affiliate?.total_settlement
     ?? 0;
 
-  const parts = [`${clicks.toLocaleString("id-ID")} klik`];
+  // Angka per marketing sebagai chip kecil; komisi diberi warna supaya
+  // langsung terbaca.
+  const chips = [statChip("link", `${clicks.toLocaleString("id-ID")} klik`)];
   if (leads > 0) {
-    parts.push(`${leads.toLocaleString("id-ID")} prospek`);
+    chips.push(statChip("users", `${leads.toLocaleString("id-ID")} prospek`));
   }
-  parts.push(`${transactions.toLocaleString("id-ID")} transaksi`);
+  chips.push(
+    statChip("transaction", `${transactions.toLocaleString("id-ID")} transaksi`),
+    statChip("commission", `Komisi ${formatCurrency(commission)}`, "is-money"),
+  );
+  return chips;
+}
 
-  return [
-    document.createTextNode(`${parts.join(" · ")} · Komisi `),
-    textNode("strong", "", formatCurrency(commission)),
-  ];
+function statChip(icon, label, className = "") {
+  const chip = textNode("span", className ? `slraf-stat-chip ${className}` : "slraf-stat-chip", "");
+  const mark = createIcon(icon);
+  mark.setAttribute("aria-hidden", "true");
+  chip.append(mark, textNode("span", "", label));
+  return chip;
 }
 
 function emptyBlock({ id, icon, title, text, action = null }) {

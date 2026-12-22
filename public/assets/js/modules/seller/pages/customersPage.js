@@ -7,6 +7,7 @@ import { sellerCustomerService } from "../services/sellerCustomerService.js";
 import { SellerCustomersList } from "../components/sellerCustomersList.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerCustomersStyle } from "../components/sellerCustomersStyle.js";
+import { SellerStatTiles } from "../components/sellerStatTiles.js";
 
 const WORKING_KEY = "sellerCustomers";
 const RUNTIME_KEY = "sellerCustomers";
@@ -32,6 +33,8 @@ export function SellerCustomersPage() {
   let toolbar = null;
   let countPill = null;
   let listNote = null;
+  let summaryHost = null;
+  let summaryHydratedAt = null;
   let searchTimer = null;
   let renderedHydratedAt = null;
   let pageRouter = null;
@@ -43,6 +46,12 @@ export function SellerCustomersPage() {
     renderedHydratedAt = contactsHydratedAt();
     const view = listView();
     updateListHeader(view);
+    if (summaryHost && summaryHydratedAt !== renderedHydratedAt) {
+      summaryHydratedAt = renderedHydratedAt;
+      const summary = summaryCard();
+      summaryHost.replaceChildren(...(summary ? [summary] : []));
+      summaryHost.hidden = !summary;
+    }
     const focus = captureFocus(listHost);
     listHost.replaceChildren(SellerCustomersList({
       ...view.props,
@@ -135,7 +144,12 @@ export function SellerCustomersPage() {
       listHost.className = "slrcust-host";
 
       body.append(toolbar, listHost);
-      frame.append(pageHeader(() => pageRouter?.navigate("/seller")), card);
+      summaryHost = document.createElement("div");
+      summaryHost.id = "slrcust_summary_host";
+      summaryHost.className = "slrcust-summary-host";
+      summaryHost.hidden = true;
+      summaryHydratedAt = null;
+      frame.append(pageHeader(() => pageRouter?.navigate("/seller")), summaryHost, card);
       root.append(frame);
       renderList();
       return root;
@@ -161,6 +175,8 @@ export function SellerCustomersPage() {
       toolbar = null;
       countPill = null;
       listNote = null;
+      summaryHost = null;
+      summaryHydratedAt = null;
       pageRouter = null;
       appStore.destroyRuntimeState(RUNTIME_KEY);
     },
@@ -198,6 +214,46 @@ function listView() {
       perPage,
     },
   };
+}
+
+/**
+ * Kartu Ringkasan di atas daftar: dihitung dari semua pelanggan yang dimuat
+ * (bukan hasil pencarian). Tidak dipasang selama memuat, saat gagal, atau
+ * bila belum ada pelanggan; daftar di bawahnya sudah menjelaskan keadaannya.
+ */
+function summaryCard() {
+  const payload = sellerState.working(WORKING_KEY, "contacts", null);
+  const contacts = !payload?.loadFailed && Array.isArray(payload?.contacts) ? payload.contacts : [];
+  if (!contactsHydratedAt() || !contacts.length) {
+    return null;
+  }
+  const chats = contacts.reduce((total, contact) => total + (Number(contact?.contact_count ?? 0) || 0), 0);
+  const viaMarketing = contacts.filter((contact) => contact?.affiliate).length;
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const recent = contacts.filter((contact) => {
+    const time = Date.parse(String(contact?.last_contacted_at ?? "").replace(" ", "T"));
+    return Number.isFinite(time) && time >= weekAgo;
+  }).length;
+
+  const { card, body } = ShowroomSectionCard({ id: "slrcust_summary_section", icon: "chart", title: "Ringkasan" });
+  card.dataset.ds = "seller.customers.summary";
+  body.append(SellerStatTiles({
+    id: "slrcust_summary_stats",
+    items: [
+      { id: "slrcust_summary_total", tone: "main", icon: "addressBook", label: "Total pelanggan", value: number(contacts.length) },
+      { id: "slrcust_summary_chats", tone: "indigo", icon: "message", label: "Total chat", value: number(chats) },
+      {
+        id: "slrcust_summary_marketing",
+        tone: "cyan",
+        icon: "affiliate",
+        label: "Lewat marketing",
+        value: number(viaMarketing),
+        help: `${number(contacts.length - viaMarketing)} langsung ke showroom`,
+      },
+      { id: "slrcust_summary_recent", tone: "green", icon: "clock", label: "Chat 7 hari terakhir", value: number(recent) },
+    ],
+  }));
+  return card;
 }
 
 function noteText(view, ready) {

@@ -473,11 +473,13 @@ function ensureStyle() {
     .slrbil-note.is-bad { background: color-mix(in srgb, var(--slrbil-bad) 8%, #ffffff); color: color-mix(in srgb, var(--slrbil-bad) 88%, #000000); }
     .slrbil-note.is-warn { background: color-mix(in srgb, var(--slrbil-warn) 9%, #ffffff); color: color-mix(in srgb, var(--slrbil-warn) 82%, #000000); }
 
-    .slrbil-facts { display: grid; gap: 0.5rem; margin: 0; }
+    /* HP: dua kotak per baris, ikon di atas teks. */
+    .slrbil-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
     .slrbil-fact {
-      display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; gap: 0.625rem;
+      display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: start; gap: 0.5rem;
       padding: 0.75rem; border: 1px solid var(--slrbil-line); border-radius: 1rem;
     }
+    .slrbil-fact:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .slrbil-fact dd { margin: 0; }
     .slrbil-fact-value { font-size: 0.875rem; font-weight: 800; overflow-wrap: anywhere; }
     .slrbil-icon {
@@ -508,6 +510,8 @@ function ensureStyle() {
       .slrbil-plan-name { font-size: 2rem; }
       .slrbil-stat-value { font-size: 1.5rem; }
       .slrbil-facts { grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 0.75rem; }
+      .slrbil-fact { grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; justify-items: stretch; gap: 0.625rem; }
+      .slrbil-fact:last-child:nth-child(odd) { grid-column: auto; }
     }
   `;
   document.head.append(style);

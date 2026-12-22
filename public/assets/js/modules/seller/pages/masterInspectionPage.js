@@ -10,6 +10,7 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerMasterInspectionStyle } from "../components/sellerMasterInspectionStyle.js";
+import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import {
   groupInspectionTemplates,
   nextInspectionItemOrder,
@@ -246,7 +247,7 @@ function render(root, context, actions) {
   const runtime = runtimeState();
   const layout = node("section", "slrminsp_page_section", "slrs slrmi");
   layout.dataset.ds = "seller.master.inspection.page";
-  layout.append(pageHeader(router));
+  layout.append(pageHeader(router, actions, showroom));
 
   if (runtime.error) {
     const error = node("p", "slrminsp_error_section", "slrmi-msg");
@@ -283,7 +284,8 @@ function render(root, context, actions) {
   restoreFocus(root, focus);
 }
 
-function pageHeader(router) {
+function pageHeader(router, actions, showroom) {
+  const wrap = node("div", "slrminsp_header", "slrmi-head");
   const header = node("header", "slrminsp_page_header", "slrs-head");
   const crumb = textNode("p", "slrs-crumb", "");
   const home = document.createElement("button");
@@ -297,7 +299,16 @@ function pageHeader(router) {
     crumb,
     textNode("h1", "slrs-title", "Master Inspeksi"),
   );
-  return header;
+  wrap.append(header);
+  // Tombol utama di samping judul, sama seperti Marketing dan Komisi
+  // Marketing. Item baru masuk ke cabang yang dipilih di kartu Checklist.
+  if (showroom?.id) {
+    const createButton = Button({ id: "slrminsp_create_button", label: "Tambah Item", onClick: actions.openCreate, designHook: "shared.button.primary" });
+    createButton.classList.add("slrmi-btn", "slrmi-main-btn");
+    createButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
+    wrap.append(createButton);
+  }
+  return wrap;
 }
 
 function summarySection(showroom, branches, templates, actions) {
@@ -307,11 +318,19 @@ function summarySection(showroom, branches, templates, actions) {
     id: "slrminsp_hero_section",
     icon: "clipboard",
     title: "Checklist showroom",
-    note: templates.length
-      ? `${templates.length} item di ${sections} bagian, ${active} aktif. Perubahan berlaku untuk inspeksi baru.`
-      : "Belum ada item di checklist cabang ini.",
+    note: templates.length ? "Perubahan berlaku untuk inspeksi baru." : "Belum ada item di checklist cabang ini.",
   });
   card.dataset.ds = "seller.master.inspection.hero";
+
+  body.append(SellerStatTiles({
+    id: "slrminsp_summary_section",
+    items: [
+      { id: "slrminsp_summary_total", tone: "main", icon: "clipboard", label: "Item checklist", value: number(templates.length), help: `${number(sections)} bagian diperiksa di setiap mobil` },
+      { id: "slrminsp_summary_active", tone: "green", icon: "circleCheck", label: "Aktif", value: number(active) },
+      { id: "slrminsp_summary_inactive", tone: "slate", icon: "eyeSlash", label: "Nonaktif", value: number(templates.length - active), help: "Tidak ikut diperiksa" },
+      { id: "slrminsp_summary_sections", tone: "indigo", icon: "list", label: "Bagian", value: number(sections) },
+    ],
+  }));
 
   const manage = node("div", "slrminsp_manage_section", "slrmi-manage");
   const branchSelect = selectControl(
@@ -320,13 +339,7 @@ function summarySection(showroom, branches, templates, actions) {
     showroom?.id,
   );
   branchSelect.addEventListener("change", () => actions.selectBranch(branchSelect.value));
-  const createButton = Button({ id: "slrminsp_create_button", label: "Tambah Item", onClick: actions.openCreate });
-  createButton.classList.add("slrmi-btn");
-  createButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
-  manage.append(
-    field("Cabang yang dikelola", branchSelect),
-    createButton,
-  );
+  manage.append(field("Cabang yang dikelola", branchSelect));
   body.append(manage);
   return card;
 }
@@ -1127,6 +1140,10 @@ function node(tagName, id, className) {
   element.id = id;
   element.className = className;
   return element;
+}
+
+function number(value) {
+  return Number(value || 0).toLocaleString("id-ID");
 }
 
 function textNode(tagName, className, text) {

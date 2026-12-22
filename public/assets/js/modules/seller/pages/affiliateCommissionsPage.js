@@ -13,6 +13,7 @@ import { sellerAffiliateCommissionService } from "../services/sellerAffiliateCom
 import { SellerCommissionValueField, formatCommissionInput } from "../components/sellerCommissionValueField.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
+import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
@@ -308,18 +309,27 @@ function summarySection({ summary, globalRule, actions }) {
     title: "Ringkasan komisi",
   });
 
+  // Petak berwarna seperti Ringkasan di Marketing: komisi umum jadi kotak
+  // utama berwarna showroom, statusnya di bawah angka.
   const globalType = summary.hasGlobalRule ? sellerAffiliateCommissionService.typeMeta(globalRule?.commission_type).label : "";
-  const stats = node("dl", "slrafc_summary_stats", "slraf-stats");
-  stats.append(
-    statItem("slrafc_summary_aturan_umum_section", "Komisi umum", summary.hasGlobalRule ? formatRuleValue(globalRule) : "Belum diatur", globalType),
-    statItem("slrafc_summary_status_umum_section", "Status komisi umum", summary.hasGlobalRule ? (summary.activeGlobalRule ? "Aktif" : "Nonaktif") : "Belum ada"),
-    statItem("slrafc_summary_khusus_aktif_section", "Aturan khusus aktif", summary.activeOverrides.toLocaleString("id-ID"), "per mobil"),
-    statItem("slrafc_summary_total_khusus_section", "Total aturan khusus", summary.totalOverrides.toLocaleString("id-ID")),
-  );
-  if (!summary.hasGlobalRule) {
-    stats.querySelector("#slrafc_summary_aturan_umum_section .slraf-stat-value")?.classList.add("is-empty");
-    stats.querySelector("#slrafc_summary_status_umum_section .slraf-stat-value")?.classList.add("is-empty");
-  }
+  const globalStatus = summary.activeGlobalRule ? "Aktif" : "Nonaktif";
+  const inactiveOverrides = Math.max(0, summary.totalOverrides - summary.activeOverrides);
+  const stats = SellerStatTiles({
+    id: "slrafc_summary_stats",
+    items: [
+      {
+        id: "slrafc_summary_aturan_umum_section",
+        tone: "main",
+        icon: "commission",
+        label: "Komisi umum",
+        value: summary.hasGlobalRule ? formatRuleValue(globalRule) : "Belum diatur",
+        help: summary.hasGlobalRule ? [globalType, globalStatus].filter(Boolean).join(" · ") : "Belum ada aturan umum",
+      },
+      { id: "slrafc_summary_khusus_aktif_section", tone: "green", icon: "circleCheck", label: "Aturan khusus aktif", value: summary.activeOverrides.toLocaleString("id-ID"), help: "per mobil" },
+      { id: "slrafc_summary_khusus_nonaktif_section", tone: "slate", icon: "eyeSlash", label: "Aturan khusus nonaktif", value: inactiveOverrides.toLocaleString("id-ID") },
+      { id: "slrafc_summary_total_khusus_section", tone: "indigo", icon: "car", label: "Total aturan khusus", value: summary.totalOverrides.toLocaleString("id-ID") },
+    ],
+  });
 
   const foot = node("div", "slrafc_priority_section", "slraf-card-foot");
   applyDesignHook(foot, "seller.commissions.priority");
@@ -330,15 +340,6 @@ function summarySection({ summary, globalRule, actions }) {
 
   body.append(stats, foot);
   return card;
-}
-
-function statItem(id, label, value, sub = "") {
-  const item = node("div", id, "slraf-stat");
-  item.append(textNode("dt", "slraf-stat-label", label), textNode("dd", "slraf-stat-value", value));
-  if (sub) {
-    item.append(textNode("dd", "slraf-stat-sub", sub));
-  }
-  return item;
 }
 
 function overridesSection({ overrides, allOverrides, query, loading, actions }) {
@@ -624,8 +625,8 @@ function overrideRow(rule, actions) {
   main.append(head, value, textNode("span", "slraf-row-sub", meta));
 
   const tools = node("div", `slrafc_rule_actions_${ruleId}_section`, "slraf-tools-row");
-  const edit = Button({ id: `slrafc_edit_button_${ruleId}`, label: "Edit", variant: "ghost", onClick: () => actions.editOverride(rule) });
-  edit.classList.add("slrs-btn-quiet");
+  const edit = Button({ id: `slrafc_edit_button_${ruleId}`, label: "Edit", variant: "netral", onClick: () => actions.editOverride(rule) });
+  edit.classList.add("slraf-row-btn");
   edit.prepend(createIcon("edit", { className: "h-4 w-4" }));
   tools.append(edit);
 

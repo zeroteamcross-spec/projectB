@@ -39,6 +39,17 @@ export function ensureBillingPageStyle() {
 
     /* Kartu pilihan paket */
     .slrbil-plans { padding-top: 0.5rem; padding-bottom: 0.25rem; }
+    /* HP: kartu paket berjajar ke samping dan digeser, kartu berikutnya
+       sedikit terlihat di tepi kanan, supaya lima paket tidak jadi halaman
+       yang sangat panjang. Mulai lebar sm kembali jadi grid biasa. */
+    @media (max-width: 639.98px) {
+      .slrbil-plans {
+        grid-auto-flow: column; grid-auto-columns: minmax(15.5rem, 84%); grid-template-columns: none;
+        overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 0.25rem;
+        margin-inline: -0.25rem; padding: 0.875rem 0.25rem 0.75rem; scrollbar-width: thin;
+      }
+      .slrbil-plans > .slrbil-pc { scroll-snap-align: start; }
+    }
     .slrbil-pc {
       position: relative; display: flex; flex-direction: column; gap: 1rem; min-width: 0;
       padding: 1.25rem; border: 1px solid var(--slrs-line); border-radius: 1.25rem;
