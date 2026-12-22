@@ -46,6 +46,7 @@ class GoogleAuthController extends Controller
         $response = JsonResponse::success([
             'auth_url' => $result['auth_url'],
             'state_expires_at' => $result['state_expires_at'],
+            'role' => $result['role'] ?? null,
         ], 'URL Google Login berhasil dibuat.');
 
         if (($result['set_state_cookie'] ?? true) === true) {
@@ -109,6 +110,14 @@ class GoogleAuthController extends Controller
                 return $response->withHeader(
                     'Set-Cookie',
                     $this->service->completionCookieHeader($result['completion_cookie'])
+                );
+            }
+
+            // Mitra Carlynk baru: lanjut ke formulir data diri (/mitra/daftar).
+            if (is_string($result['partner_signup_cookie'] ?? null) && $result['partner_signup_cookie'] !== '') {
+                return $response->withHeader(
+                    'Set-Cookie',
+                    $this->service->partnerSignupCookieHeader($result['partner_signup_cookie'])
                 );
             }
 
@@ -232,6 +241,36 @@ class GoogleAuthController extends Controller
             'Set-Cookie',
             $this->service->expiredCompletionCookieHeader($cookieDomain)
         );
+    }
+
+    /** Formulir data diri Mitra Carlynk: email dan nama dari akun Google-nya. */
+    public function partnerSignup(Request $request): JsonResponse
+    {
+        return JsonResponse::success([
+            'signup' => $this->service->partnerSignupContext($this->partnerSignupCookie($request)),
+        ], 'Status pendaftaran Mitra berhasil diambil.');
+    }
+
+    /** Mengirim formulir data diri Mitra Carlynk: akun dibuat dan langsung masuk. */
+    public function completePartnerSignup(Request $request): JsonResponse
+    {
+        $result = $this->service->completePartnerSignup($this->partnerSignupCookie($request), $request->input());
+
+        return JsonResponse::success([
+            'user' => $result['user'],
+            'redirect_path' => $result['redirect_path'],
+            'remember_expires_at' => $result['remember_token']['expires_at'] ?? null,
+        ], 'Pendaftaran Mitra Carlynk berhasil.')->withHeader(
+            'Set-Cookie',
+            $this->service->rememberCookieHeader($result['remember_token'])
+        );
+    }
+
+    private function partnerSignupCookie(Request $request): ?string
+    {
+        $cookie = $request->cookie((string) config('google.auth.partner_signup_cookie.name', 'partner_signup'));
+
+        return is_string($cookie) ? $cookie : null;
     }
 
     private function redirectToFrontend(string $path): Response

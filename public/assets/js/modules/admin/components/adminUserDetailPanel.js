@@ -108,6 +108,16 @@ function showroomFacts(user) {
     const lockedByPlan = showroom.custom_domain_allowed === false ? ", paket tidak termasuk Domain Custom" : "";
     rows.push(["Domain Custom", `${showroom.custom_domain} (${CUSTOM_DOMAIN_STATUS_LABEL[showroom.custom_domain_status] ?? showroom.custom_domain_status}${lockedByPlan})`, true]);
   }
+  // Mitra Carlynk yang membawa showroom ini lewat linknya (hanya untuk admin).
+  const partner = showroom.partner;
+  if (partner) {
+    rows.push([
+      "Dibawa oleh Mitra",
+      `${partner.full_name} (${partner.referral_code})${partner.status === "inactive" ? ", Mitra nonaktif" : ""}`,
+      true,
+      `adusr_detail_partner_${user.id}`,
+    ]);
+  }
   return factsBlock("Showroom", rows);
 }
 
@@ -117,9 +127,10 @@ function factsBlock(title, rows) {
   block.append(text("p", "adud-block-title", title));
   const list = document.createElement("dl");
   list.className = "adud-facts";
-  rows.forEach(([label, value, wide]) => {
+  rows.forEach(([label, value, wide, id]) => {
     const row = document.createElement("div");
     row.className = wide ? "adud-fact is-wide" : "adud-fact";
+    if (id) row.id = id;
     row.append(text("dt", "", label), text("dd", "", value));
     list.append(row);
   });

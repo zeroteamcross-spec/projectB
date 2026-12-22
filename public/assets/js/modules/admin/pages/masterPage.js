@@ -22,6 +22,7 @@ import { AdminMasterPricingForm } from "../components/adminMasterPricingForm.js"
 import { AdminMasterAddonForm, AdminMasterAddonSection } from "../components/adminMasterAddonSection.js";
 import { addonLabel, addonTypeLabel } from "../../../utils/planAddons.js";
 import { adminMasterService } from "../services/adminMasterService.js";
+import { adminPartnerCommissionService } from "../services/adminPartnerCommissionService.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
@@ -407,7 +408,7 @@ function createAdminMasterPage(pageType = "brand") {
         rerender();
       }
     },
-    async savePricing(nextPlan, plans, { message = "Master harga berhasil disimpan." } = {}) {
+    async savePricing(nextPlan, plans, { message = "Master harga berhasil disimpan.", commissionRows = null } = {}) {
       state.saving = true;
       state.error = "";
       rerender();
@@ -415,6 +416,19 @@ function createAdminMasterPage(pageType = "brand") {
         const nextPlans = upsertPlan(plans, nextPlan);
         const master = await adminMasterService.savePricingMaster(nextPlans);
         patchPricingMaster(master);
+        // Komisi Mitra disimpan sesudah paketnya ada di Master Harga (server
+        // memeriksa paket dan durasinya). Gagal: paket sudah tersimpan,
+        // formulir tetap terbuka supaya komisinya bisa disimpan lagi.
+        if (Array.isArray(commissionRows) && commissionRows.length) {
+          try {
+            const rules = await adminPartnerCommissionService.savePlanRules(nextPlan.id, commissionRows);
+            patchPartnerCommissionRules(nextPlan.id, rules);
+          } catch (error) {
+            state.error = `Paket tersimpan, tetapi Komisi Mitra belum tersimpan: ${apiErrorMessage(error, "coba simpan lagi.")}`;
+            showToast(state.error, { type: "error" });
+            return;
+          }
+        }
         closeModal({ notify: false });
         showToast(message, { type: "success" });
       } catch (error) {
@@ -1304,8 +1318,9 @@ function openPricingModal({ mode, plan, plans, actions, state }) {
     mode,
     plans,
     usage: plan ? pricingUsageFor(plan.name) : null,
+    commission: partnerCommissionFor(plan?.id),
     saving: state.saving,
-    onSubmit: (nextPlan) => actions.savePricing(nextPlan, plans),
+    onSubmit: (nextPlan, commissionRows) => actions.savePricing(nextPlan, plans, { commissionRows }),
     onDelete: (targetPlan) => actions.deletePricing(targetPlan, plans),
     onCancel: () => closeModal(),
   }), "admin.master.pricing.form");
@@ -1540,6 +1555,29 @@ function patchPricingMaster(master) {
     data: master,
     hydratedAt: Date.now(),
   }, "admin-master:pricing-snapshot-synced");
+}
+
+/**
+ * Komisi Mitra satu paket dari preload halaman ({ rules, load_failed }).
+ * Paket baru belum punya komisi. Belum atau gagal dimuat: formulir tidak
+ * mengubah komisi.
+ */
+function partnerCommissionFor(planId) {
+  const data = appStore.get("working.adminMaster.partnerCommissionRules.data", null);
+  if (!data || data.load_failed) {
+    return { rules: [], loadFailed: true };
+  }
+  const rules = Array.isArray(data.rules) ? data.rules : [];
+  return { rules: planId ? rules.filter((rule) => rule.plan_id === planId) : [], loadFailed: false };
+}
+
+function patchPartnerCommissionRules(planId, planRules) {
+  const data = appStore.get("working.adminMaster.partnerCommissionRules.data", null);
+  const others = (Array.isArray(data?.rules) ? data.rules : []).filter((rule) => rule.plan_id !== planId);
+  appStore.patchState("working.adminMaster.partnerCommissionRules", {
+    data: { rules: [...others, ...planRules] },
+    hydratedAt: Date.now(),
+  }, "admin-master:partner-commission-saved");
 }
 
 function patchPricingUsage(usage) {

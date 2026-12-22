@@ -11,6 +11,7 @@ const ICON_MAP = {
   inspection: "clipboard",
   listing: "car",
   system: "bell",
+  showroom: "showroom",
   transaction_paid: "creditCard",
   transaction_new: "shoppingBag",
   transaction_processing: "shoppingBag",

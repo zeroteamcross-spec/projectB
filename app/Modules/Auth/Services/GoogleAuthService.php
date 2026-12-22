@@ -13,16 +13,23 @@ use App\Modules\Auth\Repositories\GoogleAuthRepository;
 use App\Modules\Showrooms\Services\SystemRouteSlugRegistry;
 use App\Modules\Auth\Repositories\GoogleOAuthSessionRepository;
 use App\Modules\Auth\Support\BuyerOriginShowroom;
+use App\Modules\Partners\Services\PartnerService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use DateInterval;
 use DateTimeImmutable;
 use PDO;
+use PDOException;
 use RuntimeException;
 use Throwable;
 
 class GoogleAuthService
 {
     private const PROVIDER = 'google';
+
+    /** Halaman formulir data diri Mitra Carlynk sesudah Google. */
+    public const PARTNER_SIGNUP_PATH = '/mitra/daftar';
+
+    private const PARTNER_SIGNUP_TOKEN = 'partner_signup';
 
     private PDO $pdo;
 
@@ -36,13 +43,16 @@ class GoogleAuthService
 
     private ?EmailVerificationService $emailVerification;
 
+    private ?PartnerService $partners;
+
     public function __construct(
         PDO $pdo,
         GoogleAuthRepository $repository,
         AuthTokenRepository $tokens,
         GoogleOAuthSessionRepository $oauthSessions,
         ShowroomRepository $showrooms,
-        ?EmailVerificationService $emailVerification = null
+        ?EmailVerificationService $emailVerification = null,
+        ?PartnerService $partners = null
     )
     {
         $this->pdo = $pdo;
@@ -51,6 +61,7 @@ class GoogleAuthService
         $this->oauthSessions = $oauthSessions;
         $this->showrooms = $showrooms;
         $this->emailVerification = $emailVerification;
+        $this->partners = $partners;
     }
 
     public function status(?string $completionToken = null): array
@@ -72,6 +83,10 @@ class GoogleAuthService
                 // Sama seperti showroom: hanya akun marketing yang sudah dibuat
                 // showroom-nya. Email lain dijawab "Akun tidak aktif".
                 'affiliate' => ['enabled' => true, 'auto_register' => false],
+                // Mitra Carlynk mendaftar sendiri lewat Google di host Mitra,
+                // tanpa persetujuan admin. Akunnya baru dibuat setelah formulir
+                // data diri dikirim (completePartnerSignup()).
+                'partner' => ['enabled' => true, 'auto_register' => true],
             ],
             'completion' => $this->completionContext($completionToken),
         ];
@@ -85,11 +100,14 @@ class GoogleAuthService
             throw new ForbiddenException('Google Login tidak tersedia untuk domain ini.');
         }
 
+        // The role always comes from the host. It is returned so a page can
+        // refuse to start a login for another role, e.g. the Mitra page
+        // opened on carlynk.id would otherwise sign the visitor in as a buyer.
         if (($context['custom_domain'] ?? false) === true) {
-            return $this->brokerRedirect($context, $next);
+            return ['role' => (string) $context['role']] + $this->brokerRedirect($context, $next);
         }
 
-        return $this->redirect(
+        return ['role' => (string) $context['role']] + $this->redirect(
             (string) $context['role'],
             $this->redirectUriForHost((string) $context['host']),
             (string) $context['host'],
@@ -244,6 +262,11 @@ class GoogleAuthService
         $resolved = $this->resolveUser($role, $profile, ! empty($session['showroom_id']));
         $user = $resolved['user'];
 
+        // Domain kustom hanya untuk pembeli; pendaftaran Mitra tidak lewat sini.
+        if ($user === null) {
+            throw new ForbiddenException('Pendaftaran Mitra Carlynk hanya lewat halaman Mitra.');
+        }
+
         if ($role === 'buyer' && ! empty($session['showroom_id'])) {
             $this->repository->setHomeShowroomId((int) $user['id'], (int) $session['showroom_id']);
         }
@@ -362,6 +385,11 @@ class GoogleAuthService
             return '/login/affiliate?' . http_build_query(['google' => 'error'] + $query);
         }
 
+        // Login Mitra Carlynk juga menampilkan kegagalannya di halamannya sendiri.
+        if ($role === PartnerService::ROLE) {
+            return '/login/mitra?' . http_build_query(['google' => 'error'] + $query);
+        }
+
         return '/google-login/complete?' . http_build_query(['status' => 'error'] + $query);
     }
 
@@ -389,6 +417,17 @@ class GoogleAuthService
         $profile = $this->fetchProfile($code, (string) ($statePayload['redirect_uri'] ?? $this->redirectUri()));
         $resolved = $this->resolveUser($role, $profile, isset($statePayload['showroom_id']));
         $user = $resolved['user'];
+
+        // Mitra Carlynk baru: belum ada akun. Data Google dibawa cookie
+        // pendaftaran (bertanda tangan) ke formulir data diri.
+        if ($user === null) {
+            return [
+                'redirect_path' => self::PARTNER_SIGNUP_PATH,
+                'completion_cookie' => null,
+                'partner_signup_cookie' => $this->partnerSignupToken($resolved['profile']),
+                'remember_token' => null,
+            ];
+        }
 
         if ($this->profileCompletionRequired($user)) {
             return [
@@ -526,6 +565,132 @@ class GoogleAuthService
         }
     }
 
+    /**
+     * Data Google dari cookie pendaftaran Mitra, untuk formulir data diri;
+     * null bila cookie tidak ada, rusak, kedaluwarsa, atau akun Google-nya
+     * sudah terdaftar (formulir tidak perlu tampil lagi).
+     *
+     * @return array{email: string, name: string}|null
+     */
+    public function partnerSignupContext(?string $token): ?array
+    {
+        try {
+            $profile = $this->partnerSignupProfile($token);
+        } catch (Throwable $exception) {
+            return null;
+        }
+
+        if ($this->repository->findIdentity(self::PROVIDER, $profile['provider_user_id'])) {
+            return null;
+        }
+
+        return [
+            'email' => $profile['provider_email'],
+            'name' => $profile['provider_name'],
+        ];
+    }
+
+    /**
+     * Formulir data diri Mitra Carlynk sesudah Google: membuat akun Mitra
+     * (users.role = 'partner', langsung aktif tanpa persetujuan admin), menyambungkan
+     * akun Google-nya, dan menyimpan data diri serta rekeningnya, dalam satu
+     * transaksi. Mitra langsung masuk.
+     *
+     * Akun Google atau email yang selama formulir diisi ternyata sudah punya
+     * akun diperlakukan seperti login Google biasa (resolveUser()): akun
+     * Mitra langsung masuk, akun peran lain ditolak.
+     */
+    public function completePartnerSignup(?string $token, array $data): array
+    {
+        $this->ensureEnabled();
+
+        if ($this->partners === null) {
+            throw new RuntimeException('Layanan Mitra Carlynk belum tersedia.');
+        }
+
+        try {
+            $profile = $this->partnerSignupProfile($token);
+        } catch (UnauthorizedException $exception) {
+            throw new UnauthorizedException('Sesi pendaftaran Mitra sudah berakhir. Masuk dengan Google lagi untuk melanjutkan.');
+        }
+
+        return $this->signUpPartner($profile, $data);
+    }
+
+    /**
+     * @param array $profile data Google yang sudah diperiksa (partnerSignupProfile())
+     * @param array $data    isian formulir data diri
+     */
+    private function signUpPartner(array $profile, array $data): array
+    {
+        $resolved = $this->resolveUser(PartnerService::ROLE, $profile);
+
+        if ($resolved['user'] !== null) {
+            return $this->partnerSignedIn($resolved['user']);
+        }
+
+        $validated = $this->partners->validateSignup($data);
+        $now = date('Y-m-d H:i:s');
+
+        try {
+            $this->pdo->beginTransaction();
+            $userId = $this->repository->createUser([
+                'role' => PartnerService::ROLE,
+                'name' => $validated['full_name'],
+                'phone_number' => $validated['phone_number'],
+                'email' => $profile['provider_email'],
+                'password_hash' => password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT),
+                'address' => null,
+                'account_status' => 'active',
+                'is_approved' => 1,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->repository->upsertIdentity($userId, $profile);
+            $this->partners->create($userId, $validated, $now);
+            $this->pdo->commit();
+        } catch (PDOException $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            // Email yang sama baru saja dipakai akun lain (mis. akun yang
+            // sudah dihapus tetap memegang emailnya).
+            if ($this->emailTaken($profile['provider_email'])) {
+                throw $this->partnerEmailTaken();
+            }
+
+            throw $exception;
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $exception;
+        }
+
+        $user = $this->repository->findUserById($userId);
+
+        if (! $user) {
+            throw new RuntimeException('Akun Mitra gagal dibuat.');
+        }
+
+        return $this->partnerSignedIn($user);
+    }
+
+    public function partnerSignupCookieHeader(string $token): string
+    {
+        // Host-only: hanya host Mitra yang membaca cookie ini.
+        return $this->cookieHeader(
+            (string) config('google.auth.partner_signup_cookie.name', 'partner_signup'),
+            $token,
+            time() + ((int) config('google.auth.partner_signup_cookie.ttl_minutes', 60) * 60),
+            (bool) config('google.auth.partner_signup_cookie.secure', false),
+            (string) config('google.auth.partner_signup_cookie.same_site', 'Lax'),
+            ''
+        );
+    }
+
     public function stateCookieHeader(string $state): string
     {
         return $this->cookieHeader(
@@ -655,6 +820,13 @@ class GoogleAuthService
 
         if ($role === 'admin') {
             throw new ForbiddenException('Akun admin belum terdaftar. Hubungi administrator.');
+        }
+
+        // Mitra Carlynk baru: akunnya belum dibuat di sini. Data Google dibawa
+        // ke formulir data diri lewat cookie pendaftaran, dan akun baru lahir
+        // saat formulir itu dikirim (completePartnerSignup()).
+        if ($role === PartnerService::ROLE) {
+            return ['user' => null, 'is_new' => true, 'profile' => $profile];
         }
 
         // Akun marketing hanya dibuat oleh showroom (Seller > Marketing),
@@ -905,6 +1077,12 @@ class GoogleAuthService
             return;
         }
 
+        // Satu email hanya untuk satu akun Carlynk. Pemilik showroom, marketing,
+        // atau pembeli yang ingin menjadi Mitra memakai email Google lain.
+        if ($expectedRole === PartnerService::ROLE) {
+            throw $this->partnerEmailTaken();
+        }
+
         // Marketing dan staf berbagi halaman login showroom untuk password.
         // Google marketing ada di halaman Login Marketing sendiri; staf
         // showroom tetap hanya memakai email dan password.
@@ -955,6 +1133,77 @@ class GoogleAuthService
         );
     }
 
+    /**
+     * Email Google yang sudah dipakai akun lain di Carlynk (peran apa pun).
+     * Halaman Login Mitra menampilkannya sebagai pesan di atas tombol Google.
+     */
+    private function partnerEmailTaken(): ForbiddenException
+    {
+        return new ForbiddenException(
+            'Email ini sudah dipakai akun lain di Carlynk. Gunakan email Google lain untuk menjadi Mitra.',
+            [],
+            ['google_reason' => 'partner_email_taken']
+        );
+    }
+
+    /**
+     * Data Google dari cookie pendaftaran Mitra (bertanda tangan, 60 menit).
+     *
+     * @return array{provider: string, provider_user_id: string, provider_email: string, provider_name: string, avatar_url: ?string}
+     */
+    private function partnerSignupProfile(?string $token): array
+    {
+        $payload = $this->validateSignedToken($token, self::PARTNER_SIGNUP_TOKEN);
+        $profile = [
+            'provider' => self::PROVIDER,
+            'provider_user_id' => trim((string) ($payload['provider_user_id'] ?? '')),
+            'provider_email' => strtolower(trim((string) ($payload['provider_email'] ?? ''))),
+            'provider_name' => trim((string) ($payload['provider_name'] ?? '')),
+            'avatar_url' => is_string($payload['avatar_url'] ?? null) && $payload['avatar_url'] !== '' ? $payload['avatar_url'] : null,
+        ];
+
+        if ($profile['provider_user_id'] === '' || $profile['provider_email'] === '') {
+            throw new UnauthorizedException('Token Google tidak valid.');
+        }
+
+        return $profile;
+    }
+
+    private function partnerSignupToken(array $profile): string
+    {
+        return $this->signedToken([
+            'type' => self::PARTNER_SIGNUP_TOKEN,
+            'provider_user_id' => (string) ($profile['provider_user_id'] ?? ''),
+            'provider_email' => (string) ($profile['provider_email'] ?? ''),
+            'provider_name' => (string) ($profile['provider_name'] ?? ''),
+            'avatar_url' => $profile['avatar_url'] ?? null,
+            'iat' => time(),
+            'exp' => time() + ((int) config('google.auth.partner_signup_cookie.ttl_minutes', 60) * 60),
+        ]);
+    }
+
+    private function partnerSignedIn(array $user): array
+    {
+        if (! $this->canAuthenticate($user)) {
+            throw new ForbiddenException('Akun Mitra ini sedang tidak aktif.');
+        }
+
+        return [
+            'user' => $this->serializeUser($user),
+            'remember_token' => $this->issueRememberToken((int) $user['id']),
+            'redirect_path' => $this->homeForRole(PartnerService::ROLE),
+        ];
+    }
+
+    /** Email dipegang akun mana pun, juga akun yang sudah dihapus. */
+    private function emailTaken(string $email): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT 1 FROM users WHERE email = :email LIMIT 1');
+        $stmt->execute(['email' => strtolower(trim($email))]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     private function normalizeRole(string $role): string
     {
         $map = [
@@ -963,6 +1212,8 @@ class GoogleAuthService
             'seller' => 'seller',
             'affiliate' => 'affiliate_admin',
             'affiliate_admin' => 'affiliate_admin',
+            'partner' => PartnerService::ROLE,
+            'mitra' => PartnerService::ROLE,
         ];
 
         $normalized = $map[strtolower(trim($role))] ?? null;
@@ -1222,6 +1473,7 @@ class GoogleAuthService
             'admin' => '/admin',
             'seller' => '/seller',
             'affiliate_admin' => '/affiliate',
+            PartnerService::ROLE => '/mitra',
         ];
 
         return $homes[$role] ?? '/';
@@ -1229,6 +1481,10 @@ class GoogleAuthService
 
     private function slugForRole(string $role): string
     {
+        if ($role === PartnerService::ROLE) {
+            return 'mitra';
+        }
+
         return $role === 'affiliate_admin' ? 'affiliate' : $role;
     }
 
@@ -1239,6 +1495,7 @@ class GoogleAuthService
             'admin' => 'Admin',
             'seller' => 'Seller',
             'affiliate_admin' => 'Marketing',
+            PartnerService::ROLE => 'Mitra Carlynk',
         ];
 
         return $labels[$role] ?? $role;

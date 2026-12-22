@@ -189,6 +189,7 @@ const ROLE_OWN_PATH_PREFIXES = {
   seller: ["/seller"],
   buyer: ["/buyer"],
   affiliate: ["/affiliate"],
+  mitra: ["/mitra"],
 };
 
 function isOwnPath(role, path) {
@@ -198,6 +199,11 @@ function isOwnPath(role, path) {
 }
 
 function isOwnLoginPath(role, path) {
+  // Mitra Carlynk hanya punya /login/mitra (Google), tanpa /google-login/mitra.
+  if (role === "mitra") {
+    return path === "/login/mitra";
+  }
+
   return path === `/login/${role}`
     || path === `/google-login/${role}`
     // Hasil login Google showroom (gagal, belum terdaftar, dst.) tampil di
@@ -218,7 +224,7 @@ function enforceOwnLoginRoute({ locationRef, path, host, role }) {
       return false;
     }
 
-    pindah(locationRef, host, `/google-login/${role}`);
+    pindah(locationRef, host, role === "mitra" ? "/login/mitra" : `/google-login/${role}`);
     return true;
   }
 
@@ -254,6 +260,11 @@ function defaultPathForHost(peta, host) {
     return "/buyer";
   }
 
+  // Halaman depan mitra.carlynk.id: penjelasan singkat dan tombol Google.
+  if (peta.mitra && host === peta.mitra) {
+    return "/login/mitra";
+  }
+
   return null;
 }
 
@@ -272,6 +283,10 @@ function roleForHashPath(path) {
 
   if (path === "/buyer" || path.startsWith("/buyer/")) {
     return "buyer";
+  }
+
+  if (path === "/mitra" || path.startsWith("/mitra/") || path === "/login/mitra") {
+    return "mitra";
   }
 
   if (path.startsWith("/google-login/") || path.startsWith("/login/")) {
@@ -307,6 +322,10 @@ function loginRoleForPath(path) {
 
   if (slug === "buyer") {
     return "buyer";
+  }
+
+  if (slug === "mitra") {
+    return "mitra";
   }
 
   return null;

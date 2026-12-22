@@ -346,7 +346,7 @@ class ManualTransferPaymentTest extends TestCase
     private function proofFileIsNotServedByItsDirectAddress(): void
     {
         $entry = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
-        $guard = strpos($entry, "preg_match('#^(transactions|settlements|showrooms/[^/]+/subscription)/#'");
+        $guard = strpos($entry, "preg_match('#^(transactions|settlements|showrooms/[^/]+/subscription|partner-payouts)/#'");
         $this->assertTrue($guard !== false && $guard < strpos($entry, 'readfile($file)'), 'Transfer proofs must not be public files.');
 
         $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'storage-read-' . bin2hex(random_bytes(6));

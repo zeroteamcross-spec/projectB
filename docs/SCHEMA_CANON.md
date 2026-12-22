@@ -73,6 +73,8 @@ lazim di pasar.
 | `transaction_status = 'returned'` | Diretur |
 | `showrooms.city_name` | Kota |
 | `customer_contacts` | Data Pelanggan |
+| `users.role = 'affiliate_admin'`, `affiliates` | Marketing (tenaga penjual milik showroom) |
+| `users.role = 'partner'`, `partners` | Mitra Carlynk (orang luar yang menjual langganan Carlynk) |
 
 Aturan: saat menambah kolom baru untuk konsep yang sudah punya padanan di
 atas, ikuti penamaan database yang sudah ada, lalu perbarui tabel ini.
@@ -118,6 +120,11 @@ Daftar tabel inti untuk `projectB`:
 33. `registration_email_codes`
 34. `showroom_addons`
 35. `showroom_addon_payments`
+36. `partners`
+37. `partner_click_logs`
+38. `partner_commission_rules`
+39. `partner_commission_ledgers`
+40. `partner_payouts`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -135,7 +142,7 @@ Menyimpan data akun utama untuk semua role.
 
 Field:
 - `id` bigint unsigned, PK, auto increment
-- `role` enum(`seller`, `buyer`, `affiliate_admin`, `admin`, `super_admin`, `seller_staff`) not null
+- `role` enum(`seller`, `buyer`, `affiliate_admin`, `admin`, `super_admin`, `seller_staff`, `partner`) not null
 - `name` varchar(200) not null
 - `phone_number` varchar(25) null
 - `email` varchar(100) null unique
@@ -202,6 +209,8 @@ Field:
 - `bank_type` varchar(100) null
 - `bank_account_name` varchar(225) null
 - `header_color` varchar(7) null -- warna header showroom format `#rrggbb`; null = warna bawaan
+- `partner_id` bigint unsigned null, FK -> `partners.id` (on delete set null) -- Mitra Carlynk yang membawa showroom ini, dikunci saat pemilik menekan "Daftarkan showroom" (sejak 2026-12-22, patch `scripts/sql/20261222_partner_referrals.sql`)
+- `partner_referral_code_snapshot` varchar(30) null -- kode Mitra saat pendaftaran, disimpan apa adanya
 - `created_at` datetime not null
 - `updated_at` datetime null
 - `deleted_at` datetime null
@@ -218,6 +227,7 @@ Catatan:
 - halaman publik showroom menggunakan slug ini dan menampilkan hanya listing milik seller/showroom tersebut
 - `city_name` dipilih dari master `locations.cities` dan disimpan sebagai nama kota, bukan id, mengikuti pola `cars.location_name` yang memakai master yang sama
 - `city_name` disimpan denormalized supaya nama kota historis tidak ikut berubah saat master kota disunting
+- `partner_id` hanya diisi dari kolom tersembunyi `partner_code` di formulir Daftar Showroom (kode link Mitra `carlynk.id/?sub={kode}` yang tersimpan di browser pendaftar), dan hanya bila kodenya milik Mitra `active`. Kode kosong, salah bentuk, tidak dikenal, atau milik Mitra nonaktif diabaikan tanpa pesan dan pendaftaran tetap jalan. Nilai `partner_id` dari isian `showroom` yang dikirim browser selalu dibuang. Showroom yang dibuat admin dan showroom lama tetap `NULL`
 
 ---
 
@@ -903,7 +913,7 @@ Menyimpan inbox notifikasi per user untuk preload snapshot, popover global, dan 
 Field:
 - `id` bigint unsigned, PK, auto increment
 - `user_id` bigint unsigned, FK -> `users.id`
-- `role` enum(`seller`, `buyer`, `affiliate_admin`, `admin`, `super_admin`, `seller_staff`) not null
+- `role` enum(`seller`, `buyer`, `affiliate_admin`, `admin`, `super_admin`, `seller_staff`, `partner`) not null
 - `showroom_id` bigint unsigned, FK -> `showrooms.id`, null, on delete set null (sejak 2026-12-18): showroom yang dibahas notifikasi buyer, yaitu showroom transaksinya. Buyer hanya melihat dan menandai dibaca notifikasi showroom sesinya. `NULL` untuk role lain (tidak dibatasi showroom)
 - `type` varchar(80) not null
 - `title` varchar(160) not null
@@ -1355,6 +1365,178 @@ Catatan:
 
 ---
 
+## 4.34 `partners`
+
+Tujuan:
+Data diri dan rekening Mitra Carlynk: orang luar yang menjual langganan Carlynk ke pemilik showroom dan mendapat komisi dari pembayaran pertama showroom bawaannya (`docs/RANCANGAN_MITRA_CARLYNK.md`). Bukan Marketing showroom (`affiliates`).
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `user_id` bigint unsigned not null, unique, FK ke `users.id` (cascade) — akun ber-`role = 'partner'`
+- `referral_code` varchar(30) not null, unique — kode di link `carlynk.id/?sub={kode}`; dipilih Mitra, 3-30 karakter huruf kecil/angka/tanda hubung, diawali dan diakhiri huruf atau angka, tidak berubah. Unik juga terhadap Mitra yang sudah dihapus
+- `full_name` varchar(200) not null
+- `phone_number` varchar(25) not null — nomor WhatsApp, angka saja, awalan 0 disimpan sebagai 62
+- `city_name` varchar(100) not null — dari Master Lokasi
+- `bank_type` varchar(100) not null — slug bank aktif dari Master Bank (`payments.banks`), sama seperti `showrooms.bank_type`
+- `bank_account_number` varchar(50) not null — angka saja, 5-20 angka
+- `bank_account_name` varchar(225) not null
+- `status` enum(`active`, `inactive`) not null default `active` — `inactive` = dinonaktifkan admin: link tidak lagi mencatat showroom baru, komisi yang sudah tercatat tetap dibayar, Mitra tetap bisa masuk
+- `total_clicks` int unsigned not null default 0
+- `created_at` datetime not null
+- `updated_at` datetime null
+- `deleted_at` datetime null
+
+Index:
+- unique on `user_id`
+- unique on `referral_code`
+- index on `status`
+- index on `deleted_at`
+
+Catatan:
+- akun Mitra dibuat sendiri tanpa persetujuan admin: login Google di host Mitra (`ROLE_HOST_MITRA`, mis. mitra.carlynk.id), lalu formulir data diri. Email Google baru belum dibuatkan akun; data Google-nya dibawa cookie bertanda tangan `partner_signup` (host-only, 60 menit) ke formulir, dan `users` + `user_oauth_identities` + `partners` dibuat dalam satu transaksi saat formulir dikirim (`users.account_status = 'active'`, `is_approved = 1`). Jadi setiap user ber-role `partner` punya tepat satu baris `partners`.
+- satu email hanya untuk satu akun: email Google yang sudah dipakai peran lain ditolak (`google_reason = partner_email_taken`). Pemilik showroom atau marketing yang ingin menjadi Mitra memakai email lain.
+- endpoint: `GET /api/auth/google/partner-signup` (email dan nama dari cookie pendaftaran, atau `null`), `POST /api/auth/google/partner-signup` (full_name, phone_number, city_name, bank_type, bank_account_number, bank_account_name, referral_code; membuat akun lalu memasang cookie sesi), `GET /api/partner/me` (data Mitra yang login), `PATCH /api/partner/me` (halaman Profil: full_name, phone_number, city_name, bank_type, bank_account_number, bank_account_name; `referral_code` tidak bisa diubah; bank tersimpan yang sudah nonaktif di Master Bank tetap diterima), `GET /api/partner/me/summary` (klik, showroom mendaftar, showroom sudah bayar, jumlah komisi, perkiraan pencairan Senin berikutnya), `GET /api/partner/me/showrooms` (showroom bawaan: nama, kota, tanggal daftar, status bayar, komisi; tanpa kontak pemilik), `GET /api/partner/me/commissions` (jumlah komisi, perkiraan pencairan, dan baris `partner_commission_ledgers`). Daftar showroom dan komisi paling banyak 500 baris terbaru.
+- notifikasi Mitra (`notifications.role = 'partner'`): `partner_showroom_registered` saat showroom baru mendaftar lewat link Mitra (`source_type = 'partner_showroom'`, `source_id` = id showroom, ikon `showroom`), `partner_commission_accrued` (lihat 4.37), dan `partner_payout_transferred` (lihat 4.38).
+- patch: `scripts/sql/20261222_partner_accounts.sql` (juga menambah `partner` ke `users.role` dan `notifications.role`).
+
+---
+
+## 4.35 `partner_click_logs`
+
+Tujuan:
+Mencatat setiap pembukaan link Mitra Carlynk (`carlynk.id/?sub={kode}`). Pola yang sama dengan `affiliate_click_logs` milik Marketing.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `partner_id` bigint unsigned not null, FK -> `partners.id` (cascade)
+- `clicked_at` datetime not null
+- `ip_address` varchar(50) null -- REMOTE_ADDR pengirim
+- `user_agent` varchar(255) null -- dipotong 255 karakter
+- `landing_url` text null -- alamat halaman yang dibuka, maksimal 2000 karakter
+- `created_at` datetime not null
+
+Index:
+- index on `partner_id`
+- index on `clicked_at`
+
+Catatan:
+- endpoint publik `POST /api/partner/clicks` (`referral_code`, `landing_url`), dibatasi 30 per 10 menit per alamat IP. Setiap baris baru juga menambah `partners.total_clicks` dalam transaksi yang sama.
+- hanya kode milik Mitra `active` yang dicatat; kode lain dijawab 404 dan browser tidak menyimpannya, jadi link Mitra yang dibuka sebelumnya tetap berlaku.
+- browser menyimpan kode terakhir di `localStorage` (`carlynk:partner-referral`) tanpa batas waktu, dan tidak mengirim ulang kode yang sama dalam 5 menit (`sessionStorage`).
+- patch: `scripts/sql/20261222_partner_referrals.sql`.
+
+---
+
+## 4.36 `partner_commission_rules`
+
+Tujuan:
+Besar komisi Mitra Carlynk untuk setiap pilihan harga sebuah paket Master Harga. Diisi admin di halaman Master Harga, bagian "Komisi Mitra Carlynk" pada formulir paket.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `plan_id` varchar(100) not null -- `pricing.plans[].id` (mis. `plan_pro`); tidak berubah walau nama paket diganti
+- `billing_months` smallint unsigned not null -- jumlah bulan pilihan harga (`BillingCycle::months()`: `/bulan` = 1, `/6 bulan` = 6, `/tahun` = 12)
+- `commission_type` enum(`percent`, `flat`) not null -- `percent` = persen dari harga paket yang dibayar, `flat` = rupiah tetap
+- `commission_value` decimal(14,2) not null -- `percent`: lebih dari 0 sampai 100, paling banyak 2 desimal; `flat`: rupiah bulat lebih dari 0 sampai 1.000.000.000
+- `updated_by` bigint unsigned, FK -> `users.id`, null, on delete set null -- admin yang terakhir menyimpan
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- unique on (`plan_id`, `billing_months`)
+
+Catatan:
+- disimpan di luar master `pricing.plans`, karena `GET /api/master-data/pricing.plans` terbuka untuk publik.
+- pilihan harga tanpa baris di sini tidak memberi komisi. Jenis atau nilai yang dikosongkan menghapus barisnya.
+- mengubah komisi hanya berlaku untuk pembayaran sesudahnya; komisi yang sudah tercatat memakai salinan di `partner_commission_ledgers`.
+- `billing_months` harus milik salah satu pilihan harga paket itu, termasuk yang nonaktif (`PlanBillingOptions::all($plan, true)`), supaya komisi untuk showroom yang masih memakai pilihan lama tetap bisa diatur.
+- endpoint admin (role `admin`/`super_admin`): `GET /api/admin/partner-commission-rules` (semua komisi), `PUT /api/admin/partner-commission-rules/{plan_id}` (`rules`: daftar `{billing_months, commission_type, commission_value}`; durasi yang tidak dikirim tidak diubah; menjawab komisi paket itu). Halaman Master Harga menyimpan komisi sesudah paketnya tersimpan.
+- patch: `scripts/sql/20261222_partner_commissions.sql`.
+
+---
+
+## 4.37 `partner_commission_ledgers`
+
+Tujuan:
+Satu baris per komisi Mitra Carlynk. Dibuat otomatis saat pembayaran paket pertama showroom bawaan Mitra (`showrooms.partner_id`) lunas, baik lewat Midtrans maupun lewat persetujuan admin atas bukti transfer.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `partner_id` bigint unsigned not null, FK -> `partners.id` (restrict)
+- `showroom_id` bigint unsigned not null, FK -> `showrooms.id` (cascade)
+- `subscription_payment_id` bigint unsigned not null, unique, FK -> `showroom_subscription_payments.id` (cascade) -- pembayaran yang menghasilkan komisi
+- `plan_id` varchar(100) null -- salinan `pricing.plans[].id` saat dibayar
+- `plan_name` varchar(100) null
+- `plan_billing_period` varchar(50) null
+- `billing_months` smallint unsigned not null
+- `base_amount` decimal(14,2) not null -- harga paket yang dibayar (`showrooms.selected_plan_price`), tanpa add-on
+- `commission_type` enum(`percent`, `flat`) not null -- salinan aturan
+- `commission_value_snapshot` decimal(14,2) not null -- salinan aturan
+- `commission_amount` decimal(14,2) not null -- `percent`: `base_amount` x persen, dibulatkan ke rupiah; `flat`: nilai aturan
+- `ledger_status` enum(`accrued`, `paid_out`) not null default `accrued` -- `paid_out` saat admin menandai transfernya
+- `payout_id` bigint unsigned null, FK -> `partner_payouts.id` (restrict) -- transfer yang memuat komisi ini; FK dari `scripts/sql/20261222_partner_payouts.sql`
+- `accrued_at` datetime not null -- waktu pembayaran dinyatakan lunas
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- unique on `subscription_payment_id`
+- index on (`partner_id`, `ledger_status`, `accrued_at`)
+- index on `showroom_id`
+- index on `payout_id`
+
+Catatan:
+- hanya pembayaran paket pertama: bila showroom sudah punya pembayaran `paid` lain di `showroom_subscription_payments`, tidak ada komisi. Tidak ada komisi juga bila harga paket Rp0, paket tidak lagi ada di Master Harga, atau pilihan harganya tidak punya baris di `partner_commission_rules`.
+- Mitra yang sudah `inactive` tetap mendapat komisi dari showroom yang tercatat sebelum dinonaktifkan, karena Mitra dikunci saat showroom mendaftar.
+- pencatatan komisi tidak pernah menggagalkan pembayaran: galatnya hanya ditulis ke log server.
+- setiap baris baru mengirim notifikasi `partner_commission_accrued` ke akun Mitra (`role = 'partner'`, `source_type = 'partner_commission_ledger'`, `source_id` = id baris ini).
+- tanpa masa tahan dan tanpa pengembalian: komisi yang tercatat langsung masuk saldo pencairan Senin berikutnya.
+- patch: `scripts/sql/20261222_partner_commissions.sql`.
+
+## 4.38 `partner_payouts`
+
+Tujuan:
+Satu baris per transfer komisi dari admin ke seorang Mitra Carlynk (menu admin Mitra Carlynk > Pencairan). Admin mentransfer lewat bank, lalu menandai "Sudah ditransfer" dan mengunggah bukti.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `partner_id` bigint unsigned not null, FK -> `partners.id` (restrict)
+- `amount` decimal(14,2) not null -- jumlah `commission_amount` komisi yang ikut transfer ini
+- `ledger_count` int unsigned not null -- jumlah komisi yang ikut
+- `cutoff_at` datetime not null -- Senin 00.00 WIB minggu itu: komisi dengan `accrued_at` sebelum waktu ini (sampai Minggu 23.59) yang ikut
+- `bank_type` varchar(100) not null -- salinan `partners.bank_type` (slug Master Bank) saat transfer
+- `bank_name` varchar(100) not null -- nama bank dari Master Bank saat transfer
+- `bank_account_number` varchar(50) not null -- salinan saat transfer
+- `bank_account_name` varchar(225) not null -- salinan saat transfer
+- `proof_path` varchar(255) not null -- bukti transfer di penyimpanan privat (`partner-payouts/{partner_id}/...`); gambar disimpan sebagai WebP
+- `note` varchar(255) null -- catatan admin untuk Mitra
+- `transferred_at` datetime not null -- saat admin menandai sudah ditransfer
+- `transferred_by` bigint unsigned null, FK -> `users.id` (set null) -- admin yang menandai
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- index on (`partner_id`, `transferred_at`)
+- index on `transferred_at`
+
+Catatan:
+- minimal Rp50.000 per transfer. Mitra dengan komisi di bawah itu menunggu Senin berikutnya; sisanya terbawa.
+- transfer menunjuk semua komisi `accrued` Mitra itu sebelum `cutoff_at`; baris komisinya dikunci (MySQL `FOR UPDATE`) dan diubah ke `paid_out` dengan `payout_id` dalam satu transaksi. Admin mengirim jumlah yang dilihatnya (`expected_amount`); bila jumlah di server berbeda, transfer ditolak dan bukti yang terunggah dihapus lagi.
+- rekening disalin karena Mitra bisa mengubah rekeningnya sesudah transfer.
+- bukti hanya dibuka lewat `GET /api/partner-payouts/{id}/proof` untuk admin dan Mitra penerimanya; alamat langsung `/storage/uploads/partner-payouts/...` dijawab 404.
+- setelah tercatat: notifikasi `partner_payout_transferred` ke akun Mitra (`source_type = 'partner_payout'`, `source_id` = id baris ini) dan email "Komisi Mitra Carlynk sudah ditransfer" (`email_logs.template_key = 'partner_payout_transferred'`), satu kali per transfer.
+- endpoint admin (peran admin/super_admin dicek di service):
+  - `GET /api/admin/partners` (`search`, `status`), `GET /api/admin/partners/{id}`, `PATCH /api/admin/partners/{id}/status` (`active`/`inactive`)
+  - `GET /api/admin/partner-commissions` (`search`, `status`, `partner_id`)
+  - `GET /api/admin/partner-payouts/pending` -> `cutoff_at`, `period_end`, `minimum`, `ready[]`, `below_minimum[]`
+  - `GET /api/admin/partner-payouts` (riwayat), `POST /api/admin/partner-payouts` (multipart: `partner_id`, `expected_amount`, `proof` jpg/png/webp/pdf maks. 5 MB, `note`)
+  - semua daftar paling banyak 500 baris.
+- Mitra melihat transfernya di `GET /api/partner/me/commissions` (`payouts[]`, dengan `period_end` dan `proof_url`).
+- detail user admin (`GET /api/users/{id}`, hanya untuk admin) membawa `showroom.partner` (`id`, `full_name`, `referral_code`, `status`) untuk tulisan "Dibawa oleh Mitra".
+- patch: `scripts/sql/20261222_partner_payouts.sql` (terurut sesudah `20261222_partner_commissions.sql`).
+
+---
+
 ## 5. Mapping dari Struktur Lama ke Canon Baru
 
 ### 5.1 `Users` lama
@@ -1500,6 +1682,7 @@ Mapping:
 - `admin`
 - `super_admin`
 - `seller_staff`
+- `partner` (Mitra Carlynk)
 
 ### 6.2 Account status
 - `pending`

@@ -24,6 +24,7 @@ const FALLBACK_RESERVED_ROUTE_PREFIXES = [
   "seller",
   "buyer",
   "affiliate",
+  "mitra",
   "login",
   "google-login",
   "auth",

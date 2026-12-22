@@ -18,7 +18,7 @@ class NotificationService
     // snapshot notifikasi di header. Ia tetap perlu scope notifikasi sendiri
     // agar endpoint tersebut tidak menghasilkan 422 hanya karena role-nya
     // lebih tinggi dari admin biasa.
-    private const ROLES = ['seller', 'buyer', 'affiliate_admin', 'admin', 'super_admin', 'seller_staff'];
+    private const ROLES = ['seller', 'buyer', 'affiliate_admin', 'admin', 'super_admin', 'seller_staff', 'partner'];
 
     private const TYPES = [
         'transaction_paid',
@@ -46,6 +46,12 @@ class NotificationService
         'addon_payment_confirmed',
         'addon_payment_rejected',
         'subscription_limit_reduced',
+        // Mitra Carlynk: komisi dari pembayaran pertama showroom bawaannya,
+        // showroom baru yang mendaftar lewat linknya, dan komisi yang sudah
+        // ditransfer admin.
+        'partner_commission_accrued',
+        'partner_showroom_registered',
+        'partner_payout_transferred',
     ];
 
     private const ICON_KEYS = [
@@ -59,6 +65,7 @@ class NotificationService
         'inspection',
         'listing',
         'system',
+        'showroom',
     ];
 
     private NotificationRepository $notifications;

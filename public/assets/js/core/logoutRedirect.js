@@ -14,6 +14,7 @@ import { buyerSessionShowroomSlug } from "../utils/buyerSessionShowroom.js";
  *   stays at showroom.carlynk.id/login/seller ("/" there is not a showroom
  *   page, so the host guard used to send it on to carlynk.id/).
  * - Marketing: back to its showroom.
+ * - Mitra Carlynk: the Mitra login, which is also the front page of the Mitra host.
  * - Admin, and anyone without a showroom: the landing page.
  *
  * Shared by the Profile page and the header's profile menu, so both Logout
@@ -35,6 +36,10 @@ export function logoutRedirectPath(role = authStore.role()) {
     // so this is already in the store by the time Logout is reachable.
     const slug = appStore.get("snapshot.affiliate_admin.affiliateProfile.data.showroom.slug", null);
     return slug ? `/${encodeURIComponent(slug)}` : "/";
+  }
+
+  if (role === "partner") {
+    return "/login/mitra";
   }
 
   return "/";

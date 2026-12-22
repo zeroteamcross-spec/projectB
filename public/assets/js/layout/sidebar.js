@@ -62,6 +62,7 @@ const ADMIN_LINKS = [
   { href: "/admin/cars", label: "Katalog Mobil", icon: "car" },
   { href: "/admin/transactions", label: "Transactions", icon: "transaction" },
   { href: "/admin/settlements", label: "Settlements", icon: "commission" },
+  { href: "/admin/mitra", label: "Mitra Carlynk", icon: "users" },
   { href: "/admin/sliders", label: "Slider", icon: "image" },
   {
     href: "#",

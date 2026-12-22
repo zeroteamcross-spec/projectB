@@ -23,6 +23,8 @@ import { navigateToLink } from "../utils/navigateToLink.js";
 import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
+import { createPartnerAccountLayout } from "../../partner/components/partnerAccountLayout.js";
+import { PARTNER_NOTIFICATIONS_PATH } from "../../partner/services/partnerService.js";
 
 const PAGE_SIZE = 20;
 
@@ -142,6 +144,8 @@ export function NotificationsPage() {
       unsubscribeAuth?.();
       unsubscribe = null;
       unsubscribeAuth = null;
+      // Lonceng notifikasi di kepala halaman berhenti mendengarkan.
+      disposeChildren(root);
       root = null;
     },
   });
@@ -189,6 +193,17 @@ function render(root, context, state, actions) {
   const unreadCount = Number(working.unreadCount ?? 0);
   const isBuyer = authStore.role() === "buyer" || authStore.user()?.role === "buyer";
   const isAffiliate = authStore.role() === "affiliate_admin" || authStore.user()?.role === "affiliate_admin";
+  const isPartner = authStore.role() === "partner" || authStore.user()?.role === "partner";
+
+  if (isPartner) {
+    updatePartnerNotifications(root, state, actions, {
+      working,
+      items,
+      isLoadingInitial,
+      unreadCount,
+    });
+    return;
+  }
 
   if (isBuyer) {
     updateBuyerNotifications(root, context, state, actions, {
@@ -299,6 +314,43 @@ function updateAffiliateNotifications(root, context, state, actions, viewState) 
       }
       return list;
     },
+  }));
+  replaceHost(shell.moreHost, working.nextCursor && items.length
+    ? AffiliateNotificationsMore({ loading: Boolean(state.loadingMore || working.isLoading), onMore: actions.loadMore })
+    : null);
+}
+
+/*
+ * Mitra Carlynk (/mitra/notifikasi): daftar yang sama dengan Marketing, di
+ * dalam kerangka akun Mitra (kolom HP, menu bawah Mitra).
+ */
+function updatePartnerNotifications(root, state, actions, viewState) {
+  const { working, items, isLoadingInitial, unreadCount } = viewState;
+  const shell = ensureNotificationsShell(root, "partner", () => {
+    const filterHost = hostSection("partner_notifications_filter_host");
+    const listHost = hostSection("partner_notifications_list_region", "relative grid min-h-[240px] min-w-0 content-start gap-3");
+    const moreHost = hostSection("partner_notifications_load_more_region", "grid min-w-0");
+    const layout = createPartnerAccountLayout({ activePath: PARTNER_NOTIFICATIONS_PATH, title: "Notifikasi", pageId: "partner_notifications_page" });
+    layout.setContent(filterHost, listHost, moreHost);
+    layout.root.dispose = layout.dispose;
+    return { page: layout.root, filterHost, listHost, moreHost };
+  });
+
+  replaceHost(shell.filterHost, AffiliateNotificationsToolbar({
+    filter: state.filter,
+    unreadCount,
+    markingAll: working.isMarkingAllRead,
+    onFilter: actions.changeFilter,
+    onMarkAll: actions.markAllRead,
+  }));
+  updateListHost(shell.listHost, listContent({
+    working,
+    items,
+    isLoadingInitial,
+    emptyNode: AffiliateNotificationsEmpty({ filter: state.filter }),
+    errorNode: AffiliateNotificationsError({ onRetry: actions.retry }),
+    loadingNode: AffiliateNotificationsSkeleton(),
+    listNode: () => AffiliateNotificationsList({ items, markingIds: working.markingIds, onOpen: actions.open }),
   }));
   replaceHost(shell.moreHost, working.nextCursor && items.length
     ? AffiliateNotificationsMore({ loading: Boolean(state.loadingMore || working.isLoading), onMore: actions.loadMore })

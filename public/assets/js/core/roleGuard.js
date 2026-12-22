@@ -16,7 +16,9 @@ const DEFAULT_HOME_BY_ROLE = {
   super_admin: "/super-admin",
   affiliate_admin: "/affiliate",
   seller_staff: "/seller",
+  partner: "/mitra",
 };
+const PARTNER_ROLE = "partner";
 
 export function createRoleGuard({ auth } = {}) {
   return function resolveRoleGuard({ route, location }) {
@@ -233,6 +235,11 @@ function authLandingPath(requiredRole, fromPath) {
  * Di host umum perilakunya tidak berubah.
  */
 function loginPathForRole(requiredRole) {
+  // Mitra Carlynk hanya masuk dengan Google, dari halaman Login Mitra sendiri.
+  if (requiredRole === PARTNER_ROLE) {
+    return "/login/mitra";
+  }
+
   return roleForCurrentHost() === roleSlug(requiredRole)
     ? `/login/${roleSlug(requiredRole)}`
     : googleLoginPathForRole(requiredRole);
@@ -251,6 +258,10 @@ function roleSlug(role) {
     return "admin";
   }
 
+  if (role === PARTNER_ROLE) {
+    return "mitra";
+  }
+
   return role;
 }
 
@@ -258,7 +269,7 @@ function roleSlug(role) {
  * Peran yang punya host sendiri dan punya halaman /login/<slug>. Dipakai untuk
  * menjaga agar peta host yang salah tulis tidak menghasilkan rute mati.
  */
-const HOST_LOGIN_SLUGS = ["admin", "seller", "affiliate"];
+const HOST_LOGIN_SLUGS = ["admin", "seller", "affiliate", "mitra"];
 
 /**
  * Halaman login yang benar untuk host yang sedang dibuka.

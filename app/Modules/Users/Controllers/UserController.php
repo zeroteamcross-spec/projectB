@@ -10,6 +10,7 @@ use App\Core\Request;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Auth\Policies\ImpersonationPolicy;
 use App\Modules\Auth\Services\AuthService;
+use App\Modules\Partners\Services\PartnerAdminService;
 use App\Modules\Users\Requests\ChangePasswordRequest;
 use App\Modules\Users\Requests\UpdateProfileRequest;
 use App\Modules\Users\Services\UserService;
@@ -20,12 +21,15 @@ class UserController extends Controller
 
     private ?AuthService $auth;
 
-    public function __construct(UserService $service, ?AuthService $auth = null)
+    private ?PartnerAdminService $partners;
+
+    public function __construct(UserService $service, ?AuthService $auth = null, ?PartnerAdminService $partners = null)
     {
         parent::__construct();
         $this->auth = $auth;
 
         $this->service = $service;
+        $this->partners = $partners;
     }
 
     public function me(Request $request): JsonResponse
@@ -74,10 +78,16 @@ class UserController extends Controller
     public function show(Request $request): JsonResponse
     {
         $targetUserId = (int) $request->routeParam('id');
-        AuthPolicy::ensureCanViewUser($request->user(), $targetUserId);
+        $actor = AuthPolicy::ensureCanViewUser($request->user(), $targetUserId);
+        $user = $this->service->profile($targetUserId);
+
+        // "Dibawa oleh Mitra": hanya untuk admin, bukan untuk pemilik showroom.
+        if ($this->partners !== null && is_array($user['showroom'] ?? null) && in_array($actor['role'] ?? null, ['admin', 'super_admin'], true)) {
+            $user['showroom']['partner'] = $this->partners->partnerForShowroom((int) $user['showroom']['id']);
+        }
 
         return JsonResponse::success([
-            'user' => $this->service->profile($targetUserId),
+            'user' => $user,
         ], 'Profil user berhasil diambil.');
     }
 

@@ -15,6 +15,7 @@ import {
   MAX_PLAN_DISPLAY_ORDER,
 } from "../services/adminMasterService.js";
 import { AdminMasterPricingPreview } from "./adminMasterPricingPreview.js";
+import { partnerCommissionEditor } from "./adminMasterPricingCommission.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { MAX_MARKETING_LIMIT, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import {
@@ -66,6 +67,8 @@ export function AdminMasterPricingForm({
   // { showroom_count, billing_periods: [{ months, showroom_count }] } paket
   // ini, untuk mengunci nama dan durasi yang masih dipakai showroom.
   usage = null,
+  // Komisi Mitra Carlynk paket ini: { rules, loadFailed } (adminPartnerCommissionService).
+  commission = null,
   saving = false,
   onSubmit = null,
   onDelete = null,
@@ -128,6 +131,7 @@ export function AdminMasterPricingForm({
   descriptionWrap.append(description);
 
   const durations = durationsEditor(draft, { usedMonths, isNew: !plan });
+  const commissionEditor = partnerCommissionEditor(commission ?? { loadFailed: true });
   const listingLimit = inputField("admstpr_plan_listing_limit_input", "listing_limit", "Batas listing mobil (kosongkan = tanpa batas)", draft.listing_limit ?? "", "Contoh: 10", "number");
   enableThousandsSeparator(listingLimit.input);
   const staffLimit = inputField("admstpr_plan_staff_limit_input", "staff_limit", "Batas akun staf (0 = fitur staf nonaktif)", draft.staff_limit ?? 0, "Contoh: 3", "number");
@@ -244,6 +248,7 @@ export function AdminMasterPricingForm({
   column.append(
     bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(nameBox, status.wrap, displayOrderBox, recommendedWrap, badgeBox, recommendedLabelBox, descriptionWrap)),
     bagian("admstpr_form_price_section", "money", "Harga normal & opsi harga", "Harga normal hanya acuan dasar dan tidak tampil. Yang tampil dan dipilih showroom adalah opsi harga.", durations.wrap),
+    bagian("admstpr_form_partner_commission_section", "money", "Komisi Mitra Carlynk", "Dibayar sekali ke Mitra, dari pembayaran pertama showroom yang mendaftar lewat link Mitra. Add-on tidak dihitung.", commissionEditor.wrap),
     bagian("admstpr_form_limit_section", "gauge", "Batas paket", "", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain, addons),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
   );
@@ -271,7 +276,9 @@ export function AdminMasterPricingForm({
     antre = 0;
     const paket = bacaPaket();
     const badgeChanged = durations.refresh(paket);
-    previewHolder.replaceChildren(AdminMasterPricingPreview({ plan: badgeChanged ? bacaPaket() : paket, id: "admstpr_form_preview_card" }));
+    const finalPlan = badgeChanged ? bacaPaket() : paket;
+    commissionEditor.refresh(finalPlan);
+    previewHolder.replaceChildren(AdminMasterPricingPreview({ plan: finalPlan, id: "admstpr_form_preview_card" }));
   };
   const jadwalkanPratinjau = () => {
     if (!antre) {
@@ -323,7 +330,8 @@ export function AdminMasterPricingForm({
   segarkanPratinjau();
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    onSubmit?.(bacaPaket());
+    // Komisi Mitra ikut disimpan sesudah paketnya (null = tidak diubah).
+    onSubmit?.(bacaPaket(), commissionEditor.rows());
   });
 
   return titipkanAksiModal(form, actions);

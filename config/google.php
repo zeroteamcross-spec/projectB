@@ -30,6 +30,10 @@ foreach ([
     'ROLE_HOST_ADMIN' => 'admin',
     'ROLE_HOST_SELLER' => 'seller',
     'ROLE_HOST_AFFILIATE' => 'affiliate_admin',
+    // Mitra Carlynk mendaftar sendiri lewat Google di host ini. Alamat
+    // callback-nya (https://<host>/api/auth/google/callback) juga harus
+    // terdaftar di Google Cloud Console.
+    'ROLE_HOST_MITRA' => 'partner',
 ] as $kunci => $peran) {
     $host = strtolower(trim((string) env($kunci, '')));
 
@@ -80,6 +84,14 @@ return [
         ],
         'completion_cookie' => [
             'name' => 'google_profile_completion',
+            'ttl_minutes' => 60,
+            'secure' => env('AUTH_REMEMBER_SECURE', false),
+            'same_site' => 'Lax',
+        ],
+        // Pendaftaran Mitra Carlynk: data Google (bertanda tangan) dibawa ke
+        // formulir data diri. Akunnya baru dibuat saat formulir dikirim.
+        'partner_signup_cookie' => [
+            'name' => 'partner_signup',
             'ttl_minutes' => 60,
             'secure' => env('AUTH_REMEMBER_SECURE', false),
             'same_site' => 'Lax',

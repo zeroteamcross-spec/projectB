@@ -59,7 +59,7 @@ class CarPhotoVariantServiceTest extends TestCase
     private function storageServingKeepsProofsClosedBeforeResizing(): void
     {
         $index = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
-        $proofs = strpos($index, "preg_match('#^(transactions|settlements|showrooms/[^/]+/subscription)/#'");
+        $proofs = strpos($index, "preg_match('#^(transactions|settlements|showrooms/[^/]+/subscription|partner-payouts)/#'");
         $variant = strpos($index, 'carPhotoRequestedWidth($_GET');
         $this->assertTrue($proofs !== false && $variant !== false && $proofs < $variant, 'Bukti transfer harus ditolak sebelum versi kecil foto dibuat.');
         $this->assertTrue(strpos($index, "header('Vary: Accept');") !== false, 'Versi kecil bergantung pada format yang diterima browser.');

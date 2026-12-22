@@ -369,16 +369,23 @@ class AuthUserRepository
 
     public function createShowroom(int $userId, array $data): int
     {
+        // Kolom Mitra Carlynk hanya ikut bila showroom dibawa Mitra, jadi
+        // pendaftaran biasa tidak bergantung pada kolom itu
+        // (scripts/sql/20261222_partner_referrals.sql).
+        $partnerId = isset($data['partner_id']) ? (int) $data['partner_id'] : 0;
+        $partnerColumns = $partnerId > 0 ? ', partner_id, partner_referral_code_snapshot' : '';
+        $partnerValues = $partnerId > 0 ? ', :partner_id, :partner_referral_code_snapshot' : '';
+
         $stmt = $this->pdo->prepare(
             'INSERT INTO showrooms
                 (user_id, slug, name, address, city_name, phone_number, bank_account_number,
-                 bank_type, bank_account_name, created_at, updated_at)
+                 bank_type, bank_account_name, created_at, updated_at' . $partnerColumns . ')
              VALUES
                 (:user_id, :slug, :name, :address, :city_name, :phone_number, :bank_account_number,
-                 :bank_type, :bank_account_name, :created_at, :updated_at)'
+                 :bank_type, :bank_account_name, :created_at, :updated_at' . $partnerValues . ')'
         );
 
-        $stmt->execute([
+        $values = [
             'user_id' => $userId,
             'slug' => $data['slug'],
             'name' => $data['name'],
@@ -390,7 +397,14 @@ class AuthUserRepository
             'bank_account_name' => $data['bank_account_name'] ?? null,
             'created_at' => $data['created_at'],
             'updated_at' => $data['updated_at'] ?? null,
-        ]);
+        ];
+
+        if ($partnerId > 0) {
+            $values['partner_id'] = $partnerId;
+            $values['partner_referral_code_snapshot'] = (string) ($data['partner_referral_code_snapshot'] ?? '');
+        }
+
+        $stmt->execute($values);
 
         return (int) $this->pdo->lastInsertId();
     }

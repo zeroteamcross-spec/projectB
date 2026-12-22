@@ -385,7 +385,7 @@ export const KONTEN_PRODUK = Object.freeze({
       mata: "Bagian 5 · Tim marketing",
       judul: "Tim marketing jualan, *komisinya tercatat sendiri*",
       deskripsi:
-        "Ajak marketing atau mitra penjual membantu menawarkan stok Anda. Masing-masing mendapat link sendiri, sehingga jelas penjualan mana yang datang dari siapa.",
+        "Ajak tim marketing membantu menawarkan stok Anda. Masing-masing mendapat link sendiri, sehingga jelas penjualan mana yang datang dari siapa.",
       fitur: [
         {
           id: "link-marketing",

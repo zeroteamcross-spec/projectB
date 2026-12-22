@@ -14,6 +14,7 @@ import { ShellHost } from "../layout/shellHost.js";
 import { authManifest } from "../modules/auth/manifest.js";
 import { publicManifest } from "../modules/public/manifest.js";
 import { publicContextService } from "../modules/public/services/publicContextService.js";
+import { capturePartnerReferral } from "../modules/partner/services/partnerReferralStore.js";
 import { notificationService } from "../modules/notifications/services/notificationService.js";
 import { bindModal } from "../ui/primitives/modal.js";
 import { bindToastContainer } from "../ui/primitives/toast.js";
@@ -70,6 +71,15 @@ const MANIFEST_TERTUNDA = [
     role: ["affiliate_admin"],
     label: "Marketing",
     muat: () => import("../modules/affiliate/manifest.js").then((m) => m.affiliateManifest),
+  },
+  {
+    // Mitra Carlynk (role partner). Login dan formulir daftarnya publik,
+    // jadi /login/mitra ikut dimuat dari manifest ini.
+    kunci: "partner",
+    awalan: ["/mitra", "/login/mitra"],
+    role: ["partner"],
+    label: "Mitra Carlynk",
+    muat: () => import("../modules/partner/manifest.js").then((m) => m.partnerManifest),
   },
   {
     kunci: "notifications",
@@ -307,6 +317,10 @@ export class ProjectBApp {
         return BUYER_PREVIEW_ROUTE_NAMES.includes(this.router.match(this.router.normalize(pathname))?.route?.name ?? "");
       });
       installBuyerPreviewFrameGuards();
+    } else {
+      // Link Mitra Carlynk (?sub={kode}): kodenya disimpan di browser untuk
+      // Daftar Showroom dan dihitung sebagai klik. Tidak ditunggu.
+      void capturePartnerReferral();
     }
     publicContextService.restore();
 

@@ -16,6 +16,7 @@ use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Email\Services\SubscriptionPaymentEmailService;
 use App\Modules\MasterData\Services\MasterDataService;
 use App\Modules\Notifications\Services\NotificationService;
+use App\Modules\Partners\Services\PartnerCommissionService;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Support\BillingCycle;
@@ -75,6 +76,8 @@ class ShowroomService
     /** Kelebihan mobil/marketing saat batas turun; null = tidak ditegakkan (tes lama). */
     private ?ShowroomLimitEnforcer $limits;
 
+    private ?PartnerCommissionService $partnerCommissions;
+
     /** Alamat pendaftaran yang pembayarannya kedaluwarsa boleh dipakai pendaftar lain. */
     private RegistrationSlugReleaseService $slugRelease;
 
@@ -99,7 +102,8 @@ class ShowroomService
         ?CustomDomainRdapService $customDomainRdap = null,
         ?SubscriptionPaymentEmailService $subscriptionEmails = null,
         ?ShowroomAddonService $addons = null,
-        ?ShowroomLimitEnforcer $limits = null
+        ?ShowroomLimitEnforcer $limits = null,
+        ?PartnerCommissionService $partnerCommissions = null
     ) {
         $this->showrooms = $showrooms;
         $this->masterData = $masterData;
@@ -111,6 +115,7 @@ class ShowroomService
         $this->subscriptionEmails = $subscriptionEmails;
         $this->addons = $addons;
         $this->limits = $limits;
+        $this->partnerCommissions = $partnerCommissions;
         $this->slugRelease = new RegistrationSlugReleaseService($showrooms);
     }
 
@@ -1027,6 +1032,12 @@ class ShowroomService
         if ($this->addons !== null) {
             $billing = $this->addons->billing();
             $billing->attachToHistory($historyId, $billing->frozenLines((int) $showroom['id']));
+        }
+
+        // Komisi Mitra Carlynk: hanya pembayaran pertama showroom bawaan Mitra.
+        // Dua jalur lunas (persetujuan admin dan Midtrans) lewat sini.
+        if ($status === 'paid' && $this->partnerCommissions !== null) {
+            $this->partnerCommissions->accrueForFirstPayment($showroom, $historyId, $decidedAt);
         }
     }
 

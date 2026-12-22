@@ -660,7 +660,7 @@ export const publicContextService = {
   },
 
   // "/public" (alias katalog publik), BUKAN "/" -- "/" adalah landing page
-  // SaaS untuk mitra showroom (lihat landingPageRegistry.js), bukan katalog
+  // SaaS untuk pemilik showroom (lihat landingPageRegistry.js), bukan katalog
   // apa pun. Sempat salah dipakai sebagai fallback di banyak tempat karena
   // dulu, sebelum ada landing page SaaS, "/" memang katalog buyer.
   catalogPath() {

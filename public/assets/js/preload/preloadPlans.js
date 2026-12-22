@@ -14,6 +14,12 @@ import { adminMasterService } from "../modules/admin/services/adminMasterService
 import { slidersResource } from "../resources/slidersResource.js";
 
 export const preloadPlans = {
+  // Mitra Carlynk: halaman akunnya memuat datanya sendiri. Tanpa entri ini
+  // PreloadManager.plan() memakai rencana pembeli (data pembeli yang ditolak
+  // untuk akun Mitra).
+  partner: {
+    bootSnapshot: [],
+  },
   public: {
     bootSnapshot: [
       {

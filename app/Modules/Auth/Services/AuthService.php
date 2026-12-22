@@ -12,6 +12,7 @@ use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Auth\Support\BuyerOriginShowroom;
 use App\Modules\Email\Services\ShowroomRegistrationEmailService;
+use App\Modules\Partners\Services\PartnerService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Services\RegistrationSlugReleaseService;
 use App\Modules\Showrooms\Support\SellerRegistration;
@@ -49,6 +50,8 @@ class AuthService
 
     private ?RegistrationSlugReleaseService $slugRelease = null;
 
+    private ?PartnerService $partners;
+
     public function __construct(
         PDO $pdo,
         AuthUserRepository $users,
@@ -57,7 +60,8 @@ class AuthService
         ?ShowroomRegistrationEmailService $registrationEmails = null,
         ?LoginThrottle $loginThrottle = null,
         ?EmailVerificationService $emailVerification = null,
-        ?RegistrationEmailVerificationService $registrationEmailVerification = null
+        ?RegistrationEmailVerificationService $registrationEmailVerification = null,
+        ?PartnerService $partners = null
     ) {
         $this->pdo = $pdo;
         $this->users = $users;
@@ -67,6 +71,7 @@ class AuthService
         $this->loginThrottle = $loginThrottle;
         $this->emailVerification = $emailVerification;
         $this->registrationEmailVerification = $registrationEmailVerification;
+        $this->partners = $partners;
     }
 
     /**
@@ -99,6 +104,14 @@ class AuthService
         [$showroomSlug, $lapsedSlugHolderId] = $data['role'] === 'seller'
             ? $this->resolveShowroomSlug((string) ($data['showroom']['slug'] ?? ''))
             : [null, null];
+        // Mitra Carlynk yang membawa pendaftar ini, dari kolom tersembunyi
+        // partner_code (kode link Mitra yang tersimpan di browsernya). Dikunci
+        // saat "Daftarkan showroom" ditekan; kode yang tidak berlaku diabaikan.
+        $referrer = $data['role'] === 'seller' && $this->partners !== null
+            ? $this->partners->referrerForCode($data['partner_code'] ?? null)
+            : null;
+
+        $showroomId = 0;
 
         try {
             $this->pdo->beginTransaction();
@@ -139,7 +152,14 @@ class AuthService
                 $showroom = $data['showroom'];
                 $showroom['created_at'] = $now;
                 $showroom['slug'] = $showroomSlug;
-                $this->users->createShowroom($userId, $showroom);
+                // Mitra hanya dari kode yang sudah diperiksa, tidak pernah dari
+                // isian showroom yang dikirim browser.
+                unset($showroom['partner_id'], $showroom['partner_referral_code_snapshot']);
+                if ($referrer !== null) {
+                    $showroom['partner_id'] = $referrer['id'];
+                    $showroom['partner_referral_code_snapshot'] = $referrer['referral_code'];
+                }
+                $showroomId = $this->users->createShowroom($userId, $showroom);
             }
 
             $this->pdo->commit();
@@ -161,6 +181,17 @@ class AuthService
             }
 
             throw $exception;
+        }
+
+        // Mitra diberi tahu begitu pendaftarannya tersimpan, juga bila
+        // pemilik belum memasukkan kode dari email.
+        if ($referrer !== null && $this->partners !== null) {
+            $this->partners->notifyShowroomRegistered(
+                $referrer,
+                $showroomId,
+                (string) ($data['showroom']['name'] ?? ''),
+                (string) ($data['showroom']['city_name'] ?? '')
+            );
         }
 
         $user = $this->users->findById($userId);

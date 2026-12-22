@@ -257,7 +257,8 @@ export class PublicShell {
       const authChecked = this.store?.get("auth.checked", true) ?? true;
       // Halaman login (modules/auth/components/authSplitLayout.js) membawa
       // logo dan merek sendiri, selebar layar, jadi header shell tidak perlu.
-      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isMainDomainProductPage || isShowroomCatalogPath(currentPath) || isExampleCatalogPage || isLoginPath(currentPath));
+      // Halaman Mitra Carlynk (/mitra, /mitra/daftar) juga membawa merek sendiri.
+      this.headerNode.classList.toggle("hidden", !authChecked || isAuthenticated || isMainDomainLandingRoot || isMainDomainProductPage || isShowroomCatalogPath(currentPath) || isExampleCatalogPage || isLoginPath(currentPath) || isPartnerPath(currentPath));
       this.headerNode.classList.toggle("sm:block", false);
     }
 
@@ -308,6 +309,12 @@ function isShowroomRegisterPath(path) {
 }
 
 /** Semua halaman login: "/{showroom}/login", "/login/...", "/google-login/...". */
+/** Halaman Mitra Carlynk: akun dan formulir daftarnya. */
+function isPartnerPath(path) {
+  const value = String(path ?? "");
+  return value === "/mitra" || value.startsWith("/mitra/");
+}
+
 function isLoginPath(path) {
   return /^\/(?:(?:google-)?login(?:\/|$)|[^/]+\/login\/?$)/.test(String(path ?? ""));
 }

@@ -33,6 +33,7 @@ import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/c
 import { registrationPaymentOpen, sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 import { registrationSlugLocked, registrationSlugRecheck } from "../../../utils/registrationSlugRecheck.js";
+import { storedPartnerCode } from "../../partner/services/partnerReferralStore.js";
 
 const SHOWROOM_REGISTER_FALLBACK = "bg-[radial-gradient(circle_at_12%_10%,color-mix(in_srgb,var(--pb-brand-primary)_18%,transparent),transparent_32%),radial-gradient(circle_at_88%_18%,color-mix(in_srgb,var(--pb-brand-accent)_16%,transparent),transparent_30%),linear-gradient(135deg,#faf4ed,#f8fcfb_44%,#e4f2f0)]";
 
@@ -1751,6 +1752,7 @@ function registerPanel(state, actions, context) {
     // nanti di menu Showroom Saya.
     termsField(state),
     honeypotField(),
+    partnerCodeField(),
   );
 
   if (state.error) {
@@ -1853,6 +1855,8 @@ function registerPanel(state, actions, context) {
       address: emptyToNull(data.address),
       // Kolom jebakan bot (honeypotField): selalu kosong bila diisi orang.
       website: String(new FormData(form).get("website") ?? ""),
+      // Kode link Mitra Carlynk (partnerCodeField), dibaca ulang saat dikirim.
+      partner_code: refreshPartnerCode(form),
       email_verification_token: state.emailVerification.token,
       showroom: {
         name: String(data.showroom_name ?? "").trim(),
@@ -3747,9 +3751,35 @@ function honeypotField() {
   return wrap;
 }
 
+/**
+ * Kode link Mitra Carlynk yang tersimpan di browser ini (carlynk.id/?sub=),
+ * tersembunyi dan kosong bila pendaftar tidak datang dari link Mitra
+ * (keputusan A3). Server mengunci Mitra ke showroom saat formulir dikirim
+ * dan mengabaikan kode yang tidak berlaku.
+ */
+function partnerCodeField() {
+  const input = document.createElement("input");
+  input.type = "hidden";
+  input.id = "shr_register_partner_code_input";
+  input.name = "partner_code";
+  input.value = storedPartnerCode();
+  return input;
+}
+
+/** Link Mitra yang dibuka setelah halaman ini tampil tetap ikut terkirim. */
+function refreshPartnerCode(form) {
+  const input = form.elements.namedItem("partner_code");
+  const code = storedPartnerCode();
+  if (input) {
+    input.value = code;
+  }
+  return code;
+}
+
 function readRegisterForm(form) {
   const data = Object.fromEntries(new FormData(form));
   delete data.website;
+  delete data.partner_code;
   data.terms = form.elements.namedItem("terms")?.checked ? "1" : "";
   return data;
 }

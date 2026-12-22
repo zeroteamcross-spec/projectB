@@ -13,6 +13,7 @@ import { AdminSlidersPage } from "./pages/slidersPage.js";
 import { AdminMasterBankPage, AdminMasterBrandPage, AdminMasterLocationPage, AdminMasterSidebarPage, AdminMasterPricingPage, AdminMasterPaymentPage } from "./pages/masterPage.js";
 import { AdminMasterInspectionPage } from "./pages/masterInspectionPage.js";
 import { AdminDueSubscriptionsPage } from "./pages/dueSubscriptionsPage.js";
+import { AdminPartnerCommissionsPage, AdminPartnerPayoutsPage, AdminPartnersPage } from "./pages/partnersPage.js";
 import { showroomsResource } from "../../resources/showroomsResource.js";
 import { AdminMigrationManagerPage } from "./pages/migrationManagerPage.js";
 import { AdminLandingPageConfigPage } from "./pages/landingPageConfigPage.js";
@@ -26,6 +27,7 @@ import { transactionsResource } from "../../resources/transactionsResource.js";
 import { carsResource } from "../../resources/carsResource.js";
 import { imagesResource } from "../../resources/imagesResource.js";
 import { adminMasterService } from "./services/adminMasterService.js";
+import { adminPartnerCommissionService } from "./services/adminPartnerCommissionService.js";
 import { inspectionsResource } from "../../resources/inspectionsResource.js";
 import { slidersResource } from "../../resources/slidersResource.js";
 import { webConfigResource } from "../../resources/webConfigResource.js";
@@ -445,6 +447,14 @@ export const adminRoutes = [
           key: "subscriptionDestination",
           loader: ({ signal }) => adminMasterService.getSubscriptionDestinationMaster({ signal }).catch(() => adminMasterService.normalizeSubscriptionDestinationMaster(null)),
         },
+        {
+          // Komisi Mitra Carlynk per pilihan harga. Gagal dimuat ditandai,
+          // supaya formulir paket tidak menimpa komisi yang sudah ada.
+          key: "partnerCommissionRules",
+          loader: ({ signal }) => adminPartnerCommissionService.rules({ signal })
+            .then((rules) => ({ rules }))
+            .catch(() => ({ rules: [], load_failed: true })),
+        },
       ],
     },
   },
@@ -479,6 +489,31 @@ export const adminRoutes = [
         },
       ],
     },
+  },
+  // Mitra Carlynk: tiga tab dalam satu menu. Datanya dimuat halamannya sendiri.
+  {
+    name: "admin.partners",
+    path: "/admin/mitra",
+    shell: "app",
+    role: "admin",
+    page: AdminPartnersPage,
+    workingStateKey: "adminPartners",
+  },
+  {
+    name: "admin.partner-commissions",
+    path: "/admin/mitra/komisi",
+    shell: "app",
+    role: "admin",
+    page: AdminPartnerCommissionsPage,
+    workingStateKey: "adminPartnerCommissions",
+  },
+  {
+    name: "admin.partner-payouts",
+    path: "/admin/mitra/pencairan",
+    shell: "app",
+    role: "admin",
+    page: AdminPartnerPayoutsPage,
+    workingStateKey: "adminPartnerPayouts",
   },
   {
     name: "admin.master-inspection",

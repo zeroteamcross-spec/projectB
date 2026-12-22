@@ -38,6 +38,9 @@ const SHOWROOM_ROUTE_PREFIXES = Object.freeze([
   "public.affiliate-legacy-a.",
 ]);
 
+/** Halaman Mitra Carlynk (login, daftar, akun) juga tampil di kolom HP. */
+const PARTNER_ROUTE_PREFIX = "partner.";
+
 const BUYER_PUBLIC_ROUTE_NAMES = Object.freeze([
   // Contoh katalog dari landing: tampilannya katalog showroom.
   "public.example-catalog",
@@ -80,6 +83,7 @@ export function isMobileFrameRoute({ name = null, path = "", shell = "public", r
     return Boolean(customDomainShowroom);
   }
   return BUYER_PUBLIC_ROUTE_NAMES.includes(routeName)
+    || routeName.startsWith(PARTNER_ROUTE_PREFIX)
     || SHOWROOM_ROUTE_PREFIXES.some((prefix) => routeName.startsWith(prefix));
 }
 

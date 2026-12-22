@@ -52,6 +52,7 @@ class WebpUploadTest extends TestCase
             'Transactions/Services/TransactionService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
             'Showrooms/Services/ShowroomService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
             'Showrooms/Services/ShowroomAddonService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
+            'Partners/Services/PartnerAdminService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
         ];
 
         foreach ($paths as $path => [$uploads, $conversion]) {

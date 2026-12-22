@@ -24,6 +24,8 @@ return [
         'seller' => env('ROLE_HOST_SELLER', ''),
         'affiliate' => env('ROLE_HOST_AFFILIATE', ''),
         'buyer' => env('ROLE_HOST_BUYER', ''),
+        // Mitra Carlynk (users.role = 'partner'), mis. mitra.carlynk.id.
+        'mitra' => env('ROLE_HOST_MITRA', ''),
     ],
     /**
      * IP publik server -- dibandingkan dengan A record domain custom

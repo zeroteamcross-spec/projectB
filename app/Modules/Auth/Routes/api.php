@@ -25,6 +25,9 @@ return static function (Router $router): void {
         $router->get('/google/callback', [GoogleAuthController::class, 'callback']);
         $router->get('/google/consume', [GoogleAuthController::class, 'consume']);
         $router->post('/google/complete-profile', [GoogleAuthController::class, 'completeProfile']);
+        // Pendaftaran Mitra Carlynk sesudah Google (cookie partner_signup).
+        $router->get('/google/partner-signup', [GoogleAuthController::class, 'partnerSignup']);
+        $router->post('/google/partner-signup', [GoogleAuthController::class, 'completePartnerSignup']);
         $router->post('/otp/confirm', [AuthController::class, 'confirmOtp']);
         $router->post('/email-verification/confirm', [AuthController::class, 'confirmEmailVerification']);
         $router->post('/email-verification/resend', [AuthController::class, 'resendEmailVerification']);

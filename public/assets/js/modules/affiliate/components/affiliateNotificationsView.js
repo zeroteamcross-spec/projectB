@@ -21,6 +21,10 @@ const FILTERS = [
 const TYPE_TONES = {
   commission_accrued: { color: LEDGER_STATUS_TONES.accrued.color, icon: "commission" },
   settlement_paid: { color: LEDGER_STATUS_TONES.paid_out.color, icon: "bank" },
+  // Mitra Carlynk memakai daftar yang sama (/mitra/notifikasi).
+  partner_commission_accrued: { color: LEDGER_STATUS_TONES.accrued.color, icon: "commission" },
+  partner_showroom_registered: { color: "#257de0", icon: "showroom" },
+  partner_payout_transferred: { color: LEDGER_STATUS_TONES.paid_out.color, icon: "bank" },
 };
 const DEFAULT_TONE = { color: "#257de0", icon: "bell" };
 

@@ -25,6 +25,9 @@ const LABEL_PERAN = Object.freeze({
   affiliate: "Marketing",
   affiliate_admin: "Marketing",
   seller_staff: "Staf Showroom",
+  // Mitra Carlynk: orang luar yang menjual langganan Carlynk. Bukan Marketing.
+  partner: "Mitra Carlynk",
+  mitra: "Mitra Carlynk",
 });
 
 export function roleLabel(role) {
