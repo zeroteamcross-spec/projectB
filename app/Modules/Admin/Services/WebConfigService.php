@@ -45,6 +45,16 @@ class WebConfigService
             $theme['brand']['iconUrl'] = $config['icon_url'];
         }
 
+        // Favicon terpisah dari logo. Hanya diubah bila payload memuatnya;
+        // dikosongkan = kembali memakai logo sebagai favicon.
+        if ($config['has_favicon']) {
+            if ($config['favicon_url'] === null) {
+                unset($theme['brand']['faviconUrl']);
+            } else {
+                $theme['brand']['faviconUrl'] = $config['favicon_url'];
+            }
+        }
+
         if ($config['landing_page_route_name'] !== null) {
             $theme['landingPage'] = array_merge($theme['landingPage'] ?? [], [
                 'routeName' => $config['landing_page_route_name'],
@@ -80,6 +90,8 @@ class WebConfigService
         $tagline = trim((string) ($payload['tagline'] ?? ''));
         $whatsapp = trim((string) ($payload['whatsapp_number'] ?? ''));
         $iconUrl = $this->nullableString($payload['icon_url'] ?? null);
+        $hasFavicon = array_key_exists('favicon_url', $payload);
+        $faviconUrl = $hasFavicon ? $this->nullableString($payload['favicon_url'] ?? null) : null;
         $hasLandingPage = array_key_exists('landing_page_route_name', $payload);
         $landingPageRouteName = $hasLandingPage ? $this->nullableString($payload['landing_page_route_name'] ?? null) : null;
 
@@ -96,6 +108,9 @@ class WebConfigService
         if ($iconUrl !== null && ! $this->isAllowedAssetUrl($iconUrl)) {
             $errors['icon_url'] = 'Icon URL harus berupa http(s), path upload, atau asset key aman.';
         }
+        if ($faviconUrl !== null && ! $this->isAllowedAssetUrl($faviconUrl)) {
+            $errors['favicon_url'] = 'Path favicon harus berupa http(s), path upload, atau asset key aman.';
+        }
         if ($landingPageRouteName !== null && ($user['role'] ?? null) !== 'super_admin') {
             $errors['landing_page_route_name'] = 'Landing page utama hanya dapat diubah oleh superadmin.';
         }
@@ -109,6 +124,8 @@ class WebConfigService
 
         return [
             'icon_url' => $iconUrl,
+            'has_favicon' => $hasFavicon,
+            'favicon_url' => $faviconUrl,
             'app_name' => substr($appName, 0, 120),
             'tagline' => substr($tagline, 0, 180),
             'whatsapp_number' => $whatsapp,
@@ -120,6 +137,7 @@ class WebConfigService
     {
         return [
             'icon_url' => $theme['brand']['iconUrl'] ?? $theme['brand']['logoMarkAsset'] ?? null,
+            'favicon_url' => $theme['brand']['faviconUrl'] ?? null,
             'app_name' => $theme['brand']['appName'] ?? 'BeliMobil',
             'tagline' => $theme['brand']['tagline'] ?? 'Satu platform untuk manajemen Showroom Mobil',
             'whatsapp_number' => $theme['contact']['whatsapp'] ?? '',
@@ -174,6 +192,8 @@ class WebConfigService
         $tagline = (string) $config['tagline'];
         $iconUrl = $this->shareableIconUrl((string) ($config['icon_url'] ?? ''));
         $absoluteIconUrl = $iconUrl !== '' ? $this->absoluteUrl($iconUrl) : '';
+        // Tab browser memakai favicon; belum diunggah = logo seperti dulu.
+        $faviconUrl = $this->shareableIconUrl((string) ($config['favicon_url'] ?? '')) ?: $iconUrl;
 
         $html = preg_replace('/<title>.*?<\/title>/is', '<title>' . $this->escapeHtml($appName) . '</title>', $html, 1) ?? $html;
 
@@ -190,10 +210,10 @@ class WebConfigService
             $html = $this->upsertHtmlMeta($html, $attribute, $key, $content);
         }
 
-        if ($iconUrl !== '') {
-            $html = $this->upsertHtmlLink($html, 'icon', $iconUrl);
-            $html = $this->upsertHtmlLink($html, 'shortcut icon', $iconUrl);
-            $html = $this->upsertHtmlLink($html, 'apple-touch-icon', $iconUrl);
+        if ($faviconUrl !== '') {
+            $html = $this->upsertHtmlLink($html, 'icon', $faviconUrl);
+            $html = $this->upsertHtmlLink($html, 'shortcut icon', $faviconUrl);
+            $html = $this->upsertHtmlLink($html, 'apple-touch-icon', $faviconUrl);
         }
 
         if ($absoluteIconUrl !== '') {

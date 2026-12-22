@@ -16,24 +16,27 @@ export function AdminWebConfigPage() {
   const rerender = () => render(root, context, state, actions);
 
   const actions = {
-    async uploadIcon(file, iconUrlInput, preview, currentDraft = null) {
+    /**
+     * Unggah logo ("logo") atau favicon ("favicon"). Path hasilnya masuk ke
+     * state.draft, lalu form & pratinjau digambar ulang dari draft itu; baru
+     * tersimpan setelah Simpan Konfigurasi.
+     */
+    async upload(kind, file, currentDraft = null) {
       if (!file) return;
+      const target = UPLOADS[kind];
       state.draft = currentDraft ?? state.draft;
-      state.uploading = true;
+      state.uploading = kind;
       state.error = "";
       state.notice = "";
       rerender();
       try {
-        const asset = await webConfigResource.uploadIcon(file);
+        const asset = await webConfigResource[target.resource](file);
         const path = asset?.path ?? asset?.url ?? "";
-        if (!path) throw new Error("Upload icon tidak mengembalikan path.");
-        state.draft = { ...(state.draft ?? {}), icon_url: path };
-        iconUrlInput.value = path;
-        renderIconPreview(preview, path);
-        iconUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
-        showToast("Icon aplikasi berhasil diupload.", { type: "success" });
+        if (!path) throw new Error(`Upload ${target.noun} tidak mengembalikan path.`);
+        state.draft = { ...(state.draft ?? {}), [target.key]: path };
+        showToast(`${target.label} berhasil diupload. Tekan Simpan Konfigurasi untuk memakainya.`, { type: "success" });
       } catch (error) {
-        state.error = error.message || "Gagal upload icon aplikasi.";
+        state.error = error.message || `Gagal upload ${target.noun}.`;
         showToast(state.error, { type: "error" });
       } finally {
         state.uploading = false;
@@ -121,7 +124,7 @@ function hero() {
   return AdminPageHeader({
     id: "awc_hero_section",
     title: "Konfigurasi WEB",
-    subtitle: "Atur icon, nama, tagline, dan nomor WhatsApp aplikasi.",
+    subtitle: "Atur logo, favicon, nama, tagline, dan nomor WhatsApp aplikasi.",
   });
 }
 
@@ -171,9 +174,11 @@ function livePreview(saved, draft) {
   );
   card.append(body);
 
-  let shownIcon = null;
+  let shownLogo = null;
+  let shownFavicon = null;
   const savedValues = {
     icon_url: String(saved.icon_url ?? "").trim(),
+    favicon_url: String(saved.favicon_url ?? "").trim(),
     app_name: String(saved.app_name ?? brandConfig.appName ?? "").trim(),
     tagline: String(saved.tagline ?? brandConfig.appTagline ?? "").trim(),
     whatsapp_number: String(saved.whatsapp_number ?? brandConfig.contact?.whatsapp ?? "").trim(),
@@ -184,15 +189,21 @@ function livePreview(saved, draft) {
     headName.textContent = name;
     headTagline.textContent = values.tagline || "Tagline";
     waNumber.textContent = values.whatsapp_number || "-";
-    if (shownIcon !== values.icon_url) {
-      shownIcon = values.icon_url;
-      renderIconPreview(tabIcon, values.icon_url);
+    // Tab browser memakai favicon (kosong = logo), header memakai logo.
+    const favicon = values.favicon_url || values.icon_url;
+    if (shownFavicon !== favicon) {
+      shownFavicon = favicon;
+      renderIconPreview(tabIcon, favicon);
+    }
+    if (shownLogo !== values.icon_url) {
+      shownLogo = values.icon_url;
       renderIconPreview(headIcon, values.icon_url);
     }
     unsaved.hidden = Object.keys(savedValues).every((key) => savedValues[key] === String(values[key] ?? "").trim());
   };
   update({
     icon_url: String(draft.icon_url ?? "").trim(),
+    favicon_url: String(draft.favicon_url ?? "").trim(),
     app_name: String(draft.app_name ?? brandConfig.appName ?? "").trim(),
     tagline: String(draft.tagline ?? brandConfig.appTagline ?? "").trim(),
     whatsapp_number: String(draft.whatsapp_number ?? brandConfig.contact?.whatsapp ?? "").trim(),
@@ -212,40 +223,45 @@ function formSection(config, state, actions, onPreview = null) {
   const form = card;
   form.noValidate = true;
   card.append(AdminCardHead({ title: "Identitas aplikasi", subtitle: "Dipakai di tab browser, header, dan tombol WhatsApp.", icon: "settings" }));
-  const iconUrl = input("awc_icon_url", "icon_url", config.icon_url ?? "", "Path icon aplikasi");
+  const iconUrl = input("awc_icon_url", "icon_url", config.icon_url ?? "", "Path logo aplikasi");
+  const faviconUrl = input("awc_favicon_url", "favicon_url", config.favicon_url ?? "", "Kosong = memakai logo");
   const appName = input("awc_app_name", "app_name", config.app_name ?? brandConfig.appName, "Nama Web / Aplikasi");
   const tagline = input("awc_tagline", "tagline", config.tagline ?? brandConfig.appTagline, "Tagline");
   const whatsapp = input("awc_whatsapp", "whatsapp_number", config.whatsapp_number ?? brandConfig.contact.whatsapp, "6281234567890");
-  const preview = document.createElement("section");
-  preview.className = "awc-icon";
-  renderIconPreview(preview, iconUrl.value);
-  const file = document.createElement("input");
-  file.type = "file";
-  file.accept = "image/jpeg,image/png,image/webp,image/svg+xml,.jpg,.jpeg,.png,.webp,.svg";
-  file.className = "sr-only";
-  file.addEventListener("change", () => actions.uploadIcon(file.files?.[0] ?? null, iconUrl, preview));
-  const iconRow = uploadDropzone({
-    input: file,
-    preview,
+  const uploads = document.createElement("div");
+  uploads.className = "awc-uploads";
+  const logoDrop = uploadDropzone({
+    kind: "logo",
+    url: iconUrl.value,
     uploading: state.uploading,
-    onFile: (nextFile) => actions.uploadIcon(nextFile, iconUrl, preview, collectPayload()),
+    onFile: (nextFile) => actions.upload("logo", nextFile, collectPayload()),
+  });
+  const faviconDrop = uploadDropzone({
+    kind: "favicon",
+    url: faviconUrl.value,
+    uploading: state.uploading,
+    onFile: (nextFile) => actions.upload("favicon", nextFile, collectPayload()),
+  });
+  uploads.append(logoDrop, faviconDrop);
+  // Path yang diketik langsung ikut tampil di kotak upload-nya.
+  [[iconUrl, logoDrop], [faviconUrl, faviconDrop]].forEach(([control, drop]) => {
+    control.addEventListener("change", () => renderIconPreview(drop.querySelector(".awc-icon"), control.value.trim()));
   });
 
   const fields = document.createElement("div");
   fields.className = "adu-form-grid is-2";
   const taglineField = labelWrap("Tagline", tagline);
   taglineField.classList.add("is-full");
-  const iconField = labelWrap("Path icon", iconUrl);
-  iconField.classList.add("is-full");
   fields.append(
     labelWrap("Nama Web / Aplikasi", appName),
     labelWrap("Nomor WhatsApp Aplikasi", whatsapp),
     taglineField,
-    iconField,
+    labelWrap("Path logo", iconUrl),
+    labelWrap("Path favicon", faviconUrl),
   );
   // Isian disimpan di state.draft supaya tidak hilang saat halaman digambar
   // ulang, dan pratinjau ikut berubah selagi mengetik.
-  [iconUrl, appName, tagline, whatsapp].forEach((control) => {
+  [iconUrl, faviconUrl, appName, tagline, whatsapp].forEach((control) => {
     control.addEventListener("input", () => {
       const values = collectPayload();
       state.draft = values;
@@ -255,7 +271,7 @@ function formSection(config, state, actions, onPreview = null) {
 
   const body = document.createElement("div");
   body.className = "adu-card-body";
-  body.append(iconRow, fields, actionRow(state));
+  body.append(uploads, fields, actionRow(state));
   card.append(body);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -265,6 +281,7 @@ function formSection(config, state, actions, onPreview = null) {
   function collectPayload() {
     return {
       icon_url: iconUrl.value.trim(),
+      favicon_url: faviconUrl.value.trim(),
       app_name: appName.value.trim(),
       tagline: tagline.value.trim(),
       whatsapp_number: whatsapp.value.trim(),
@@ -303,7 +320,8 @@ function patchConfig(config, theme) {
 function syncDocumentIdentity(config) {
   const appName = String(config?.app_name ?? "").trim();
   const tagline = String(config?.tagline ?? "").trim();
-  const iconUrl = normalizeAssetUrl(config?.icon_url ?? "");
+  // Tab browser: favicon, kalau belum ada pakai logo (sama dengan index.php).
+  const iconUrl = normalizeAssetUrl(config?.favicon_url || config?.icon_url || "");
 
   if (appName) {
     document.title = appName;
@@ -375,18 +393,51 @@ function renderIconPreview(preview, url) {
   preview.append(createIcon("brandMark"));
 }
 
-function uploadDropzone({ input, preview, uploading, onFile }) {
+const UPLOADS = {
+  logo: {
+    key: "icon_url",
+    resource: "uploadIcon",
+    label: "Logo",
+    noun: "logo",
+    idPrefix: "awc_icon",
+    title: "Upload Logo",
+    text: "Tampil di header dan saat link dibagikan. SVG, PNG, JPG, atau WebP, maksimal 2 MB.",
+  },
+  favicon: {
+    key: "favicon_url",
+    resource: "uploadFavicon",
+    label: "Favicon",
+    noun: "favicon",
+    idPrefix: "awc_favicon",
+    title: "Upload Favicon",
+    text: "Ikon kecil di tab browser. Dipotong persegi otomatis. SVG, PNG, JPG, atau WebP, maksimal 2 MB.",
+  },
+};
+
+function uploadDropzone({ kind, url, uploading, onFile }) {
+  const target = UPLOADS[kind];
   const section = document.createElement("section");
-  section.id = "awc_icon_dropzone_section";
-  section.className = "awc-drop";
+  section.id = `${target.idPrefix}_dropzone_section`;
+  section.className = `awc-drop is-${kind}`;
+
+  const preview = document.createElement("div");
+  preview.className = kind === "favicon" ? "awc-icon is-favicon" : "awc-icon";
+  renderIconPreview(preview, url);
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/jpeg,image/png,image/webp,image/svg+xml,.jpg,.jpeg,.png,.webp,.svg";
+  input.className = "sr-only";
+  input.id = `${target.idPrefix}_file_input`;
+  input.addEventListener("change", () => onFile?.(input.files?.[0] ?? null));
 
   const body = document.createElement("div");
   body.className = "awc-drop-copy";
-  const title = textNode("p", "awc-drop-title", uploading ? "Mengupload icon..." : "Upload Icon Web / Aplikasi");
-  const desc = textNode("p", "awc-drop-text", "Tarik file ke area ini atau pilih file SVG, PNG, JPG, atau WebP. Maksimal 2 MB, minimal 64x64 px untuk raster.");
+  const busy = uploading === kind;
+  const title = textNode("p", "awc-drop-title", busy ? `Mengupload ${target.noun}...` : target.title);
+  const desc = textNode("p", "awc-drop-text", target.text);
   const actions = document.createElement("div");
   actions.className = "awc-drop-actions";
-  const choose = adminAction({ id: "awc_icon_choose_button", label: uploading ? "Memproses..." : "Pilih File", icon: "upload", variant: "netral", disabled: Boolean(uploading), onClick: () => input.click() });
+  const choose = adminAction({ id: `${target.idPrefix}_choose_button`, label: busy ? "Memproses..." : "Pilih File", icon: "upload", variant: "netral", disabled: Boolean(uploading), onClick: () => input.click() });
   choose.type = "button";
   actions.append(choose, input);
   body.append(title, desc, actions);

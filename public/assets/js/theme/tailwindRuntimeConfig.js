@@ -355,6 +355,9 @@
     var iconUrl = resolveDocumentAssetUrl(
       theme.brand && (theme.brand.iconUrl || theme.brand.logoMarkAsset)
     );
+    // Tab browser memakai favicon dari Konfigurasi WEB; belum diunggah = logo.
+    // Gambar saat link dibagikan (og:image) tetap logo. Sama dengan index.php.
+    var faviconUrl = resolveDocumentAssetUrl(theme.brand && theme.brand.faviconUrl) || iconUrl;
 
     doc.title = typeof global.__PROJECTB_RESOLVE_TAB_TITLE__ === "function"
       ? global.__PROJECTB_RESOLVE_TAB_TITLE__(appName)
@@ -368,7 +371,7 @@
     upsertMeta("name", "twitter:title", appName);
     upsertMeta("name", "twitter:description", tagline);
 
-    if (iconUrl) {
+    if (faviconUrl) {
       // Bukan upsertLink(): skrip ini jalan sinkron lewat <script src> di
       // atas <head>, sebelum parser sampai ke <link rel="icon"> yang sudah
       // dirender server dengan nilai yang sama (lihat index.php). Membuat
@@ -376,9 +379,12 @@
       // dua node dengan rel sama, dan browser bebas pilih mana yang jadi
       // favicon tab. Cukup perbarui tag yang sudah ada; kalau memang belum
       // ada (jalur tanpa index.php), biarkan kosong daripada dobel.
-      updateExistingLink("icon", iconUrl);
-      updateExistingLink("shortcut icon", iconUrl);
-      updateExistingLink("apple-touch-icon", iconUrl);
+      updateExistingLink("icon", faviconUrl);
+      updateExistingLink("shortcut icon", faviconUrl);
+      updateExistingLink("apple-touch-icon", faviconUrl);
+    }
+
+    if (iconUrl) {
       upsertMeta("property", "og:image", iconUrl);
       upsertMeta("name", "twitter:image", iconUrl);
     }

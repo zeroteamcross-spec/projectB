@@ -1,7 +1,7 @@
+import { roleLabel } from "../../../core/roleLabels.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { AdminCard, AdminCardHead, AdminList, adminAction, adminActions, adminMain, adminPagerFor, adminPill, adminPills, formatCount } from "./adminUi.js";
 
-const ROLE_LABEL = { admin: "Admin", seller: "Showroom", affiliate: "Marketing" };
 
 export function AdminMasterSidebarList({
   loading = false,
@@ -42,7 +42,7 @@ export function AdminMasterSidebarList({
           meta: [item.key],
         }),
       },
-      { label: "Level user", render: (item) => adminPill(ROLE_LABEL[item.role] ?? item.role ?? "-", "info") },
+      { label: "Level user", render: (item) => adminPill(roleLabel(item.role), "info") },
       { label: "Induk", render: (item) => item.parent_key || "" },
       { label: "Urutan", render: (item) => String(item.order ?? 0) },
       {

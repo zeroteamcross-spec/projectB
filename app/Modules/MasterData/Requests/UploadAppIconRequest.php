@@ -18,27 +18,35 @@ class UploadAppIconRequest
 
     private Request $request;
 
-    public function __construct(Request $request)
+    // Dipakai untuk logo (field "icon") dan favicon (field "favicon") di
+    // Konfigurasi WEB: aturannya sama, hanya nama field dan pesannya beda.
+    private string $field;
+
+    private string $label;
+
+    public function __construct(Request $request, string $field = 'icon', string $label = 'Icon aplikasi')
     {
         $this->request = $request;
+        $this->field = $field;
+        $this->label = $label;
     }
 
     public function validate(): array
     {
         $errors = [];
-        $file = $this->request->file('icon');
+        $file = $this->request->file($this->field);
         $mimeType = '';
 
         if (! is_array($file)) {
-            $errors['icon'] = 'Icon aplikasi wajib diupload.';
+            $errors[$this->field] = $this->label . ' wajib diupload.';
         } elseif (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            $errors['icon'] = 'Upload icon aplikasi gagal.';
+            $errors[$this->field] = 'Upload ' . strtolower($this->label) . ' gagal.';
         } else {
             $size = (int) ($file['size'] ?? 0);
             if ($size <= 0) {
-                $errors['icon'] = 'File icon aplikasi kosong.';
+                $errors[$this->field] = 'File ' . strtolower($this->label) . ' kosong.';
             } elseif ($size > 2 * 1024 * 1024) {
-                $errors['icon'] = 'File icon aplikasi maksimal 2 MB.';
+                $errors[$this->field] = 'File ' . strtolower($this->label) . ' maksimal 2 MB.';
             }
 
             $extension = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
@@ -50,19 +58,19 @@ class UploadAppIconRequest
             if ($isSvg) {
                 $svg = $svg !== '' ? $svg : (file_get_contents((string) ($file['tmp_name'] ?? '')) ?: '');
                 if (! $this->isSafeSvg($svg)) {
-                    $errors['icon'] = 'SVG icon aplikasi tidak valid atau mengandung konten tidak aman.';
+                    $errors[$this->field] = 'SVG ' . strtolower($this->label) . ' tidak valid atau mengandung konten tidak aman.';
                 }
                 $mimeType = 'image/svg+xml';
             } elseif (! in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
-                $errors['mime_type'] = 'Icon aplikasi harus berupa jpeg, png, webp, atau svg.';
+                $errors['mime_type'] = $this->label . ' harus berupa jpeg, png, webp, atau svg.';
             }
 
             if (! $isSvg) {
                 $sizeInfo = @getimagesize((string) ($file['tmp_name'] ?? ''));
                 if (! is_array($sizeInfo)) {
-                    $errors['icon'] = 'File icon aplikasi bukan gambar valid.';
+                    $errors[$this->field] = 'File ' . strtolower($this->label) . ' bukan gambar valid.';
                 } elseif ((int) $sizeInfo[0] < 64 || (int) $sizeInfo[1] < 64) {
-                    $errors['dimensions'] = 'Dimensi icon aplikasi minimal 64x64 px.';
+                    $errors['dimensions'] = 'Dimensi ' . strtolower($this->label) . ' minimal 64x64 px.';
                 }
             }
         }

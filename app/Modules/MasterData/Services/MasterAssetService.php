@@ -17,6 +17,10 @@ class MasterAssetService
     private const LOGO_MAX_WIDTH = 640;
     private const LOGO_MAX_HEIGHT = 200;
 
+    // Favicon aplikasi (Konfigurasi WEB): persegi, cukup besar untuk tab
+    // browser dan ikon layar utama ponsel (apple-touch-icon 180 px).
+    private const APP_FAVICON_SIZE = 192;
+
     public function storeBankIcon(array $file, string $mimeType): array
     {
         if ($mimeType === 'image/svg+xml') {
@@ -234,6 +238,61 @@ class MasterAssetService
             'mime_type' => 'image/png',
             'width' => $targetWidth,
             'height' => $targetHeight,
+            'size' => is_file($path) ? filesize($path) : null,
+        ];
+    }
+
+    /**
+     * Favicon aplikasi dari Konfigurasi WEB. Gambar biasa dipotong persegi di
+     * tengah lalu disimpan PNG 192x192; SVG disimpan apa adanya (sudah dicek
+     * aman oleh UploadAppIconRequest).
+     */
+    public function storeAppFavicon(array $file, string $mimeType): array
+    {
+        if ($mimeType === 'image/svg+xml') {
+            return $this->storeSvgIcon($file, 'apps', 'app-favicon');
+        }
+
+        if (! function_exists('imagecreatetruecolor')) {
+            throw new RuntimeException('Image processing extension is not available.');
+        }
+
+        $source = $this->createSourceImage((string) $file['tmp_name'], $mimeType);
+        $sourceWidth = imagesx($source);
+        $sourceHeight = imagesy($source);
+        $cropSize = min($sourceWidth, $sourceHeight);
+        $sourceX = (int) floor(($sourceWidth - $cropSize) / 2);
+        $sourceY = (int) floor(($sourceHeight - $cropSize) / 2);
+        // Gambar kecil tidak diperbesar supaya tidak buram.
+        $size = min(self::APP_FAVICON_SIZE, $cropSize);
+
+        $target = imagecreatetruecolor($size, $size);
+        imagealphablending($target, false);
+        imagesavealpha($target, true);
+        $transparent = imagecolorallocatealpha($target, 0, 0, 0, 127);
+        imagefill($target, 0, 0, $transparent);
+        imagecopyresampled($target, $source, 0, 0, $sourceX, $sourceY, $size, $size, $cropSize, $cropSize);
+
+        $directory = base_path('public/uploads/master/apps');
+        if (! is_dir($directory) && ! mkdir($directory, 0775, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Unable to create app favicon directory.');
+        }
+
+        $fileName = 'app-favicon-' . bin2hex(random_bytes(10)) . '.png';
+        $path = $directory . DIRECTORY_SEPARATOR . $fileName;
+        if (! imagepng($target, $path, 8)) {
+            throw new RuntimeException('Unable to store app favicon.');
+        }
+
+        imagedestroy($source);
+        imagedestroy($target);
+
+        return [
+            'path' => '/uploads/master/apps/' . $fileName,
+            'file_name' => $fileName,
+            'mime_type' => 'image/png',
+            'width' => $size,
+            'height' => $size,
             'size' => is_file($path) ? filesize($path) : null,
         ];
     }

@@ -21,4 +21,12 @@ export const webConfigResource = {
     const response = await apiClient.post("/master-data/assets/app-icons", formData, options);
     return response.data?.asset ?? null;
   },
+
+  /** Favicon tab browser (dipotong persegi di server), terpisah dari logo. */
+  async uploadFavicon(file, options = {}) {
+    const formData = new FormData();
+    formData.append("favicon", file);
+    const response = await apiClient.post("/master-data/assets/app-favicons", formData, options);
+    return response.data?.asset ?? null;
+  },
 };

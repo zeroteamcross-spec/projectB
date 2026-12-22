@@ -265,6 +265,7 @@ function loadWebConfigMetadata(): array
         'app_name' => 'BeliMobil',
         'tagline' => 'Satu platform untuk manajemen Showroom Mobil',
         'icon_url' => '',
+        'favicon_url' => '',
     ];
 
     try {
@@ -310,11 +311,13 @@ function loadWebConfigMetadata(): array
 
         $brand = is_array($theme['brand'] ?? null) ? $theme['brand'] : [];
         $iconUrl = trim((string) ($brand['iconUrl'] ?? $brand['logoMarkAsset'] ?? ''));
+        $faviconUrl = trim((string) ($brand['faviconUrl'] ?? ''));
 
         return [
             'app_name' => trim((string) ($brand['appName'] ?? '')) ?: $defaults['app_name'],
             'tagline' => trim((string) ($brand['tagline'] ?? '')) ?: $defaults['tagline'],
             'icon_url' => isShareableIconUrl($iconUrl) ? $iconUrl : '',
+            'favicon_url' => isShareableIconUrl($faviconUrl) ? $faviconUrl : '',
         ];
     } catch (Throwable $exception) {
         return $defaults;
@@ -327,6 +330,7 @@ function injectRuntimeMetadata(string $html, array $metadata): string
     $tagline = (string) ($metadata['tagline'] ?? 'Satu platform untuk manajemen Showroom Mobil');
     $iconUrl = (string) ($metadata['icon_url'] ?? '');
     $absoluteIconUrl = $iconUrl !== '' ? absolutePublicUrl($iconUrl) : '';
+    $faviconUrl = (string) ($metadata['favicon_url'] ?? '') ?: $iconUrl;
 
     $html = preg_replace(
         '/<title>.*?<\/title>/is',
@@ -350,10 +354,13 @@ function injectRuntimeMetadata(string $html, array $metadata): string
         $html = upsertHtmlMeta($html, $attribute, $key, $content);
     }
 
+    if ($faviconUrl !== '') {
+        $html = upsertHtmlLink($html, 'icon', $faviconUrl);
+        $html = upsertHtmlLink($html, 'shortcut icon', $faviconUrl);
+        $html = upsertHtmlLink($html, 'apple-touch-icon', $faviconUrl);
+    }
+
     if ($absoluteIconUrl !== '') {
-        $html = upsertHtmlLink($html, 'icon', $iconUrl);
-        $html = upsertHtmlLink($html, 'shortcut icon', $iconUrl);
-        $html = upsertHtmlLink($html, 'apple-touch-icon', $iconUrl);
         $html = upsertHtmlMeta($html, 'property', 'og:image', $absoluteIconUrl);
         $html = upsertHtmlMeta($html, 'name', 'twitter:image', $absoluteIconUrl);
     }

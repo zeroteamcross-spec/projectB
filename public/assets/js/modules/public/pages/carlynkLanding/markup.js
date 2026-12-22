@@ -13,6 +13,7 @@
  */
 
 import { KONTEN } from "./content.js";
+import { brandConfig } from "../../../../theme/brandConfig.js";
 import { landingPricingCardsMarkup, teks } from "./pricingCard.js";
 import { menuFitur } from "./menuFitur.js";
 
@@ -39,13 +40,15 @@ export function landingMarkup({ rute, plans = [], pricingLoading = false, pricin
  *   dan "Beranda" di halaman Produk.
  */
 function nav({ daftar, masuk }, { tautan = null } = {}) {
-  const { logoTeal } = KONTEN.nav;
+  const logo = logoKonfigurasi();
 
   return `
 <header class="ck-nav" data-nav>
   <div class="ck-lajur ck-nav__isi">
-    <a href="/" aria-label="Carlynk">
-      <img class="ck-nav__logo" src="${logoTeal}" alt="Carlynk" width="1930" height="365">
+    <a href="/" aria-label="${teks(brandConfig.appName || "Carlynk")}">
+      ${logo
+        ? `<img class="ck-nav__logo" src="${teks(logo)}" alt="${teks(brandConfig.appName || "Carlynk")}">`
+        : `<img class="ck-nav__logo" src="${KONTEN.nav.logoTeal}" alt="Carlynk" width="1930" height="365">`}
     </a>
     <div class="ck-nav__aksi">
       ${tautan?.href ? `<a class="ck-nav__tautan" href="${tautan.href}">${teks(tautan.label)}</a>` : ""}
@@ -393,11 +396,25 @@ function ikonSosial(nama) {
 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${jalur[nama] ?? ""}"/></svg>`;
 }
 
+/**
+ * Logo header dari Admin > Konfigurasi WEB (Upload Logo). Kosong, atau
+ * masih berupa kunci aset bawaan ("brand.*"), = logo Carlynk statis.
+ */
+function logoKonfigurasi() {
+  const url = brandConfig.uploadedLogoUrl;
+  if (!url || url.startsWith("brand.")) {
+    return "";
+  }
+  return /^(https?:|data:|blob:)/i.test(url) || url.startsWith("/") ? url : "";
+}
+
 /* ---------- teks ---------- */
 
-/** Satu-satunya markup yang boleh ada di dalam kopi: *ini* jadi sorotan emas. */
+/** Markup yang boleh ada di dalam kopi: *ini* jadi sorotan emas, "\n" ganti baris. */
 function judul(nilai) {
-  return teks(nilai).replace(/\*([^*]+)\*/g, (_, isi) => `<span class="ck-emas">${isi}</span>`);
+  return teks(nilai)
+    .replace(/\*([^*]+)\*/g, (_, isi) => `<span class="ck-emas">${isi}</span>`)
+    .replace(/\n/g, "<br>");
 }
 
 /** Di kartu masalah sorotannya tebal putih, bukan emas. */

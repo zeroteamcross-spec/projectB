@@ -98,6 +98,9 @@ function serveSpaShell(string $basePath, string $publicPath, string $path): bool
             $metadata['app_name'] = 'carlynk.id';
             $metadata['tagline'] = 'Pendaftaran showroom Carlynk';
             $metadata['icon_url'] = '/assets/v-' . $assetVersion . '/images/landing/favicon-carlynk.png';
+            // Halaman daftar tetap memakai favicon Carlynk bawaan, bukan
+            // favicon dari Konfigurasi WEB (keputusan 2026-12-22).
+            $metadata['favicon_url'] = $metadata['icon_url'];
         }
         $metadataPath = $customDomainShowroomSlug !== ''
             ? '/' . rawurlencode($customDomainShowroomSlug) . ($path === '/' ? '' : $path)
@@ -117,7 +120,13 @@ function serveSpaShell(string $basePath, string $publicPath, string $path): bool
             ? 'carlynk.id'
             : null;
         $html = injectServerTabTitle($html, $normalizedPath, (string) ($ownBranding['app_name'] ?? ''));
-        echo injectPublicMetadata($html, array_merge($metadata, $ownBranding), $tabTitleOverride);
+        $pageMetadata = array_merge($metadata, $ownBranding);
+        // Showroom/marketing yang punya ikon sendiri tetap memakainya di tab;
+        // favicon Konfigurasi WEB hanya cadangan bila ikon itu kosong.
+        if (($ownBranding['icon_url'] ?? '') !== '') {
+            $pageMetadata['favicon_url'] = $ownBranding['icon_url'];
+        }
+        echo injectPublicMetadata($html, $pageMetadata, $tabTitleOverride);
     }
 
     return true;
@@ -614,15 +623,18 @@ function loadPublicWebConfigMetadata(array $theme): array
         'app_name' => 'BeliMobil',
         'tagline' => 'Satu platform untuk manajemen Showroom Mobil',
         'icon_url' => '',
+        'favicon_url' => '',
     ];
 
     $brand = is_array($theme['brand'] ?? null) ? $theme['brand'] : [];
     $iconUrl = trim((string) ($brand['iconUrl'] ?? $brand['logoMarkAsset'] ?? ''));
+    $faviconUrl = trim((string) ($brand['faviconUrl'] ?? ''));
 
     return [
         'app_name' => trim((string) ($brand['appName'] ?? '')) ?: $defaults['app_name'],
         'tagline' => trim((string) ($brand['tagline'] ?? '')) ?: $defaults['tagline'],
         'icon_url' => isPublicShareableIconUrl($iconUrl) ? $iconUrl : '',
+        'favicon_url' => isPublicShareableIconUrl($faviconUrl) ? $faviconUrl : '',
     ];
 }
 
@@ -663,6 +675,9 @@ function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOv
     $tagline = (string) ($metadata['tagline'] ?? 'Satu platform untuk manajemen Showroom Mobil');
     $iconUrl = (string) ($metadata['icon_url'] ?? '');
     $absoluteIconUrl = $iconUrl !== '' ? absolutePublicMetadataUrl($iconUrl) : '';
+    // Tab browser: favicon (Konfigurasi WEB atau ikon showroom), kalau belum
+    // ada pakai logo. Gambar saat link dibagikan tetap logo.
+    $faviconUrl = (string) ($metadata['favicon_url'] ?? '') ?: $iconUrl;
 
     $html = preg_replace('/<title>.*?<\/title>/is', '<title>' . htmlMetadataEscape($tabTitle) . '</title>', $html, 1) ?? $html;
     foreach ([
@@ -678,10 +693,13 @@ function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOv
         $html = upsertPublicHtmlMeta($html, $attribute, $key, $content);
     }
 
+    if ($faviconUrl !== '') {
+        $html = upsertPublicHtmlLink($html, 'icon', $faviconUrl);
+        $html = upsertPublicHtmlLink($html, 'shortcut icon', $faviconUrl);
+        $html = upsertPublicHtmlLink($html, 'apple-touch-icon', $faviconUrl);
+    }
+
     if ($absoluteIconUrl !== '') {
-        $html = upsertPublicHtmlLink($html, 'icon', $iconUrl);
-        $html = upsertPublicHtmlLink($html, 'shortcut icon', $iconUrl);
-        $html = upsertPublicHtmlLink($html, 'apple-touch-icon', $iconUrl);
         $html = upsertPublicHtmlMeta($html, 'property', 'og:image', $absoluteIconUrl);
         $html = upsertPublicHtmlMeta($html, 'name', 'twitter:image', $absoluteIconUrl);
     }

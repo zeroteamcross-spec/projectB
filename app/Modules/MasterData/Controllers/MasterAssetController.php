@@ -42,4 +42,14 @@ class MasterAssetController extends Controller
             'asset' => $this->assets->storeAppIcon($payload['icon'], $payload['mime_type']),
         ], 'Icon aplikasi berhasil diupload.', [], 201);
     }
+
+    public function uploadAppFavicon(Request $request): JsonResponse
+    {
+        AuthPolicy::requireAdmin($request->user());
+        $payload = (new UploadAppIconRequest($request, 'favicon', 'Favicon'))->validate();
+
+        return JsonResponse::success([
+            'asset' => $this->assets->storeAppFavicon($payload['icon'], $payload['mime_type']),
+        ], 'Favicon berhasil diupload.', [], 201);
+    }
 }
