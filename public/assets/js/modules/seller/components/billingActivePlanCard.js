@@ -262,6 +262,8 @@ function facts(showroom, vaState) {
     const method = showroom.subscription_payment_method === "midtrans" ? subscriptionMidtransMethod(showroom).name : "Transfer manual";
     rows.push(["circleCheck", "Pembayaran terakhir", newVa ? dayLabel(paidAt) : `${dayLabel(paidAt)} · ${method}`]);
   }
+  // Jumlah kotak menentukan kolomnya, supaya baris terakhir tidak tersisa satu.
+  wrap.dataset.count = String(rows.length);
   rows.forEach(([icon, label, value]) => {
     const item = document.createElement("div");
     item.className = "slrbil-fact";
@@ -509,9 +511,15 @@ function ensureStyle() {
       .slrbil-plan-body { padding: 1.5rem; }
       .slrbil-plan-name { font-size: 2rem; }
       .slrbil-stat-value { font-size: 1.5rem; }
-      .slrbil-facts { grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 0.75rem; }
+      .slrbil-facts { gap: 0.75rem; }
+      .slrbil-facts[data-count="3"], .slrbil-facts[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .slrbil-facts[data-count="3"] .slrbil-fact, .slrbil-facts[data-count="6"] .slrbil-fact { grid-column: auto; }
       .slrbil-fact { grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; justify-items: stretch; gap: 0.625rem; }
-      .slrbil-fact:last-child:nth-child(odd) { grid-column: auto; }
+    }
+    @container slrbil (min-width: 880px) {
+      .slrbil-facts[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .slrbil-facts[data-count="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .slrbil-facts[data-count="4"] .slrbil-fact, .slrbil-facts[data-count="5"] .slrbil-fact { grid-column: auto; }
     }
   `;
   document.head.append(style);

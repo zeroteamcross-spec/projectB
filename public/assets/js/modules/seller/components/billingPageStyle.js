@@ -46,10 +46,39 @@ export function ensureBillingPageStyle() {
       .slrbil-plans {
         grid-auto-flow: column; grid-auto-columns: minmax(15.5rem, 84%); grid-template-columns: none;
         overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 0.25rem;
-        margin-inline: -0.25rem; padding: 0.875rem 0.25rem 0.75rem; scrollbar-width: thin;
+        margin-inline: -0.25rem; padding: 0.875rem 0.25rem 1.5rem; scrollbar-width: none;
       }
       .slrbil-plans > .slrbil-pc { scroll-snap-align: start; }
+      /* Bayangan lebih pendek: daftar yang digeser memotong bayangan panjang. */
+      .slrbil-plans > .slrbil-pc.is-rec { box-shadow: 0 10px 20px -16px rgba(122, 92, 40, 0.5); }
+      .slrbil .slrbil-cdots { display: flex; }
     }
+    /* Baris terakhir yang belum penuh ditaruh di tengah, tidak menyisakan
+       lubang di kanan (lima paket: 2 + 2 + 1 di tablet, 3 + 2 di laptop). */
+    @media (min-width: 640px) and (max-width: 1279.98px) {
+      .slrbil .slrbil-plans { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .slrbil .slrbil-plans > .slrbil-pc { grid-column: span 2; }
+      .slrbil .slrbil-plans > .slrbil-pc:last-child:nth-child(odd) { grid-column: 2 / span 2; }
+    }
+    @media (min-width: 1280px) {
+      .slrbil .slrbil-plans { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+      .slrbil .slrbil-plans > .slrbil-pc { grid-column: span 2; }
+      .slrbil .slrbil-plans > .slrbil-pc:nth-child(3n+1):nth-last-child(2) { grid-column: 2 / span 2; }
+      .slrbil .slrbil-plans > .slrbil-pc:nth-child(3n+1):last-child { grid-column: 3 / span 2; }
+    }
+    .slrbil-cdots { display: none; justify-content: center; align-items: center; gap: 0.125rem; margin-top: -1.125rem; }
+    .slrbil-cdot {
+      position: relative; width: 1.5rem; height: 1.5rem; padding: 0; border: 0; background: none; cursor: pointer;
+      transition: width 0.2s ease;
+    }
+    .slrbil-cdot.is-active { width: 2.25rem; }
+    .slrbil-cdot::before {
+      content: ""; position: absolute; top: 50%; left: 50%; width: 0.5rem; height: 0.5rem; border-radius: 999px;
+      background: color-mix(in srgb, var(--slrs-c) 22%, #ffffff); transform: translate(-50%, -50%);
+      transition: width 0.2s ease, background-color 0.2s ease;
+    }
+    .slrbil-cdot.is-active::before { width: 1.25rem; background: var(--slrs-c); }
+    .slrbil-cdot:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: -2px; border-radius: 999px; }
     .slrbil-pc {
       position: relative; display: flex; flex-direction: column; gap: 1rem; min-width: 0;
       padding: 1.25rem; border: 1px solid var(--slrs-line); border-radius: 1.25rem;

@@ -553,6 +553,9 @@ function plansSection(showroom, pricingMaster, state, actions) {
   }
   grid.append(...cards);
   body.append(grid);
+  if (plans.length > 1) {
+    body.append(planCarouselDots(grid, plans));
+  }
 
   return section;
 }
@@ -734,6 +737,78 @@ function togglePlanOptions(plan, card, toggle, list, count, state) {
     cards.forEach((item) => { item.style.minHeight = ""; });
     grid?.classList.replace("items-start", "auto-rows-fr");
   }
+}
+
+/**
+ * Titik posisi di bawah kartu paket. Hanya tampil di HP, saat kartu paket
+ * berjajar ke samping (lihat .slrbil-plans di billingPageStyle.js): titik
+ * yang menyala mengikuti kartu yang sedang terlihat, dan menekan titik
+ * menggeser daftar ke paket itu.
+ */
+function planCarouselDots(grid, plans) {
+  const nav = document.createElement("div");
+  nav.id = "slrbil_plan_dots_section";
+  nav.className = "slrbil-cdots";
+  nav.setAttribute("role", "group");
+  nav.setAttribute("aria-label", "Pilih paket yang dilihat");
+  const scrollStart = () => {
+    const first = grid.firstElementChild;
+    return first ? first.getBoundingClientRect().left - grid.getBoundingClientRect().left + grid.scrollLeft : 0;
+  };
+  const dots = plans.map((plan, index) => {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.id = `slrbil_plan_dot_${plan.id}`;
+    dot.className = "slrbil-cdot";
+    dot.setAttribute("aria-label", `Lihat paket ${plan.name}`);
+    dot.addEventListener("click", () => {
+      const card = grid.children[index];
+      if (!card) {
+        return;
+      }
+      const left = card.getBoundingClientRect().left - grid.getBoundingClientRect().left + grid.scrollLeft - scrollStart();
+      grid.scrollTo({ left, behavior: "smooth" });
+    });
+    return dot;
+  });
+  const mark = () => {
+    // Tempat kartu pertama berada saat daftar belum digeser.
+    const startLeft = grid.getBoundingClientRect().left + scrollStart();
+    let current = 0;
+    let best = Infinity;
+    [...grid.children].forEach((card, index) => {
+      const distance = Math.abs(card.getBoundingClientRect().left - startLeft);
+      if (distance < best) {
+        best = distance;
+        current = index;
+      }
+    });
+    // Di ujung kanan kartu terakhir tidak bisa sampai ke kiri; tetap dia.
+    if (grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 2 && grid.scrollLeft > 0) {
+      current = grid.children.length - 1;
+    }
+    dots.forEach((dot, index) => {
+      dot.classList.toggle("is-active", index === current);
+      if (index === current) {
+        dot.setAttribute("aria-current", "true");
+      } else {
+        dot.removeAttribute("aria-current");
+      }
+    });
+  };
+  let frame = 0;
+  grid.addEventListener("scroll", () => {
+    if (!frame) {
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        mark();
+      });
+    }
+  }, { passive: true });
+  dots[0]?.classList.add("is-active");
+  dots[0]?.setAttribute("aria-current", "true");
+  nav.append(...dots);
+  return nav;
 }
 
 /** Satu baris batas atau fasilitas paket. tone "is-ok": centang hijau. */

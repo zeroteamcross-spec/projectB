@@ -15,7 +15,7 @@ import { SellerCarForm } from "../components/sellerCarForm.js";
 import { LIVE_PREVIEW_ROOT_CLASS, createSellerCarLivePreview } from "../components/sellerCarLivePreview.js";
 import { createSellerBuyerShowroomPreview } from "../components/sellerBuyerShowroomPreview.js";
 import { activeShowroom } from "../state/activeShowroom.js";
-import { SellerCatalogCarRow } from "../components/sellerCatalogList.js";
+import { SellerCatalogCarRow, listingStatusKey } from "../components/sellerCatalogList.js";
 import { ensureSellerCatalogStyle } from "../components/sellerCatalogStyle.js";
 import { ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { getListingStatusMeta } from "../../../utils/transactionStatus.js";
@@ -327,6 +327,13 @@ function statusChips(cars, filters) {
       const isActive = value === active;
       chip.className = isActive ? "slrcat-chip is-active" : "slrcat-chip";
       chip.setAttribute("aria-pressed", isActive ? "true" : "false");
+      if (value) {
+        // Titik warna sama dengan garis tepi kartu mobil berstatus ini.
+        chip.dataset.status = listingStatusKey(value);
+        const dot = textNode("span", "slrcat-chip-dot", "");
+        dot.setAttribute("aria-hidden", "true");
+        chip.append(dot);
+      }
       chip.append(
         document.createTextNode(value ? getListingStatusMeta(value).label : "Semua"),
         textNode("span", "slrcat-chip-count", String(value ? counts.get(value) ?? 0 : cars.length)),
