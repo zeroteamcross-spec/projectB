@@ -24,6 +24,7 @@ import { activeShowroom } from "../../seller/state/activeShowroom.js";
 import { ShowroomProfileView } from "../components/showroomProfileView.js";
 import { AffiliateProfileView, profileDateLabel, profileStatus } from "../components/affiliateProfileView.js";
 import { cachedAffiliateProfile, loadAffiliateProfile } from "../../affiliate/services/affiliateHeaderShowroom.js";
+import { AdminCard, AdminCardHead, AdminPage, AdminPageHeader, adminAction, adminMessage, adminPill, adminPills, ensureAdminUiStyle } from "../../admin/components/adminUi.js";
 
 const PROFILE_MODAL_KEY = "profile-edit-modal";
 const PASSWORD_MODAL_KEY = "profile-password-modal";
@@ -151,13 +152,12 @@ function render(root, context, actions) {
     return;
   }
 
-  const page = document.createElement("section");
-  page.id = "profile_page";
-  page.className = "mx-auto grid min-w-0 w-full max-w-[1180px] gap-5 text-[var(--pb-text)]";
-  page.dataset.ds = "profile.page";
+  // Peran lain (admin, super admin) memakai tampilan panel admin.
+  ensureAdminUiStyle();
+  const page = AdminPage({ id: "profile_page", ds: "profile.page", className: "prf" });
 
   page.append(
-    pageHeader(),
+    pageHeader(profile, actions),
     profileGrid(profile, actions),
   );
 
@@ -592,92 +592,83 @@ function isActiveBuyerNav(item, activePath) {
   return path.startsWith(item.path);
 }
 
-function pageHeader() {
-  const header = document.createElement("header");
-  header.className = "grid min-w-0 gap-2";
-  header.append(
-    textNode("p", "text-xs font-bold text-[var(--pb-text-muted)]", "Home / Profil"),
-    textNode("h1", "break-words text-2xl font-black tracking-normal text-[var(--pb-text)]", "Profil Saya"),
-  );
-  return header;
+function pageHeader(profile, actions) {
+  const blocked = isAdminImpersonatingAffiliate();
+  const edit = adminAction({
+    id: "profile_edit_button",
+    label: blocked ? "Profil Dikunci" : "Edit Profil",
+    icon: "edit",
+    variant: "netral",
+    disabled: blocked,
+    onClick: blocked ? null : actions.openEditProfile,
+  });
+  const password = adminAction({
+    id: "profile_change_password_button",
+    label: blocked ? "Password Dikunci" : "Ubah Password",
+    icon: "lock",
+    variant: "netral",
+    disabled: blocked,
+    onClick: blocked ? null : actions.openChangePassword,
+  });
+  return AdminPageHeader({
+    id: "profile_header_section",
+    title: "Profil Saya",
+    subtitle: "Data akun yang Anda pakai untuk masuk ke panel admin.",
+    actions: [password, edit],
+  });
 }
 
 function profileGrid(profile, actions) {
-  const grid = document.createElement("section");
-  grid.className = "grid min-w-0 w-full gap-5 overflow-x-clip lg:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]";
-  grid.append(identityCard(profile, actions), detailPanel(profile, actions));
+  const grid = document.createElement("div");
+  grid.className = "prf-grid";
+  grid.append(identityCard(profile, actions), detailPanel(profile));
   return grid;
 }
 
 function identityCard(profile, actions) {
-  const card = document.createElement("aside");
-  card.className = "grid min-w-0 gap-5 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[var(--pb-shadow-card)] lg:self-start";
+  const card = AdminCard({ id: "profile_identity_section", className: "prf-identity", tag: "aside" });
 
-  const identity = document.createElement("section");
-  identity.className = "grid min-w-0 justify-items-center gap-3 text-center";
-  identity.append(avatarNode(profile));
-
-  const facts = document.createElement("section");
-  facts.className = "grid min-w-0 gap-2";
-  facts.append(
-    summaryFact("Nama", profileName(profile), "user"),
-    summaryFact("Email", cleanValue(profile.email), "envelope"),
-    summaryFact("Status", accountStatusLabel(profile.account_status), "shield"),
+  const top = document.createElement("div");
+  top.className = "prf-identity-top";
+  const copy = document.createElement("div");
+  copy.className = "prf-identity-copy";
+  copy.append(
+    textNode("p", "prf-identity-name", profileName(profile)),
+    textNode("p", "prf-identity-email", cleanValue(profile.email)),
+    adminPills([
+      adminPill(roleLabel(profile.role) || "Admin", "info"),
+      adminPill(accountStatusLabel(profile.account_status), profile.account_status === "active" ? "success" : "neutral"),
+    ]),
   );
+  top.append(avatarNode(profile), copy);
 
-  card.append(
-    identity,
-    facts,
-    hiddenLegacyLogoutButton("profile_logout_button", actions.logout),
-    roleSpecificLogoutButton("profile_role_specific_logout_button", actions.logout, ["w-full"]),
-  );
+  const foot = document.createElement("div");
+  foot.className = "prf-identity-foot";
+  const logout = adminAction({ id: "profile_role_specific_logout_button", label: "Logout", icon: "logout", variant: "tidak", onClick: actions.logout });
+  foot.append(hiddenLegacyLogoutButton("profile_logout_button", actions.logout), logout);
+
+  card.append(top, foot);
   return card;
 }
 
-function detailPanel(profile, actions) {
-  const panel = document.createElement("section");
-  panel.className = "grid min-w-0 w-full gap-5";
+function detailPanel(profile) {
+  const panel = document.createElement("div");
+  panel.className = "prf-details";
 
-  const blocked = isAdminImpersonatingAffiliate();
-  const actionBar = document.createElement("section");
-  actionBar.className = "grid min-w-0 gap-2 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[var(--pb-shadow-card)] sm:flex sm:flex-wrap sm:justify-end";
-  const edit = Button({
-    label: blocked ? "Profil Dikunci" : "Edit Profil",
-    disabled: blocked,
-    onClick: blocked ? null : actions.openEditProfile,
-    designHook: "shared.button.primary",
-  });
-  edit.id = "profile_edit_button";
-  edit.classList.add("w-full", "sm:w-auto");
-  edit.prepend(createIcon("edit", { className: "block h-4 w-4 leading-none" }));
-  const password = Button({
-    label: blocked ? "Password Dikunci" : "Ubah Password",
-    variant: "secondary",
-    disabled: blocked,
-    onClick: blocked ? null : actions.openChangePassword,
-    designHook: "shared.button.secondary",
-  });
-  password.id = "profile_change_password_button";
-  password.classList.add("w-full", "sm:w-auto");
-  password.prepend(createIcon("lock", { className: "block h-4 w-4 leading-none" }));
-  actionBar.append(edit, password);
-
-  panel.append(actionBar);
-
-  if (blocked) {
-    panel.append(textNode("p", "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-warning)_26%,white)] bg-[color-mix(in_srgb,var(--pb-warning)_8%,white)] px-4 py-3 text-xs font-semibold leading-6 text-[color-mix(in_srgb,var(--pb-warning)_84%,black)]", "Anda sedang login sebagai marketing melalui akun admin. Perubahan profil dan password diblokir untuk menjaga keamanan akun target."));
+  if (isAdminImpersonatingAffiliate()) {
+    panel.append(adminMessage({ id: "profile_locked_notice", tone: "warning", text: "Anda sedang login sebagai marketing melalui akun admin. Perubahan profil dan password diblokir untuk menjaga keamanan akun target." }));
   }
 
   panel.append(
-    detailSection("Informasi Akun", "idCard", [
+    detailSection("profile_account_section", "Informasi akun", "idCard", [
       ["Username", profile.username || profile.email || "-"],
-      ["Nama Lengkap", profileName(profile)],
+      ["Nama lengkap", profileName(profile)],
       ["Email", profile.email || "-"],
       ["Nomor HP", profile.phone_number || profile.phone || "-"],
-      ["Foto Profil", avatarSource(profile) ? "Tersedia" : "Belum tersedia"],
-      ["Status Akun", accountStatusLabel(profile.account_status)],
+      ["Foto profil", avatarSource(profile) ? "Tersedia" : "Belum tersedia"],
+      ["Status akun", accountStatusLabel(profile.account_status)],
     ]),
-    detailSection("Info Login", "clock", [
+    detailSection("profile_login_section", "Info login", "clock", [
       ["Tanggal dibuat", formatDate(profile.created_at)],
       ["Terakhir diperbarui", formatDate(profile.updated_at)],
     ]),
@@ -686,23 +677,19 @@ function detailPanel(profile, actions) {
   return panel;
 }
 
-function detailSection(title, icon, rows) {
-  const section = document.createElement("section");
-  section.className = "grid min-w-0 w-full gap-4 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[var(--pb-shadow-card)]";
-
-  const header = document.createElement("header");
-  header.className = "flex min-w-0 items-center gap-3";
-  header.append(
-    iconBox(icon, "h-11 w-11 rounded-full bg-[var(--pb-brand-primary)] text-white"),
-    textNode("h2", "break-words text-base font-black text-[var(--pb-text)]", title),
-  );
-
-  const list = document.createElement("section");
-  list.className = "grid min-w-0 gap-3 md:grid-cols-2";
-  rows.forEach(([label, value]) => list.append(infoItem(label, value)));
-
-  section.append(header, list);
-  return section;
+function detailSection(id, title, icon, rows) {
+  const card = AdminCard({ id });
+  card.append(AdminCardHead({ title, icon }));
+  const list = document.createElement("dl");
+  list.className = "adu-card-body prf-facts";
+  rows.forEach(([label, value]) => {
+    const item = document.createElement("div");
+    item.className = "prf-fact";
+    item.append(textNode("dt", "", label), textNode("dd", "", cleanValue(value)));
+    list.append(item);
+  });
+  card.append(list);
+  return card;
 }
 
 function relationRows(profile) {
@@ -1131,23 +1118,6 @@ async function runAvatarAction(kind, request, successMessage) {
 
 function avatarSource(profile) {
   return profile.avatar_url || profile.photo_url || profile.profile_photo_url || "";
-}
-
-function summaryFact(label, value, icon) {
-  const item = document.createElement("section");
-  item.className = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-[1rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3";
-  item.append(iconBox(icon, "h-10 w-10 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_10%,white)] text-[var(--pb-brand-secondary)]"), textWrap(label, value));
-  return item;
-}
-
-function infoItem(label, value) {
-  const item = document.createElement("section");
-  item.className = "grid min-w-0 gap-1 rounded-[1rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3";
-  item.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-normal text-[var(--pb-text-muted)]", label),
-    textNode("p", "break-words text-xs font-bold text-[var(--pb-text)]", cleanValue(value)),
-  );
-  return item;
 }
 
 function textWrap(label, value) {

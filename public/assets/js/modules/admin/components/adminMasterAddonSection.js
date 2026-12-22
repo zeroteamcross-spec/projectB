@@ -5,6 +5,7 @@ import { titipkanAksiModal } from "../../../ui/composites/modalHeaderFormActions
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { ADDON_TYPES, MAX_ADDON_QUANTITY, addonLabel, addonTypeLabel, planAllowsAddon } from "../../../utils/planAddons.js";
+import { AdminCardHead, ensureAdminUiStyle } from "./adminUi.js";
 
 const TYPE_TEXT = {
   listing: {
@@ -35,21 +36,12 @@ export function AdminMasterAddonSection({
   const section = document.createElement("section");
   section.id = "admstpr_addon_section";
   section.dataset.ds = "admin.master.pricing.addons";
-  section.className = "grid min-w-0 gap-4 rounded-[1.75rem] border border-[var(--pb-card-border)] bg-white/86 p-4 shadow-[0_22px_70px_rgba(15,23,42,0.07)] backdrop-blur-xl sm:p-5";
-
-  const head = document.createElement("header");
-  head.className = "flex min-w-0 items-start gap-3";
-  const icon = document.createElement("span");
-  icon.className = "grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#e7f3f8] text-[#1e81b0]";
-  icon.append(createIcon("plus", { className: "h-4 w-4" }));
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-0.5";
-  copy.append(textNode("h2", "text-base font-black text-gray-950", "Add-on"));
-  head.append(icon, copy);
-  section.append(head);
+  ensureAdminUiStyle();
+  section.className = "adu-card adpr-addons";
+  section.append(AdminCardHead({ title: "Add-on", subtitle: "Pilihan tambahan yang bisa dibeli showroom di halaman Langganan.", icon: "plus" }));
 
   const grid = document.createElement("div");
-  grid.className = "grid min-w-0 gap-4 lg:grid-cols-2";
+  grid.className = "adu-card-body adpr-addon-grid";
   ADDON_TYPES.forEach((type) => {
     grid.append(typePanel({
       type,

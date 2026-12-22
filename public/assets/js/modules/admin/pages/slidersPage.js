@@ -2,15 +2,14 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { markPreloadSnapshotsStale, writePreloadSnapshot } from "../../../state/sync/sharedMutationSync.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { Badge } from "../../../ui/primitives/badge.js";
 import { openModal, closeModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { DataTable, DataTablePagination } from "../../../ui/composites/dataTable.js";
 import { SliderBanner, sliderAnimationOptions, sliderPositionOptions, sliderTemplateOptions } from "../../../ui/composites/sliderBanner.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { slidersResource } from "../../../resources/slidersResource.js";
 import { enableThousandsSeparator, numericInputValue } from "../../../ui/primitives/numericInput.js";
+import { AdminFilterBar, AdminList, AdminPage, AdminPageHeader, AdminStats, adminAction, adminActions, adminMain, adminMessage, adminPagerFor, adminPill, adminStack, formatCount } from "../components/adminUi.js";
 
 const DEFAULT_QUERY = Object.freeze({
   keyword: "",
@@ -227,27 +226,23 @@ function render(root, context, state, actions) {
   const filtered = filterSliders(sliders, state.query);
   const pagination = paginate(filtered, state.query);
 
-  const page = document.createElement("section");
-  page.id = "adsl_page_section";
-  page.className = "grid min-w-0 gap-6";
-  page.dataset.ds = "admin.sliders.page";
+  const page = AdminPage({ id: "adsl_page_section", ds: "admin.sliders.page" });
 
-  const createButton = Button({
+  const createButton = adminAction({
+    id: "adsl_create_button",
     label: "Tambah Slider",
-    variant: "primary",
+    icon: "plus",
+    variant: "ya",
     onClick: actions.openCreate,
-    designHook: "shared.button.primary",
   });
-  createButton.id = "adsl_create_button";
-  createButton.prepend(createIcon("plus", { className: "block h-4 w-4 leading-none" }));
 
   page.append(
     hero({ action: createButton, sliders }),
-    filterBar({ query: state.query, sliders, onSubmit: actions.applyFilters }),
+    filterBar({ query: state.query, onSubmit: actions.applyFilters }),
   );
 
   if (state.error) {
-    page.append(errorPanel(state.error));
+    page.append(adminMessage({ id: "adsl_error_section", text: state.error }));
   }
 
   page.append(sliderTable({
@@ -266,182 +261,136 @@ function render(root, context, state, actions) {
 }
 
 function hero({ action, sliders }) {
-  const section = document.createElement("section");
-  section.id = "adsl_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.95),rgba(250,244,237,0.88),rgba(234,244,249,0.76))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] sm:p-6 lg:p-7";
-
-  const layout = document.createElement("section");
-  layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-3";
-  const icon = document.createElement("span");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-secondary),var(--pb-brand-accent))] text-white shadow-[0_16px_40px_rgba(30,129,176,0.24)]";
-  icon.append(createIcon("image", { className: "block h-5 w-5 leading-none" }));
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", "Admin slider"),
-    textNode("h1", "text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Manajemen Slider"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", ""),
+  const fragment = document.createDocumentFragment();
+  fragment.append(
+    AdminPageHeader({
+      id: "adsl_hero_section",
+      title: "Manajemen Slider",
+      subtitle: "Kelola banner slider untuk halaman publik dan dashboard buyer.",
+      actions: [action],
+    }),
+    AdminStats({
+      id: "adsl_hero_stats_section",
+      items: [
+        { id: "adsl_hero_stat_total_section", label: "Total slider", value: sliders.length, icon: "image", tone: "brand" },
+        { id: "adsl_hero_stat_active_section", label: "Aktif", value: sliders.filter((item) => item.is_active && !isArchived(item)).length, icon: "circleCheck", tone: "green" },
+        { id: "adsl_hero_stat_public_section", label: "Halaman publik", value: sliders.filter((item) => item.position_key === "public_home" || item.position_key === "landing_hero").length, icon: "globe", tone: "sky" },
+        { id: "adsl_hero_stat_archived_section", label: "Diarsipkan", value: sliders.filter((item) => isArchived(item)).length, icon: "folder", tone: "rose" },
+      ],
+    }),
   );
-
-  const stats = document.createElement("section");
-  stats.className = "grid gap-2 sm:grid-cols-3 lg:min-w-[380px]";
-  [
-    ["Total", sliders.length],
-    ["Aktif", sliders.filter((item) => item.is_active).length],
-    ["Public", sliders.filter((item) => item.position_key === "public_home" || item.position_key === "landing_hero").length],
-  ].forEach(([label, value]) => {
-    const card = document.createElement("section");
-    card.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm";
-    card.append(textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label), textNode("p", "text-xl font-black text-gray-950", String(value)));
-    stats.append(card);
-  });
-  const side = document.createElement("section");
-  side.className = "grid gap-3";
-  side.append(stats, action);
-  layout.append(copy, side);
-  section.append(layout);
-  return section;
+  return fragment;
 }
 
-function filterBar({ query, sliders, onSubmit }) {
-  const section = document.createElement("section");
-  section.id = "adsl_filter_section";
-  section.className = "grid gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(234,244,249,0.72),rgba(250,244,237,0.72))] p-4 shadow-[var(--pb-shadow-card)]";
-  section.dataset.ds = "admin.sliders.filters";
-  const form = document.createElement("form");
-  form.id = "adsl_filter_form";
-  form.className = "grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px_180px_auto]";
-  const keyword = inputControl("adsl_keyword_input", "keyword", query.keyword, "Cari judul, kode, CTA");
-  const position = selectControl("adsl_position_input", "position", query.position, [["", "Semua posisi"], ...sliderPositionOptions().map((item) => [item.value, item.label])]);
-  const status = selectControl("adsl_status_input", "status", query.status, [["", "Semua status"], ["active", "Aktif"], ["inactive", "Nonaktif"]]);
-  const archive = selectControl("adsl_archive_input", "archive", query.archive, [["", "Semua arsip"], ["active", "Belum diarsipkan"], ["archived", "Diarsipkan"]]);
-  const actions = document.createElement("section");
-  actions.className = "grid gap-2 sm:grid-cols-2 lg:grid-cols-1";
-  const submit = Button({ label: "Terapkan", variant: "primary" });
-  submit.type = "submit";
-  submit.prepend(createIcon("search", { className: "block h-4 w-4 leading-none" }));
-  const reset = Button({ label: "Reset", variant: "secondary", onClick: () => onSubmit?.({ keyword: "", position: "", status: "", archive: "" }) });
-  reset.type = "button";
-  actions.append(submit, reset);
-  form.className = "grid gap-3 lg:grid-cols-[minmax(0,1fr)_200px_170px_170px_auto]";
-  form.append(labelWrap("Keyword", keyword), labelWrap("Posisi", position), labelWrap("Status", status), labelWrap("Arsip", archive), actions);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    onSubmit?.({ keyword: keyword.value.trim(), position: position.value, status: status.value, archive: archive.value });
+function filterBar({ query, onSubmit }) {
+  return AdminFilterBar({
+    id: "adsl_filter_section",
+    ds: "admin.sliders.filters",
+    search: { id: "adsl_keyword_input", name: "keyword", value: query.keyword ?? "", placeholder: "Cari judul, kode, atau CTA" },
+    selects: [
+      {
+        id: "adsl_position_input",
+        name: "position",
+        label: "Posisi",
+        value: query.position ?? "",
+        options: [{ value: "", label: "Semua posisi" }, ...sliderPositionOptions().map((item) => ({ value: item.value, label: item.label }))],
+      },
+      {
+        id: "adsl_status_input",
+        name: "status",
+        label: "Status",
+        value: query.status ?? "",
+        options: [{ value: "", label: "Semua status" }, { value: "active", label: "Aktif" }, { value: "inactive", label: "Nonaktif" }],
+      },
+      {
+        id: "adsl_archive_input",
+        name: "archive",
+        label: "Arsip",
+        value: query.archive ?? "",
+        options: [{ value: "", label: "Semua arsip" }, { value: "active", label: "Belum diarsipkan" }, { value: "archived", label: "Diarsipkan" }],
+      },
+    ],
+    applyId: "adsl_apply_filter_button",
+    resetId: "adsl_reset_filter_button",
+    onApply: (values) => onSubmit?.({ keyword: values.keyword ?? "", position: values.position ?? "", status: values.status ?? "", archive: values.archive ?? "" }),
   });
-  const chips = document.createElement("section");
-  chips.className = "flex flex-wrap gap-2 border-t border-[var(--pb-card-border)] pt-3";
-  [`${sliders.length} slider`, `${sliders.filter((item) => item.is_active).length} aktif`, "HTML predefined"].forEach((text) => {
-    const chip = document.createElement("span");
-    chip.className = "rounded-full border border-[var(--pb-border)] bg-[var(--pb-chip-bg)] px-4 py-2 text-xs font-semibold text-[var(--pb-chip-text)] shadow-sm";
-    chip.textContent = text;
-    chips.append(chip);
-  });
-  section.append(form, chips);
-  return section;
 }
 
 function sliderTable({ sliders, allSliders, loading, page, pageSize, totalItems, state, actions }) {
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  return applyDesignHook(DataTable({
-    shellId: "adsl_table_section",
-    title: "Daftar Slider",
-    subtitle: totalItems ? `${totalItems} slider sesuai filter` : "Slider publik dan buyer akan muncul di sini.",
-    icon: iconBox("image"),
+  return applyDesignHook(AdminList({
+    id: "adsl_table_section",
+    title: "Daftar slider",
+    count: `${formatCount(totalItems)} slider`,
     loading,
     rows: sliders,
+    rowId: (slider) => `adsl_slider_row_${slider.id}`,
+    rowClassName: (slider) => (slider.is_active && !isArchived(slider) ? "" : "is-muted"),
+    template: "minmax(0, 1.7fr) 7.5rem 7rem minmax(0, 1fr) 17rem",
     columns: [
-      { label: "Preview", render: previewCell },
-      { label: "Judul", render: titleCell },
-      { label: "Posisi", render: (slider) => textNode("span", "text-xs font-bold text-gray-800", positionLabel(slider.position_key)) },
+      {
+        label: "Slider",
+        render: (slider) => adminMain({
+          lead: slider.image_url
+            ? { image: normalizeImageUrl(slider.image_url), alt: slider.image_alt || slider.title || "Preview slider", wide: true }
+            : { icon: "image", wide: true },
+          title: slider.title || "-",
+          subtitle: slider.code || slider.template_key || "-",
+          meta: [positionLabel(slider.position_key), slider.animation_key ? `Animasi ${slider.animation_key}` : ""],
+        }),
+      },
       { label: "Status", render: statusCell },
-      { label: "Urutan", render: (slider) => textNode("span", "text-xs font-black text-gray-900", String(slider.sort_order ?? 0)) },
-      { label: "Jadwal", render: scheduleCell },
-      { label: "Animasi", render: (slider) => textNode("span", "text-xs font-semibold text-gray-700", slider.animation_key || "-") },
-      { label: "Aksi", render: (slider) => actionCell(slider, allSliders, state, actions) },
+      { label: "Urutan", render: (slider) => orderCell(slider, allSliders, state, actions) },
+      { label: "Jadwal", render: (slider) => adminStack(slider.start_at ? `Mulai ${slider.start_at}` : "Mulai langsung", slider.end_at ? `Selesai ${slider.end_at}` : "Tanpa batas selesai") },
+      { label: "Aksi", actions: true, render: (slider) => actionCell(slider, state, actions) },
     ],
     emptyTitle: "Belum ada slider",
-    emptyDescription: "Tambahkan slider pertama untuk public catalog atau buyer dashboard.",
-    mobileMode: "stack",
-    tableMinWidth: "min-w-[1080px]",
-    getRowKey: (slider) => slider.id,
-    mobileCardTitle: (slider) => slider.title,
-    mobileCardSubtitle: (slider) => `${positionLabel(slider.position_key)} - ${slider.template_key}`,
-    mobileCardBadges: (slider) => [statusCell(slider)],
-    mobileCardFields: (slider) => [
-      { label: "Urutan", value: String(slider.sort_order ?? 0) },
-      { label: "Jadwal", value: scheduleLabel(slider) },
-      { label: "CTA", value: slider.cta_text || "-" },
-    ],
-    mobileCardActions: (slider) => actionCell(slider, allSliders, state, actions),
-    pagination: DataTablePagination({
-      page,
-      totalPages,
-      totalItems,
-      perPage: pageSize,
-      itemLabel: "slider",
-      onChange: actions.changePage,
-      onPerPageChange: actions.changePerPage,
-      onJump: actions.changePage,
-    }),
+    emptyText: "Tambahkan slider pertama untuk katalog publik atau dashboard buyer.",
+    emptyIcon: "image",
+    pager: adminPagerFor("adsl", { page, perPage: pageSize, totalItems, itemLabel: "slider", onPageChange: actions.changePage, onPerPageChange: actions.changePerPage }),
   }), "admin.sliders.table");
 }
 
-function previewCell(slider) {
-  const wrap = document.createElement("section");
-  wrap.className = "grid h-16 w-24 place-items-center overflow-hidden rounded-xl border border-[var(--pb-card-border)] bg-gray-50";
-  if (slider.image_url) {
-    const image = document.createElement("img");
-    image.src = normalizeImageUrl(slider.image_url);
-    image.alt = slider.image_alt || slider.title || "Preview slider";
-    image.className = "h-full w-full object-cover";
-    wrap.append(image);
-    return wrap;
-  }
-  wrap.append(createIcon("image", { className: "h-5 w-5 text-[var(--pb-text-muted)]" }));
-  return wrap;
-}
-
-function titleCell(slider) {
-  const wrap = document.createElement("section");
-  wrap.className = "grid min-w-0 gap-1";
-  wrap.append(
-    textNode("p", "break-words text-xs font-black text-gray-950", slider.title || "-"),
-    textNode("p", "break-words text-[10px] font-semibold text-gray-500", slider.code || slider.template_key || "-"),
-  );
-  return wrap;
-}
-
 function statusCell(slider) {
-  if (slider.is_archived || slider.archived_at) {
-    return Badge({ label: "Diarsipkan", variant: "danger" });
+  if (isArchived(slider)) {
+    return adminPill("Diarsipkan", "danger");
   }
-
-  return Badge({ label: slider.is_active ? "Aktif" : "Nonaktif", variant: slider.is_active ? "success" : "default" });
+  return adminPill(slider.is_active ? "Aktif" : "Nonaktif", slider.is_active ? "success" : "neutral");
 }
 
-function scheduleCell(slider) {
-  const wrap = document.createElement("section");
-  wrap.className = "grid gap-1 text-[10px] font-semibold text-gray-600";
-  wrap.append(textNode("span", "", slider.start_at ? `Mulai ${slider.start_at}` : "Mulai: langsung"), textNode("span", "", slider.end_at ? `Selesai ${slider.end_at}` : "Selesai: terbuka"));
+function orderCell(slider, allSliders, state, actions) {
+  const wrap = document.createElement("div");
+  wrap.className = "adsl-order";
+  const busy = state.reorderingId === slider.id;
+  const up = adminAction({ id: `adsl_move_up_button_${slider.id}`, label: "Naik", icon: "arrowLeft", variant: "netral", iconOnly: true, disabled: busy, onClick: () => actions.moveSlider(slider, "up", allSliders) });
+  up.classList.add("adsl-move", "is-up");
+  const down = adminAction({ id: `adsl_move_down_button_${slider.id}`, label: "Turun", icon: "arrowRight", variant: "netral", iconOnly: true, disabled: busy, onClick: () => actions.moveSlider(slider, "down", allSliders) });
+  down.classList.add("adsl-move", "is-down");
+  wrap.append(up, textNode("span", "adsl-order-value", String(slider.sort_order ?? 0)), down);
   return wrap;
 }
 
-function actionCell(slider, allSliders, state, actions) {
-  const wrap = document.createElement("section");
-  wrap.className = "flex flex-wrap gap-2";
-  const archived = Boolean(slider.is_archived || slider.archived_at);
-  const preview = iconButton("Preview", "eye", () => actions.openPreview(slider));
-  const edit = iconButton("Edit", "edit", () => actions.openEdit(slider));
-  const toggle = iconButton(state.togglingId === slider.id ? "..." : slider.is_active ? "Nonaktif" : "Aktif", slider.is_active ? "eyeSlash" : "eye", () => actions.toggleSlider(slider), archived || state.togglingId === slider.id);
-  const up = iconButton("Naik", "arrowLeft", () => actions.moveSlider(slider, "up", allSliders), state.reorderingId === slider.id);
-  const down = iconButton("Turun", "arrowRight", () => actions.moveSlider(slider, "down", allSliders), state.reorderingId === slider.id);
-  const archiveAction = archived
-    ? iconButton(state.restoringId === slider.id ? "..." : "Pulihkan", "history", () => actions.restoreSlider(slider), state.restoringId === slider.id)
-    : iconButton(state.deletingId === slider.id ? "..." : "Arsip", "trash", () => actions.deleteSlider(slider), state.deletingId === slider.id);
-  wrap.append(preview, edit, toggle, up, down, archiveAction);
-  return wrap;
+function actionCell(slider, state, actions) {
+  const archived = isArchived(slider);
+  const toggling = state.togglingId === slider.id;
+  return adminActions([
+    adminAction({ id: `adsl_edit_button_${slider.id}`, label: "Edit", icon: "edit", variant: "netral", onClick: () => actions.openEdit(slider) }),
+    adminAction({
+      id: `adsl_toggle_button_${slider.id}`,
+      label: toggling ? "..." : slider.is_active ? "Nonaktifkan" : "Aktifkan",
+      icon: slider.is_active ? "eyeSlash" : "eye",
+      variant: slider.is_active ? "tidak" : "ya",
+      disabled: archived || toggling,
+      onClick: () => actions.toggleSlider(slider),
+    }),
+    adminAction({ id: `adsl_preview_button_${slider.id}`, label: "Preview", icon: "image", variant: "netral", iconOnly: true, onClick: () => actions.openPreview(slider) }),
+    archived
+      ? adminAction({ id: `adsl_restore_button_${slider.id}`, label: state.restoringId === slider.id ? "..." : "Pulihkan", icon: "history", variant: "ya", iconOnly: true, disabled: state.restoringId === slider.id, onClick: () => actions.restoreSlider(slider) })
+      : adminAction({ id: `adsl_archive_button_${slider.id}`, label: state.deletingId === slider.id ? "..." : "Arsipkan", icon: "trash", variant: "tidak", iconOnly: true, disabled: state.deletingId === slider.id, onClick: () => actions.deleteSlider(slider) }),
+  ]);
+}
+
+function isArchived(slider) {
+  return Boolean(slider?.is_archived || slider?.archived_at);
 }
 
 function syncOpenModal(state, actions, sliders) {
@@ -1058,17 +1007,6 @@ function positionLabel(value) {
   return sliderPositionOptions().find((item) => item.value === value)?.label ?? value ?? "-";
 }
 
-function scheduleLabel(slider) {
-  return `${slider.start_at || "langsung"} - ${slider.end_at || "terbuka"}`;
-}
-
-function errorPanel(message) {
-  const section = document.createElement("section");
-  section.className = "rounded-[1.25rem] border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-  section.textContent = message;
-  return section;
-}
-
 function inputControl(id, name, value, placeholder, type = "text") {
   const input = document.createElement("input");
   input.id = id;
@@ -1125,20 +1063,6 @@ function labelWrap(label, control) {
   wrap.textContent = label;
   wrap.append(control);
   return wrap;
-}
-
-function iconButton(label, icon, onClick, disabled = false) {
-  const button = Button({ label, variant: "secondary", onClick, disabled });
-  button.type = "button";
-  button.prepend(createIcon(icon, { className: "block h-4 w-4 leading-none" }));
-  return button;
-}
-
-function iconBox(icon) {
-  const box = document.createElement("span");
-  box.className = "grid h-10 w-10 place-items-center rounded-full bg-[var(--pb-brand-primary)] text-white shadow-[var(--pb-shadow-soft)]";
-  box.append(createIcon(icon, { className: "block h-4 w-4 leading-none" }));
-  return box;
 }
 
 function controlClassName() {

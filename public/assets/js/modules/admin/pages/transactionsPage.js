@@ -1,14 +1,13 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { openModal, closeModal } from "../../../ui/primitives/modal.js";
-import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminTransactionMonitoringService } from "../services/adminTransactionMonitoringService.js";
 import { adminShowroomFilterService } from "../services/adminShowroomFilterService.js";
 import { AdminTransactionsFilterBar } from "../components/adminTransactionsFilterBar.js";
 import { AdminTransactionsList } from "../components/adminTransactionsList.js";
 import { AdminTransactionDetailPanel } from "../components/adminTransactionDetailPanel.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
+import { AdminPage, AdminPageHeader, AdminStats, adminAction, adminMessage } from "../components/adminUi.js";
 
 export function AdminTransactionsPage() {
   let root = null;
@@ -197,27 +196,21 @@ function render(root, context, state, actions) {
   const canRenderDetailModal = Boolean(filters.transactionId);
   const counts = adminTransactionMonitoringService.summarize(transactions);
 
-  const layout = document.createElement("section");
-  layout.id = "adtr_page_section";
-  layout.className = "grid min-w-0 gap-6";
+  const layout = AdminPage({ id: "adtr_page_section", ds: "admin.transactions" });
+  const main = layout;
 
-  const main = document.createElement("div");
-  main.className = "grid min-w-0 gap-6";
-
-  const dashboardButton = Button({
+  const dashboardButton = adminAction({
+    id: "adtr_dashboard_button",
     label: "Dashboard admin",
-    variant: "secondary",
+    icon: "dashboard",
+    variant: "netral",
     onClick: () => context.router?.navigate("/admin"),
-    designHook: "shared.button.secondary",
   });
-  dashboardButton.id = "adtr_dashboard_button";
-  dashboardButton.prepend(createIcon("dashboard", { className: "h-4 w-4" }));
 
   main.append(
-    transactionsHero({ action: dashboardButton, counts }),
+    transactionsHero({ action: dashboardButton, counts, loading: state.loading || (!listHydratedAt && !hasTransactionsSource) }),
     applyDesignHook(AdminTransactionsFilterBar({
       filters,
-      counts,
       showrooms: adminShowroomFilterService.options([
         ...transactions,
         ...(filters.showroomId ? [{ showroom_id: filters.showroomId }] : []),
@@ -227,10 +220,7 @@ function render(root, context, state, actions) {
   );
 
   if (state.error) {
-    const error = document.createElement("div");
-    error.className = "rounded-lg border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-    error.textContent = state.error;
-    main.append(error);
+    main.append(adminMessage({ id: "adtr_error_section", text: state.error }));
   }
 
   main.append(applyDesignHook(AdminTransactionsList({
@@ -245,7 +235,6 @@ function render(root, context, state, actions) {
     onPerPageChange: (nextPerPage) => actions.changePerPage(nextPerPage),
   }), "admin.transactions.list"));
 
-  layout.append(main);
   root.replaceChildren(layout);
 
   if (canRenderDetailModal) {
@@ -269,53 +258,27 @@ function render(root, context, state, actions) {
   }
 }
 
-function transactionsHero({ action, counts = {} }) {
-  const section = document.createElement("section");
-  section.id = "adtr_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.95),rgba(250,244,237,0.86),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-6 lg:p-7";
-
-  const layout = document.createElement("div");
-  layout.className = "relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-3";
-
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#c53030,#1e81b0)] text-white shadow-[0_16px_40px_rgba(185,28,28,0.22)]";
-  icon.append(createIcon("transaction", { className: "h-5 w-5" }));
-
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
-    textNode("h1", "max-w-2xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Transaksi Admin"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", ""),
+function transactionsHero({ action, counts = {}, loading = false }) {
+  const fragment = document.createDocumentFragment();
+  fragment.append(
+    AdminPageHeader({
+      id: "adtr_hero_section",
+      title: "Transaksi",
+      subtitle: "Pantau booking buyer, pembayaran DP, dan status transaksi di semua showroom.",
+      actions: [action],
+    }),
+    AdminStats({
+      id: "adtr_hero_stats_section",
+      loading,
+      items: [
+        { id: "adtr_hero_stat_total_section", label: "Total", value: counts.total ?? 0, icon: "transaction", tone: "brand" },
+        { id: "adtr_hero_stat_pending_section", label: "Menunggu pembayaran", value: counts.pending ?? 0, icon: "clock", tone: "amber" },
+        { id: "adtr_hero_stat_paid_section", label: "Lunas", value: counts.paid ?? 0, icon: "circleCheck", tone: "green" },
+        { id: "adtr_hero_stat_attention_section", label: "Kadaluarsa / batal", value: counts.attention ?? 0, icon: "triangleWarning", tone: "rose" },
+      ],
+    }),
   );
-
-  const stats = document.createElement("section");
-  stats.id = "adtr_hero_stats_section";
-  stats.className = "grid gap-2 sm:grid-cols-3 lg:min-w-[360px]";
-  [
-    ["Total", counts.total ?? 0],
-    ["Pending", counts.pending ?? 0],
-    ["Attention", counts.attention ?? 0],
-  ].forEach(([label, value]) => {
-    const card = document.createElement("section");
-    card.id = `adtr_hero_stat_${String(label).toLowerCase()}_section`;
-    card.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm";
-    card.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
-      textNode("p", "text-xl font-black text-gray-950", String(value)),
-    );
-    stats.append(card);
-  });
-
-  const side = document.createElement("div");
-  side.className = "grid gap-3";
-  side.append(stats, action);
-
-  layout.append(copy, side);
-  section.append(layout);
-  return section;
+  return fragment;
 }
 
 function buildTransactionsPath({ keyword = "", status = "", paymentType = "", showroomId = "", transactionId = "", page = "", pageSize = "" } = {}) {
@@ -368,11 +331,4 @@ function createTransactionsQuery(query = {}) {
 function syncTransactionsUrl(query) {
   const target = new URL(buildTransactionsPath(query), window.location.origin);
   window.history.replaceState(window.history.state, "", target);
-}
-
-function textNode(tagName, className, text) {
-  const node = document.createElement(tagName);
-  node.className = className;
-  node.textContent = text;
-  return node;
 }

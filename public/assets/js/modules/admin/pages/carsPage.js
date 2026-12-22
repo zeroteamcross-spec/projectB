@@ -11,7 +11,8 @@ import { adminMasterService } from "../services/adminMasterService.js";
 import { adminCarsBackgroundLoader } from "../services/adminCarsBackgroundLoader.js";
 import { adminShowroomFilterService } from "../services/adminShowroomFilterService.js";
 import { SellerCarForm } from "../../seller/components/sellerCarForm.js";
-import { SellerCarsList } from "../../seller/components/sellerCarsList.js";
+import { AdminCarsList } from "../components/adminCarsList.js";
+import { AdminFilterBar, AdminPage, AdminPageHeader, AdminStats, adminAction, adminPagerFor } from "../components/adminUi.js";
 
 const RUNTIME_KEY = "adminCars";
 const CAR_FORM_MODAL_KEY = "admin-cars-form-modal";
@@ -92,25 +93,22 @@ function render(root, router) {
   error.id = "adcars_error_section";
   error.hidden = !runtime.error || isForm;
 
-  const body = SellerCarsList({
+  const body = AdminCarsList({
     cars: pagination.items,
-    onCreate: () => setRuntime({ mode: "create", selectedCar: null, form: emptyCarForm(), error: "", notice: "", formStep: 1 }),
+    totalItems: filteredCars.length,
     onEdit: (car) => setRuntime({ mode: "edit", selectedCar: car, form: carToForm(car), error: "", notice: "", formStep: 1 }),
     onArchive: (car) => archiveCar(car),
     onImages: (car) => router?.navigate(`/admin/cars/${car.id}/images`),
     onInspection: (car) => router?.navigate(`/admin/cars/${car.id}/inspection`),
     onPreview: (car) => router?.navigate(`/admin/cars/${encodeURIComponent(car.id)}/preview`),
     onMarkSoldExternal: (car) => setRuntime({ markSoldExternal: { car, note: "", saving: false, error: "" } }),
-    pagination: createCarsPagination(pagination),
+    pager: createCarsPagination(pagination),
   });
 
-  const layout = document.createElement("section");
-  layout.id = "adcars_page_section";
-  layout.className = "grid min-w-0 gap-5";
-  layout.dataset.ds = "admin.cars.page";
+  const layout = AdminPage({ id: "adcars_page_section", ds: "admin.cars.page" });
   layout.append(
     carsHero({ cars, filteredCars, isForm }),
-    carsToolbar({ filters: runtime.filters, isForm, showrooms: showroomOptions }),
+    carsToolbar({ filters: runtime.filters, showrooms: showroomOptions }),
     notice,
     error,
     body
@@ -344,121 +342,75 @@ function carFormModalSignature(runtime) {
 }
 
 function carsHero({ cars, filteredCars, isForm }) {
-  const section = document.createElement("section");
-  section.id = "adcars_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.84),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl transition-shadow duration-150 sm:p-6 lg:p-7";
-  section.dataset.ds = "admin.cars.hero";
-
-  const layout = document.createElement("section");
-  layout.id = "adcars_hero_layout_section";
-  layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-
-  const copy = document.createElement("section");
-  copy.id = "adcars_hero_copy_section";
-  copy.className = "grid min-w-0 gap-3";
-  const icon = document.createElement("span");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_16px_40px_rgba(30,129,176,0.22)]";
-  icon.append(createIcon("car", { className: "h-5 w-5" }));
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
-    textNode("h1", "max-w-3xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", isForm ? "Form listing mobil" : "Katalog Mobil"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", "")
-  );
-
-  const stats = document.createElement("section");
-  stats.id = "adcars_summary_section";
-  stats.className = "grid gap-2 sm:grid-cols-3 lg:min-w-[440px]";
-  [
-    ["Total", cars.length],
-    ["Tampil", filteredCars.length],
-    ["Published", cars.filter((car) => car.listing_status === "published").length],
-  ].forEach(([label, value]) => {
-    const stat = document.createElement("section");
-    stat.id = `adcars_summary_${slugify(label)}_section`;
-    stat.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm transition duration-150 hover:-translate-y-0.5 hover:shadow-md";
-    stat.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
-      textNode("p", "text-xl font-black text-gray-950", String(value))
-    );
-    stats.append(stat);
+  const main = isForm
+    ? adminAction({ id: "adcars_back_to_list_button", label: "Lihat list", icon: "list", variant: "netral", onClick: () => setRuntime({ mode: "list", selectedCar: null, form: null, error: "", formStep: 1 }) })
+    : adminAction({ id: "adcars_add_car_button", label: "Tambah mobil", icon: "plus", variant: "ya", onClick: () => setRuntime({ mode: "create", selectedCar: null, form: emptyCarForm(), error: "", notice: "", formStep: 1 }) });
+  const fragment = document.createDocumentFragment();
+  const header = AdminPageHeader({
+    id: "adcars_hero_section",
+    title: isForm ? "Form listing mobil" : "Katalog Mobil",
+    subtitle: "Kelola listing mobil semua showroom: data, foto, inspeksi, dan status.",
+    actions: [main],
   });
-
-  layout.append(copy, stats);
-  section.append(layout);
-  return section;
+  header.dataset.ds = "admin.cars.hero";
+  fragment.append(
+    header,
+    AdminStats({
+      id: "adcars_summary_section",
+      items: [
+        { id: "adcars_summary_total_section", label: "Total", value: cars.length, icon: "car", tone: "brand" },
+        { id: "adcars_summary_tampil_section", label: "Sesuai filter", value: filteredCars.length, icon: "filter", tone: "sky" },
+        { id: "adcars_summary_published_section", label: "Tersedia", value: cars.filter((car) => car.listing_status === "published").length, icon: "circleCheck", tone: "green" },
+        { id: "adcars_summary_terjual_section", label: "Terjual", value: cars.filter((car) => car.listing_status === "sold" || car.listing_status === "view_sold").length, icon: "tag", tone: "violet" },
+      ],
+    }),
+  );
+  return fragment;
 }
 
-function carsToolbar({ filters, isForm, showrooms = [] }) {
-  const section = document.createElement("section");
-  section.id = "adcars_toolbar_section";
-  section.className = "grid gap-3 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/80 p-4 shadow-[0_18px_55px_rgba(15,23,42,0.07)] backdrop-blur-xl md:grid-cols-[minmax(0,1fr)_180px_220px_auto] md:items-end";
-  section.dataset.ds = "admin.cars.toolbar";
-
-  const searchWrap = document.createElement("label");
-  searchWrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700";
-  searchWrap.textContent = "Cari mobil";
-  const search = document.createElement("input");
-  search.id = "adcars_search_input";
-  search.value = filters.keyword ?? "";
-  search.placeholder = "Brand, model, warna, lokasi";
-  search.className = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  search.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") {
-      setRuntime({ filters: { ...runtimeState().filters, keyword: search.value.trim() }, pagination: { ...runtimeState().pagination, page: 1 } });
-    }
+function carsToolbar({ filters, showrooms = [] }) {
+  const applyFilters = (values) => setRuntime({
+    filters: { ...runtimeState().filters, keyword: values.keyword ?? "", status: values.status ?? "", showroomId: values.showroom_id ?? "" },
+    pagination: { ...runtimeState().pagination, page: 1 },
   });
-  searchWrap.append(search);
-
-  const statusWrap = document.createElement("label");
-  statusWrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700";
-  statusWrap.textContent = "Status";
-  const status = document.createElement("select");
-  status.id = "adcars_status_filter_input";
-  status.className = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  [
-    ["", "Semua"],
-    ["draft", "Draft"],
-    ["published", "Tersedia"],
-    ["reserved", "Terkunci DP"],
-    ["sold", "Terjual"],
-    ["view_sold", "Terjual (Tampil)"],
-    ["archived", "Dikeluarkan dari Listing"],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = value === (filters.status ?? "");
-    status.append(option);
+  const form = AdminFilterBar({
+    id: "adcars_toolbar_section",
+    ds: "admin.cars.toolbar",
+    search: { id: "adcars_search_input", name: "keyword", value: filters.keyword ?? "", placeholder: "Cari brand, model, warna, atau lokasi" },
+    selects: [
+      {
+        id: "adcars_status_filter_input",
+        name: "status",
+        label: "Status",
+        value: filters.status ?? "",
+        options: [
+          { value: "", label: "Semua status" },
+          { value: "draft", label: "Draft" },
+          { value: "published", label: "Tersedia" },
+          { value: "reserved", label: "Terkunci DP" },
+          { value: "sold", label: "Terjual" },
+          { value: "view_sold", label: "Terjual (Tampil)" },
+          { value: "archived", label: "Dikeluarkan dari Listing" },
+        ],
+      },
+      {
+        id: "adcars_showroom_filter_input",
+        name: "showroom_id",
+        label: "Showroom",
+        value: String(filters.showroomId ?? ""),
+        options: [
+          { value: "", label: "Semua showroom" },
+          ...showrooms.map((showroom) => ({ value: String(showroom.id), label: showroom.name })),
+        ],
+      },
+    ],
+    applyId: "adcars_apply_filter_button",
+    resetId: "adcars_reset_filter_button",
+    onApply: applyFilters,
   });
-  status.addEventListener("change", () => setRuntime({ filters: { ...runtimeState().filters, status: status.value }, pagination: { ...runtimeState().pagination, page: 1 } }));
-  statusWrap.append(status);
-
-  const showroomWrap = document.createElement("label");
-  showroomWrap.className = "grid min-w-0 gap-1.5 text-xs font-bold text-gray-700";
-  showroomWrap.textContent = "Showroom";
-  const showroom = document.createElement("select");
-  showroom.id = "adcars_showroom_filter_input";
-  showroom.className = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  appendShowroomOptions(showroom, showrooms, filters.showroomId ?? "");
-  showroom.addEventListener("change", () => setRuntime({ filters: { ...runtimeState().filters, showroomId: showroom.value }, pagination: { ...runtimeState().pagination, page: 1 } }));
-  showroomWrap.append(showroom);
-
-  const actions = document.createElement("section");
-  actions.id = "adcars_toolbar_actions_section";
-  actions.className = "grid gap-2 sm:flex sm:flex-wrap sm:justify-end";
-  const apply = Button({ label: "Terapkan", variant: "secondary", onClick: () => setRuntime({ filters: { ...runtimeState().filters, keyword: search.value.trim(), status: status.value, showroomId: showroom.value }, pagination: { ...runtimeState().pagination, page: 1 } }) });
-  apply.id = "adcars_apply_filter_button";
-  apply.prepend(createIcon("filter", { className: "h-4 w-4" }));
-  const main = isForm
-    ? Button({ label: "Lihat list", variant: "secondary", onClick: () => setRuntime({ mode: "list", selectedCar: null, form: null, error: "", formStep: 1 }) })
-    : Button({ label: "Tambah mobil", onClick: () => setRuntime({ mode: "create", selectedCar: null, form: emptyCarForm(), error: "", notice: "", formStep: 1 }) });
-  main.id = isForm ? "adcars_back_to_list_button" : "adcars_add_car_button";
-  main.prepend(createIcon(isForm ? "list" : "plus", { className: "h-4 w-4" }));
-  actions.append(apply, main);
-
-  section.append(searchWrap, statusWrap, showroomWrap, actions);
-  return section;
+  // Pilihan status dan showroom langsung berlaku, seperti sebelumnya.
+  form.querySelectorAll("select").forEach((select) => select.addEventListener("change", () => form.requestSubmit()));
+  return form;
 }
 
 async function saveCar(payload) {
@@ -747,91 +699,16 @@ function paginate(items = [], pagination = {}) {
   };
 }
 
-function createCarsPagination({ page, pageSize, totalItems, totalPages }) {
-  const section = document.createElement("section");
-  section.id = "adcars_pagination_section";
-  section.className = "grid gap-3 rounded-[1.35rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(250,244,237,0.90),rgba(234,244,249,0.82))] p-3 shadow-sm sm:p-4";
-
-  const top = document.createElement("section");
-  top.className = "flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between";
-
-  const meta = document.createElement("section");
-  meta.className = "grid gap-1";
-  meta.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-gray-500", "Pagination"),
-    textNode("p", "text-xs font-semibold text-gray-700", paginationLabel({ page, pageSize, totalItems, totalPages }))
-  );
-
-  const sizeWrap = document.createElement("label");
-  sizeWrap.className = "inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-gray-500";
-  sizeWrap.textContent = "Rows";
-  const sizeSelect = document.createElement("select");
-  sizeSelect.id = "adcars_rows_per_page_input";
-  sizeSelect.className = "min-h-10 rounded-full border border-[var(--pb-border)] bg-white px-3 text-xs font-semibold text-gray-700 shadow-sm";
-  [10, 25, 50, 100].forEach((option) => {
-    const node = document.createElement("option");
-    node.value = String(option);
-    node.textContent = String(option);
-    node.selected = Number(option) === Number(pageSize);
-    sizeSelect.append(node);
+function createCarsPagination({ page, pageSize, totalItems }) {
+  return adminPagerFor("adcars", {
+    page,
+    perPage: pageSize,
+    totalItems,
+    itemLabel: "mobil",
+    pageSizeOptions: [10, 25, 50, 100],
+    onPageChange: (nextPage) => changePage(nextPage),
+    onPerPageChange: (nextSize) => setRuntime({ pagination: { page: 1, pageSize: Number(nextSize) } }),
   });
-  sizeSelect.addEventListener("change", () => {
-    setRuntime({ pagination: { page: 1, pageSize: Number(sizeSelect.value) } });
-  });
-  sizeWrap.append(sizeSelect);
-  top.append(meta, sizeWrap);
-
-  const controls = document.createElement("section");
-  controls.id = "adcars_pagination_controls_section";
-  controls.className = "flex flex-wrap items-center gap-2";
-
-  controls.append(
-    paginationButton({
-      id: "adcars_pagination_first_button",
-      label: "First",
-      disabled: page <= 1,
-      onClick: () => changePage(1),
-    }),
-    paginationButton({
-      id: "adcars_pagination_previous_button",
-      label: "Previous",
-      disabled: page <= 1,
-      onClick: () => changePage(page - 1),
-    })
-  );
-
-  pageWindow(page, totalPages).forEach((item) => {
-    if (item === "...") {
-      controls.append(textNode("span", "px-1 text-xs font-bold text-[var(--pb-text-muted)]", "..."));
-      return;
-    }
-
-    controls.append(paginationButton({
-      id: item === page ? `adcars_pagination_page_current_${item}` : `adcars_pagination_page_button_${item}`,
-      label: String(item),
-      active: item === page,
-      disabled: item === page,
-      onClick: () => changePage(item),
-    }));
-  });
-
-  controls.append(
-    paginationButton({
-      id: "adcars_pagination_next_button",
-      label: "Next",
-      disabled: page >= totalPages,
-      onClick: () => changePage(page + 1),
-    }),
-    paginationButton({
-      id: "adcars_pagination_last_button",
-      label: "Last",
-      disabled: page >= totalPages,
-      onClick: () => changePage(totalPages),
-    })
-  );
-
-  section.append(top, controls);
-  return section;
 }
 
 function changePage(page) {
@@ -842,61 +719,6 @@ function changePage(page) {
       page,
     },
   });
-}
-
-function paginationButton({ id, label, disabled = false, active = false, onClick = null }) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.id = id;
-  button.disabled = disabled;
-  button.textContent = label;
-  button.className = active
-    ? "inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-transparent bg-[var(--pb-brand-primary)] px-3 text-xs font-semibold text-white shadow-sm"
-    : "inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--pb-border-strong)] bg-white/82 px-3 text-xs font-semibold text-gray-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-white disabled:cursor-not-allowed disabled:opacity-45";
-  if (onClick) {
-    button.addEventListener("click", onClick);
-  }
-  return button;
-}
-
-function pageWindow(page, totalPages) {
-  if (totalPages <= 9) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  const items = [1, 2];
-  const start = Math.max(3, page - 1);
-  const end = Math.min(totalPages - 2, page + 1);
-
-  if (start > 3) {
-    items.push("...");
-  }
-
-  for (let item = start; item <= end; item += 1) {
-    items.push(item);
-  }
-
-  if (end < totalPages - 2) {
-    items.push("...");
-  }
-
-  [totalPages - 1, totalPages].forEach((item) => {
-    if (!items.includes(item)) {
-      items.push(item);
-    }
-  });
-
-  return items;
-}
-
-function paginationLabel({ page, pageSize, totalItems, totalPages }) {
-  if (!totalItems) {
-    return `Halaman ${page} dari ${totalPages}`;
-  }
-
-  const from = ((page - 1) * pageSize) + 1;
-  const to = Math.min(page * pageSize, totalItems);
-  return `${from}-${to} dari ${totalItems} mobil`;
 }
 
 function allowedPageSize(value) {
@@ -996,10 +818,6 @@ function textNode(tagName, className, text) {
   node.className = className;
   node.textContent = text ?? "";
   return node;
-}
-
-function slugify(value) {
-  return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
 function startBackgroundLoad() {

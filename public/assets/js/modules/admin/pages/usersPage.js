@@ -4,7 +4,6 @@ import { appStore } from "../../../state/store.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { openModal, closeModal } from "../../../ui/primitives/modal.js";
-import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminSessionService } from "../services/adminSessionService.js";
 import { adminUserManagementService } from "../services/adminUserManagementService.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
@@ -12,6 +11,7 @@ import { AdminUsersFilterBar } from "../components/adminUsersFilterBar.js";
 import { AdminUsersList } from "../components/adminUsersList.js";
 import { AdminUserDetailPanel } from "../components/adminUserDetailPanel.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
+import { AdminPage, AdminPageHeader, AdminStats, adminAction, adminMessage } from "../components/adminUi.js";
 
 export function AdminUsersPage() {
   let root = null;
@@ -289,39 +289,27 @@ function render(root, context, state, actions) {
   const canRenderDetailModal = Boolean(selectedUser) || Boolean(detailHydratedAt);
   const shouldOpenDetailModal = Boolean(filters.userId) && !state.closingDetail && canRenderDetailModal;
 
-  const layout = document.createElement("section");
-  layout.id = "adusr_page_section";
-  layout.className = "grid min-w-0 gap-6";
+  const layout = AdminPage({ id: "adusr_page_section", ds: "admin.users" });
+  const main = layout;
 
-  const main = document.createElement("div");
-  main.className = "grid min-w-0 gap-6";
-
-  const approvalsButton = Button({
-    label: "Approval queue",
-    variant: "secondary",
+  const approvalsButton = adminAction({
+    id: "adusr_approval_queue_button",
+    label: "Approval Queue",
+    icon: "clipboard",
+    variant: "netral",
     onClick: () => context.router?.navigate("/admin/approvals"),
-    designHook: "shared.button.secondary",
   });
-  approvalsButton.id = "adusr_approval_queue_button";
-  approvalsButton.prepend(createIcon("sparkles", { className: "h-4 w-4" }));
 
   main.append(
-    usersHero({ action: approvalsButton }),
+    usersHero({ action: approvalsButton, counts: { ...counts, pendingApproval: pendingUsers.length }, loading: !usersHydratedAt && !hasUsersSource }),
     applyDesignHook(AdminUsersFilterBar({
       filters,
-      counts: {
-        ...counts,
-        pendingApproval: pendingUsers.length,
-      },
       onSubmit: (nextFilters) => actions.applyFilters(nextFilters),
     }), "admin.users.filters"),
   );
 
   if (state.error) {
-    const error = document.createElement("div");
-    error.className = "rounded-lg border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-    error.textContent = state.error;
-    main.append(error);
+    main.append(adminMessage({ id: "adusr_error_section", text: state.error }));
   }
 
   const usersList = applyDesignHook(AdminUsersList({
@@ -341,7 +329,6 @@ function render(root, context, state, actions) {
   }), "admin.users.list");
   main.append(usersList);
 
-  layout.append(main);
   root.replaceChildren(layout);
 
   const isConfirmingDeactivate = shouldOpenDetailModal
@@ -411,34 +398,27 @@ function render(root, context, state, actions) {
   }
 }
 
-function usersHero({ action }) {
-  const section = document.createElement("section");
-  section.id = "adusr_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(250,244,237,0.86),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-6 lg:p-7";
-
-  const glow = document.createElement("div");
-  glow.className = "pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-accent)_45%,white)] blur-3xl";
-
-  const layout = document.createElement("div");
-  layout.className = "relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-3";
-
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-secondary),var(--pb-brand-accent))] text-white shadow-[0_16px_40px_rgba(30,129,176,0.24)]";
-  icon.append(createIcon("user", { className: "h-5 w-5" }));
-
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
-    textNode("h1", "max-w-2xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "User Management"),
-    textNode("p", "max-w-xl text-xs leading-6 text-gray-600", ""),
+function usersHero({ action, counts = {}, loading = false }) {
+  const fragment = document.createDocumentFragment();
+  fragment.append(
+    AdminPageHeader({
+      id: "adusr_hero_section",
+      title: "User Management",
+      subtitle: "Kelola akun buyer, showroom, marketing, dan admin.",
+      actions: [action],
+    }),
+    AdminStats({
+      id: "adusr_hero_stats_section",
+      loading,
+      items: [
+        { id: "adusr_hero_stat_total_section", label: "Total user", value: counts.total ?? 0, icon: "users", tone: "brand" },
+        { id: "adusr_hero_stat_pending_section", label: "Menunggu approval", value: counts.pendingApproval ?? 0, icon: "clock", tone: "amber" },
+        { id: "adusr_hero_stat_active_section", label: "Aktif", value: counts.active ?? 0, icon: "circleCheck", tone: "green" },
+        { id: "adusr_hero_stat_suspended_section", label: "Suspended", value: counts.suspended ?? 0, icon: "lock", tone: "rose" },
+      ],
+    }),
   );
-
-  layout.append(copy, action);
-  section.append(glow, layout);
-  return section;
+  return fragment;
 }
 
 function textNode(tagName, className, text) {

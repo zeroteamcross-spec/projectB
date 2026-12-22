@@ -1,11 +1,8 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { syncBusinessSettlement } from "../../../state/sync/businessStatusSync.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { createIcon } from "../../../theme/iconRegistry.js";
-import { Badge } from "../../../ui/primitives/badge.js";
 import { AdminSettlementList } from "../components/adminSettlementList.js";
 import { adminAffiliateFinanceService } from "../services/adminAffiliateFinanceService.js";
 import { adminSessionService } from "../services/adminSessionService.js";
@@ -13,6 +10,7 @@ import { adminShowroomFilterService } from "../services/adminShowroomFilterServi
 import { adminSettlementService } from "../services/adminSettlementService.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getTransactionStatusMeta } from "../../../utils/transactionStatus.js";
+import { AdminFilterBar, AdminList, AdminPage, AdminPageHeader, AdminStats, adminMain, adminMessage, adminPill, adminPills, adminStack, formatCount } from "../components/adminUi.js";
 
 export function AdminSettlementsPage() {
   let root = null;
@@ -225,14 +223,12 @@ function render(root, context, state, actions) {
   const detailPayload = appStore.get("working.adminSettlements.detail.data", null);
   const selectedDetailId = state.query.settlementId ?? "";
 
-  const frame = document.createElement("section");
-  frame.id = "adst_page_section";
-  frame.className = "mx-auto grid min-w-0 w-full max-w-[1240px] gap-6";
+  const frame = AdminPage({ id: "adst_page_section", ds: "admin.settlements" });
 
   frame.append(
-    settlementsHero({ summary }),
-    applyDesignHook(settlementsSummary(summary), "admin.settlements.summary"),
-    applyDesignHook(settlementFilterBar(filters, summary, actions, adminShowroomFilterService.options([
+    settlementsHero(),
+    applyDesignHook(settlementsSummary(summary, state.loading || (!hydratedAt && !hasSource)), "admin.settlements.summary"),
+    applyDesignHook(settlementFilterBar(filters, actions, adminShowroomFilterService.options([
       ...filteredEligibleLedgers,
       ...(filters.showroomId ? [{ showroom_id: filters.showroomId }] : []),
     ])), "admin.settlements.filters"),
@@ -243,7 +239,7 @@ function render(root, context, state, actions) {
   );
 
   if (state.error) {
-    frame.append(textNode("p", "rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800", state.error));
+    frame.append(adminMessage({ id: "adst_error_section", text: state.error }));
   }
 
   frame.append(applyDesignHook(AdminSettlementList({
@@ -275,257 +271,113 @@ function render(root, context, state, actions) {
 }
 
 function eligibleDpPaidSection({ ledgers = [], loading = false } = {}) {
-  const section = document.createElement("section");
-  section.id = "adst_dp_paid_section";
-  section.className = "grid min-w-0 gap-4 rounded-[var(--pb-radius-2xl)] border border-[var(--pb-card-border)] bg-white/88 p-4 shadow-[var(--pb-shadow-card)]";
-
-  const header = document.createElement("div");
-  header.className = "flex min-w-0 flex-col gap-1 sm:flex-row sm:items-end sm:justify-between";
-  header.append(
-    textNode("h2", "text-base font-black text-gray-950", "Transaksi lunas siap settlement"),
-    textNode("p", "text-xs font-semibold text-gray-500", `${ledgers.length} ledger accrued`),
-  );
-
-  const body = document.createElement("div");
-  body.id = "adst_dp_paid_list_section";
-  body.className = "grid min-w-0 gap-2";
-
-  if (loading) {
-    body.append(textNode("p", "text-xs font-semibold text-gray-500", "Memuat transaksi lunas..."));
-  } else if (!ledgers.length) {
-    body.append(textNode("p", "text-xs font-semibold text-gray-500", "Belum ada transaksi lunas yang siap masuk settlement."));
-  } else {
-    ledgers.forEach((ledger) => body.append(eligibleDpPaidRow(ledger)));
+  const list = AdminList({
+    id: "adst_dp_paid_section",
+    title: "Transaksi lunas siap settlement",
+    count: `${formatCount(ledgers.length)} ledger`,
+    icon: "receipt",
+    loading,
+    rows: ledgers,
+    rowId: (ledger) => `adst_dp_paid_row_${ledger.id}`,
+    template: "minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1.3fr) 9rem",
+    columns: [
+      {
+        label: "Transaksi",
+        render: (ledger) => adminMain({ lead: { icon: "transaction" }, title: ledger.transactionCodeLabel, subtitle: ledger.carLabel }),
+      },
+      { label: "Marketing", render: (ledger) => adminStack(ledger.affiliateLabel, `Ledger #${ledger.id}`) },
+      {
+        label: "Status",
+        render: (ledger) => {
+          const payment = adminPill(ledger.paymentStatusMeta?.label || "Lunas", toneOf(ledger.paymentStatusMeta?.variant, "success"));
+          payment.id = `adst_dp_paid_status_badge_${ledger.id}`;
+          const status = adminPill(ledger.statusMeta?.label || "Belum Dibayar", toneOf(ledger.statusMeta?.variant, "warning"));
+          status.id = `adst_dp_paid_ledger_status_badge_${ledger.id}`;
+          return adminPills([payment, status]);
+        },
+      },
+      { label: "Komisi", align: "end", render: (ledger) => adminStack(ledger.amountLabel, "", { strong: true }) },
+    ],
+    emptyTitle: "Belum ada transaksi lunas",
+    emptyText: "Transaksi lunas yang siap masuk settlement akan muncul di sini.",
+    emptyIcon: "receipt",
+  });
+  const rows = list.querySelector(".adu-rows");
+  if (rows) {
+    rows.id = "adst_dp_paid_list_section";
   }
-
-  section.append(header, body);
-  return section;
+  return list;
 }
 
-function eligibleDpPaidRow(ledger) {
-  const row = document.createElement("article");
-  row.id = `adst_dp_paid_row_${ledger.id}`;
-  row.className = "grid min-w-0 gap-3 rounded-[var(--pb-radius-xl)] border border-[var(--pb-border)] bg-white/80 p-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto_auto] sm:items-center";
-
-  const transaction = document.createElement("div");
-  transaction.className = "grid min-w-0 gap-1";
-  transaction.append(
-    textNode("p", "break-words text-xs font-black text-gray-950", ledger.transactionCodeLabel),
-    textNode("p", "break-words text-[11px] font-semibold text-gray-500", ledger.carLabel),
-  );
-
-  const affiliate = document.createElement("div");
-  affiliate.className = "grid min-w-0 gap-1";
-  affiliate.append(
-    textNode("p", "break-words text-xs font-semibold text-gray-900", ledger.affiliateLabel),
-    textNode("p", "text-[11px] text-gray-500", `Ledger #${ledger.id}`),
-  );
-
-  const paymentStatus = Badge({
-    label: ledger.paymentStatusMeta?.label || "Lunas",
-    variant: ledger.paymentStatusMeta?.variant || "success",
-  });
-  paymentStatus.id = `adst_dp_paid_status_badge_${ledger.id}`;
-
-  const ledgerStatus = Badge({
-    label: ledger.statusMeta?.label || "Belum Dibayar",
-    variant: ledger.statusMeta?.variant || "warning",
-  });
-  ledgerStatus.id = `adst_dp_paid_ledger_status_badge_${ledger.id}`;
-
-  row.append(transaction, affiliate, paymentStatus, ledgerStatus, textNode("p", "whitespace-nowrap text-xs font-black text-gray-950", ledger.amountLabel));
-  return row;
+function toneOf(variant, fallback) {
+  return { success: "success", warning: "warning", danger: "danger", info: "info" }[variant] ?? fallback;
 }
 
-function settlementsHero({ summary = {} }) {
-  const section = document.createElement("section");
-  section.id = "adst_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.95),rgba(250,244,237,0.86),rgba(234,244,249,0.74))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl transition-shadow duration-150 sm:p-6 lg:p-7";
-
-  const layout = document.createElement("div");
-  layout.className = "relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end";
-
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-3";
-
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_16px_40px_rgba(30,129,176,0.20)]";
-  icon.append(createIcon("commission", { className: "h-5 w-5" }));
-
-  copy.append(
-    icon,
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.18em] text-[var(--pb-brand-secondary)]", ""),
-    textNode("h1", "max-w-2xl text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Admin Settlements"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", ""),
-  );
-
-  const stats = document.createElement("section");
-  stats.id = "adst_hero_stats_section";
-  stats.className = "grid gap-2 sm:grid-cols-3 lg:min-w-[360px]";
-  [
-    ["Batch", summary.totalBatches ?? 0],
-    ["Pending", summary.pendingBatches ?? 0],
-    ["Settled", summary.settledBatches ?? 0],
-  ].forEach(([label, value]) => {
-    const card = document.createElement("section");
-    card.id = `adst_hero_stat_${String(label).toLowerCase()}_section`;
-    card.className = "rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white/78 p-3 shadow-sm";
-    card.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", label),
-      textNode("p", "text-xl font-black text-gray-950", String(value)),
-    );
-    stats.append(card);
+function settlementsHero() {
+  return AdminPageHeader({
+    id: "adst_hero_section",
+    title: "Settlements",
+    subtitle: "Kelola batch pembayaran komisi marketing dan tandai yang sudah dibayar.",
   });
-
-  const side = document.createElement("div");
-  side.className = "grid gap-3";
-  side.append(stats);
-
-  layout.append(copy, side);
-  section.append(layout);
-  return section;
 }
 
-function settlementsSummary(summary = {}) {
-  const section = document.createElement("section");
-  section.id = "adst_summary_section";
-  section.className = "grid gap-3 sm:grid-cols-2 xl:grid-cols-4";
-
-  adminSettlementService.summaryCardsFromSummary(summary).forEach((item, index) => {
-    const card = document.createElement("section");
-    card.id = `adst_summary_${item.key}_section`;
-    card.className = [
-      "grid gap-2 rounded-[1.5rem] border p-4 shadow-[0_16px_45px_rgba(15,23,42,0.06)] backdrop-blur transition-shadow duration-150",
-      summaryCardTone(index),
-    ].join(" ");
-    card.append(
-      textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", item.label),
-      textNode("p", "break-words text-lg font-black text-gray-950", item.value),
-      textNode("p", "text-xs leading-6 text-gray-500", item.helper),
-    );
-    section.append(card);
+function settlementsSummary(summary = {}, loading = false) {
+  const icons = { batches: "commission", "pending-batches": "clock", "pending-amount": "wallet", "settled-amount": "circleCheck" };
+  const tones = { batches: "brand", "pending-batches": "amber", "pending-amount": "violet", "settled-amount": "green" };
+  return AdminStats({
+    id: "adst_summary_section",
+    loading,
+    items: adminSettlementService.summaryCardsFromSummary(summary).map((item) => ({
+      id: `adst_summary_${item.key}_section`,
+      label: item.label,
+      value: item.key === "pending-amount" || item.key === "settled-amount" ? item.value : formatCount(item.value),
+      icon: icons[item.key],
+      tone: tones[item.key],
+    })),
   });
-
-  return section;
 }
 
-function summaryCardTone(index) {
-  return [
-    "border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(250,244,237,0.92),rgba(255,255,255,0.86))]",
-    "border-[color-mix(in_srgb,var(--pb-warning)_14%,white)] bg-[linear-gradient(135deg,rgba(245,236,225,0.78),rgba(255,255,255,0.86))]",
-    "border-[color-mix(in_srgb,var(--pb-brand-primary)_14%,white)] bg-[linear-gradient(135deg,rgba(214,236,246,0.72),rgba(255,255,255,0.86))]",
-    "border-[color-mix(in_srgb,var(--pb-brand-primary)_14%,white)] bg-[linear-gradient(135deg,rgba(224,239,247,0.78),rgba(255,255,255,0.86))]",
-  ][index % 4];
-}
-
-function settlementFilterBar(filters, summary, actions, showrooms = []) {
-  const section = document.createElement("section");
-  section.id = "adst_filter_section";
-  section.className = "grid min-w-0 gap-4 rounded-[var(--pb-radius-2xl)] border border-[var(--pb-card-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(234,244,249,0.72),rgba(250,244,237,0.72))] p-3 shadow-[var(--pb-shadow-card)] backdrop-blur-xl transition-shadow duration-150 xl:p-4";
-
-  const heading = document.createElement("div");
-  heading.className = "flex min-w-0 items-start gap-3";
-  const icon = document.createElement("span");
-  icon.className = "grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,#1e81b0,#1e81b0)] text-white shadow-[0_14px_34px_rgba(30,129,176,0.20)]";
-  icon.append(createIcon("filter", { className: "h-4 w-4" }));
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-1";
-  copy.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[color-mix(in_srgb,var(--pb-brand-primary)_84%,black)]", "Settlement filter"),
-    textNode("p", "text-xs leading-6 text-gray-600", "Cari batch, marketing, referral code, atau catatan lalu saring status finalisasi."),
-  );
-  heading.append(icon, copy);
-
-  const form = document.createElement("form");
-  form.id = "adst_filter_form_section";
-  form.className = "grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.5fr)_220px_240px_auto]";
-
-  const keyword = document.createElement("input");
-  keyword.id = "adst_keyword_input";
-  keyword.name = "keyword";
-  keyword.value = filters.keyword ?? "";
-  keyword.placeholder = "Cari marketing, referral, batch, catatan";
-  keyword.className = "max-h-[50px] min-h-10 min-w-0 w-full rounded-[var(--pb-radius-xl)] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-3 py-2 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-
-  const status = document.createElement("select");
-  status.id = "adst_status_input";
-  status.name = "status";
-  status.className = keyword.className;
-  [
-    ["", "Semua status"],
-    ["pending", "Pending"],
-    ["settled", "Settled"],
-    ["cancelled", "Cancelled"],
-  ].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = value === (filters.status ?? "");
-    status.append(option);
+function settlementFilterBar(filters, actions, showrooms = []) {
+  return AdminFilterBar({
+    id: "adst_filter_section",
+    search: {
+      id: "adst_keyword_input",
+      name: "keyword",
+      value: filters.keyword ?? "",
+      placeholder: "Cari marketing, referral, batch, atau catatan",
+    },
+    selects: [
+      {
+        id: "adst_status_input",
+        name: "status",
+        label: "Status",
+        value: filters.status ?? "",
+        options: [
+          { value: "", label: "Semua status" },
+          { value: "pending", label: "Pending" },
+          { value: "settled", label: "Sudah dibayar" },
+          { value: "cancelled", label: "Dibatalkan" },
+        ],
+      },
+      {
+        id: "adst_showroom_input",
+        name: "showroom_id",
+        label: "Showroom",
+        value: String(filters.showroomId ?? ""),
+        options: [
+          { value: "", label: "Semua showroom" },
+          ...showrooms.map((item) => ({ value: String(item.id), label: item.name })),
+        ],
+      },
+    ],
+    applyId: "adst_apply_filter_button",
+    resetId: "adst_reset_filter_button",
+    onApply: (values) => actions.applyFilters({
+      keyword: values.keyword ?? "",
+      status: values.status ?? "",
+      showroomId: values.showroom_id ?? "",
+    }),
   });
-
-  const showroom = document.createElement("select");
-  showroom.id = "adst_showroom_input";
-  showroom.name = "showroom_id";
-  showroom.className = keyword.className;
-  [["", "Semua showroom"], ...showrooms.map((item) => [String(item.id), item.name])].forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = String(value) === String(filters.showroomId ?? "");
-    showroom.append(option);
-  });
-
-  const actionsWrap = document.createElement("div");
-  actionsWrap.className = "grid gap-2 sm:grid-cols-2 lg:grid-cols-1";
-  const submit = Button({ label: "Terapkan", variant: "primary" });
-  submit.id = "adst_apply_filter_button";
-  submit.type = "submit";
-  submit.prepend(createIcon("search", { className: "h-4 w-4" }));
-  const reset = Button({
-    label: "Reset",
-    variant: "secondary",
-    onClick: () => actions.applyFilters({ keyword: "", status: "", showroomId: "" }),
-  });
-  reset.id = "adst_reset_filter_button";
-  reset.type = "button";
-  actionsWrap.append(submit, reset);
-
-  form.append(labelWrap("Keyword", keyword), labelWrap("Status", status), labelWrap("Showroom", showroom), actionsWrap);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    actions.applyFilters({
-      keyword: keyword.value.trim(),
-      status: status.value,
-      showroomId: showroom.value,
-    });
-  });
-
-  const chips = document.createElement("section");
-  chips.id = "adst_filter_chips_section";
-  chips.className = "flex flex-wrap gap-2 border-t border-[var(--pb-card-border)] pt-4";
-  [
-    `${summary.totalBatches ?? 0} batch`,
-    `${summary.pendingBatches ?? 0} pending`,
-    `${summary.settledBatches ?? 0} settled`,
-    `${summary.cancelledBatches ?? 0} cancelled`,
-  ].forEach((label) => {
-    const chip = document.createElement("span");
-    chip.className = "max-w-full break-words rounded-full border border-[var(--pb-border)] bg-[var(--pb-chip-bg)] px-4 py-2 text-xs font-semibold text-[var(--pb-chip-text)] shadow-[var(--pb-shadow-soft)]";
-    chip.textContent = label;
-    chips.append(chip);
-  });
-
-  section.append(heading, form, chips);
-  return section;
-}
-
-function labelWrap(label, control) {
-  const node = document.createElement("label");
-  node.className = "grid gap-1 text-xs font-medium text-[var(--pb-text-strong)]";
-  node.textContent = label;
-  node.append(control);
-  return node;
 }
 
 function buildSettlementsPath({ keyword = "", status = "", showroomId = "", page = "", pageSize = "", settlementId = "" } = {}) {

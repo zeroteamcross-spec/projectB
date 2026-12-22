@@ -1,14 +1,14 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { Button } from "../../../ui/primitives/button.js";
-import { Badge } from "../../../ui/primitives/badge.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { parseServerDateTime, subscriptionBillAddons, subscriptionMidtransMethod } from "../../../utils/subscriptionPaymentState.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
+import { AdminList, AdminPage, AdminPageHeader, AdminStats, adminAction, adminActions, adminInitials, adminMain, adminMessage, adminPagerFor, adminPill, adminPills, adminStack } from "../components/adminUi.js";
+
+const TONE = { success: "success", warning: "warning", danger: "danger", info: "info" };
 
 const STATUS_LABEL = {
   unpaid: "Belum bayar",
@@ -48,6 +48,9 @@ export function AdminDueSubscriptionsPage() {
     // daftar tagihan due utama -- kebanyakan admin tidak perlu buka riwayat
     // tiap showroom, jadi baru diambil begitu tombolnya diklik.
     expandedHistoryByShowroomId: {},
+    // Halaman daftar (di sisi browser; daftarnya sudah dimuat utuh).
+    page: 1,
+    pageSize: 10,
   };
 
   const rerender = () => render(root, currentContext, state, actions);
@@ -55,6 +58,16 @@ export function AdminDueSubscriptionsPage() {
   const actions = {
     selectTab(tab) {
       state.activeTab = tab;
+      state.page = 1;
+      rerender();
+    },
+    changePage(page) {
+      state.page = page;
+      rerender();
+    },
+    changePageSize(size) {
+      state.pageSize = Number(size) || 10;
+      state.page = 1;
       rerender();
     },
     async confirm(showroom) {
@@ -235,59 +248,50 @@ function render(root, context, state, actions) {
     });
   }
 
-  const layout = document.createElement("section");
-  layout.id = "admdue_page_section";
-  layout.className = "grid gap-6";
+  const loading = !hydratedAt && showrooms === null;
+  const layout = AdminPage({ id: "admdue_page_section", ds: "admin.dueSubscriptions" });
 
-  layout.append(hero());
+  layout.append(hero({
+    loading,
+    due: dueShowrooms.length,
+    pending: pendingShowrooms.length + (addonPayments ?? []).length,
+    inactive: [...dueShowrooms, ...pendingShowrooms].filter((item) => item.is_active === false).length,
+  }));
 
   if (state.error) {
-    const error = document.createElement("div");
-    error.className = "rounded-lg border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-medium text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-    error.textContent = state.error;
-    layout.append(error);
+    layout.append(adminMessage({ id: "admdue_error_section", text: state.error }));
   }
 
-  if (!hydratedAt && showrooms === null) {
-    layout.append(EmptyState({
-      title: "Memuat tagihan berulang",
-      description: "Daftar showroom yang siklus tagihannya perlu ditinjau sedang dimuat.",
-    }));
-  } else {
-    layout.append(subscriptionTabs(dueShowrooms, pendingShowrooms, addonPayments ?? [], state, actions));
-  }
+  layout.append(...subscriptionTabs(dueShowrooms, pendingShowrooms, addonPayments ?? [], state, actions, loading));
 
   root.replaceChildren(layout);
 }
 
-function hero() {
-  const section = document.createElement("section");
-  section.id = "admdue_hero_section";
-  section.className = "relative overflow-hidden rounded-[2rem] border border-[var(--pb-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.94),rgba(250,244,237,0.86),rgba(234,244,249,0.72))] p-5 shadow-[0_24px_80px_rgba(15,23,42,0.10)] backdrop-blur-xl sm:p-6 lg:p-7";
-
-  const icon = document.createElement("div");
-  icon.className = "grid h-12 w-12 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--pb-brand-secondary),var(--pb-brand-accent))] text-white shadow-[0_16px_40px_rgba(30,129,176,0.24)]";
-  icon.append(createIcon("creditCard", { className: "h-5 w-5" }));
-
-  const copy = document.createElement("div");
-  copy.className = "grid min-w-0 gap-2";
-  copy.append(
-    icon,
-    textNode("h1", "text-2xl font-black leading-tight tracking-normal text-gray-950 sm:text-3xl", "Tagihan Berulang"),
-    textNode("p", "max-w-xl text-xs leading-6 text-gray-600", "Tinjau siklus tagihan showroom yang jatuh tempo atau bukti pembayaran yang menunggu konfirmasi."),
+function hero({ loading = false, due = 0, pending = 0, inactive = 0 } = {}) {
+  const fragment = document.createDocumentFragment();
+  fragment.append(
+    AdminPageHeader({
+      id: "admdue_hero_section",
+      title: "Tagihan Berulang",
+      subtitle: "Tinjau siklus tagihan showroom yang jatuh tempo atau bukti pembayaran yang menunggu konfirmasi.",
+    }),
+    AdminStats({
+      id: "admdue_hero_stats_section",
+      loading,
+      items: [
+        { id: "admdue_hero_stat_due_section", label: "Jatuh tempo", value: due, icon: "clock", tone: "amber" },
+        { id: "admdue_hero_stat_pending_section", label: "Butuh konfirmasi", value: pending, icon: "clipboard", tone: "violet" },
+        { id: "admdue_hero_stat_inactive_section", label: "Showroom nonaktif", value: inactive, icon: "lock", tone: "rose" },
+      ],
+    }),
   );
-
-  section.append(copy);
-  return section;
+  return fragment;
 }
 
-function subscriptionTabs(dueShowrooms, pendingShowrooms, addonPayments, state, actions) {
-  const section = document.createElement("section");
-  section.className = "grid gap-4";
-
+function subscriptionTabs(dueShowrooms, pendingShowrooms, addonPayments, state, actions, loading = false) {
   const tabList = document.createElement("div");
   tabList.id = "admdue_tabs";
-  tabList.className = "flex flex-wrap gap-2";
+  tabList.className = "adu-tabs";
   tabList.setAttribute("role", "tablist");
   tabList.setAttribute("aria-label", "Kategori tagihan showroom");
   tabList.append(
@@ -295,33 +299,67 @@ function subscriptionTabs(dueShowrooms, pendingShowrooms, addonPayments, state, 
     subscriptionTab("pending", "Butuh konfirmasi", pendingShowrooms.length + addonPayments.length, state, actions),
   );
 
-  const panel = document.createElement("div");
-  panel.id = "admdue_tab_panel";
-  panel.setAttribute("role", "tabpanel");
-  panel.setAttribute("aria-labelledby", state.activeTab === "pending" ? "admdue_tab_pending" : "admdue_tab_due");
+  const pendingTab = state.activeTab === "pending";
+  const allRows = [
+    ...(pendingTab ? pendingShowrooms : dueShowrooms).map((data) => ({ kind: "showroom", data })),
+    ...(pendingTab ? addonPayments : []).map((data) => ({ kind: "addon", data })),
+  ];
+  const pageSize = Math.max(1, Number(state.pageSize) || 10);
+  const totalPages = Math.max(1, Math.ceil(allRows.length / pageSize));
+  const page = Math.min(Math.max(1, Number(state.page) || 1), totalPages);
+  const rows = allRows.slice((page - 1) * pageSize, page * pageSize);
 
-  const activeShowrooms = state.activeTab === "pending" ? pendingShowrooms : dueShowrooms;
-  const activeAddonPayments = state.activeTab === "pending" ? addonPayments : [];
-  if (!activeShowrooms.length && !activeAddonPayments.length) {
-    panel.append(EmptyState({
-      title: state.activeTab === "pending" ? "Tidak ada showroom yang butuh konfirmasi" : "Tidak ada tagihan berulang yang jatuh tempo",
-      description: state.activeTab === "pending"
-        ? "Belum ada bukti pembayaran paket yang menunggu verifikasi."
-        : "Semua showroom aktif sedang lunas untuk siklus tagihan saat ini.",
-    }));
-  } else {
-    const list = document.createElement("div");
+  const panel = AdminList({
+    id: "admdue_tab_panel",
+    title: pendingTab ? "Butuh konfirmasi" : "Tagihan jatuh tempo",
+    subtitle: pendingTab ? "Periksa bukti transfer lalu konfirmasi atau tolak." : "Menunggu showroom mengunggah bukti transfer perpanjangan.",
+    count: `${allRows.length} tagihan`,
+    loading,
+    rows,
+    rowId: (row) => (row.kind === "addon" ? `admdue_addon_card_${row.data.id}` : `admdue_card_${row.data.id}`),
+    rowClassName: (row) => (row.kind === "showroom" && row.data.is_active === false ? "is-muted" : ""),
+    template: pendingTab ? "minmax(0, 1.5fr) minmax(0, 1.6fr) minmax(0, 1fr) 17rem" : "minmax(0, 1.6fr) minmax(0, 1.6fr) minmax(0, 1fr) 8rem",
+    columns: [
+      { label: "Showroom", render: (row) => (row.kind === "addon" ? addonIdentity(row.data) : showroomIdentity(row.data)) },
+      { label: "Tagihan", render: (row) => (row.kind === "addon" ? addonBill(row.data) : showroomBill(row.data)) },
+      { label: "Waktu", render: (row) => (row.kind === "addon" ? addonTiming(row.data) : showroomTiming(row.data)) },
+      { label: "Aksi", actions: true, render: (row) => (row.kind === "addon" ? addonActions(row.data, state, actions) : showroomActions(row.data, state, actions)) },
+    ],
+    emptyTitle: pendingTab ? "Tidak ada showroom yang butuh konfirmasi" : "Tidak ada tagihan berulang yang jatuh tempo",
+    emptyText: pendingTab
+      ? "Belum ada bukti pembayaran paket yang menunggu verifikasi."
+      : "Semua showroom aktif sedang lunas untuk siklus tagihan saat ini.",
+    emptyIcon: "creditCard",
+    pager: allRows.length > 10 ? adminPagerFor("admdue", { page, perPage: pageSize, totalItems: allRows.length, itemLabel: "tagihan", onPageChange: actions.changePage, onPerPageChange: actions.changePageSize }) : null,
+  });
+  panel.setAttribute("role", "tabpanel");
+  panel.setAttribute("aria-labelledby", pendingTab ? "admdue_tab_pending" : "admdue_tab_due");
+  const list = panel.querySelector(".adu-rows");
+  if (list) {
     list.id = "admdue_list_section";
-    list.className = "grid gap-3";
-    list.append(
-      ...activeShowrooms.map((showroom) => subscriptionCard(showroom, state, actions)),
-      ...activeAddonPayments.map((payment) => addonPaymentCard(payment, state, actions)),
-    );
-    panel.append(list);
   }
 
-  section.append(tabList, panel);
-  return section;
+  // Alasan nonaktif / alasan ditolak bisa panjang: ditaruh selebar baris di
+  // bawahnya supaya kolom Waktu tidak memanjang ke bawah.
+  rows.filter((row) => row.kind === "showroom").forEach((row) => {
+    const notes = showroomNotes(row.data);
+    const item = notes && panel.querySelector(`#admdue_card_${row.data.id}`);
+    if (item) {
+      item.append(notes);
+    }
+  });
+
+  rows.filter((row) => row.kind === "showroom" && state.expandedHistoryByShowroomId[row.data.id] !== undefined).forEach((row) => {
+    const item = panel.querySelector(`#admdue_card_${row.data.id}`);
+    if (!item) return;
+    const historyPanel = document.createElement("div");
+    historyPanel.id = `admdue_history_panel_${row.data.id}`;
+    historyPanel.className = "admdue-history-panel";
+    historyPanel.append(historySection(state.expandedHistoryByShowroomId[row.data.id]));
+    item.append(historyPanel);
+  });
+
+  return [tabList, panel];
 }
 
 function subscriptionTab(key, label, count, state, actions) {
@@ -329,151 +367,165 @@ function subscriptionTab(key, label, count, state, actions) {
   const button = document.createElement("button");
   button.id = `admdue_tab_${key}`;
   button.type = "button";
-  button.className = `inline-flex items-center gap-2 rounded-2xl border px-4 py-2 text-xs font-bold transition ${active ? "border-[var(--pb-brand-secondary)] bg-white text-gray-950 shadow-sm" : "border-[var(--pb-border)] bg-white/70 text-gray-600 hover:bg-white"}`;
+  button.className = active ? "adu-tab is-active" : "adu-tab";
   button.setAttribute("role", "tab");
   button.setAttribute("aria-selected", active ? "true" : "false");
   button.tabIndex = active ? 0 : -1;
-  button.append(document.createTextNode(label));
-
-  const badge = document.createElement("span");
-  badge.className = "grid h-7 place-items-center rounded-full bg-[var(--pb-danger)] px-2 text-xs font-black leading-none text-white";
-  badge.style.minWidth = "1.75rem";
-  badge.textContent = String(count);
-  button.append(badge);
+  button.append(document.createTextNode(label), textNode("span", "adu-tab-count", String(count)));
   button.addEventListener("click", () => actions.selectTab(key));
   return button;
 }
 
-function subscriptionCard(showroom, state, actions) {
-  const card = document.createElement("div");
-  card.id = `admdue_card_${showroom.id}`;
-  card.className = "grid min-w-0 gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(240px,auto)] sm:items-start sm:gap-x-6";
-
-  const info = document.createElement("div");
-  info.className = "grid gap-1 min-w-0";
-
+function showroomIdentity(showroom) {
   const status = showroom.subscription_payment_status || "unpaid";
-  const isOverdue = showroom.subscription_is_due && status !== "pending_verification";
-
-  const nameRow = document.createElement("div");
-  nameRow.className = "flex flex-wrap items-center gap-2";
-  nameRow.append(
-    textNode("p", "text-sm font-black text-gray-950", showroom.name),
-    Badge({ label: STATUS_LABEL[status] || status, variant: STATUS_VARIANT[status] || "default" }),
-  );
-  if (isOverdue) {
-    nameRow.append(Badge({ label: "Jatuh tempo", variant: "danger" }));
+  const pills = [adminPill(STATUS_LABEL[status] || status, TONE[STATUS_VARIANT[status]] ?? "neutral")];
+  if (showroom.subscription_is_due && status !== "pending_verification") {
+    pills.push(adminPill("Jatuh tempo", "danger"));
   }
   // Fitur multi-cabang: satu akun (seller_email yang sama) bisa punya
-  // beberapa baris di daftar ini -- badge ini mencegah admin mengira dua
+  // beberapa baris di daftar ini -- label ini mencegah admin mengira dua
   // baris beda akun.
   if ((showroom.branch_count ?? 1) > 1) {
-    nameRow.append(Badge({ label: `${showroom.branch_count} cabang`, variant: "info" }));
+    pills.push(adminPill(`${showroom.branch_count} cabang`, "info"));
   }
   // Backlog #6: showroom yang menunggak >14 hari disuspend otomatis lewat
-  // cron (lihat ShowroomService::suspendOverdue()) -- is_active dipakai
-  // bersama dengan penonaktifan manual admin, jadi alasannya (yang selalu
-  // diawali "Otomatis: ..." untuk suspend cron) ditampilkan apa adanya
-  // di bawah, bukan ditebak dari label saja.
+  // cron (lihat ShowroomService::suspendOverdue()); alasannya ditampilkan
+  // apa adanya di kolom Waktu.
   if (showroom.is_active === false) {
-    nameRow.append(Badge({ label: "Nonaktif", variant: "danger" }));
+    pills.push(adminPill("Nonaktif", "danger"));
   }
+  return adminMain({
+    lead: { initials: adminInitials(showroom.name) },
+    title: showroom.name,
+    subtitle: [showroom.seller_name, showroom.seller_email].filter(Boolean).join(" · ") || "-",
+    extra: adminPills(pills),
+  });
+}
 
-  info.append(
-    nameRow,
-    textNode("p", "text-xs text-gray-600", `${showroom.seller_name || "-"} · ${showroom.seller_email || "-"}`),
-    textNode("p", "text-xs text-gray-600", `${showroom.selected_plan_name || "-"} · ${formatCurrency(showroom.selected_plan_price || 0)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`),
-  );
+function showroomBill(showroom) {
+  const lines = [];
   // Add-on yang ikut ditagih bersama paket di siklus ini.
   const addonLines = subscriptionBillAddons(showroom);
+  addonLines.forEach((line) => {
+    lines.push(`+ ${line.type_label} ${line.label} · ${formatCurrency(line.amount || 0)} (${line.months} bulan)`);
+  });
+  const stack = linesStack(
+    `${showroom.selected_plan_name || "-"} · ${formatCurrency(showroom.selected_plan_price || 0)}${showroom.selected_plan_billing_period ? ` ${showroom.selected_plan_billing_period}` : ""}`,
+    lines,
+  );
   if (addonLines.length) {
-    addonLines.forEach((line) => {
-      info.append(textNode("p", "text-xs text-gray-600", `+ ${line.type_label} ${line.label} · ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
-    });
-    info.append(textNode("p", "text-xs font-bold text-gray-900", `Total tagihan: ${formatCurrency(showroom.subscription_bill?.total_amount || 0)}`));
+    stack.append(textNode("span", "adu-stack-main is-strong", `Total tagihan: ${formatCurrency(showroom.subscription_bill?.total_amount || 0)}`));
   }
-  info.append(textNode("p", "text-xs text-gray-500", `Jatuh tempo: ${formatDate(showroom.subscription_next_due_at)}`));
-
-  if (showroom.is_active === false && showroom.deactivated_reason) {
-    info.append(textNode(
-      "p",
-      "text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]",
-      `${showroom.deactivated_reason} Aktifkan lewat User Management setelah tagihan lunas.`
-    ));
-  }
-
   if (showroom.subscription_proof_path) {
-    const link = proofButton(showroom.subscription_proof_path, "Lihat bukti transfer", `admdue_proof_button_${showroom.id}`);
-    info.append(link);
+    stack.append(proofButton(showroom.subscription_proof_path, "Lihat bukti transfer", `admdue_proof_button_${showroom.id}`));
   }
+  return stack;
+}
 
+function showroomTiming(showroom) {
+  return linesStack(formatDate(showroom.subscription_next_due_at), ["Jatuh tempo"]);
+}
+
+function showroomNotes(showroom) {
+  const status = showroom.subscription_payment_status || "unpaid";
+  const lines = [];
+  if (showroom.is_active === false && showroom.deactivated_reason) {
+    lines.push(`${showroom.deactivated_reason} Aktifkan lewat User Management setelah tagihan lunas.`);
+  }
   if (status === "rejected" && showroom.subscription_rejected_reason) {
-    info.append(textNode("p", "text-xs text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]", `Alasan ditolak: ${showroom.subscription_rejected_reason}`));
+    lines.push(`Alasan ditolak: ${showroom.subscription_rejected_reason}`);
   }
+  if (!lines.length) {
+    return null;
+  }
+  const box = document.createElement("div");
+  box.id = `admdue_notes_${showroom.id}`;
+  box.className = "admdue-notes";
+  lines.forEach((line) => box.append(textNode("p", "admdue-warn", line)));
+  return box;
+}
 
-  const actionsWrap = document.createElement("div");
-  actionsWrap.className = "flex min-w-0 flex-wrap items-center gap-2 sm:justify-end";
-
+function showroomActions(showroom, state, actions) {
+  const status = showroom.subscription_payment_status || "unpaid";
+  const buttons = [];
   if (status === "pending_verification") {
     const isBusy = state.processingShowroomId === showroom.id;
-    const confirm = Button({
-      label: isBusy ? "Memproses..." : "Konfirmasi",
-      variant: "primary",
-      disabled: isBusy,
-      onClick: () => actions.confirm(showroom),
-    });
-    confirm.id = `admdue_confirm_button_${showroom.id}`;
-    const reject = Button({
-      label: "Tolak",
-      variant: "secondary",
-      disabled: isBusy,
-      onClick: () => actions.reject(showroom),
-    });
-    reject.id = `admdue_reject_button_${showroom.id}`;
-    actionsWrap.append(confirm, reject);
-  } else {
-    actionsWrap.append(textNode("p", "max-w-sm break-words text-xs text-gray-500 sm:text-right", "Menunggu showroom mengunggah bukti transfer perpanjangan."));
+    buttons.push(
+      adminAction({ id: `admdue_confirm_button_${showroom.id}`, label: isBusy ? "Memproses..." : "Konfirmasi", icon: "circleCheck", variant: "ya", disabled: isBusy, onClick: () => actions.confirm(showroom) }),
+      adminAction({ id: `admdue_reject_button_${showroom.id}`, label: "Tolak", icon: "circleXmark", variant: "tidak", disabled: isBusy, onClick: () => actions.reject(showroom) }),
+    );
   }
-
   const isHistoryOpen = state.expandedHistoryByShowroomId[showroom.id] !== undefined;
-  const historyToggle = document.createElement("button");
-  historyToggle.type = "button";
-  historyToggle.id = `admdue_history_toggle_${showroom.id}`;
-  historyToggle.className = "inline-flex min-h-9 w-fit items-center justify-center gap-2 rounded-[var(--pb-radius-xl)] border border-[var(--pb-brand-primary)] bg-white px-3 py-2 text-xs font-semibold text-[var(--pb-brand-secondary)] shadow-sm transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  historyToggle.append(createIcon("clock", { className: "h-3.5 w-3.5" }), textNode("span", "break-words", isHistoryOpen ? "Sembunyikan riwayat" : "Lihat riwayat"));
-  historyToggle.addEventListener("click", () => actions.toggleHistory(showroom));
-  actionsWrap.append(historyToggle);
+  buttons.push(adminAction({
+    id: `admdue_history_toggle_${showroom.id}`,
+    label: isHistoryOpen ? "Tutup riwayat" : "Riwayat",
+    icon: "history",
+    variant: "netral",
+    onClick: () => actions.toggleHistory(showroom),
+  }));
+  return adminActions(buttons);
+}
 
-  card.append(info, actionsWrap);
+function addonIdentity(payment) {
+  return adminMain({
+    lead: { initials: adminInitials(payment.showroom_name) },
+    title: payment.showroom_name || "-",
+    subtitle: [payment.seller_name, payment.seller_email].filter(Boolean).join(" · ") || "-",
+    extra: adminPills([adminPill("Add-on", "info"), adminPill(STATUS_LABEL.pending_verification, "warning")]),
+  });
+}
 
-  if (isHistoryOpen) {
-    const historyPanel = document.createElement("div");
-    historyPanel.id = `admdue_history_panel_${showroom.id}`;
-    historyPanel.className = "grid gap-2 sm:col-span-2";
-    historyPanel.append(historySection(state.expandedHistoryByShowroomId[showroom.id]));
-    card.append(historyPanel);
+function addonBill(payment) {
+  const upgrade = payment.kind === "upgrade" && payment.previous_label ? ` (naik dari ${payment.previous_label})` : "";
+  const stack = linesStack(`${payment.type_label} ${payment.label}${upgrade}`, [
+    `${formatCurrency(payment.amount || 0)} untuk ${payment.months} bulan${payment.plan_name ? ` · Paket ${payment.plan_name}` : ""}`,
+    payment.proof_note ? `Catatan: ${payment.proof_note}` : "",
+  ]);
+  stack.querySelector(".adu-stack-main")?.classList.add("is-strong");
+  if (payment.proof_url) {
+    stack.append(proofButton(payment.proof_url, "Lihat bukti transfer", `admdue_addon_proof_button_${payment.id}`));
   }
+  return stack;
+}
 
-  return card;
+function addonTiming(payment) {
+  return linesStack(formatDate(serverDate(payment.period_ends_at)), [
+    "Aktif sampai",
+    `Dikirim ${formatDate(serverDate(payment.proof_submitted_at || payment.created_at))}`,
+  ]);
+}
+
+function addonActions(payment, state, actions) {
+  const isBusy = state.processingAddonPaymentId === payment.id;
+  return adminActions([
+    adminAction({ id: `admdue_addon_confirm_button_${payment.id}`, label: isBusy ? "Memproses..." : "Konfirmasi", icon: "circleCheck", variant: "ya", disabled: isBusy, onClick: () => actions.confirmAddon(payment) }),
+    adminAction({ id: `admdue_addon_reject_button_${payment.id}`, label: "Tolak", icon: "circleXmark", variant: "tidak", disabled: isBusy, onClick: () => actions.rejectAddon(payment) }),
+  ]);
+}
+
+function linesStack(primary, lines = []) {
+  const stack = adminStack(primary, "");
+  lines.filter(Boolean).forEach((line) => stack.append(textNode("span", "adu-stack-sub", line)));
+  return stack;
 }
 
 /**
  * Riwayat siklus-siklus SEBELUMNYA untuk satu showroom -- terpisah dari
- * status siklus BERJALAN yang sudah ditampilkan di kartu utama. Sama seperti
+ * status siklus BERJALAN yang sudah ditampilkan di baris utama. Sama seperti
  * bagian riwayat di halaman Langganan showroom (billingPage.js), cuma dilihat
  * dari sisi Admin dan bisa untuk showroom mana pun.
  */
 function historySection(history) {
   const wrap = document.createElement("div");
-  wrap.className = "grid gap-2 rounded-2xl border border-[var(--pb-card-border)] bg-gray-50/70 p-3";
+  wrap.className = "admdue-history";
 
   if (history === null) {
-    wrap.append(textNode("p", "text-xs text-gray-500", "Memuat riwayat..."));
+    wrap.append(textNode("p", "admdue-history-empty", "Memuat riwayat..."));
     return wrap;
   }
 
   if (!history.length) {
-    wrap.append(textNode("p", "text-xs text-gray-500", "Belum ada siklus pembayaran yang selesai ditinjau."));
+    wrap.append(textNode("p", "admdue-history-empty", "Belum ada siklus pembayaran yang selesai ditinjau."));
     return wrap;
   }
 
@@ -483,105 +535,49 @@ function historySection(history) {
 
 function historyRow(entry) {
   const row = document.createElement("div");
-  row.className = "grid gap-1 rounded-xl border border-[var(--pb-card-border)] bg-white p-3 text-xs";
+  row.className = "admdue-history-row";
 
   const top = document.createElement("div");
-  top.className = "flex flex-wrap items-center gap-2";
-  top.append(
-    textNode("p", "font-black text-gray-900", entry.plan_name || "-"),
-    Badge({ label: HISTORY_STATUS_LABEL[entry.status] || entry.status, variant: HISTORY_STATUS_VARIANT[entry.status] || "default" }),
-  );
+  top.className = "admdue-history-top";
+  const statusPill = () => adminPill(HISTORY_STATUS_LABEL[entry.status] || entry.status, TONE[HISTORY_STATUS_VARIANT[entry.status]] ?? "neutral");
+  top.append(textNode("p", "admdue-history-title", entry.plan_name || "-"), statusPill());
   row.append(top);
 
   if (entry.record_type === "addon") {
     top.replaceChildren(
-      textNode("p", "font-black text-gray-900", `${entry.type_label} ${entry.label}`),
-      Badge({ label: "Add-on", variant: "info" }),
-      Badge({ label: HISTORY_STATUS_LABEL[entry.status] || entry.status, variant: HISTORY_STATUS_VARIANT[entry.status] || "default" }),
+      textNode("p", "admdue-history-title", `${entry.type_label} ${entry.label}`),
+      adminPill("Add-on", "info"),
+      statusPill(),
     );
     const method = entry.payment_method === "free" ? "Gratis" : entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual";
-    row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.amount || 0)} untuk ${entry.months} bulan · ${method}`));
+    row.append(textNode("p", "", `${formatCurrency(entry.amount || 0)} untuk ${entry.months} bulan · ${method}`));
   } else {
-    row.append(textNode("p", "text-gray-600", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual"}`));
+    row.append(textNode("p", "", `${formatCurrency(entry.plan_price || 0)}${entry.plan_billing_period ? ` ${entry.plan_billing_period}` : ""} · ${entry.payment_method === "midtrans" ? subscriptionMidtransMethod(entry.midtrans_payment_data).name : "Transfer manual"}`));
     (Array.isArray(entry.addons) ? entry.addons : []).forEach((line) => {
-      row.append(textNode("p", "text-gray-600", `+ ${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
+      row.append(textNode("p", "", `+ ${line.type_label} ${line.label}: ${formatCurrency(line.amount || 0)} (${line.months} bulan)`));
     });
     if (Array.isArray(entry.addons) && entry.addons.length) {
-      row.append(textNode("p", "font-bold text-gray-900", `Total tagihan: ${formatCurrency(entry.total_amount || 0)}`));
+      row.append(textNode("p", "is-strong", `Total tagihan: ${formatCurrency(entry.total_amount || 0)}`));
     }
   }
-  row.append(textNode("p", "text-gray-600", `Diputuskan: ${formatDate(serverDate(entry.decided_at))}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
+  row.append(textNode("p", "", `Diputuskan: ${formatDate(serverDate(entry.decided_at))}${entry.decided_by_name ? ` oleh ${entry.decided_by_name}` : ""}`));
 
   if (entry.status === "rejected" && entry.rejected_reason) {
-    row.append(textNode("p", "text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]", `Alasan ditolak: ${entry.rejected_reason}`));
+    row.append(textNode("p", "admdue-warn", `Alasan ditolak: ${entry.rejected_reason}`));
   }
 
   if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.va_number) {
-    row.append(textNode("p", "text-gray-500", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
+    row.append(textNode("p", "is-soft", `VA ${String(entry.midtrans_payment_data.bank || "").toUpperCase()} ${entry.midtrans_payment_data.va_number}`));
   } else if (entry.payment_method === "midtrans" && entry.midtrans_payment_data?.bill_key) {
-    row.append(textNode("p", "text-gray-500", `Mandiri kode ${entry.midtrans_payment_data.biller_code || "-"} / ${entry.midtrans_payment_data.bill_key}`));
+    row.append(textNode("p", "is-soft", `Mandiri kode ${entry.midtrans_payment_data.biller_code || "-"} / ${entry.midtrans_payment_data.bill_key}`));
   }
 
   const proofPath = entry.proof_path || entry.proof_url;
   if (proofPath) {
-    const link = proofButton(proofPath, "Lihat bukti transfer", `admdue_history_proof_button_${entry.record_type === "addon" ? "addon_" : ""}${entry.id ?? "item"}`);
-    row.append(link);
+    row.append(proofButton(proofPath, "Lihat bukti transfer", `admdue_history_proof_button_${entry.record_type === "addon" ? "addon_" : ""}${entry.id ?? "item"}`));
   }
 
   return row;
-}
-
-/** Bukti transfer add-on yang menunggu konfirmasi Admin. */
-function addonPaymentCard(payment, state, actions) {
-  const card = document.createElement("div");
-  card.id = `admdue_addon_card_${payment.id}`;
-  card.className = "grid min-w-0 gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/85 p-4 shadow-sm sm:grid-cols-[minmax(0,1fr)_minmax(240px,auto)] sm:items-start sm:gap-x-6";
-
-  const info = document.createElement("div");
-  info.className = "grid min-w-0 gap-1";
-  const nameRow = document.createElement("div");
-  nameRow.className = "flex flex-wrap items-center gap-2";
-  nameRow.append(
-    textNode("p", "text-sm font-black text-gray-950", payment.showroom_name || "-"),
-    Badge({ label: "Add-on", variant: "info" }),
-    Badge({ label: STATUS_LABEL.pending_verification, variant: STATUS_VARIANT.pending_verification }),
-  );
-  const upgrade = payment.kind === "upgrade" && payment.previous_label ? ` (naik dari ${payment.previous_label})` : "";
-  info.append(
-    nameRow,
-    textNode("p", "text-xs text-gray-600", `${payment.seller_name || "-"} · ${payment.seller_email || "-"}`),
-    textNode("p", "text-xs font-bold text-gray-900", `${payment.type_label} ${payment.label}${upgrade}`),
-    textNode("p", "text-xs text-gray-600", `${formatCurrency(payment.amount || 0)} untuk ${payment.months} bulan${payment.plan_name ? ` · Paket ${payment.plan_name}` : ""}`),
-    textNode("p", "text-xs text-gray-500", `Aktif sampai: ${formatDate(serverDate(payment.period_ends_at))} · Dikirim: ${formatDate(serverDate(payment.proof_submitted_at || payment.created_at))}`),
-  );
-  if (payment.proof_note) {
-    info.append(textNode("p", "text-xs text-gray-600", `Catatan: ${payment.proof_note}`));
-  }
-  if (payment.proof_url) {
-    info.append(proofButton(payment.proof_url, "Lihat bukti transfer", `admdue_addon_proof_button_${payment.id}`));
-  }
-
-  const actionsWrap = document.createElement("div");
-  actionsWrap.className = "flex min-w-0 flex-wrap items-center gap-2 sm:justify-end";
-  const isBusy = state.processingAddonPaymentId === payment.id;
-  const confirm = Button({
-    label: isBusy ? "Memproses..." : "Konfirmasi",
-    variant: "primary",
-    disabled: isBusy,
-    onClick: () => actions.confirmAddon(payment),
-  });
-  confirm.id = `admdue_addon_confirm_button_${payment.id}`;
-  const reject = Button({
-    label: "Tolak",
-    variant: "secondary",
-    disabled: isBusy,
-    onClick: () => actions.rejectAddon(payment),
-  });
-  reject.id = `admdue_addon_reject_button_${payment.id}`;
-  actionsWrap.append(confirm, reject);
-
-  card.append(info, actionsWrap);
-  return card;
 }
 
 /** Waktu server "2027-01-07 17:10:52" untuk formatDate (Safari menolak spasi). */
@@ -595,11 +591,8 @@ function proofButton(path, label, id) {
   link.href = path;
   link.target = "_blank";
   link.rel = "noopener";
-  link.className = "inline-flex min-h-9 w-fit max-w-full items-center justify-center gap-2 rounded-[var(--pb-radius-xl)] border border-[var(--pb-brand-primary)] bg-white px-3 py-2 text-xs font-semibold text-[var(--pb-brand-secondary)] no-underline shadow-sm transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  // Link tetap membuka bukti di tab baru, tetapi wajib tampil sebagai kontrol
-  // tombol compact walaupun ada style global yang mengubah display anchor.
-  link.style.display = "inline-flex";
-  link.append(createIcon("eye", { className: "h-3.5 w-3.5" }), textNode("span", "break-words", label));
+  link.className = "adu-linkbtn";
+  link.append(createIcon("eye"), textNode("span", "", label));
   return link;
 }
 

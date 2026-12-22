@@ -1,11 +1,12 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { brandConfig } from "../../../theme/brandConfig.js";
 import { getAsset } from "../../../theme/assetRegistry.js";
 import { webConfigResource } from "../../../resources/webConfigResource.js";
+import { tw } from "../../../theme/tailwindClasses.js";
+import { AdminCard, AdminCardHead, AdminPage, AdminPageHeader, adminAction, adminMessage } from "../components/adminUi.js";
 
 export function AdminWebConfigPage() {
   let root = null;
@@ -102,41 +103,62 @@ function render(root, context, state, actions) {
     ?? {};
   const draft = { ...config, ...(state.draft ?? {}) };
 
-  const page = document.createElement("section");
-  page.className = "grid min-w-0 gap-6";
-  page.append(hero(), formSection(draft, state, actions));
-  if (state.notice) page.append(successPanel(state.notice));
-  if (state.error) page.append(errorPanel(state.error));
+  const page = AdminPage({ id: "awc_page_section", ds: "admin.webConfig" });
+  page.append(hero());
+  if (state.notice) page.append(adminMessage({ id: "awc_notice_section", text: state.notice, tone: "success" }));
+  if (state.error) page.append(adminMessage({ id: "awc_error_section", text: state.error }));
+
+  const grid = document.createElement("div");
+  grid.className = "awc-grid";
+  grid.append(formSection(draft, state, actions), currentPreview(draft));
+  page.append(grid);
   root.replaceChildren(page);
 }
 
 function hero() {
-  const section = document.createElement("section");
-  section.className = "grid gap-4 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.96),rgba(234,244,249,0.78),rgba(250,244,237,0.78))] p-5 shadow-[var(--pb-shadow-card)] lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center";
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-2";
+  return AdminPageHeader({
+    id: "awc_hero_section",
+    title: "Konfigurasi WEB",
+    subtitle: "Atur icon, nama, tagline, dan nomor WhatsApp aplikasi.",
+  });
+}
+
+function currentPreview(config) {
+  const card = AdminCard({ id: "awc_preview_section", className: "awc-preview" });
+  card.append(AdminCardHead({ title: "Tampilan saat ini", icon: "eye" }));
+  const body = document.createElement("div");
+  body.className = "adu-card-body awc-preview-body";
+  const icon = document.createElement("div");
+  icon.className = "awc-icon is-small";
+  renderIconPreview(icon, config.icon_url ?? "");
+  const copy = document.createElement("div");
+  copy.className = "awc-preview-copy";
   copy.append(
-    iconBox("settings"),
-    textNode("p", "text-[10px] font-black uppercase tracking-[0.16em] text-[var(--pb-brand-secondary)]", ""),
-    textNode("h1", "text-2xl font-black leading-tight text-gray-950", "Konfigurasi WEB"),
-    textNode("p", "max-w-2xl text-xs leading-6 text-gray-600", ""),
+    textNode("p", "awc-preview-name", brandConfig.appName),
+    textNode("p", "awc-preview-tagline", brandConfig.appTagline),
   );
-  const preview = document.createElement("section");
-  preview.className = "grid min-w-[220px] gap-2 rounded-[1rem] border border-[var(--pb-border)] bg-white/82 p-4 shadow-sm";
-  preview.append(textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", "Preview saat ini"), textNode("p", "text-lg font-black text-gray-950", brandConfig.appName), textNode("p", "text-xs font-semibold text-gray-600", brandConfig.appTagline));
-  section.append(copy, preview);
-  return section;
+  const brand = document.createElement("div");
+  brand.className = "awc-preview-brand";
+  brand.append(icon, copy);
+  const whatsapp = document.createElement("p");
+  whatsapp.className = "awc-preview-line";
+  whatsapp.append(createIcon("whatsapp"), document.createTextNode(brandConfig.contact?.whatsapp || "-"));
+  body.append(brand, whatsapp);
+  card.append(body);
+  return card;
 }
 
 function formSection(config, state, actions) {
-  const form = document.createElement("form");
-  form.className = "grid gap-5 rounded-[1.5rem] border border-[var(--pb-card-border)] bg-white/88 p-5 shadow-[var(--pb-shadow-card)]";
+  const card = AdminCard({ id: "awc_form_section", tag: "form" });
+  const form = card;
+  form.noValidate = true;
+  card.append(AdminCardHead({ title: "Identitas aplikasi", subtitle: "Dipakai di tab browser, header, dan tombol WhatsApp.", icon: "settings" }));
   const iconUrl = input("awc_icon_url", "icon_url", config.icon_url ?? "", "Path icon aplikasi");
   const appName = input("awc_app_name", "app_name", config.app_name ?? brandConfig.appName, "Nama Web / Aplikasi");
   const tagline = input("awc_tagline", "tagline", config.tagline ?? brandConfig.appTagline, "Tagline");
   const whatsapp = input("awc_whatsapp", "whatsapp_number", config.whatsapp_number ?? brandConfig.contact.whatsapp, "6281234567890");
   const preview = document.createElement("section");
-  preview.className = "grid h-28 w-28 place-items-center overflow-hidden rounded-[1.25rem] border border-[var(--pb-card-border)] bg-white shadow-[var(--pb-shadow-soft)]";
+  preview.className = "awc-icon";
   renderIconPreview(preview, iconUrl.value);
   const file = document.createElement("input");
   file.type = "file";
@@ -149,14 +171,22 @@ function formSection(config, state, actions) {
     uploading: state.uploading,
     onFile: (nextFile) => actions.uploadIcon(nextFile, iconUrl, preview, collectPayload()),
   });
-  form.append(
-    iconRow,
-    labelWrap("Icon URL", iconUrl),
+
+  const fields = document.createElement("div");
+  fields.className = "adu-form-grid is-2";
+  const iconField = labelWrap("Icon URL", iconUrl);
+  iconField.classList.add("is-full");
+  fields.append(
     labelWrap("Nama Web / Aplikasi", appName),
     labelWrap("Tagline", tagline),
-    labelWrap("Nomor Whatsapp Aplikasi", whatsapp),
-    actionRow(state),
+    iconField,
+    labelWrap("Nomor WhatsApp Aplikasi", whatsapp),
   );
+
+  const body = document.createElement("div");
+  body.className = "adu-card-body";
+  body.append(iconRow, fields, actionRow(state));
+  card.append(body);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     actions.save(collectPayload());
@@ -175,11 +205,16 @@ function formSection(config, state, actions) {
 }
 
 function actionRow(state) {
-  const row = document.createElement("section");
-  row.className = "flex flex-wrap justify-end gap-3 border-t border-[var(--pb-border)] pt-4";
-  const submit = Button({ label: state.saving ? "Menyimpan..." : "Simpan Konfigurasi", variant: "primary", disabled: state.saving || state.uploading });
+  const row = document.createElement("div");
+  row.className = "adu-form-actions";
+  const submit = adminAction({
+    id: "awc_save_button",
+    label: state.saving ? "Menyimpan..." : "Simpan Konfigurasi",
+    icon: "circleCheck",
+    variant: "ya",
+    disabled: state.saving || state.uploading,
+  });
   submit.type = "submit";
-  submit.prepend(createIcon("circleCheck", { className: "block h-4 w-4 leading-none" }));
   row.append(submit);
   return row;
 }
@@ -261,49 +296,40 @@ function renderIconPreview(preview, url) {
     const image = document.createElement("img");
     image.src = normalizeAssetUrl(url);
     image.alt = "Icon aplikasi";
-    image.className = "h-full w-full object-contain p-2";
     image.addEventListener("error", () => {
-      preview.replaceChildren(createIcon("brandMark", { className: "h-9 w-9 text-[var(--pb-text-muted)]" }));
+      preview.replaceChildren(createIcon("brandMark"));
     }, { once: true });
     preview.append(image);
     return;
   }
-  preview.append(createIcon("brandMark", { className: "h-8 w-8 text-[var(--pb-text-muted)]" }));
+  preview.append(createIcon("brandMark"));
 }
 
 function uploadDropzone({ input, preview, uploading, onFile }) {
   const section = document.createElement("section");
-  section.className = "grid gap-4 rounded-[1.5rem] border border-dashed border-[color-mix(in_srgb,var(--pb-brand-primary)_28%,white)] bg-[linear-gradient(135deg,rgba(250,244,237,0.85),rgba(255,255,255,0.96),rgba(234,244,249,0.82))] p-4 shadow-sm md:grid-cols-[112px_minmax(0,1fr)] md:items-center";
+  section.id = "awc_icon_dropzone_section";
+  section.className = "awc-drop";
 
-  const body = document.createElement("section");
-  body.className = "grid min-w-0 gap-3";
-  const title = textNode("p", "text-sm font-black text-gray-950", uploading ? "Mengupload icon..." : "Upload Icon Web / Aplikasi");
-  const desc = textNode("p", "text-xs leading-6 text-gray-600", "Tarik file ke area ini atau pilih file SVG, PNG, JPG, atau WebP. Maksimal 2 MB, minimal 64x64 px untuk raster.");
-  const actions = document.createElement("section");
-  actions.className = "flex flex-wrap items-center gap-2";
-  const choose = document.createElement("button");
+  const body = document.createElement("div");
+  body.className = "awc-drop-copy";
+  const title = textNode("p", "awc-drop-title", uploading ? "Mengupload icon..." : "Upload Icon Web / Aplikasi");
+  const desc = textNode("p", "awc-drop-text", "Tarik file ke area ini atau pilih file SVG, PNG, JPG, atau WebP. Maksimal 2 MB, minimal 64x64 px untuk raster.");
+  const actions = document.createElement("div");
+  actions.className = "awc-drop-actions";
+  const choose = adminAction({ id: "awc_icon_choose_button", label: uploading ? "Memproses..." : "Pilih File", icon: "upload", variant: "netral", disabled: Boolean(uploading), onClick: () => input.click() });
   choose.type = "button";
-  choose.className = "inline-flex min-h-11 items-center justify-center gap-2 rounded-[1rem] bg-[var(--pb-brand-primary)] px-4 py-2 text-xs font-bold text-white shadow-[var(--pb-shadow-soft)] transition hover:brightness-105 focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] disabled:cursor-not-allowed disabled:opacity-60";
-  choose.disabled = Boolean(uploading);
-  choose.append(createIcon("upload", { className: "block h-4 w-4 leading-none" }), document.createTextNode(uploading ? "Memproses..." : "Pilih File"));
-  choose.addEventListener("click", () => input.click());
-  const hint = textNode("span", "text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--pb-brand-secondary)]", "SVG supported");
-  actions.append(choose, hint, input);
+  actions.append(choose, input);
   body.append(title, desc, actions);
   section.append(preview, body);
 
-  const setDrag = (active) => {
-    section.classList.toggle("border-[color-mix(in_srgb,var(--pb-brand-primary)_45%,white)]", active);
-    section.classList.toggle("bg-[var(--pb-surface-muted)]", active);
-  };
   section.addEventListener("dragover", (event) => {
     event.preventDefault();
-    setDrag(true);
+    section.classList.add("is-drag");
   });
-  section.addEventListener("dragleave", () => setDrag(false));
+  section.addEventListener("dragleave", () => section.classList.remove("is-drag"));
   section.addEventListener("drop", (event) => {
     event.preventDefault();
-    setDrag(false);
+    section.classList.remove("is-drag");
     const file = event.dataTransfer?.files?.[0] ?? null;
     if (file) onFile?.(file);
   });
@@ -317,41 +343,15 @@ function input(id, name, value, placeholder) {
   node.name = name;
   node.value = value ?? "";
   node.placeholder = placeholder;
-  node.className = controlClassName();
+  node.className = `${tw.form.control} adu-control`;
   return node;
 }
 
 function labelWrap(label, control) {
   const wrap = document.createElement("label");
-  wrap.className = "grid gap-1 text-xs font-semibold text-gray-700";
-  wrap.textContent = label;
-  wrap.append(control);
+  wrap.className = "adu-field";
+  wrap.append(document.createTextNode(label), control);
   return wrap;
-}
-
-function controlClassName() {
-  return "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-}
-
-function iconBox(icon) {
-  const box = document.createElement("span");
-  box.className = "grid h-12 w-12 place-items-center rounded-[1rem] bg-[var(--pb-brand-primary)] text-white shadow-[var(--pb-shadow-soft)]";
-  box.append(createIcon(icon, { className: "block h-5 w-5 leading-none" }));
-  return box;
-}
-
-function errorPanel(message) {
-  const section = document.createElement("section");
-  section.className = "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-  section.textContent = message;
-  return section;
-}
-
-function successPanel(message) {
-  const section = document.createElement("section");
-  section.className = "rounded-[1rem] border border-[color-mix(in_srgb,var(--pb-success)_26%,white)] bg-[color-mix(in_srgb,var(--pb-success)_8%,white)] px-4 py-3 text-xs font-semibold text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
-  section.textContent = message;
-  return section;
 }
 
 function safeToast(message, options = {}) {
