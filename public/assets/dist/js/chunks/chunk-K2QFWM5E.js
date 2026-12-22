@@ -1,0 +1,1 @@
+var n=Object.freeze({public:"Publik",buyer:"Buyer",seller:"Showroom",admin:"Admin",super_admin:"Super Admin",affiliate:"Marketing",affiliate_admin:"Marketing",seller_staff:"Staf Showroom",partner:"Mitra Carlynk",mitra:"Mitra Carlynk"});function t(e){let r=String(e??"").trim();return n[r]??(r||"-")}export{t as a};
