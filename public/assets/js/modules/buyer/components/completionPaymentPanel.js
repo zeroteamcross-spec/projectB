@@ -177,7 +177,7 @@ function resultBox(transaction) {
 
   const note = document.createElement("p");
   note.className = "text-xs leading-6 text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
-  note.textContent = "Setelah membayar, kembali ke halaman ini. Status akan dicek otomatis; Refresh status tetap tersedia sebagai fallback.";
+  note.textContent = "Setelah membayar, kembali ke halaman ini. Status akan dicek otomatis; tombol Cek status tetap bisa ditekan bila perlu.";
   box.append(note);
 
   return box;

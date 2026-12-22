@@ -3,6 +3,7 @@ import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
 import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
+import { findBankRecord } from "../../../utils/bankDisplayName.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, SHOWROOM_HEADER_COLOR_PRESETS, headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 export function SellerShowroomForm({ showroom = null, saving = false, error = "", bankOptions = [], cityOptions = [], uploadingIcon = false, uploadingLogo = false, onUploadIcon = null, onUploadLogo = null, onSubmit = null } = {}) {
@@ -306,7 +307,7 @@ function inputField({ id, name, label, value = "", placeholder = "", required = 
 
 function bankSelectField({ id, name, label, value = "", banks = [] }) {
   const normalizedBanks = banks.filter((bank) => bank?.status !== "inactive");
-  let selectedBank = findSelectedBank(normalizedBanks, value);
+  let selectedBank = findBankRecord(normalizedBanks, value);
 
   const wrap = document.createElement("section");
   wrap.id = "slrsr_bank_type_field_section";
@@ -418,20 +419,6 @@ function bankChoiceContent(bank, fallbackLabel = "") {
   copy.append(name, code);
   content.append(icon, copy);
   return content;
-}
-
-function findSelectedBank(banks = [], value = "") {
-  const normalizedValue = String(value ?? "").trim().toLowerCase();
-  if (!normalizedValue) {
-    return null;
-  }
-
-  return banks.find((bank) => [
-    bank.slug,
-    bank.id,
-    bank.bank_code,
-    bank.bank_name,
-  ].filter(Boolean).some((candidate) => String(candidate).trim().toLowerCase() === normalizedValue)) ?? null;
 }
 
 function textareaField({ id, name, label, value = "", placeholder = "" }) {

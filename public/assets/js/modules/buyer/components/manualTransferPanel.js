@@ -3,6 +3,7 @@ import { tw } from "../../../theme/tailwindClasses.js";
 import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
 import { proofFileError } from "../../../utils/proofFile.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { bankDisplayName } from "../../../utils/bankDisplayName.js";
 
 export function ManualTransferPanel({
   transaction,
@@ -10,6 +11,7 @@ export function ManualTransferPanel({
   error = "",
   onSubmit = null,
   existingForm = null,
+  banks = [],
 } = {}) {
   const manualTransfer = transaction?.manual_transfer ?? {};
   const bank = manualTransfer.bank ?? {};
@@ -26,7 +28,7 @@ export function ManualTransferPanel({
   title.className = "text-base font-bold tracking-normal text-gray-950";
   title.textContent = "Transfer Booking Fee ke Rekening Showroom";
   header.append(eyebrow, title);
-  section.append(header, bankDetailBlock(bank, transaction, Boolean(manualTransfer.proof_path)));
+  section.append(header, bankDetailBlock(bank, transaction, Boolean(manualTransfer.proof_path), banks));
 
   if (manualTransfer.rejected_reason) {
     section.append(rejectionNotice(manualTransfer.rejected_reason));
@@ -45,7 +47,7 @@ export function ManualTransferPanel({
   return section;
 }
 
-function bankDetailBlock(bank, transaction, hasProof) {
+function bankDetailBlock(bank, transaction, hasProof, banks = []) {
   const box = document.createElement("div");
   box.id = "byrpay_manual_transfer_bank_block";
   box.className = "grid gap-2 rounded-2xl border border-[color-mix(in_srgb,var(--pb-brand-primary)_24%,white)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] px-4 py-3 text-xs";
@@ -58,7 +60,7 @@ function bankDetailBlock(bank, transaction, hasProof) {
   nominalValue.textContent = formatCurrency(Number(transaction?.dp_amount ?? 0));
 
   const rows = [
-    ["Bank", bank.bank_type || "-"],
+    ["Bank", bankDisplayName(bank.bank_type, banks) || "-"],
     ["Nomor rekening", bank.bank_account_number || "-"],
     ["Atas nama", bank.bank_account_name || bank.showroom_name || "-"],
   ];

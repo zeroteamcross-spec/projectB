@@ -3,7 +3,8 @@ import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
-import { getListingStatusMeta } from "../../../utils/transactionStatus.js";
+import { getListingStatusMeta, titleizeStatus } from "../../../utils/transactionStatus.js";
+import { paymentMethodLabel } from "../../transactions/paymentMethodSupport.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { SellerTransactionStatusBadge } from "./sellerTransactionStatusBadge.js";
 import { SellerOfflinePaymentForm } from "./sellerOfflinePaymentForm.js";
@@ -377,14 +378,42 @@ function paymentLogsCard(logs = []) {
 
   logs.forEach((log) => {
     wrap.append(identityCard(null, [
-      ["Provider", `${log.provider_name ?? "-"} / ${log.payment_method ?? "-"}`],
-      ["Status provider", log.transaction_status ?? "-"],
-      ["Gross amount", formatCurrency(log.gross_amount ?? 0)],
-      ["Waktu log", formatDate(log.logged_at)],
+      ["Metode", log.payment_method ? paymentMethodLabel(log.payment_method) : "-"],
+      ["Status", paymentLogStatusLabel(log.transaction_status)],
+      ["Jumlah", formatCurrency(log.gross_amount ?? 0)],
+      ["Waktu", formatDate(log.logged_at)],
     ]));
   });
 
   return wrap;
+}
+
+// Status di catatan pembayaran: status Midtrans (pending, settlement, ...)
+// atau status transaksi saat catatan dibuat (pending_payment, dp_paid).
+const PAYMENT_LOG_STATUS_LABELS = {
+  pending: "Menunggu pembayaran",
+  pending_payment: "Menunggu pembayaran",
+  settlement: "Dibayar",
+  capture: "Dibayar",
+  dp_paid: "Dibayar",
+  expire: "Kedaluwarsa",
+  expired: "Kedaluwarsa",
+  cancel: "Dibatalkan",
+  cancelled: "Dibatalkan",
+  deny: "Ditolak",
+  failure: "Gagal",
+  failed: "Gagal",
+  refund: "Dikembalikan",
+  refunded: "Dikembalikan",
+};
+
+export function paymentLogStatusLabel(status) {
+  const value = String(status ?? "").trim().toLowerCase();
+  if (!value) {
+    return "-";
+  }
+
+  return PAYMENT_LOG_STATUS_LABELS[value] ?? titleizeStatus(value);
 }
 
 function identityCard(title, rows = []) {

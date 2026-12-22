@@ -20,6 +20,13 @@ const FORM_ID = "slrsr_form_section";
 
 const RUNTIME_KEY = "sellerShowroom";
 const EDIT_MODAL_KEY = "seller-showroom-edit-modal";
+// Nama kolom formulir Edit showroom (sellerShowroomForm.js) yang dibawa
+// saat jendelanya digambar ulang.
+const SHOWROOM_DRAFT_FIELDS = [
+  "name", "city_name", "address", "phone_number",
+  "bank_type", "bank_account_number", "bank_account_name",
+  "icon_url", "header_logo_url", "header_color", "tab_title",
+];
 const DEFAULT_RUNTIME = {
   editing: false,
   saving: false,
@@ -118,6 +125,7 @@ export function SellerShowroomPage() {
       showroom,
       onEdit: () => setRuntime({ editing: true, error: "" }),
       extraCards: [domainCard],
+      bankOptions,
     }), "seller.showroom.view");
 
     if (runtime.editing) {
@@ -150,9 +158,11 @@ function openShowroomEditModal({ showroom, bankOptions, cityOptions, runtime, ro
   modalBody.id = "slrsr_edit_modal_content_section";
   modalBody.className = "grid min-w-0 gap-4";
   modalBody.dataset.ds = "seller.showroom.editModal";
-  const showroomDraft = (runtime.iconUrlDraft !== null || runtime.headerLogoUrlDraft !== null)
+  const typedDraft = typedShowroomDraft();
+  const showroomDraft = (typedDraft || runtime.iconUrlDraft !== null || runtime.headerLogoUrlDraft !== null)
     ? {
       ...(showroom ?? {}),
+      ...(typedDraft ?? {}),
       ...(runtime.iconUrlDraft !== null ? { icon_url: runtime.iconUrlDraft } : {}),
       ...(runtime.headerLogoUrlDraft !== null ? { header_logo_url: runtime.headerLogoUrlDraft } : {}),
     }
@@ -192,6 +202,32 @@ function openShowroomEditModal({ showroom, bankOptions, cityOptions, runtime, ro
     preserveContentOnSameSignature: true,
     contentSignature: showroomModalSignature({ showroom, runtime }),
   });
+}
+
+/**
+ * Isian yang sudah diketik di jendela Edit showroom tetapi belum disimpan.
+ * Jendela ini digambar ulang saat unggah ikon/logo mulai dan selesai, saat
+ * menyimpan, dan saat ada error; tanpa ini rekening bank, warna, judul tab,
+ * dan isian lain kembali ke nilai tersimpan. Hanya dibaca selama jendela
+ * ini masih terbuka, jadi membukanya lagi selalu mulai dari data tersimpan.
+ */
+export function typedShowroomDraft(doc = globalThis.document) {
+  if (appStore.get("ui.modal", null)?.key !== EDIT_MODAL_KEY) {
+    return null;
+  }
+
+  const form = doc?.getElementById?.(FORM_ID);
+  if (!form || typeof form.querySelectorAll !== "function") {
+    return null;
+  }
+
+  const draft = {};
+  form.querySelectorAll("[name]").forEach((field) => {
+    if (SHOWROOM_DRAFT_FIELDS.includes(field.name)) {
+      draft[field.name] = String(field.value ?? "");
+    }
+  });
+  return Object.keys(draft).length ? draft : null;
 }
 
 function closeShowroomEditModal() {

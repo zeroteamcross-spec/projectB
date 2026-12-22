@@ -3,6 +3,7 @@ import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { hostForRole } from "../../../core/roleHosts.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
+import { bankDisplayName } from "../../../utils/bankDisplayName.js";
 import { SHOWROOM_HEADER_COLOR_PRESETS, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 const STYLE_ID = "slrs_showroom_style";
@@ -18,7 +19,7 @@ const STYLE_ID = "slrs_showroom_style";
  * extraCards: kartu tambahan dari halaman (Domain Custom) yang ikut masuk
  * grid kartu data, supaya tata letaknya satu alur.
  */
-export function SellerShowroomView({ showroom = null, onEdit = null, extraCards = [] } = {}) {
+export function SellerShowroomView({ showroom = null, onEdit = null, extraCards = [], bankOptions = [] } = {}) {
   ensureShowroomPageStyle();
 
   if (!showroom) {
@@ -37,7 +38,7 @@ export function SellerShowroomView({ showroom = null, onEdit = null, extraCards 
   const grid = document.createElement("section");
   grid.id = "slrsr_detail_grid";
   grid.className = "slrs-grid";
-  grid.append(contactCard(showroom), bankCard(showroom), brandingCard(showroom), ...extraCards.filter(Boolean));
+  grid.append(contactCard(showroom), bankCard(showroom, bankOptions), brandingCard(showroom), ...extraCards.filter(Boolean));
 
   view.append(heroCard(showroom, onEdit), grid);
   return view;
@@ -301,14 +302,14 @@ function contactCard(showroom) {
   return card;
 }
 
-function bankCard(showroom) {
+function bankCard(showroom, bankOptions = []) {
   const { card, body } = ShowroomSectionCard({
     id: "slrsr_bank_card",
     icon: "bank",
     title: "Rekening Bank",
   });
   body.append(rows([
-    ["Bank", showroom.bank_type, "bank_type"],
+    ["Bank", bankDisplayName(showroom.bank_type, bankOptions), "bank_type"],
     ["Nomor rekening", showroom.bank_account_number, "bank_account_number", "slrs-num"],
     ["Atas nama rekening", showroom.bank_account_name, "bank_account_name"],
   ]));

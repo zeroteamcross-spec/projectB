@@ -34,6 +34,10 @@ export function paymentMethodLabel(method) {
     bni_va: "BNI Virtual Account",
     bri_va: "BRI Virtual Account",
     mandiri_va: "Mandiri Virtual Account",
+    // Nama metode dari catatan Midtrans dan pembayaran yang dicatat showroom.
+    bank_transfer: "Virtual Account",
+    echannel: "Mandiri Virtual Account",
+    offline_payment: "Pembayaran di luar aplikasi",
     gopay: "GoPay",
     qris: "QRIS",
     shopeepay: "ShopeePay",

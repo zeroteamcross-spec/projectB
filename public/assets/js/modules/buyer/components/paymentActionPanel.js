@@ -27,7 +27,7 @@ export function PaymentActionPanel({
   header.append(eyebrow, title, body);
 
   const refresh = Button({
-    label: isRefreshing ? "Memuat status..." : "Refresh status",
+    label: isRefreshing ? "Memuat status..." : "Cek status",
     variant: "secondary",
     disabled: isRefreshing,
     onClick: onRefresh,

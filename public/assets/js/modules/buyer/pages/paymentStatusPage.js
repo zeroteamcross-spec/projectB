@@ -27,12 +27,18 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
+import { adminMasterService } from "../../admin/services/adminMasterService.js";
 
 // Booking Fee menutup kewajiban bayar, jadi tidak ada pelunasan lanjutan.
 // Setel true untuk menghidupkan kembali jalur pelunasan lama.
 const PELUNASAN_AKTIF = false;
 
 const AUTO_STATUS_POLL_INTERVAL_MS = 12000;
+
+// Nama bank rekening showroom (Transfer Manual) dari Master Bank. Daftar
+// bawaan Master Bank dipakai sampai daftar dari server selesai dimuat.
+let manualTransferBanks = null;
+let manualTransferBanksRequest = null;
 const PAYMENT_SUCCESS_SEEN_PREFIX = "projectB:payment_success_seen:";
 
 export function PaymentStatusPage() {
@@ -98,6 +104,25 @@ export function PaymentStatusPage() {
       visibilityCleanup = null;
     },
   });
+}
+
+function manualTransferBankList() {
+  if (manualTransferBanks) {
+    return manualTransferBanks;
+  }
+
+  manualTransferBanksRequest ??= adminMasterService.getBankMaster()
+    .then((master) => {
+      manualTransferBanks = master?.data?.banks ?? [];
+      appStore.patchState("runtime.buyerPaymentStatus.bankMasterLoadedAt", Date.now(), "buyer-payment-status:bank-master");
+    })
+    .catch(() => {
+      manualTransferBanks = adminMasterService.normalizeBankMaster(null).data.banks;
+    })
+    .finally(() => {
+      manualTransferBanksRequest = null;
+    });
+  return adminMasterService.normalizeBankMaster(null).data.banks;
 }
 
 function scrollToPageTop() {
@@ -172,6 +197,7 @@ function render(root, context, flags, booking = { panel: null }) {
         error: appStore.get("runtime.buyerPaymentStatus.manualTransferError", ""),
         onSubmit: (file, note) => submitManualTransferProof(context, flags, file, note),
         existingForm: root.querySelector("#byrpay_manual_transfer_upload_form"),
+        banks: manualTransferBankList(),
       }), "buyer.payment.manual-transfer"));
     } else if (usesBookingPanel) {
       // Virtual Account & QRIS: desain yang sama dengan pembayaran showroom.
@@ -642,7 +668,7 @@ function pendingPaymentGuidePanel({ transaction, isRefreshing = false, onRefresh
   section.append(copy, steps);
 
   const refresh = Button({
-    label: isRefreshing ? "Memuat status..." : "Refresh status",
+    label: isRefreshing ? "Memuat status..." : "Cek status",
     variant: "secondary",
     disabled: isRefreshing,
     onClick: onRefresh,
