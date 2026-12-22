@@ -248,6 +248,15 @@ import{d as S}from"./chunk-OZV3XIXV.js";import{d as L}from"./chunk-SBIDK4UX.js";
   }
   .awc-icon img { width: 100%; height: 100%; object-fit: contain; padding: 0.5rem; }
   .awc-icon.is-small { width: 3.5rem; height: 3.5rem; border-radius: 1rem; font-size: 1.25rem; }
+  /* Logo dan favicon berdampingan di layar lebar */
+  .awc-uploads { display: grid; gap: 0.75rem; min-width: 0; }
+  .awc-icon.is-favicon { width: 4.5rem; height: 4.5rem; border-radius: 1rem; }
+  .awc-icon.is-favicon img { padding: 0.375rem; }
+  @container adu (min-width: 760px) {
+    .awc-uploads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .awc-uploads .awc-drop { flex-direction: column; align-items: flex-start; }
+    .awc-uploads .awc-drop-copy { flex: none; width: 100%; }
+  }
   .awc-drop {
     display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding: 1rem;
     border: 1.5px dashed color-mix(in srgb, var(--adu-c) 30%, #ffffff); border-radius: 1.125rem;
