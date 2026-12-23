@@ -17,6 +17,8 @@ import { SellerCarImagesPage } from "./pages/carImagesPage.js";
 import { SellerCarInspectionPage } from "./pages/carInspectionPage.js";
 import { SellerInspectionPage } from "./pages/inspectionPage.js";
 import { SellerMasterInspectionPage } from "./pages/masterInspectionPage.js";
+import { SellerSlidersPage } from "./pages/slidersPage.js";
+import { slidersResource } from "../../resources/slidersResource.js";
 import { SellerShowroomPage } from "./pages/showroomPage.js";
 import { SellerBillingPage } from "./pages/billingPage.js";
 import { SellerCustomersPage } from "./pages/customersPage.js";
@@ -271,6 +273,34 @@ export const sellerRoutes = [
             templates_by_showroom_id: {},
             summary: {},
           })),
+        },
+      ],
+    },
+  },
+  {
+    // Slider Showroom: slider Beranda pembeli showroom ini. Hanya pemilik
+    // (bukan staf); terkunci bila paketnya tidak termasuk Slider Showroom.
+    name: "seller.sliders",
+    path: "/seller/sliders",
+    shell: "app",
+    role: "seller",
+    ownerOnly: true,
+    page: SellerSlidersPage,
+    workingStateKey: "sellerSliders",
+    preload: {
+      snapshot: [],
+      working: [
+        {
+          key: "showroom",
+          loader: ({ signal }) => activeShowroom.resolveMine({ signal }).catch(() => null),
+        },
+        {
+          key: "sliders",
+          loader: ({ signal }) => activeShowroom.resolveMine({ signal })
+            .then((showroom) => showroom?.id
+              ? slidersResource.mineList(showroom.id, { signal })
+              : { sliders: [], feature: { allowed: false, message: "" } })
+            .catch(() => ({ sliders: [], feature: null, loadFailed: true })),
         },
       ],
     },

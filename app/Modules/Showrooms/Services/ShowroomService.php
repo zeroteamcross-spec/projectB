@@ -23,6 +23,7 @@ use App\Modules\Showrooms\Support\BillingCycle;
 use App\Modules\Showrooms\Support\MidtransChargeData;
 use App\Modules\Showrooms\Support\PlanBillingOptions;
 use App\Modules\Showrooms\Support\PlanCustomDomain;
+use App\Modules\Showrooms\Support\PlanCustomSlider;
 use App\Modules\Showrooms\Support\PromoRenewalPricing;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use App\Modules\Showrooms\Support\RegistrationSlugHold;
@@ -697,6 +698,9 @@ class ShowroomService
             'selected_plan_allows_custom_domain' => $hasPlanSelection
                 ? $plan['allows_custom_domain']
                 : ($existing['selected_plan_allows_custom_domain'] ?? null),
+            'selected_plan_allows_custom_slider' => $hasPlanSelection
+                ? $plan['allows_custom_slider']
+                : ($existing['selected_plan_allows_custom_slider'] ?? null),
             'selected_plan_selected_at' => $hasPlanSelection ? date('Y-m-d H:i:s') : $existing['selected_plan_selected_at'],
             'subscription_payment_status' => $planChanged ? 'unpaid' : $existing['subscription_payment_status'],
             'subscription_proof_path' => $planChanged ? null : $existing['subscription_proof_path'],
@@ -1775,7 +1779,7 @@ class ShowroomService
         $billingPeriod = is_string($billingPeriod) ? trim($billingPeriod) : '';
 
         if ($planName === '') {
-            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'renewal_discount_percent' => 0.0, 'renewal_base_price' => null, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null, 'allows_custom_domain' => null];
+            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'renewal_discount_percent' => 0.0, 'renewal_base_price' => null, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null, 'allows_custom_domain' => null, 'allows_custom_slider' => null];
         }
 
         $plans = [];
@@ -1814,6 +1818,7 @@ class ShowroomService
                     'staff_limit' => (int) ($candidate['staff_limit'] ?? 0),
                     'marketing_limit' => is_numeric($marketingLimit) ? max(0, (int) $marketingLimit) : null,
                     'allows_custom_domain' => PlanCustomDomain::planAllows($candidate),
+                    'allows_custom_slider' => PlanCustomSlider::planAllows($candidate),
                 ];
             }
         }
@@ -2111,6 +2116,8 @@ class ShowroomService
             'selected_plan_marketing_limit' => isset($showroom['selected_plan_marketing_limit']) ? (int) $showroom['selected_plan_marketing_limit'] : null,
             // Paket ini termasuk Domain Custom (NULL di database = termasuk).
             'custom_domain_allowed' => PlanCustomDomain::showroomAllows($showroom),
+            // Paket ini termasuk Slider Showroom (NULL di database = tidak).
+            'custom_slider_allowed' => PlanCustomSlider::showroomAllows($showroom),
             'selected_plan_selected_at' => $showroom['selected_plan_selected_at'] ?? null,
             'subscription_payment_status' => $showroom['subscription_payment_status'] ?? 'unpaid',
             'subscription_proof_path' => self::subscriptionProofUrl($showroom),

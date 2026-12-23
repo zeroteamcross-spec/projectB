@@ -9,6 +9,7 @@ import {
 } from "../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainText, planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
+import { customSliderText, planAllowsCustomSlider } from "../../../utils/planCustomSlider.js";
 
 /**
  * Kartu satu paket di Master Harga, seperti kartu Master Paket appdigital:
@@ -167,6 +168,10 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null
   const domainBox = limitBox("globe", "Domain Custom", customDomainText(planAllowsCustomDomain(plan)));
   domainBox.classList.add("col-span-2");
   limits.append(domainBox);
+  const sliderBox = limitBox("image", "Slider Showroom", customSliderText(planAllowsCustomSlider(plan)));
+  sliderBox.id = `${id || "admstpr_plan_card"}_slider_box`;
+  sliderBox.classList.add("col-span-2");
+  limits.append(sliderBox);
   const addonTypes = [
     plan.allows_listing_addon ? "Listing" : "",
     plan.allows_marketing_addon ? "Marketing" : "",

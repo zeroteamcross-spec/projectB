@@ -8,7 +8,7 @@ use PDO;
 
 class SliderRepository
 {
-    private const SELECT_COLUMNS = 'id, code, title, subtitle, body_text, html_content, image_url, image_alt,
+    private const SELECT_COLUMNS = 'id, showroom_id, code, title, subtitle, body_text, html_content, image_url, image_alt,
         cta_text, cta_url, position_key, template_key, animation_key, sort_order, is_active,
         start_at, end_at, created_by, updated_by, created_at, updated_at, deleted_at, archived_at';
 
@@ -54,6 +54,9 @@ class SliderRepository
     public function publicList(?string $positionKey, int $limit, string $now): array
     {
         $conditions = [
+            // Slider showroom (showroom_id terisi) hanya tampil lewat
+            // publicListForShowroom(), di Beranda pembeli showroom itu.
+            'showroom_id IS NULL',
             'deleted_at IS NULL',
             'archived_at IS NULL',
             'is_active = 1',
@@ -84,10 +87,20 @@ class SliderRepository
         return $stmt->fetchAll();
     }
 
-    public function findById(int $id): ?array
+    /**
+     * $showroomId null = slider admin Carlynk (showroom_id NULL); terisi =
+     * slider milik showroom itu. Slider showroom tidak pernah terbaca lewat
+     * endpoint admin, dan sebaliknya.
+     */
+    public function findById(int $id, ?int $showroomId = null): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT ' . self::SELECT_COLUMNS . ' FROM sliders WHERE id = :id AND deleted_at IS NULL LIMIT 1');
-        $stmt->execute(['id' => $id]);
+        $scope = $showroomId === null ? 'showroom_id IS NULL' : 'showroom_id = :showroom_id';
+        $params = ['id' => $id];
+        if ($showroomId !== null) {
+            $params['showroom_id'] = $showroomId;
+        }
+        $stmt = $this->pdo->prepare('SELECT ' . self::SELECT_COLUMNS . ' FROM sliders WHERE id = :id AND ' . $scope . ' AND deleted_at IS NULL LIMIT 1');
+        $stmt->execute($params);
         $row = $stmt->fetch();
 
         return $row ?: null;
@@ -109,6 +122,59 @@ class SliderRepository
         $row = $stmt->fetch();
 
         return $row ?: null;
+    }
+
+    /** Semua slider showroom ini (aktif, nonaktif, dan arsip), urut tampil. */
+    public function listForShowroom(int $showroomId): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT ' . self::SELECT_COLUMNS . ' FROM sliders
+             WHERE showroom_id = :showroom_id
+             AND deleted_at IS NULL
+             ORDER BY sort_order ASC, id DESC'
+        );
+        $stmt->execute(['showroom_id' => $showroomId]);
+
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Slider yang tampil di Beranda pembeli showroom dengan alamat ini:
+     * slider aktif, belum diarsipkan, lolos jadwal, dari showroom yang tayang
+     * untuk publik (aktif dan pemiliknya disetujui, lihat
+     * PublicShowroomVisibility) dan paketnya termasuk Slider Showroom
+     * (PlanCustomSlider). Kosong = Beranda memakai slider admin.
+     */
+    public function publicListForShowroomSlug(string $slug, int $limit, string $now): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT s.id, s.showroom_id, s.code, s.title, s.subtitle, s.body_text, s.html_content, s.image_url, s.image_alt,
+                    s.cta_text, s.cta_url, s.position_key, s.template_key, s.animation_key, s.sort_order, s.is_active,
+                    s.start_at, s.end_at, s.created_by, s.updated_by, s.created_at, s.updated_at, s.deleted_at, s.archived_at
+             FROM sliders AS s
+             INNER JOIN showrooms AS sh ON sh.id = s.showroom_id
+             INNER JOIN users AS u ON u.id = sh.user_id
+             WHERE sh.slug = :slug
+             AND sh.deleted_at IS NULL
+             AND sh.is_active = 1
+             AND u.deleted_at IS NULL
+             AND u.is_approved = 1
+             AND sh.selected_plan_allows_custom_slider = 1
+             AND s.deleted_at IS NULL
+             AND s.archived_at IS NULL
+             AND s.is_active = 1
+             AND (s.start_at IS NULL OR s.start_at <= :now_start)
+             AND (s.end_at IS NULL OR s.end_at >= :now_end)
+             ORDER BY s.sort_order ASC, s.id DESC
+             LIMIT :limit'
+        );
+        $stmt->bindValue('slug', $slug);
+        $stmt->bindValue('now_start', $now);
+        $stmt->bindValue('now_end', $now);
+        $stmt->bindValue('limit', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->fetchAll();
     }
 
     public function create(array $data): int
@@ -174,7 +240,8 @@ class SliderRepository
 
     private function buildWhere(array $filters): array
     {
-        $conditions = ['deleted_at IS NULL'];
+        // Halaman admin Slider hanya slider Carlynk, bukan slider showroom.
+        $conditions = ['showroom_id IS NULL', 'deleted_at IS NULL'];
         $params = [];
 
         foreach (['position_key', 'template_key', 'animation_key'] as $field) {

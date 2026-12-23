@@ -26,6 +26,7 @@ import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { BuyerMobileHome, nextHeaderShowroom } from "../components/buyerMobileHome.js";
 import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.js";
 import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
+import { rememberedShowroomSliders } from "../services/buyerHomeSliderService.js";
 import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
 import { CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
@@ -481,6 +482,17 @@ function buyerHero({ cars, notFound, actions }) {
 
 function resolveBuyerSliders() {
   const working = appStore.get("working.buyerDashboard.sliders.data", null);
+  // Slider Showroom menggantikan slider Carlynk di Beranda showroom itu.
+  if (working?.meta?.source === "showroom") {
+    return normalizeSliderPayload(working).slice(0, 5);
+  }
+  // Sebelum data Beranda datang: slider showroom dari kunjungan sebelumnya.
+  if (!working) {
+    const remembered = rememberedShowroomSliders();
+    if (remembered.length) {
+      return remembered;
+    }
+  }
   const landingPageSnapshot = buyerState.snapshot("slidersLandingPage", null);
   const publicHomeSnapshot = buyerState.snapshot("slidersPublicHome", null);
   const landingHeroSnapshot = buyerState.snapshot("slidersLandingHero", null);

@@ -12,6 +12,8 @@ class SliderMapper
 
         return [
             'id' => (int) $slider['id'],
+            // NULL = slider admin Carlynk; terisi = slider buatan showroom itu.
+            'showroom_id' => isset($slider['showroom_id']) ? (int) $slider['showroom_id'] : null,
             'code' => $slider['code'],
             'title' => $slider['title'],
             'subtitle' => $slider['subtitle'] ?? null,

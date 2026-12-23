@@ -28,6 +28,7 @@ import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { billingCycleMonths } from "../../../utils/billingCycle.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
+import { customSliderLine } from "../../../utils/planCustomSlider.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { PaymentMethodSwitch, automaticPaymentLockedReason } from "../../../ui/composites/paymentMethodSwitch.js";
 import { registrationPaymentOpen, sellerRegistrationComplete } from "../../../utils/sellerRegistration.js";
@@ -1078,6 +1079,11 @@ function planLimitLines(plan) {
     lines.push(["users", marketing]);
   }
   lines.push(["globe", customDomainLine(plan)]);
+  // Slider Showroom hanya disebut bila paketnya termasuk.
+  const slider = customSliderLine(plan);
+  if (slider) {
+    lines.push(["image", slider]);
+  }
   return lines;
 }
 

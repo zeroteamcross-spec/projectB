@@ -6,6 +6,7 @@ import { desktopRules } from "../../../layout/mobileFrame.js";
 import { attachProfileMenu } from "../../../layout/profileMenu.js";
 import { authStore } from "../../../state/authStore.js";
 import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { SLIDER_COMPACT_CLASS } from "../../../ui/composites/sliderBanner.js";
 
 const STYLE_ID = "pb-buyer-mobile-home-style";
 const PREVIEW_COUNT = 2;
@@ -43,7 +44,9 @@ export function BuyerMobileHome({
   top.append(searchBar({ search, actions, withFilter: false }));
   if (slider) {
     const sliderWrap = document.createElement("section");
-    sliderWrap.className = "byrm-slider";
+    // Banner Beranda setinggi 144 px: desain bertulisan memakai susunan
+    // slider pendek (SLIDER_COMPACT_CLASS di ui/composites/sliderBanner.js).
+    sliderWrap.className = `byrm-slider ${SLIDER_COMPACT_CLASS}`;
     sliderWrap.append(slider);
     top.append(sliderWrap);
   }
@@ -936,7 +939,10 @@ function ensureMobileHomeStyles() {
       cursor: pointer;
     }
 
-    .byrm-slider .pb-slider-banner {
+    /* ".byrm" di depan: aturan HP slider (min-height 250px untuk satu
+       slider) sama kuatnya dan bisa termuat sesudah gaya ini bila slider
+       datang belakangan; tanpa ini tinggi banner berganti 144/250 px. */
+    .byrm .byrm-slider .pb-slider-banner {
       aspect-ratio: auto;
       height: 144px;
       min-height: 0;

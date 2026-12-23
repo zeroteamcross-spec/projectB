@@ -31,7 +31,7 @@ class ShowroomRepository
                     selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_renewal_base_price,
                     selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
-                    selected_plan_allows_custom_domain,
+                    selected_plan_allows_custom_domain, selected_plan_allows_custom_slider,
                     selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
                     is_active, deactivated_reason, deactivated_at, deactivated_by,
@@ -66,7 +66,7 @@ class ShowroomRepository
                     selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_renewal_base_price,
                     selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
-                    selected_plan_allows_custom_domain,
+                    selected_plan_allows_custom_domain, selected_plan_allows_custom_slider,
                     selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
                     is_active, deactivated_reason, deactivated_at, deactivated_by,
@@ -98,7 +98,7 @@ class ShowroomRepository
                     selected_plan_name, selected_plan_price, selected_plan_renewal_price, selected_plan_renewal_base_price,
                     selected_plan_billing_period,
                     selected_plan_listing_limit, selected_plan_allows_multi_branch, selected_plan_staff_limit, selected_plan_marketing_limit,
-                    selected_plan_allows_custom_domain,
+                    selected_plan_allows_custom_domain, selected_plan_allows_custom_slider,
                     selected_plan_selected_at,
                     ' . self::SUBSCRIPTION_COLUMNS . ',
                     is_active, deactivated_reason, deactivated_at, deactivated_by,
@@ -412,6 +412,7 @@ class ShowroomRepository
                  selected_plan_staff_limit = :selected_plan_staff_limit,
                  selected_plan_marketing_limit = :selected_plan_marketing_limit,
                  selected_plan_allows_custom_domain = :selected_plan_allows_custom_domain,
+                 selected_plan_allows_custom_slider = :selected_plan_allows_custom_slider,
                  selected_plan_selected_at = :selected_plan_selected_at,
                  subscription_payment_status = :subscription_payment_status,
                  subscription_proof_path = :subscription_proof_path,
@@ -459,6 +460,10 @@ class ShowroomRepository
             // NULL = termasuk Domain Custom (lihat Support\PlanCustomDomain).
             'selected_plan_allows_custom_domain' => isset($data['selected_plan_allows_custom_domain'])
                 ? (int) (bool) $data['selected_plan_allows_custom_domain']
+                : null,
+            // NULL = tidak termasuk Slider Showroom (lihat Support\PlanCustomSlider).
+            'selected_plan_allows_custom_slider' => isset($data['selected_plan_allows_custom_slider'])
+                ? (int) (bool) $data['selected_plan_allows_custom_slider']
                 : null,
             'selected_plan_selected_at' => $data['selected_plan_selected_at'] ?? null,
             'subscription_payment_status' => $data['subscription_payment_status'] ?? 'unpaid',

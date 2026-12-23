@@ -30,6 +30,7 @@ const SELLER_LINKS = [
   { href: "/seller", label: "Dashboard Showroom", icon: "dashboard" },
   { href: "/profile", label: "Profil Saya", icon: "user" },
   { href: "/seller/showroom", label: "Showroom Saya", icon: "showroom" },
+  { href: "/seller/sliders", label: "Slider", icon: "image" },
   { href: "/seller/cars", label: "Katalog", icon: "car" },
   { href: "/seller/inspection", label: "Inspeksi", icon: "clipboard" },
   { href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard" },

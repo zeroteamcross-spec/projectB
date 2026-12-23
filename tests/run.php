@@ -97,6 +97,7 @@ $tests = [
     Tests\Unit\ModulePreloadHintsTest::class,
     Tests\Unit\CarPhotoVariantServiceTest::class,
     Tests\Unit\WebpUploadTest::class,
+    Tests\Unit\ShowroomSliderTest::class,
 ];
 
 $passed = 0;

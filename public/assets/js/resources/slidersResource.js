@@ -71,6 +71,57 @@ export const slidersResource = {
     return response.data?.asset ?? { url: response.data?.url ?? "" };
   },
 
+  // Slider Showroom: slider Beranda pembeli milik showroom ini, diatur
+  // pemiliknya di menu Slider (/seller/sliders).
+  async mineList(showroomId, options = {}) {
+    const response = await apiClient.get(mineSlidersPath(showroomId), options);
+    return {
+      sliders: response.data?.sliders ?? [],
+      feature: response.data?.feature ?? { allowed: false, message: "" },
+      meta: response.meta ?? {},
+    };
+  },
+
+  async mineCreate(showroomId, payload = {}, options = {}) {
+    const response = await apiClient.post(mineSlidersPath(showroomId), payload, options);
+    return { slider: response.data?.slider ?? null, message: response.message ?? "Slider berhasil ditambahkan." };
+  },
+
+  async mineUpdate(showroomId, id, payload = {}, options = {}) {
+    const response = await apiClient.put(mineSlidersPath(showroomId, `/${encodeURIComponent(id)}`), payload, options);
+    return { slider: response.data?.slider ?? null, message: response.message ?? "Slider berhasil disimpan." };
+  },
+
+  async mineToggle(showroomId, id, options = {}) {
+    const response = await apiClient.post(mineSlidersPath(showroomId, `/${encodeURIComponent(id)}/toggle`), {}, options);
+    return { slider: response.data?.slider ?? null, message: response.message ?? "" };
+  },
+
+  async mineArchive(showroomId, id, options = {}) {
+    const response = await apiClient.delete(mineSlidersPath(showroomId, `/${encodeURIComponent(id)}`), options);
+    return { slider: response.data?.slider ?? null, message: response.message ?? "Slider diarsipkan." };
+  },
+
+  async mineRestore(showroomId, id, options = {}) {
+    const response = await apiClient.post(mineSlidersPath(showroomId, `/${encodeURIComponent(id)}/restore`), {}, options);
+    return { slider: response.data?.slider ?? null, message: response.message ?? "Slider dipulihkan." };
+  },
+
+  async mineReorder(showroomId, items = [], options = {}) {
+    const response = await apiClient.post(mineSlidersPath(showroomId, "/reorder"), { items }, options);
+    return {
+      sliders: response.data?.sliders ?? [],
+      feature: response.data?.feature ?? { allowed: false, message: "" },
+    };
+  },
+
+  async mineUploadImage(showroomId, file, options = {}) {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await apiClient.post(mineSlidersPath(showroomId, "/upload-image"), formData, options);
+    return response.data?.asset ?? { url: response.data?.url ?? "" };
+  },
+
   async publicList(filters = {}, options = {}) {
     const response = await apiClient.get(`/sliders${toQueryString(filters)}`, options);
     return {
@@ -79,3 +130,7 @@ export const slidersResource = {
     };
   },
 };
+
+function mineSlidersPath(showroomId, suffix = "") {
+  return `/showrooms/${encodeURIComponent(showroomId)}/mine/sliders${suffix}`;
+}

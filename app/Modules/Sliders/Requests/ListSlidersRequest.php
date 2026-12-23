@@ -20,6 +20,8 @@ class ListSlidersRequest
         return [
             'keyword' => trim((string) $this->request->query('keyword', '')),
             'position_key' => trim((string) ($this->request->query('position_key', $this->request->query('position', '')))),
+            // Alamat showroom (slug): slider buatan showroom itu untuk Beranda pembeli.
+            'showroom' => trim((string) $this->request->query('showroom', '')),
             'template_key' => trim((string) $this->request->query('template_key', '')),
             'animation_key' => trim((string) $this->request->query('animation_key', '')),
             'is_active' => $this->normalizeBooleanFilter($this->request->query('is_active', '')),

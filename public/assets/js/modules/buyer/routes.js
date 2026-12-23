@@ -2,10 +2,10 @@ import { carsResource } from "../../resources/carsResource.js";
 import { favoritesStore } from "../../state/favoritesStore.js";
 import { profileResource } from "../../resources/profileResource.js";
 import { transactionsResource } from "../../resources/transactionsResource.js";
-import { slidersResource } from "../../resources/slidersResource.js";
 import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { buyerTransactionDetailPreloadService } from "./services/buyerTransactionDetailPreloadService.js";
 import { loadBuyerLatestCars } from "./services/buyerHomeShowroomService.js";
+import { loadBuyerHomeSliders } from "./services/buyerHomeSliderService.js";
 import { BuyerAccountPage } from "./pages/accountPage.js";
 import { BuyerCarsPage } from "./pages/carsPage.js";
 import { BuyerDashboardPage } from "./pages/dashboardPage.js";
@@ -44,14 +44,10 @@ export const buyerRoutes = [
           loader: ({ signal }) => adminMasterService.getLocationMaster({ signal }).catch(() => adminMasterService.normalizeLocationMaster(null)),
         },
         {
+          // Slider showroom yang terakhir dilihat (Slider Showroom) bila ada,
+          // selain itu slider Carlynk. Lihat buyerHomeSliderService.js.
           key: "sliders",
-          loader: ({ signal }) => Promise.all([
-            slidersResource.publicList({ position: "public_home", limit: 5 }, { signal }),
-            slidersResource.publicList({ position: "landing_hero", limit: 5 }, { signal }),
-          ]).then(([publicHome, landingHero]) => ({
-            sliders: [...(publicHome?.sliders ?? []), ...(landingHero?.sliders ?? [])].slice(0, 5),
-            meta: { positions: ["public_home", "landing_hero"] },
-          })).catch(() => ({ sliders: [], meta: {} })),
+          loader: ({ signal }) => loadBuyerHomeSliders({ signal }).catch(() => ({ sliders: [], meta: {} })),
         },
       ],
     },

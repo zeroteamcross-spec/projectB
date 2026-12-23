@@ -690,6 +690,7 @@ Isi `master_key = 'pricing.plans'` (Master Harga):
 - `data_json.plans[]`: satu paket per item (`name`, `price`, `original_price`, `discount_first_payment_only`, `billing_period`, `features`, batas listing/staff/marketing, `status`). `price` + `billing_period` di tingkat paket adalah HARGA NORMAL paket: acuan dasar, tidak tampil dan tidak dijual selama paket punya opsi harga aktif (lihat `additional_billing_options`).
 - `data_json.plans[].recommended_label` (opsional, maks 30 karakter): teks label paket rekomendasi (`is_recommended`). Kosong = label bawaan ("Rekomendasi" di Master Harga dan Langganan, "Paling diminati" di halaman depan dan Daftar Showroom).
 - `data_json.plans[].allows_custom_domain` (boolean, opsional): paket termasuk fitur Domain Custom. Tidak ada = termasuk (paket sebelum fitur ini). Disalin ke `showrooms.selected_plan_allows_custom_domain` (TINYINT(1) NULL; NULL = termasuk) saat showroom memilih atau mengganti paket, seperti batas listing. Nilai 0: domain tidak bisa didaftarkan, diverifikasi, atau diaktifkan, dan domain yang sudah aktif berhenti melayani pengunjung (diarahkan ke halaman showroom di carlynk.id). Migrasi: `scripts/sql/20261217_showroom_plan_custom_domain.sql`.
+- `data_json.plans[].allows_custom_slider` (boolean, opsional): paket termasuk fitur Slider Showroom (pemilik showroom memasang slider sendiri di Beranda pembeli showroomnya). Tidak ada = TIDAK termasuk (paket sebelum fitur ini). Disalin ke `showrooms.selected_plan_allows_custom_slider` (TINYINT(1) NULL; NULL = tidak termasuk) saat showroom memilih atau mengganti paket, seperti Domain Custom; mengubah centang di Master Harga baru berlaku untuk showroom yang memilih paket itu sesudahnya. Nilai 0/NULL: slider showroom hanya bisa dilihat dan diarsipkan, dan Beranda pembeli showroom itu memakai slider Carlynk. Migrasi: `scripts/sql/20261223_showroom_sliders.sql`.
 - `data_json.plans[].description` (opsional, maks 255 karakter): keterangan singkat di kartu paket. `badge` (opsional, maks 30 karakter): badge paket sendiri, tampil di samping label Rekomendasi. `display_order` (bilangan bulat 0–9999, bawaan 0): urutan tampil paket, kecil dulu; untuk urutan yang sama halaman publik mendahulukan harga termurah.
 - Harga normal per bulan (harga asli bila paket lama memakai promo pembayaran pertama) menjadi acuan diskon %, harga coret otomatis, dan harga perpanjangan semua opsi harga. Paket tanpa opsi harga aktif (juga paket lama) menjual harga normal itu, dengan kolom lamanya `original_price`, `discount_first_payment_only`, `renewal_discount_percent` (0–100), `billing_label` (maks 50), dan `billing_badge` (maks 30). Form Master Harga menyimpan harga normal tanpa kolom lama itu (dikosongkan) dan semua yang dijual sebagai opsi harga; paket lama tanpa opsi harga dibuka dengan satu opsi berisi harga lamanya, jadi harga yang dibayar showroom tidak berubah.
 - `data_json.plans[].additional_billing_options[]` (opsional): OPSI HARGA paket, yang tampil dan dipilih showroom (seperti Opsi Harga Master Paket appdigital). Masing-masing `billing_period` (durasi, mis. `/tahun`; boleh sama dengan durasi harga normal), `label` (maks 50), `badge` (maks 30), `status` (`active`|`inactive`; bawaan `active`), `price_mode` (`nominal`|`percent`; bawaan `nominal`), `discount_percent` (0–100, untuk `percent`: harga = harga normal per bulan × durasi − diskon), `price` (untuk `percent` ikut disimpan, dihitung saat disimpan), `original_price` (harga coret isian, hanya tampilan; null = otomatis, yaitu harga normal × durasi bila lebih tinggi dari harga), `discount_first_payment_only` ("Promo perpanjangan paket": diskon perpanjangan berlaku selama dicentang), `renewal_discount_percent` (0–100: diskon perpanjangan dari harga normal × durasi; tidak berlaku tanpa centang). Batas dan fitur paket berlaku untuk semua opsinya. Paling banyak 12 opsi harga per paket.
@@ -952,10 +953,11 @@ Catatan:
 ## 4.22 `sliders`
 
 Tujuan:
-Menyimpan konten banner/slider yang dikelola admin dan ditampilkan pada public catalog hero atau buyer dashboard hero berdasarkan `position_key`.
+Menyimpan konten banner/slider yang dikelola admin dan ditampilkan pada public catalog hero atau buyer dashboard hero berdasarkan `position_key`, serta Slider Showroom: slider milik satu showroom (`showroom_id` terisi) yang dikelola pemilik showroom itu.
 
 Field:
 - `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned, FK -> `showrooms.id` (ON DELETE CASCADE), null -- null = slider Carlynk (admin); terisi = Slider Showroom
 - `code` varchar(80) not null unique
 - `title` varchar(180) not null
 - `subtitle` varchar(220) null
@@ -977,10 +979,13 @@ Field:
 - `created_at` datetime not null
 - `updated_at` datetime null
 - `deleted_at` datetime null
+- `archived_at` datetime null -- diarsipkan (bisa dipulihkan); migrasi `scripts/sql/20261018_slider_archive_lifecycle.sql`
 
 Index:
 - unique on `code`
 - index on (`position_key`, `is_active`, `sort_order`)
+- index on (`showroom_id`, `is_active`, `sort_order`)
+- index on `archived_at`
 - index on `template_key`
 - index on (`start_at`, `end_at`)
 - index on `created_by`
@@ -995,6 +1000,9 @@ Catatan:
 - `html_content` tidak menerima HTML custom dari admin pada MVP. Tampilan HTML berasal dari template predefined frontend berdasarkan `template_key`.
 - Endpoint publik hanya mengembalikan slider aktif, belum soft-deleted, dan lolos jadwal tampil.
 - `start_at` dan `end_at` null diperlakukan sebagai open-ended schedule.
+- Slider Showroom (`showroom_id` terisi): `position_key` selalu `buyer_home`; `code` dibuat otomatis (`showroom-{id}-{judul}`). Menu admin Slider dan endpoint publik tanpa `showroom` hanya membaca slider Carlynk (`showroom_id IS NULL`).
+- Endpoint pemilik (hanya pemilik showroom, bukan staf): `GET|POST /api/showrooms/{showroom_id}/mine/sliders`, `PUT|DELETE /api/showrooms/{showroom_id}/mine/sliders/{slider_id}` (DELETE = arsipkan), `POST .../{slider_id}/toggle`, `POST .../{slider_id}/restore`, `POST .../reorder` (`items[]`: `id`, `sort_order`), `POST .../upload-image` (field `image`). Tanpa fitur paket (`selected_plan_allows_custom_slider` bukan 1) hanya daftar dan arsipkan yang diterima.
+- Endpoint publik `GET /api/sliders?position=buyer_home&showroom={slug}`: slider showroom itu yang aktif, belum diarsipkan, dan lolos jadwal, urut `sort_order` lalu id terbaru; kosong bila showroom tidak aktif, pemiliknya belum disetujui, atau paketnya tanpa fitur. Beranda pembeli memakai paling banyak 5 slider ini; bila kosong, slider Carlynk seperti biasa.
 
 ---
 

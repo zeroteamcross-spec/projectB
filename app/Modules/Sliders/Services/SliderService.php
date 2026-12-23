@@ -14,6 +14,9 @@ use App\Modules\Sliders\Repositories\SliderRepository;
 
 class SliderService
 {
+    /** Slider buatan showroom selalu untuk Beranda pembeli. */
+    public const SHOWROOM_POSITION = 'buyer_home';
+
     private SliderRepository $sliders;
 
     private StorageServiceInterface $storage;
@@ -45,6 +48,30 @@ class SliderService
     {
         $positionKey = $filters['position_key'] ?? $filters['position'] ?? null;
         $limit = max(1, min((int) ($filters['limit'] ?? 10), 20));
+        $showroomSlug = strtolower(trim((string) ($filters['showroom'] ?? '')));
+
+        // Beranda pembeli showroom: slider buatan showroom itu (menggantikan
+        // slider admin bila ada). Kosong = Beranda memakai slider admin.
+        if ($showroomSlug !== '') {
+            if ($positionKey !== null && $positionKey !== '' && $positionKey !== self::SHOWROOM_POSITION) {
+                throw new ValidationException([
+                    'position' => 'Slider showroom hanya untuk Beranda pembeli.',
+                ]);
+            }
+
+            $rows = preg_match('/^[a-z0-9][a-z0-9-]{0,79}$/', $showroomSlug) === 1
+                ? $this->sliders->publicListForShowroomSlug($showroomSlug, $limit, date('Y-m-d H:i:s'))
+                : [];
+
+            return [
+                'sliders' => SliderMapper::many($rows),
+                'meta' => [
+                    'limit' => $limit,
+                    'position' => self::SHOWROOM_POSITION,
+                    'showroom' => $showroomSlug,
+                ],
+            ];
+        }
 
         if ($positionKey !== null && $positionKey !== '' && ! in_array($positionKey, SliderTemplateRegistry::POSITIONS, true)) {
             throw new ValidationException([
@@ -176,9 +203,20 @@ class SliderService
     public function uploadImage(array $user, array $payload): array
     {
         AuthPolicy::requireAdmin($user);
+
+        return $this->storeImage($payload, 'sliders');
+    }
+
+    /**
+     * Menyimpan gambar slider (sudah divalidasi UploadSliderImageRequest).
+     * Pemeriksaan hak akses dilakukan pemanggil: uploadImage() untuk admin,
+     * ShowroomSliderService::uploadImage() untuk pemilik showroom.
+     */
+    public function storeImage(array $payload, string $directory): array
+    {
         // Banner disimpan sebagai .webp (lihat WebpUpload).
         $upload = WebpUpload::convert($payload['image'], $payload['mime_type'] ?? null);
-        $stored = $this->storage->storeUploadedFile($upload['file'], 'sliders');
+        $stored = $this->storage->storeUploadedFile($upload['file'], $directory);
 
         return [
             'url' => $stored['file_path'],
@@ -187,6 +225,37 @@ class SliderService
             'mime_type' => $upload['mime_type'],
             'size' => (int) ($upload['file']['size'] ?? 0),
         ];
+    }
+
+    /**
+     * Isian slider showroom: aturan sama dengan slider admin, tetapi posisinya
+     * selalu Beranda pembeli dan alamat gambarnya harus http(s) atau alamat
+     * di situs ini (pemilik showroom bukan admin).
+     */
+    public function normalizeShowroomPayload(array $data): array
+    {
+        $data['position_key'] = self::SHOWROOM_POSITION;
+        unset($data['position']);
+        $payload = $this->normalizePayload($data);
+
+        if ($payload['image_url'] !== null && ! $this->isAllowedImageUrl($payload['image_url'])) {
+            throw new ValidationException(['image_url' => 'Alamat gambar harus diawali https:// atau berasal dari gambar yang diunggah.']);
+        }
+
+        return $payload;
+    }
+
+    /** Kode unik slider baru; dipakai juga oleh slider showroom. */
+    public function uniqueCode(string $source, string $title): string
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $code = $this->normalizeCode($attempt === 0 ? $source : '', $title);
+            if ($this->sliders->findByCode($code) === null) {
+                return $code;
+            }
+        }
+
+        return 'slider-' . bin2hex(random_bytes(6));
     }
 
     private function requireSlider(int $id): array
@@ -304,6 +373,15 @@ class SliderService
         }
 
         return in_array($value, [1, '1', 'true', 'yes', 'on'], true);
+    }
+
+    private function isAllowedImageUrl(string $url): bool
+    {
+        if (preg_match('/^https?:\/\/[^\s"\'<>]+$/i', $url) === 1) {
+            return true;
+        }
+
+        return preg_match('/^\/(?!\/)[A-Za-z0-9._~!$&()*+,;=:@\/%-]*$/', $url) === 1;
     }
 
     private function isAllowedCtaUrl(string $url): bool

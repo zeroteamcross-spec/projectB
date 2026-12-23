@@ -222,9 +222,25 @@ Active slider rule:
 - `start_at IS NULL OR current_time >= start_at`
 - `end_at IS NULL OR current_time <= end_at`
 
+## Slider Showroom (pemilik showroom)
+
+Sejak 2026-12-23. Pemilik showroom mengatur slider Beranda pembeli showroomnya sendiri di menu **Slider** (`/seller/sliders`, grup Showroom, di bawah Showroom Saya).
+
+- Hanya pemilik (`seller`), bukan staf. Showroom lain, staf, dan pembeli ditolak.
+- Fitur paket: centang "Termasuk Slider Showroom" di Master Harga (`pricing.plans[].allows_custom_slider`, bawaan tidak dicentang). Disalin ke `showrooms.selected_plan_allows_custom_slider` saat showroom memilih paket, jadi perubahan centang baru berlaku untuk showroom yang memilih paket itu sesudahnya.
+- Tanpa fitur: halaman menampilkan ajakan ganti paket di Langganan; slider lama hanya bisa dilihat dan diarsipkan, dan Beranda pembeli memakai slider Carlynk.
+- Isian sama dengan slider admin, tanpa posisi dan kode: gambar (unggah atau alamat https://), judul, keterangan, teks dan link tombol (kosong = katalog showroom `/{slug}`), desain, animasi, jadwal, aktif, urutan. Posisi selalu `buyer_home`; kode dibuat otomatis.
+- Tidak ada batas jumlah slider. Beranda pembeli menampilkan 5 slider tayang teratas (`sort_order`, lalu id terbaru).
+- Beranda pembeli (`/buyer`, showroom yang terakhir dilihat): bila showroom punya slider tayang, hanya slider itu yang tampil (menggantikan slider Carlynk); bila tidak ada, slider Carlynk seperti biasa. Slider showroom diingat di browser per showroom (CacheManager `buyer:showroomSliders:{slug}`, 24 jam) supaya kunjungan berikutnya langsung tampil tanpa slider Carlynk sekilas.
+- Halaman katalog showroom (`/{slug}`) tetap tanpa slider.
+- Banner Beranda pembeli selalu setinggi 144 px (344 x 144 di HP). Desain bertulisan (Gradasi, Kartu kaca, Gambar dan teks) memakai susunan slider pendek di sana (`SLIDER_COMPACT_CLASS` di `ui/composites/sliderBanner.js`): tulisan dan gambar berdampingan, tanpa label kecil di atas judul, judul dan keterangan paling banyak 2 baris, tombol selalu terlihat. Berlaku juga untuk slider Carlynk di Beranda. Pratinjau di form pemilik memakai ukuran dan susunan yang sama; desain bawaan pemilik adalah Gambar penuh.
+- Kode: `app/Modules/Sliders/Services/ShowroomSliderService.php`, `Controllers/ShowroomSliderController.php`, `app/Modules/Showrooms/Support/PlanCustomSlider.php`, `public/assets/js/modules/seller/pages/slidersPage.js`, `public/assets/js/modules/buyer/services/buyerHomeSliderService.js`. Uji: `tests/Unit/ShowroomSliderTest.php`. Migrasi: `scripts/sql/20261223_showroom_sliders.sql`.
+
 ## Security Notes
 
 - CRUD/upload routes require authenticated admin role.
+- Slider Showroom routes (`/api/showrooms/{showroom_id}/mine/sliders`) require the showroom owner; image URLs must be http(s) or an uploaded site path.
+- Admin routes and the public endpoint without `showroom` never read showroom sliders.
 - Public endpoint only returns active scheduled sliders.
 - HTML is not accepted from admin input.
 - CTA URL blocks `javascript:`.

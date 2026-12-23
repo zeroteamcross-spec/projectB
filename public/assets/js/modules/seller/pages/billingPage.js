@@ -26,6 +26,7 @@ import { showPaymentSuccessDialog } from "../../../ui/composites/paymentSuccessD
 import { parseServerDateTime, subscriptionBillTotal, subscriptionMidtransMethod, subscriptionNeedsPayment, subscriptionVaPaidAmount, subscriptionVaState } from "../../../utils/subscriptionPaymentState.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainLine } from "../../../utils/planCustomDomain.js";
+import { customSliderLine } from "../../../utils/planCustomSlider.js";
 import { requestManualTransferEmailOnce, subscriptionManualTransferKey } from "../../../utils/manualTransferEmail.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureBillingPageStyle } from "../components/billingPageStyle.js";
@@ -626,6 +627,10 @@ function planChangeCard(plan, showroom, state, actions) {
     limits.append(featureLine("users", marketingLine));
   }
   limits.append(featureLine("globe", customDomainLine(plan)));
+  const sliderLine = customSliderLine(plan);
+  if (sliderLine) {
+    limits.append(featureLine("image", sliderLine));
+  }
   card.append(limits);
 
   const features = (plan.features ?? []).filter(Boolean);
