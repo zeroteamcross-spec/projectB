@@ -132,18 +132,14 @@ function coverUrl(car) {
   return `/${value}`;
 }
 
-/** Label status listing dan status inspeksi (juga dipakai pratinjau mobil admin). */
-export function adminCarStatusPills(car) {
+/** Label status listing dan status inspeksi. */
+function adminCarStatusPills(car) {
   const listing = getListingStatusMeta(car?.listing_status);
   const inspection = INSPECTION[car?.inspection_summary_status ?? "not_checked"] ?? { label: `Inspeksi ${car?.inspection_summary_status}`, tone: "neutral" };
   return adminPills([
     adminPill(listing.label, TONE[listing.variant] ?? "neutral"),
     adminPill(inspection.label, inspection.tone),
   ]);
-}
-
-export function adminCarTitle(car) {
-  return carTitle(car ?? {});
 }
 
 function carTitle(car) {

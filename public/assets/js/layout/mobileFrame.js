@@ -47,6 +47,8 @@ const BUYER_PUBLIC_ROUTE_NAMES = Object.freeze([
   // Detail mobil dan checkout tanpa slug (juga dipakai domain kustom showroom).
   "public.car-detail",
   "public.transaction-entry",
+  // Pratinjau mobil di Admin: tampil persis seperti halaman mobil pembeli.
+  "admin.car-preview",
   // Login pembeli.
   "auth.login.buyer",
   "auth.google-login.buyer",

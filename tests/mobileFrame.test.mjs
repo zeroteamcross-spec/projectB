@@ -44,6 +44,8 @@ test("showroom, marketing, checkout and buyer login pages use the phone column",
     "public.example-catalog",
     "public.car-detail",
     "public.transaction-entry",
+    // Pratinjau mobil admin: sama dengan halaman mobil pembeli (permintaan 23 Des 2026).
+    "admin.car-preview",
     "auth.login.buyer",
     "auth.google-login.buyer",
     "auth.login.affiliate",
@@ -63,7 +65,6 @@ test("landing, owner, seller and admin pages keep their own layout", () => {
     "auth.login.seller",
     "auth.google-login.seller",
     "seller.car-preview",
-    "admin.car-preview",
   ];
   for (const name of names) {
     assert.equal(isMobileFrameRoute({ shell: "public", name }), false, name);

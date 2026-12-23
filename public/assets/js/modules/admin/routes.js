@@ -23,7 +23,6 @@ import { SuperAdminDashboardPage } from "./pages/superAdminDashboardPage.js";
 import { PublicCarDetailPage } from "../public/pages/carDetailPage.js";
 import { loadAdminCarPreview } from "../public/services/carPreviewService.js";
 import { loadShowroomColorBySlug } from "../public/services/carPreviewFrame.js";
-import { AdminCarPreviewPanel } from "./components/adminCarPreviewPanel.js";
 import { adminSessionService } from "./services/adminSessionService.js";
 import { transactionsResource } from "../../resources/transactionsResource.js";
 import { carsResource } from "../../resources/carsResource.js";
@@ -208,14 +207,13 @@ export const adminRoutes = [
     path: "/admin/cars/:id/preview",
     shell: "public",
     role: "admin",
-    // Sama dengan pratinjau seller: halaman mobil di HP pembeli (di layar
-    // lebar di dalam bingkai HP), dengan panel info khusus admin di sampingnya.
+    // Sama dengan halaman mobil pembeli: selalu tampilan HP (kolom HP di
+    // tengah layar, layout/mobileFrame.js), dengan warna showroom pemiliknya.
     page: () => PublicCarDetailPage({
       preview: true,
       previewStateKey: "adminCarPreview",
       previewBasePath: "/admin/cars",
       mobileBuyerLayout: true,
-      previewPanel: AdminCarPreviewPanel,
       previewColor: (car) => loadShowroomColorBySlug(car?.showroom_slug),
     }),
     workingStateKey: "adminCarPreview",

@@ -45,8 +45,6 @@ const PUBLIC_DETAIL_FALLBACK ="bg-[radial-gradient(circle_at_top_left,color-mix(
  * di HP pembeli. Di HP langsung tampilan HP pembeli; di layar lebar halaman
  * yang sama dimuat di bingkai HP selebar layar HP.
  *
- * previewPanel({ car, images, context }): isi kolom di samping bingkai HP
- * (bawaan: tombol kembali + keterangan pratinjau seller).
  * previewColor(car): Promise warna header showroom pemilik mobil (bawaan:
  * dari daftar showroom akun seller).
  */
@@ -55,7 +53,6 @@ export function PublicCarDetailPage({
   previewStateKey = "sellerCarPreview",
   previewBasePath = "/seller/cars",
   mobileBuyerLayout = false,
-  previewPanel = null,
   previewColor = null,
 } = {}) {
   let root = null;
@@ -96,17 +93,17 @@ export function PublicCarDetailPage({
       }
       root = document.createElement("div");
       root.className = "min-h-screen pb-24 sm:pb-0";
-      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewPanel, previewColor });
+      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewColor });
       if (!preview) {
         publicAffiliateTrackingService.trackCurrentPage();
       }
       return root;
     },
     hydrate(context) {
-      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewPanel, previewColor });
+      render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewColor });
     },
     bindEvents(context) {
-      const rerender = () => render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewPanel, previewColor });
+      const rerender = () => render(root, context, getBackgroundVideoLayer, { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewColor });
       unsubscribe = appStore.subscribe(rerender);
       // Pindah antara tata letak HP dan desktop saat lebar layar berubah.
       const stopLayoutWatch = watchLayout(MOBILE_QUERY, rerender);
@@ -131,7 +128,7 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
     return;
   }
 
-  const { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewPanel, previewColor } = previewOptions;
+  const { preview, previewStateKey, previewBasePath, mobileBuyerLayout, previewColor } = previewOptions;
   const routeCarId = String(context.params?.id ?? "");
   const detailStatePath = preview ? `working.${previewStateKey}.detail` : "working.publicCarDetail.detail";
   const detailNode = appStore.get(detailStatePath, null);
@@ -162,9 +159,7 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
   const car = detail?.car ?? summary;
   const images = detail?.images ?? car?.images ?? [];
   const inspection = detail?.inspection ?? null;
-  // Pratinjau admin (ada previewPanel) memakai latar halaman admin, tanpa
-  // latar video halaman pembeli.
-  const backgroundVideoLayer = (preview && !previewPanel) || isPublicCarDetailRoute(context) ? getBackgroundVideoLayer?.() : null;
+  const backgroundVideoLayer = preview || isPublicCarDetailRoute(context) ? getBackgroundVideoLayer?.() : null;
 
   if (preview && previewResult?.status === "error") {
     root.replaceChildren(backgroundShell(backgroundVideoLayer, previewLoadFailure(context, previewResult, previewBasePath)));
@@ -209,7 +204,7 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
       applySellerPreviewColor(root.querySelector("#pcdm_page"), car, previewColor);
       return;
     }
-    renderPhoneFramePreview(root, context, { car, images }, backgroundVideoLayer, previewBasePath, previewPanel);
+    renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previewBasePath);
     return;
   }
 
@@ -309,7 +304,7 @@ function applySellerPreviewColor(page, car, previewColor = null) {
  * tampilan HP pembeli. Bingkai tidak digambar ulang selama alamat dan status
  * mobilnya sama, supaya halaman di dalamnya tidak dimuat ulang.
  */
-function renderPhoneFramePreview(root, context, { car, images }, backgroundVideoLayer, previewBasePath, previewPanel = null) {
+function renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previewBasePath) {
   const src = previewFrameSrc(window.location.pathname, context.query);
   const status = getListingStatusMeta(car?.listing_status).label;
   const key = `${src}|${car?.listing_status ?? ""}`;
@@ -339,11 +334,7 @@ function renderPhoneFramePreview(root, context, { car, images }, backgroundVideo
     ? `Status listing: ${status}. Pembeli sudah bisa melihat mobil ini.`
     : `Status listing: ${status}. Pembeli baru bisa melihat mobil ini setelah statusnya Published.`;
   card.append(title, body, statusLine);
-  if (previewPanel) {
-    info.append(previewPanel({ car, images, context }));
-  } else {
-    info.append(backButton(context, true, previewBasePath), card);
-  }
+  info.append(backButton(context, true, previewBasePath), card);
 
   const holder = document.createElement("div");
   holder.className = "flex justify-center lg:sticky lg:top-6";
