@@ -51,6 +51,8 @@ const BUYER_PUBLIC_ROUTE_NAMES = Object.freeze([
   "admin.car-preview",
   // Login pembeli.
   "auth.login.buyer",
+  // Halaman akun pembeli yang dibuka tamu tanpa riwayat showroom.
+  "public.buyer-area-blocked",
   "auth.google-login.buyer",
   // Login marketing (password dan Google): akun marketing juga tampil di
   // kolom HP.

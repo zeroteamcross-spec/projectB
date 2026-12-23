@@ -11,6 +11,7 @@ import { navigateTo } from "../core/router.js";
 import { BuyerMobileFooterNav } from "../modules/buyer/components/buyerMobileFooterNav.js";
 import { publicContextService } from "../modules/public/services/publicContextService.js";
 import { publicReservedRoutePrefixes } from "../core/publicReservedRouteWords.js";
+import { isBuyerAccountPath } from "./mobileFrame.js";
 
 /**
  * Rute publik yang sengaja tidak menampilkan tombol Login di header.
@@ -326,7 +327,10 @@ function tanpaTombolLogin() {
   const jalur = window.location.pathname || "/";
   const dinormalkan = jalur.length > 1 ? jalur.replace(/\/$/, "") : jalur;
 
-  return RUTE_TANPA_TOMBOL_LOGIN.includes(dinormalkan);
+  // Tamu di halaman akun pembeli hanya melihat "Halaman tidak dapat
+  // diakses" (core/roleGuard.js): pembeli masuk lewat showroom, bukan dari
+  // tombol Login umum.
+  return RUTE_TANPA_TOMBOL_LOGIN.includes(dinormalkan) || isBuyerAccountPath(dinormalkan);
 }
 
 function publicLogoIcon() {

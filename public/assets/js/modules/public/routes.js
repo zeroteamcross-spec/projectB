@@ -9,6 +9,7 @@ import { slidersResource } from "../../resources/slidersResource.js";
 import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { affiliatesResource } from "../../resources/affiliatesResource.js";
 import { publicReservedRoutePrefixes } from "../../core/publicReservedRouteWords.js";
+import { isBuyerAccountReturnPath } from "../../core/roleGuard.js";
 import { publicTasksBackupService, publicTasksService } from "./services/publicTasksService.js";
 import { detailLoadFailed, listLoadFailed } from "../../utils/pageLoadFailure.js";
 import {
@@ -206,7 +207,11 @@ export const publicRoutes = [
     early: ({ params }) => earlyShowroom(params.slug),
     page: (context) => GoogleLoginPage({
       roleSlug: "buyer",
-      next: `/${encodeURIComponent(context.params.slug)}`,
+      // ?from= hanya dari core/roleGuard.js: tamu di halaman akun pembeli
+      // kembali ke halaman itu setelah login.
+      next: isBuyerAccountReturnPath(context.query?.from)
+        ? context.query.from
+        : `/${encodeURIComponent(context.params.slug)}`,
       showroomSlug: context.params.slug,
       footerLink: { label: "Kembali ke katalog", path: `/${encodeURIComponent(context.params.slug)}`, variant: "button" },
     }),

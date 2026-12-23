@@ -4,6 +4,7 @@ import { roleLabel } from "./roleLabels.js";
 import { isIncompleteSellerSession } from "../utils/sellerRegistration.js";
 import { buyerDesignShowroomSlug } from "../utils/buyerDesignShowroom.js";
 import { buyerSessionShowroomSlug } from "../utils/buyerSessionShowroom.js";
+import { lazyPage } from "./lazyPage.js";
 
 const PUBLIC_ROLE = "public";
 const SUPER_VIEWER_ROLE = "admin";
@@ -19,6 +20,28 @@ const DEFAULT_HOME_BY_ROLE = {
   partner: "/mitra",
 };
 const PARTNER_ROLE = "partner";
+
+// Halaman akun pembeli: Beranda, Favorit, Riwayat, Transaksi, Profil,
+// Notifikasi (sama dengan isBuyerAccountPath di layout/mobileFrame.js).
+const BUYER_ACCOUNT_PATH = /^\/(?:buyer(?:\/|$)|profile\/?$|notifications\/?$)/;
+
+/** Apakah path ini halaman akun pembeli (boleh jadi tujuan kembali login showroom). */
+export function isBuyerAccountReturnPath(path) {
+  return BUYER_ACCOUNT_PATH.test(String(path ?? ""));
+}
+
+/**
+ * Ditampilkan di alamat yang dibuka (URL tidak berubah) saat tamu tanpa
+ * riwayat showroom membuka halaman akun pembeli. Kodenya diunduh hanya saat
+ * dibutuhkan.
+ */
+export const GUEST_BUYER_BLOCKED_ROUTE = Object.freeze({
+  name: "public.buyer-area-blocked",
+  path: "/buyer",
+  shell: "public",
+  page: lazyPage(() => import("../modules/public/pages/buyerAreaBlockedPage.js"), "BuyerAreaBlockedPage"),
+  workingStateKey: null,
+});
 
 export function createRoleGuard({ auth } = {}) {
   return function resolveRoleGuard({ route, location }) {
@@ -72,11 +95,9 @@ export function createRoleGuard({ auth } = {}) {
 
 
       if (!isAuthenticated || currentRole === PUBLIC_ROLE) {
-        return unauthenticatedRedirect({
-          route,
-          location,
-          requiredRole: route.role ?? currentRole ?? PUBLIC_ROLE,
-        });
+        const requiredRole = route.role ?? currentRole ?? PUBLIC_ROLE;
+        return guestBuyerAreaAccess({ route, location, requiredRole })
+          ?? unauthenticatedRedirect({ route, location, requiredRole });
       }
 
       return allow(route);
@@ -91,11 +112,8 @@ export function createRoleGuard({ auth } = {}) {
 
 
     if (!isAuthenticated || currentRole === PUBLIC_ROLE) {
-      return unauthenticatedRedirect({
-        route,
-        location,
-        requiredRole,
-      });
+      return guestBuyerAreaAccess({ route, location, requiredRole })
+        ?? unauthenticatedRedirect({ route, location, requiredRole });
     }
 
     if (route.ownerOnly && currentRole !== "seller") {
@@ -170,6 +188,45 @@ function buyerShowroomLoginRedirect({ route, location, isAuthenticated, currentR
       blockedPath: location.path,
       reason: "buyer-showroom-login",
     },
+  };
+}
+
+/**
+ * Tamu (belum login) di halaman akun pembeli, di carlynk.id atau domain
+ * showroom. Pembeli selalu masuk lewat showroom, jadi login umum Carlynk
+ * tidak ditawarkan di sini:
+ * - pernah membuka showroom di perangkat ini -> login showroom itu
+ *   ("/{slug}/login"; di domain showroom selalu showroom domain itu);
+ * - belum pernah -> halaman "tidak dapat diakses" di alamat yang sama.
+ * Host khusus peran (showroom., admin., marketing., mitra.) tidak berubah.
+ */
+function guestBuyerAreaAccess({ route, location, requiredRole }) {
+  const role = Array.isArray(requiredRole) ? requiredRole[0] : requiredRole;
+  if ((role !== "buyer" && role !== PUBLIC_ROLE) || !BUYER_ACCOUNT_PATH.test(String(location?.path ?? ""))) {
+    return null;
+  }
+  if (roleForCurrentHost() !== null) {
+    return null;
+  }
+
+  const meta = { requiredRole, blockedRouteName: route?.name ?? null, blockedPath: location.path };
+  const slug = buyerDesignShowroomSlug(null);
+  if (slug) {
+    // Setelah login pembeli kembali ke halaman yang tadi dibuka.
+    const query = new URLSearchParams();
+    query.set("from", location.path);
+    return {
+      type: "redirect",
+      path: `/${encodeURIComponent(slug)}/login?${query.toString()}`,
+      meta: { ...meta, reason: "guest-buyer-showroom-login" },
+    };
+  }
+
+  return {
+    type: "allow",
+    route: GUEST_BUYER_BLOCKED_ROUTE,
+    params: {},
+    meta: { ...meta, reason: "guest-buyer-no-showroom" },
   };
 }
 
