@@ -968,6 +968,12 @@ function ensureMobileHomeStyles() {
       gap: 14px;
     }
 
+    /* Satu slider (tidak bisa digeser): di tengah, sejajar dengan kotak
+       pencarian, bukan menempel di tepi kiri layar. */
+    .byrm .byrm-slider .pb-slider-banner:not(.pb-slider-side-peek) .pb-slider-track {
+      justify-content: center;
+    }
+
     .byrm-slider .pb-slider-banner .pb-slider-dots {
       display: none;
     }
