@@ -58,29 +58,34 @@ export function ensurePartnerHomeStyle() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-.pmh-anim .pmh-rise { animation: pmh-rise .62s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--pmh-d, 0ms); }
-@keyframes pmh-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+/* Kartu (.pmh-rise) diam di bingkai awal sampai terlihat di layar (.pmh-in),
+   lalu semua animasi di dalamnya jalan. Hanya opacity dan transform. */
+.pmh-anim .pmh-rise:not(.pmh-in), .pmh-anim .pmh-rise:not(.pmh-in)::after,
+.pmh-anim .pmh-rise:not(.pmh-in) * { animation-play-state: paused !important; }
+.pmh-anim .pmh-rise { animation: pmh-rise .4s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: var(--pmh-cd, 0ms); }
+@keyframes pmh-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+.pmh-anim .pmh-item { animation: pmh-rise .32s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--pmh-cd, 0ms) + 60ms + var(--pmh-i, 0) * 35ms); }
 .pmh-bar { transform-box: fill-box; transform-origin: 50% 100%; transition: fill .18s ease; }
-.pmh-anim .pmh-bar { animation: pmh-grow .75s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--pmh-d, 0ms); }
-@keyframes pmh-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-.pmh-anim .pmh-cap { animation: pmh-fade .4s ease both; animation-delay: var(--pmh-d, 0ms); }
-@keyframes pmh-fade { from { opacity: 0; } to { opacity: 1; } }
+.pmh-anim .pmh-bar { animation: pmh-grow .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 0ms)); }
+@keyframes pmh-grow { from { transform: scaleY(0); } }
+.pmh-anim .pmh-cap { animation: pmh-fade .3s ease backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 0ms)); }
+@keyframes pmh-fade { from { opacity: 0; } }
 .pmh-funnel-fill { transform-origin: 0 50%; }
-.pmh-anim .pmh-funnel-fill { animation: pmh-grow-x .9s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--pmh-d, 0ms); }
-@keyframes pmh-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.pmh-anim .pmh-funnel-fill { animation: pmh-grow-x .55s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 0ms)); }
+@keyframes pmh-grow-x { from { transform: scaleX(0); } }
 .pmh-hero { position: relative; isolation: isolate; overflow: hidden; color: #fff;
   background: radial-gradient(120% 90% at 100% 0%, rgba(234,182,118,.28), transparent 55%),
               linear-gradient(150deg, #0d3f58 0%, #145a7c 48%, #1e81b0 100%); }
 .pmh-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.16) 46%, transparent 62%);
   transform: translateX(-120%); }
-.pmh-anim .pmh-hero::after { animation: pmh-sheen 1.6s .5s cubic-bezier(.4,0,.2,1) both; }
-@keyframes pmh-sheen { to { transform: translateX(120%); } }
+.pmh-anim .pmh-hero::after { animation: pmh-sheen 1s .25s cubic-bezier(.4,0,.2,1) backwards; }
+@keyframes pmh-sheen { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
 .pmh-route { position: absolute; inset: auto 0 0 0; z-index: -1; width: 100%; height: 70%; pointer-events: none; }
 .pmh-route path { fill: none; stroke: rgba(234,182,118,.42); stroke-width: 1.25; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
 .pmh-route path + path { stroke: rgba(255,255,255,.12); }
-.pmh-anim .pmh-route path { animation: pmh-draw 2.2s .2s cubic-bezier(.45,0,.2,1) both; }
-@keyframes pmh-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.pmh-anim .pmh-route path { animation: pmh-draw 1.2s .1s cubic-bezier(.45,0,.2,1) backwards; }
+@keyframes pmh-draw { from { stroke-dashoffset: 1; } }
 .pmh-tile { transition: transform .18s ease, box-shadow .18s ease; }
 .pmh-tile:active { transform: scale(.98); }
 .pmh-tip { position: absolute; z-index: 5; min-width: 9.5rem; max-width: 14rem; pointer-events: none;
@@ -102,18 +107,18 @@ export function ensurePartnerHomeStyle() {
   box-shadow: 0 8px 16px -8px var(--pmh-chip-glow, rgba(23,105,143,.5)), inset 0 1px 0 rgba(255,255,255,.28); }
 .pmh-mark { position: absolute; right: -6px; bottom: -10px; opacity: .09; pointer-events: none; }
 .pmh-line { stroke-dasharray: 1; stroke-dashoffset: 0; }
-.pmh-anim .pmh-line { animation: pmh-draw 1.5s cubic-bezier(.45,0,.2,1) both; animation-delay: var(--pmh-d, 300ms); }
-.pmh-anim .pmh-area { animation: pmh-fade 1s ease both; animation-delay: calc(var(--pmh-d, 300ms) + 500ms); }
+.pmh-anim .pmh-line { animation: pmh-draw .8s cubic-bezier(.45,0,.2,1) backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 120ms)); }
+.pmh-anim .pmh-area { animation: pmh-fade .45s ease backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 120ms) + 300ms); }
 .pmh-dot { transform-box: fill-box; transform-origin: center; }
-.pmh-anim .pmh-dot { animation: pmh-pop .55s cubic-bezier(.2,.8,.2,1.4) both; animation-delay: calc(var(--pmh-d, 300ms) + 1200ms); }
-@keyframes pmh-pop { from { transform: scale(0); } to { transform: scale(1); } }
-.pmh-anim .pmh-ring-arc { animation: pmh-ring 1.3s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--pmh-d, 300ms); }
+.pmh-anim .pmh-dot { animation: pmh-pop .35s cubic-bezier(.2,.8,.2,1.4) backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 120ms) + 700ms); }
+@keyframes pmh-pop { from { transform: scale(0); } }
+.pmh-anim .pmh-ring-arc { animation: pmh-ring .8s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 120ms)); }
 @keyframes pmh-ring { from { stroke-dashoffset: 100; } }
 .pmh-seg { transform-origin: 0 50%; }
-.pmh-anim .pmh-seg { animation: pmh-grow-x .85s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--pmh-d, 300ms); }
+.pmh-anim .pmh-seg { animation: pmh-grow-x .5s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(var(--pmh-cd, 0ms) + var(--pmh-d, 100ms)); }
 .pmh-seg:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .pmh-anim .pmh-rise, .pmh-anim .pmh-bar, .pmh-anim .pmh-cap, .pmh-anim .pmh-funnel-fill,
+  .pmh-anim .pmh-rise, .pmh-anim .pmh-item, .pmh-anim .pmh-bar, .pmh-anim .pmh-cap, .pmh-anim .pmh-funnel-fill,
   .pmh-anim .pmh-hero::after, .pmh-anim .pmh-route path, .pmh-anim .pmh-line, .pmh-anim .pmh-area,
   .pmh-anim .pmh-dot, .pmh-anim .pmh-ring-arc, .pmh-anim .pmh-seg { animation: none !important; }
 }`;
@@ -124,24 +129,72 @@ export function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 }
 
-/** Angka naik dari 0 ke nilainya (sekali, saat data pertama tampil). */
-export function countUp(node, to, format, { animate = true, delay = 120, duration = 1000 } = {}) {
+const pendingCounts = new WeakMap();
+
+/**
+ * Angka naik dari 0 ke nilainya. Nilai akhirnya langsung ditulis; hitungan
+ * baru diputar saat kartunya terlihat (revealOnView), sekali saja.
+ */
+export function countUp(node, to, format, { animate = true, delay = 60, duration = 650 } = {}) {
   const target = Number(to) || 0;
+  node.textContent = format(target);
   if (!animate || target === 0 || typeof requestAnimationFrame !== "function") {
-    node.textContent = format(target);
     return;
   }
-  const start = performance.now() + delay;
-  node.textContent = format(0);
-  const step = (now) => {
-    const t = Math.min(1, Math.max(0, (now - start) / duration));
-    const eased = 1 - (1 - t) ** 3;
-    node.textContent = format(t >= 1 ? target : Math.round(target * eased));
-    if (t < 1) {
-      requestAnimationFrame(step);
-    }
+  node.setAttribute("data-pmh-count", "");
+  pendingCounts.set(node, (extraDelay = 0) => {
+    const start = performance.now() + delay + extraDelay;
+    node.textContent = format(0);
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      const eased = 1 - (1 - t) ** 3;
+      node.textContent = format(t >= 1 ? target : Math.round(target * eased));
+      if (t < 1) {
+        requestAnimationFrame(step);
+      }
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function runCounts(container, extraDelay) {
+  container.querySelectorAll("[data-pmh-count]").forEach((node) => {
+    node.removeAttribute("data-pmh-count");
+    const run = pendingCounts.get(node);
+    pendingCounts.delete(node);
+    run?.(extraDelay);
+  });
+}
+
+/**
+ * Memutar animasi tiap kartu (.pmh-rise) saat kartu itu masuk layar. Kartu
+ * yang terlihat bersamaan muncul berurutan dengan jeda 45 ms. Satu
+ * IntersectionObserver untuk semua kartu; kartu yang sudah tampil tidak
+ * diamati lagi. Mengembalikan fungsi untuk berhenti mengamati.
+ */
+export function revealOnView(root) {
+  const cards = [...root.querySelectorAll(".pmh-rise")];
+  const show = (card, order) => {
+    const delay = Math.min(order, 4) * 45;
+    card.style.setProperty("--pmh-cd", `${delay}ms`);
+    card.classList.add("pmh-in");
+    runCounts(card, delay);
   };
-  requestAnimationFrame(step);
+  if (typeof IntersectionObserver !== "function") {
+    cards.forEach((card) => show(card, 0));
+    return () => {};
+  }
+  const observer = new IntersectionObserver((entries) => {
+    entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+      .forEach((entry, order) => {
+        observer.unobserve(entry.target);
+        show(entry.target, order);
+      });
+  }, { threshold: 0.01 });
+  cards.forEach((card) => observer.observe(card));
+  return () => observer.disconnect();
 }
 
 export function formatCount(value) {
@@ -249,7 +302,7 @@ function drawClicks(rows, width, animate) {
   svg.append(defs);
   drawGrid(svg, ticks, y, pad.left, pad.left + plotW, formatCount);
 
-  const delay = animate ? "250ms" : "0ms";
+  const delay = animate ? "100ms" : "0ms";
   if (rows.length > 1) {
     const line = smoothPath(points);
     const area = svgNode("path", { d: `${line} L${x(rows.length - 1).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z`, fill: `url(#${gradientId})`, class: "pmh-area" });
@@ -281,7 +334,7 @@ function drawClicks(rows, width, animate) {
       class: "pmh-cap",
     });
     cap.textContent = formatCount(max);
-    cap.style.setProperty("--pmh-d", animate ? "1400ms" : "0ms");
+    cap.style.setProperty("--pmh-d", animate ? "650ms" : "0ms");
     svg.append(cap);
   }
 
@@ -386,7 +439,7 @@ function drawCommission(rows, width, animate) {
     const paidOut = Number(row.paid_out) || 0;
     const accrued = Number(row.accrued) || 0;
     const x = pad.left + slot * index + (slot - barW) / 2;
-    const delay = animate ? `${200 + index * 90}ms` : "0ms";
+    const delay = animate ? `${60 + index * 50}ms` : "0ms";
     const group = svgNode("g", { class: "pmh-bar" });
     group.style.setProperty("--pmh-d", delay);
     if (paidOut + accrued <= 0) {
@@ -427,7 +480,7 @@ function drawCommission(rows, width, animate) {
       class: "pmh-cap",
     });
     cap.textContent = compactRupiah(totals[index]);
-    cap.style.setProperty("--pmh-d", animate ? "900ms" : "0ms");
+    cap.style.setProperty("--pmh-d", animate ? "450ms" : "0ms");
     svg.append(cap);
   });
 
@@ -485,11 +538,12 @@ export function funnelCard(summary = {}, { animate = false } = {}) {
   ].forEach((item, index) => {
     const box = document.createElement("div");
     box.id = `partner_home_funnel_ring_${item.key}`;
-    box.className = "grid min-w-0 justify-items-center gap-2 rounded-[1.1rem] bg-[#eef5fd] px-2 py-3.5 text-center";
+    box.className = "pmh-item grid min-w-0 justify-items-center gap-2 rounded-[1.1rem] bg-[#eef5fd] px-2 py-3.5 text-center";
+    box.style.setProperty("--pmh-i", String(index));
     const words = document.createElement("div");
     words.className = "grid min-w-0 gap-0.5";
     words.append(text("span", "text-xs font-black leading-tight text-[var(--pb-text-strong)]", item.label), text("span", "text-[11px] leading-tight text-[var(--pb-text-muted)]", item.note));
-    box.append(ring({ ratio: item.ratio, color: item.color, track: "#cce3fd", size: 66, stroke: 7, label: percent(item.ratio), animate, delay: 300 + index * 160 }), words);
+    box.append(ring({ ratio: item.ratio, color: item.color, track: "#cce3fd", size: 66, stroke: 7, label: percent(item.ratio), animate, delay: 120 + index * 100 }), words);
     rings.append(box);
   });
   const list = document.createElement("ol");
@@ -497,7 +551,8 @@ export function funnelCard(summary = {}, { animate = false } = {}) {
   steps.forEach((step, index) => {
     const item = document.createElement("li");
     item.id = `partner_home_funnel_${step.key}`;
-    item.className = "grid min-w-0 gap-1.5";
+    item.className = "pmh-item grid min-w-0 gap-1.5";
+    item.style.setProperty("--pmh-i", String(index + 2));
     const top = document.createElement("div");
     top.className = "flex min-w-0 items-baseline justify-between gap-3";
     const share = index > 0 && clicks > 0 ? `${percent(step.value / clicks)} dari klik` : "";
@@ -507,7 +562,7 @@ export function funnelCard(summary = {}, { animate = false } = {}) {
     const value = document.createElement("span");
     value.className = "flex shrink-0 items-baseline gap-2";
     const number = text("strong", "text-base font-black text-[var(--pb-text-strong)]", "");
-    countUp(number, step.value, formatCount, { animate, delay: 250 + index * 120 });
+    countUp(number, step.value, formatCount, { animate, delay: 80 + index * 80 });
     value.append(number);
     if (share) {
       value.append(text("span", "text-[11px] font-semibold text-[var(--pb-text-muted)]", share));
@@ -521,7 +576,7 @@ export function funnelCard(summary = {}, { animate = false } = {}) {
     const ratio = step.value > 0 ? Math.max(0.02, step.value / max) : 0;
     fill.style.width = `${(ratio * 100).toFixed(1)}%`;
     fill.style.background = FUNNEL_COLORS[index];
-    fill.style.setProperty("--pmh-d", animate ? `${250 + index * 140}ms` : "0ms");
+    fill.style.setProperty("--pmh-d", animate ? `${100 + index * 90}ms` : "0ms");
     track.append(fill);
     item.append(top, track);
     list.append(item);
@@ -825,7 +880,7 @@ function svgNode(tag, attrs = {}) {
 /* ---------- Garis tren kecil, cincin, hari ramai, status showroom ---------- */
 
 /** Garis tren kecil untuk kotak angka: garis 2px, cahaya tipis, titik akhir. */
-export function sparkline(values = [], color = PMH_COLOR.clicks, { animate = false, label = "", delay = 400, height = 40 } = {}) {
+export function sparkline(values = [], color = PMH_COLOR.clicks, { animate = false, label = "", delay = 150, height = 40 } = {}) {
   const wrap = responsiveChart((width) => drawSpark(values, color, width, height, animate, delay), label);
   wrap.classList.add("pointer-events-none");
   return wrap;
@@ -854,7 +909,7 @@ function drawSpark(values, color, width, height, animate, delay) {
 }
 
 /** Cincin persen (0–1) dengan angka di tengah. */
-export function ring({ ratio = 0, color = PMH_COLOR.clicks, track = "#e7e0d6", size = 60, stroke = 7, label = "", labelColor = PMH_COLOR.ink, animate = false, delay = 300 } = {}) {
+export function ring({ ratio = 0, color = PMH_COLOR.clicks, track = "#e7e0d6", size = 60, stroke = 7, label = "", labelColor = PMH_COLOR.ink, animate = false, delay = 120 } = {}) {
   const value = Math.max(0, Math.min(1, Number(ratio) || 0));
   const center = size / 2;
   const radius = (size - stroke) / 2;
@@ -940,7 +995,7 @@ function drawWeekdays(rows, topIndex, width, animate) {
     if (row.clicks > 0) {
       const barTop = y(row.clicks);
       const bar = svgNode("path", { d: roundedTopBar(bx, barTop, barW, base - barTop), fill, class: "pmh-bar" });
-      bar.style.setProperty("--pmh-d", animate ? `${250 + index * 70}ms` : "0ms");
+      bar.style.setProperty("--pmh-d", animate ? `${60 + index * 40}ms` : "0ms");
       svg.append(bar);
       bars[index] = { bar, fill };
     } else {
@@ -953,7 +1008,7 @@ function drawWeekdays(rows, topIndex, width, animate) {
   if (topIndex >= 0) {
     const cap = svgNode("text", { x: pad.left + slot * topIndex + slot / 2, y: y(rows[topIndex].clicks) - 7, "text-anchor": "middle", "font-size": 10.5, "font-weight": 800, fill: PMH_COLOR.ink, class: "pmh-cap" });
     cap.textContent = formatCount(rows[topIndex].clicks);
-    cap.style.setProperty("--pmh-d", animate ? "900ms" : "0ms");
+    cap.style.setProperty("--pmh-d", animate ? "450ms" : "0ms");
     svg.append(cap);
   }
   svg.append(svgNode("line", { x1: pad.left, x2: pad.left + plotW, y1: base, y2: base, stroke: PMH_COLOR.baseline, "stroke-width": 1 }));
@@ -1007,7 +1062,7 @@ export function showroomStatusBar(summary = {}, { animate = false } = {}) {
     block.style.flex = `${part.value} 1 0`;
     block.style.background = part.color;
     block.style.color = part.ink;
-    block.style.setProperty("--pmh-d", animate ? `${300 + index * 150}ms` : "0ms");
+    block.style.setProperty("--pmh-d", animate ? `${100 + index * 90}ms` : "0ms");
     block.tabIndex = 0;
     block.title = `${part.label}: ${formatCount(part.value)} showroom (${percent(share)})`;
     if (share >= 0.16) {

@@ -27,6 +27,7 @@ import {
   funnelCard,
   monthLong,
   prefersReducedMotion,
+  revealOnView,
   sectionTitle,
   shortDay,
   showroomStatusBar,
@@ -47,21 +48,24 @@ import {
 /**
  * Beranda akun Mitra Carlynk (/mitra): komisi, link Mitra, angka ringkas,
  * menu cepat, grafik klik 30 hari, hari paling ramai, komisi 6 bulan, alur
- * klik sampai bayar, showroom dan komisi terbaru. Animasi masuk hanya diputar sekali,
- * saat data pertama tampil, dan tidak diputar bila perangkat meminta
- * gerakan dikurangi. docs/RANCANGAN_MITRA_CARLYNK.md bagian 5.
+ * klik sampai bayar, showroom dan komisi terbaru. Tiap kartu beranimasi
+ * singkat saat masuk layar (sekali, setelah data pertama tampil), dan tidak
+ * beranimasi bila perangkat meminta gerakan dikurangi. docs/RANCANGAN_MITRA_CARLYNK.md bagian 5.
  */
 export function PartnerHomePage() {
   let layout = null;
   let disposed = false;
   let animated = false;
   let unsubscribeNotifications = null;
+  let stopReveal = null;
   const state = { loading: true, partner: null, summary: null, stats: null, error: "", summaryError: "", statsError: "" };
 
   function render() {
     if (!layout || disposed) {
       return;
     }
+    stopReveal?.();
+    stopReveal = null;
     if (state.loading) {
       layout.setContent(loadingSkeleton());
       return;
@@ -93,13 +97,15 @@ export function PartnerHomePage() {
       stats ? recentCommissionsCard(stats.recent_commissions, summary) : null,
       stepsCard(),
     ].filter(Boolean);
-    nodes.forEach((node, index) => node.style.setProperty("--pmh-d", `${Math.min(index, 9) * 70}ms`));
 
     const root = document.createElement("div");
     root.id = "partner_home_dashboard";
     root.className = `grid min-w-0 gap-4${animate ? " pmh-anim" : ""}`;
     root.append(...nodes);
     layout.setContent(root);
+    if (animate) {
+      stopReveal = revealOnView(root);
+    }
   }
 
   function reload() {
@@ -143,6 +149,8 @@ export function PartnerHomePage() {
     },
     dispose() {
       disposed = true;
+      stopReveal?.();
+      stopReveal = null;
       unsubscribeNotifications?.();
       unsubscribeNotifications = null;
       layout?.dispose();
@@ -176,7 +184,7 @@ function heroCard(partner, summary, stats, animate) {
   figure.className = "grid min-w-0 gap-1";
   const total = text("strong", "block min-w-0 truncate text-[2.6rem] font-black leading-[1.05] tracking-[-0.02em] text-white", "");
   total.id = "partner_home_commission_total";
-  countUp(total, commission.total, (value) => formatCurrency(value), { animate, delay: 200, duration: 1200 });
+  countUp(total, commission.total, (value) => formatCurrency(value), { animate, delay: 60, duration: 750 });
   figure.append(text("p", "text-xs font-semibold text-white/70", "Total komisi Anda"), total);
 
   const monthly = Array.isArray(stats?.monthly) ? stats.monthly : [];
@@ -192,7 +200,7 @@ function heroCard(partner, summary, stats, animate) {
       text("span", "", "Komisi 6 bulan terakhir"),
       text("span", "", `${monthLong(monthly[0].month).split(" ")[0]} – ${monthLong(monthly[monthly.length - 1].month).split(" ")[0]}`),
     );
-    trend.append(sparkline(totals, "#f3c58f", { animate, delay: 700, height: 46, label: `Komisi per bulan: ${monthly.map((row, i) => `${monthLong(row.month)} ${formatCurrency(totals[i])}`).join(", ")}` }), labels);
+    trend.append(sparkline(totals, "#f3c58f", { animate, delay: 250, height: 46, label: `Komisi per bulan: ${monthly.map((row, i) => `${monthLong(row.month)} ${formatCurrency(totals[i])}`).join(", ")}` }), labels);
   }
 
   const split = document.createElement("div");
@@ -205,13 +213,21 @@ function heroCard(partner, summary, stats, animate) {
     box.id = `partner_home_commission_${key}`;
     box.className = `grid min-w-0 gap-0.5 px-3.5 py-3${index ? " border-l border-white/15" : ""}`;
     const amount = text("strong", "min-w-0 truncate text-base font-black text-white", "");
-    countUp(amount, value, (n) => formatCurrency(n), { animate, delay: 350 + index * 120 });
+    countUp(amount, value, (n) => formatCurrency(n), { animate, delay: 140 + index * 80 });
     box.append(text("span", "truncate text-[11px] font-semibold text-white/70", label), amount);
     split.append(box);
   });
 
+  // Isi kartu muncul berurutan.
+  [top, figure, trend, split].filter(Boolean).forEach((node, index) => {
+    node.classList.add("pmh-item");
+    node.style.setProperty("--pmh-i", String(index));
+  });
+  const chip = payoutChip(partner, summary);
+  chip.classList.add("pmh-item");
+  chip.style.setProperty("--pmh-i", "4");
   // Garis hiasan hanya tampil bila grafik komisi kecil tidak ada.
-  card.append(...(trend ? [] : [routeArt()]), top, figure, ...(trend ? [trend] : []), split, payoutChip(partner, summary));
+  card.append(...(trend ? [] : [routeArt()]), top, figure, ...(trend ? [trend] : []), split, chip);
   return card;
 }
 
@@ -323,6 +339,10 @@ function linkCard(partner) {
   const actions = document.createElement("div");
   actions.className = "grid min-w-0 grid-cols-2 gap-2";
   actions.append(copy, share);
+  linkBox.classList.add("pmh-item");
+  linkBox.style.setProperty("--pmh-i", "0");
+  actions.classList.add("pmh-item");
+  actions.style.setProperty("--pmh-i", "1");
   card.append(
     head,
     linkBox,
@@ -344,7 +364,7 @@ function statsGrid(summary, stats, animate) {
 
   const section = document.createElement("section");
   section.id = "partner_home_stats_card";
-  section.className = "pmh-rise grid min-w-0 grid-cols-2 gap-3";
+  section.className = "grid min-w-0 grid-cols-2 gap-3";
   section.setAttribute("aria-label", "Ringkasan");
   // Garis tren: jumlah berjalan 30 hari (klik, daftar, bayar) dan komisi per bulan.
   const running = (key) => {
@@ -362,17 +382,17 @@ function statsGrid(summary, stats, animate) {
   tiles.forEach((tile, index) => {
     const box = document.createElement("div");
     box.id = `partner_home_stat_${tile.key}`;
-    box.className = "pmh-card grid min-w-0 content-start gap-1.5 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[0_10px_24px_rgba(47,42,38,0.07)]";
+    box.className = "pmh-rise pmh-card grid min-w-0 content-start gap-1.5 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[0_10px_24px_rgba(47,42,38,0.07)]";
     box.style.setProperty("--pmh-tint", (PMH_TONES[tile.tone] ?? PMH_TONES.blue).tint);
     const value = text("strong", `block min-w-0 truncate font-black leading-none text-[var(--pb-text-strong)] ${tile.small ? "text-lg" : "text-2xl"}`, "");
-    countUp(value, tile.value, tile.format, { animate, delay: 300 + index * 90 });
+    countUp(value, tile.value, tile.format, { animate, delay: 60 });
     const label = text("span", "min-w-0 text-xs font-bold leading-tight text-[var(--pb-text)]", tile.label);
     box.append(value, label);
     if (tile.note) {
       box.append(text("span", "min-w-0 truncate text-[11px] font-semibold text-[var(--pb-text-muted)]", tile.note));
     }
     if (tile.trend && tile.trend.length > 1) {
-      const spark = sparkline(tile.trend, tile.color, { animate, delay: 450 + index * 110, height: 34, label: `Tren ${tile.label.toLowerCase()}` });
+      const spark = sparkline(tile.trend, tile.color, { animate, delay: 160, height: 34, label: `Tren ${tile.label.toLowerCase()}` });
       spark.classList.add("-mx-1", "mt-1");
       box.append(spark);
     }
@@ -405,11 +425,12 @@ function shortcutsCard(partner) {
     { key: "commissions", icon: "wallet", tone: "green", title: "Komisi", info: "Riwayat transfer", path: PARTNER_COMMISSIONS_PATH },
     { key: "notifications", icon: "bell", tone: "blue", title: "Notifikasi", info: unreadText(), path: PARTNER_NOTIFICATIONS_PATH },
     { key: "profile", icon: partner.has_bank_account === false ? "triangleWarning" : "bank", tone: partner.has_bank_account === false ? "gold" : "navy", title: "Profil", info: bankInfo, path: PARTNER_PROFILE_PATH, warn: partner.has_bank_account === false },
-  ].forEach((item) => {
+  ].forEach((item, index) => {
     const link = document.createElement("a");
     link.id = `partner_home_shortcut_${item.key}`;
+    link.style.setProperty("--pmh-i", String(index));
     link.href = item.path;
-    link.className = "pmh-tile grid min-h-[6.25rem] min-w-0 content-between gap-3 rounded-[1.15rem] border border-[rgba(47,42,38,0.06)] p-3.5 no-underline hover:shadow-[0_8px_20px_rgba(47,42,38,0.08)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+    link.className = "pmh-item pmh-tile grid min-h-[6.25rem] min-w-0 content-between gap-3 rounded-[1.15rem] border border-[rgba(47,42,38,0.06)] p-3.5 no-underline hover:shadow-[0_8px_20px_rgba(47,42,38,0.08)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
     link.style.background = `linear-gradient(160deg, ${(PMH_TONES[item.tone] ?? PMH_TONES.blue).soft}, #ffffff 85%)`;
     const top = document.createElement("div");
     top.className = "flex min-w-0 items-start justify-between gap-2";
@@ -459,6 +480,7 @@ function recentShowroomsCard(rows = [], summary = null, animate = false) {
   card.append(sectionHead("Showroom terbaru", "partner_home_showrooms_link", "Lihat semua", PARTNER_SHOWROOMS_PATH, { icon: "showroom", tone: "orange" }));
   const status = showroomStatusBar(summary, { animate });
   if (status) {
+    status.classList.add("pmh-item");
     card.append(status);
   }
   const list = Array.isArray(rows) ? rows : [];
@@ -471,7 +493,8 @@ function recentShowroomsCard(rows = [], summary = null, animate = false) {
   list.forEach((row, index) => {
     const li = document.createElement("li");
     li.id = `partner_home_recent_showroom_${index}`;
-    li.className = "flex min-w-0 items-center gap-3 py-2.5 first:pt-0 last:pb-0";
+    li.style.setProperty("--pmh-i", String(index + 1));
+    li.className = "pmh-item flex min-w-0 items-center gap-3 py-2.5 first:pt-0 last:pb-0";
     const avatar = text("span", "grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]", initials(row.name));
     avatar.style.background = avatarTone(row.name).chip;
     const body = document.createElement("div");
@@ -502,7 +525,8 @@ function recentCommissionsCard(rows = [], summary = null) {
     list.forEach((row, index) => {
       const li = document.createElement("li");
       li.id = `partner_home_recent_commission_${index}`;
-      li.className = "flex min-w-0 items-center gap-3 py-2.5 first:pt-0 last:pb-0";
+      li.style.setProperty("--pmh-i", String(index));
+      li.className = "pmh-item flex min-w-0 items-center gap-3 py-2.5 first:pt-0 last:pb-0";
       const paidOut = row.status === "paid_out";
       const mark = document.createElement("span");
       mark.className = `grid h-10 w-10 shrink-0 place-items-center rounded-full ${paidOut ? "bg-[#e3f4e6] text-[#006b12]" : "bg-[#e6f0fc] text-[#1757ac]"}`;
@@ -557,9 +581,10 @@ function stepsCard() {
     ["link", "blue", "Bagikan link", "Pemilik showroom membuka link Anda, lalu mendaftar di Carlynk."],
     ["circleCheck", "green", "Showroom membayar", "Saat pembayaran paket pertamanya berhasil, komisi Anda tercatat."],
     ["wallet", "gold", "Komisi ditransfer", "Admin mentransfer komisi ke rekening Anda setiap Senin, minimal Rp50.000."],
-  ].forEach(([icon, tone, title, body]) => {
+  ].forEach(([icon, tone, title, body], index) => {
     const row = document.createElement("li");
-    row.className = "relative grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-3";
+    row.style.setProperty("--pmh-i", String(index));
+    row.className = "pmh-item relative grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-3";
     const body2 = document.createElement("div");
     body2.className = "grid min-w-0 gap-0.5 pt-0.5";
     body2.append(text("span", "text-sm font-black text-[var(--pb-text-strong)]", title), text("span", "text-xs leading-relaxed text-[var(--pb-text-muted)]", body));
