@@ -516,7 +516,8 @@ function openLimitPopup(limit, { onBilling, onClose }) {
 function openPreview(slider) {
   const wrap = node("section", "slrsld_preview_body", "slrsld-modal slrsld-preview");
   wrap.append(phoneFrame(SliderBanner({
-    sliders: [slider],
+    // SliderBanner melewatkan slider nonaktif; pratinjau tetap menampilkannya.
+    sliders: [{ ...slider, is_active: true }],
     idPrefix: "slrsld_preview",
     context: "buyer",
     onNavigate: () => {},
@@ -540,10 +541,11 @@ function openEditor(slider, actions) {
   const form = document.createElement("form");
   form.id = formId;
   form.noValidate = true;
-  form.className = "slrsld-modal";
+  form.className = "slrsld-modal slrsld-ed";
   form.dataset.ds = "seller.sliders.editor";
 
-  const error = node("p", "slrsld_editor_error_section", "slrsld-msg");
+  // Pesan salah menempel di atas isi form, jadi tetap terlihat saat form digulir.
+  const error = node("p", "slrsld_editor_error_section", "slrsld-msg slrsld-ed-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
 
@@ -552,7 +554,6 @@ function openEditor(slider, actions) {
     animation_key: slider?.animation_key ?? "fade",
     image_url: slider?.image_url ?? "",
   };
-  const preview = node("section", "slrsld_editor_preview", "slrsld-preview");
 
   const title = input("slrsld_editor_title_input", slider?.title ?? "", "Contoh: Promo akhir tahun");
   title.maxLength = 180;
@@ -564,7 +565,7 @@ function openEditor(slider, actions) {
   description.placeholder = "Contoh: DP mulai 10% untuk semua mobil keluarga.";
   description.value = slider?.description ?? slider?.body_text ?? "";
 
-  const imageInput = input("slrsld_editor_image_url_input", draft.image_url, "https://... atau unggah gambar di atas");
+  const imageInput = input("slrsld_editor_image_url_input", draft.image_url, "https://...");
   const imageAlt = input("slrsld_editor_image_alt_input", slider?.image_alt ?? "", "Contoh: Deretan mobil keluarga di showroom");
   imageAlt.maxLength = 180;
   const ctaText = input("slrsld_editor_cta_text_input", slider?.cta_text ?? "", "Lihat Detail");
@@ -572,16 +573,29 @@ function openEditor(slider, actions) {
   const catalogPath = showroom?.slug ? `/${showroom.slug}` : "";
   const ctaUrl = input("slrsld_editor_cta_url_input", slider?.cta_url ?? "", catalogPath || "/nama-showroom");
   ctaUrl.maxLength = 300;
-  const animation = document.createElement("select");
-  animation.id = "slrsld_editor_animation_input";
-  animation.className = "slrsld-input";
+
+  // Animasi: pilihan bulat dari radio asli, jadi tombol panah keyboard tetap jalan.
+  const animationLabel = textNode("span", "slrsld-label", "Animasi");
+  animationLabel.id = "slrsld_editor_animation_label";
+  const animation = node("div", "slrsld_editor_animation_input", "slrsld-chips");
+  animation.setAttribute("role", "radiogroup");
+  animation.setAttribute("aria-labelledby", animationLabel.id);
   ANIMATIONS.forEach(([value, label]) => {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    option.selected = value === draft.animation_key;
-    animation.append(option);
+    const chip = document.createElement("label");
+    chip.className = "slrsld-chip";
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "slrsld_editor_animation";
+    radio.id = `slrsld_editor_animation_${value}`;
+    radio.value = value;
+    radio.checked = value === draft.animation_key;
+    chip.append(radio, textNode("span", "", label));
+    animation.append(chip);
   });
+  const animationField = node("div", "", "slrsld-field");
+  animationField.append(animationLabel, animation);
+  const animationValue = () => animation.querySelector("input:checked")?.value ?? "fade";
+
   const startAt = input("slrsld_editor_start_at_input", toDateTimeLocal(slider?.start_at), "");
   startAt.type = "datetime-local";
   const endAt = input("slrsld_editor_end_at_input", toDateTimeLocal(slider?.end_at), "");
@@ -590,9 +604,12 @@ function openEditor(slider, actions) {
   order.type = "number";
   order.min = "0";
   order.inputMode = "numeric";
+  order.classList.add("is-short");
   const active = document.createElement("input");
   active.id = "slrsld_editor_active_input";
   active.type = "checkbox";
+  active.className = "slrsld-switch-input";
+  active.setAttribute("role", "switch");
   active.checked = slider ? Boolean(slider.is_active) : true;
 
   const collect = () => ({
@@ -601,7 +618,7 @@ function openEditor(slider, actions) {
     image_url: imageInput.value.trim(),
     image_alt: imageAlt.value.trim(),
     template_key: draft.template_key,
-    animation_key: animation.value,
+    animation_key: animationValue(),
     cta_text: ctaText.value.trim(),
     // Link kosong = katalog showroom ini.
     cta_url: ctaUrl.value.trim() || catalogPath,
@@ -610,52 +627,100 @@ function openEditor(slider, actions) {
     is_active: active.checked,
     sort_order: Math.max(0, Number.parseInt(order.value, 10) || 0),
   });
+
+  // Pratinjau: di HP tepat di bawah bagian Gambar, di layar lebar menempel di kolom kiri.
+  const preview = node("section", "slrsld_editor_preview", "slrsld-preview slrsld-ed-preview");
+  preview.setAttribute("aria-label", "Pratinjau slider");
+  const previewHead = node("div", "", "slrsld-ed-preview-head");
+  previewHead.append(
+    textNode("span", "slrsld-ed-preview-title", "Pratinjau"),
+    textNode("span", "slrsld-ed-chip", "Beranda HP pembeli"),
+  );
+  const previewStage = node("div", "slrsld_editor_preview_stage", "slrsld-ed-stage");
+  const previewNote = textNode("p", "slrsld-ed-preview-note", "");
+  preview.append(previewHead, previewStage, previewNote);
   const refreshPreview = () => {
     const values = collect();
-    preview.replaceChildren(
-      textNode("span", "slrsld-label", "Pratinjau di Beranda HP pembeli"),
-      phoneFrame(SliderBanner({
-        sliders: [{
-          id: slider?.id ?? "baru",
-          ...values,
-          title: values.title || "Judul slider",
-          description: values.description || "Keterangan slider tampil di sini.",
-          body_text: values.description,
-        }],
-        idPrefix: "slrsld_live",
-        context: "buyer",
-        onNavigate: () => {},
-        resolveCtaUrl: () => "",
-      })),
-    );
+    // Tanpa gambar, slider pembeli hanya kotak gelap: tampilkan petunjuk saja.
+    if (!values.image_url) {
+      const empty = node("div", "slrsld_editor_preview_empty", "slrsld-ed-empty");
+      empty.append(createIcon("eye"), textNode("span", "", "Pratinjau tampil di sini setelah gambar dipilih."));
+      previewStage.replaceChildren(empty);
+      previewNote.hidden = true;
+      return;
+    }
+    previewNote.hidden = false;
+    previewStage.replaceChildren(phoneFrame(SliderBanner({
+      sliders: [{
+        id: slider?.id ?? "baru",
+        ...values,
+        title: values.title || "Judul slider",
+        description: values.description || "Keterangan slider tampil di sini.",
+        body_text: values.description,
+        // Sakelar Tampilkan mati tetap dipratinjau (SliderBanner melewatkan slider nonaktif).
+        is_active: true,
+      }],
+      idPrefix: "slrsld_live",
+      context: "buyer",
+      onNavigate: () => {},
+      resolveCtaUrl: () => "",
+    })));
   };
+  previewNote.textContent = "Sama seperti slider di Beranda HP pembeli showroom Anda.";
 
   const designs = node("div", "slrsld_editor_designs", "slrsld-designs");
   designs.setAttribute("role", "radiogroup");
   designs.setAttribute("aria-label", "Desain slider");
+  const designHint = node("p", "slrsld_editor_design_hint", "slrsld-note slrsld-ed-design-hint");
+  const designHintText = textNode("span", "", "");
+  designHint.append(createIcon("info"), designHintText);
   const designButtons = DESIGNS.map((design) => {
     const button = document.createElement("button");
     button.type = "button";
     button.id = `slrsld_editor_design_${design.value}`;
     button.className = "slrsld-design";
     button.setAttribute("role", "radio");
-    button.append(textNode("span", "slrsld-design-name", design.name), textNode("span", "slrsld-design-text", design.text));
-    button.addEventListener("click", () => {
-      draft.template_key = design.value;
-      syncDesigns();
-      refreshPreview();
-    });
+    button.append(designArt(design.value), textNode("span", "slrsld-design-name", design.name), createIcon("circleCheck", { className: "slrsld-design-check" }));
+    button.addEventListener("click", () => selectDesign(design.value));
     designs.append(button);
     return [design.value, button];
   });
+  const selectDesign = (value) => {
+    draft.template_key = value;
+    syncDesigns();
+    refreshPreview();
+  };
+  designs.addEventListener("keydown", (event) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+    if (!step) {
+      return;
+    }
+    event.preventDefault();
+    const index = Math.max(0, DESIGNS.findIndex((design) => design.value === draft.template_key));
+    const next = DESIGNS[(index + step + DESIGNS.length) % DESIGNS.length];
+    selectDesign(next.value);
+    document.getElementById(`slrsld_editor_design_${next.value}`)?.focus();
+  });
+
+  const textGroup = node("div", "slrsld_editor_text_group", "slrsld-pair");
+  textGroup.append(
+    field("Teks tombol", ctaText, { hint: "Kosongkan untuk \"Lihat Detail\"." }),
+    field("Link tombol", ctaUrl, { hint: catalogPath ? "Kosongkan untuk membuka katalog Anda. Boleh juga alamat https://..." : "Contoh: /nama-showroom atau https://..." }),
+  );
+
   const syncDesigns = () => {
     designButtons.forEach(([value, button]) => {
       const on = value === draft.template_key;
       button.classList.toggle("is-active", on);
       button.setAttribute("aria-checked", on ? "true" : "false");
+      button.tabIndex = on ? 0 : -1;
     });
-    textGroup.hidden = draft.template_key === "full_image";
-    fullImageNote.hidden = draft.template_key !== "full_image";
+    const design = DESIGNS.find((item) => item.value === draft.template_key) ?? DESIGNS[0];
+    const fullImage = draft.template_key === "full_image";
+    designHintText.textContent = fullImage
+      ? `${design.text} Judul tetap diisi untuk daftar slider Anda dan pembaca layar.`
+      : design.text;
+    textGroup.hidden = fullImage;
   };
 
   const upload = uploadField({
@@ -668,45 +733,63 @@ function openEditor(slider, actions) {
     },
   });
 
-  const fullImageNote = node("p", "slrsld_editor_full_image_note", "slrsld-note");
-  fullImageNote.append(createIcon("info"), textNode("span", "", "Desain Gambar penuh hanya menampilkan gambar. Judul tetap diisi untuk daftar slider Anda dan pembaca layar."));
-
-  const textGroup = node("div", "slrsld_editor_text_group", "slrsld-pair");
-  textGroup.append(
-    field("Teks tombol", ctaText, { hint: "Kosongkan untuk \"Lihat Detail\"." }),
-    field("Link tombol", ctaUrl, { hint: catalogPath ? `Kosongkan untuk membuka katalog Anda (${catalogPath}). Bisa juga alamat lengkap https://...` : "Contoh: /nama-showroom atau https://..." }),
+  // Alamat gambar terisi sendiri setelah unggah, jadi disimpan di bagian lipat.
+  const more = document.createElement("details");
+  more.id = "slrsld_editor_image_more";
+  more.className = "slrsld-more";
+  more.open = Boolean(slider?.image_alt);
+  const moreSummary = document.createElement("summary");
+  moreSummary.append(createIcon("link"), textNode("span", "", "Alamat dan keterangan gambar"), createIcon("chevron-down", { className: "slrsld-more-chevron" }));
+  const moreBody = node("div", "", "slrsld-more-body");
+  moreBody.append(
+    field("Alamat gambar", imageInput, { hint: "Terisi sendiri setelah unggah. Boleh juga alamat gambar https://..." }),
+    field("Keterangan gambar", imageAlt, { hint: "Dibacakan untuk pengguna pembaca layar. Boleh dikosongkan." }),
   );
+  more.append(moreSummary, moreBody);
 
   const schedule = node("div", "slrsld_editor_schedule", "slrsld-pair");
   schedule.append(field("Mulai tayang", startAt), field("Selesai tayang", endAt));
 
   const activeWrap = document.createElement("label");
-  activeWrap.className = "slrsld-check";
-  const activeCopy = textNode("span", "slrsld-check-copy", "");
+  activeWrap.className = "slrsld-switch";
+  const activeCopy = textNode("span", "slrsld-switch-copy", "");
   activeCopy.append(
-    textNode("span", "slrsld-check-title", "Tampilkan di Beranda"),
-    textNode("span", "slrsld-hint", "Tanpa centang, slider tersimpan tetapi tidak tampil."),
+    textNode("span", "slrsld-switch-title", "Tampilkan di Beranda"),
+    textNode("span", "slrsld-hint", "Matikan untuk menyimpan slider tanpa menampilkannya."),
   );
-  activeWrap.append(active, activeCopy);
+  activeWrap.append(activeCopy, active);
 
-  const designGroup = group("Desain", designs, fullImageNote, field("Animasi", animation));
-  const imageGroup = group("Gambar", upload.node, field("Alamat gambar", imageInput, { need: "wajib, isi otomatis setelah unggah" }), field("Keterangan gambar", imageAlt, { hint: "Untuk pembaca layar. Boleh dikosongkan." }));
-  const contentGroup = group("Isi slider", field("Judul", title, { need: "wajib" }), field("Keterangan", description), textGroup);
-  const timeGroup = group(
-    "Jadwal dan urutan",
-    schedule,
-    textNode("p", "slrsld-hint", "Kosongkan agar slider selalu tayang selama aktif."),
-    field("Urutan", order, { hint: "Angka kecil tampil lebih dulu." }),
+  const imageStep = step(1, "Gambar slider", "Wajib. Ukuran 1600 x 670 piksel paling pas.", upload.node, more);
+  const designStep = step(2, "Desain", "Pilih tampilan dan cara slider muncul.", designs, designHint, animationField);
+  const contentStep = step(3, "Isi slider", "Judul wajib diisi. Teks lain tampil sesuai desain.", field("Judul", title, { need: "wajib" }), field("Keterangan", description), textGroup);
+  const timeStep = step(
+    4,
+    "Tayang",
+    "Atur kapan slider tampil dan urutannya.",
     activeWrap,
+    schedule,
+    textNode("p", "slrsld-hint", "Kosongkan tanggal agar slider selalu tayang selama aktif."),
+    field("Urutan", order, { hint: "Angka kecil tampil lebih dulu. Bisa juga diatur dengan panah di daftar slider." }),
   );
 
-  form.append(error, preview, designGroup, imageGroup, contentGroup, timeGroup);
+  const side = node("aside", "", "slrsld-ed-side");
+  side.append(preview, textNode("p", "slrsld-ed-side-note", `Beranda menampilkan paling banyak ${HOME_LIMIT} slider yang tayang, bergantian sesuai urutan.`));
+  const main = node("div", "", "slrsld-ed-main");
+  main.append(imageStep, designStep, contentStep, timeStep);
+  const layout = node("div", "", "slrsld-ed-layout");
+  layout.append(side, main);
+  form.append(error, layout);
 
-  [title, description, imageInput, ctaText, ctaUrl].forEach((control) => {
+  [title, description, ctaText, ctaUrl].forEach((control) => {
     control.addEventListener("input", () => {
       control.removeAttribute("aria-invalid");
       refreshPreview();
     });
+  });
+  imageInput.addEventListener("input", () => {
+    imageInput.removeAttribute("aria-invalid");
+    upload.showImage(imageInput.value.trim());
+    refreshPreview();
   });
   animation.addEventListener("change", refreshPreview);
   syncDesigns();
@@ -730,7 +813,10 @@ function openEditor(slider, actions) {
       return;
     }
     if (!values.image_url) {
-      showError("Gambar slider wajib diunggah.", imageInput);
+      imageInput.setAttribute("aria-invalid", "true");
+      upload.markMissing();
+      showError("Gambar slider wajib diunggah.");
+      upload.focus();
       return;
     }
     if (values.start_at && values.end_at && Date.parse(values.end_at) < Date.parse(values.start_at)) {
@@ -757,10 +843,12 @@ function openEditor(slider, actions) {
   openModal(form, {
     key: EDITOR_MODAL_KEY,
     title: slider?.id ? "Ubah slider" : "Tambah slider",
-    size: "lg",
+    description: "Slider tampil di Beranda pembeli showroom Anda.",
+    size: "xl",
     panelId: "slrsld_editor_modal_section",
     bodyId: "slrsld_editor_modal_body_section",
     headerId: "slrsld_editor_modal_header_section",
+    panelClassName: "slrsld-ed-panel",
     footerNode: () => ModalHeaderFormActions({
       formId,
       idPrefix: "slrsld_editor_modal",
@@ -770,36 +858,78 @@ function openEditor(slider, actions) {
   });
 }
 
+// Gambar kecil tiap desain, digambar dengan CSS (sellerSlidersStyle.js .slrsld-art).
+function designArt(templateKey) {
+  const art = node("span", "", `slrsld-art is-${templateKey}`);
+  art.setAttribute("aria-hidden", "true");
+  const part = (name) => node("span", "", `slrsld-art-${name}`);
+  const lines = () => [part("line is-1"), part("line is-2"), part("pill")];
+  if (templateKey === "glassmorphism") {
+    const card = part("card");
+    card.append(...lines());
+    art.append(part("photo"), card);
+  } else if (templateKey === "full_image") {
+    art.append(part("photo"));
+  } else {
+    art.append(part("photo"), ...lines());
+  }
+  return art;
+}
+
+const UPLOAD_HINT = "JPG, PNG, atau WebP, paling besar 5 MB.";
+
 function uploadField({ initialUrl, onUploadImage, onUploaded }) {
   const wrap = node("div", "slrsld_editor_upload", "slrsld-upload");
-  const thumb = node("span", "slrsld_editor_upload_thumb", "slrsld-upload-thumb");
-  const copy = node("div", "", "slrsld-upload-copy");
   const fileInput = document.createElement("input");
   fileInput.id = "slrsld_editor_image_file_input";
   fileInput.type = "file";
+  fileInput.className = "slrsld-file-input";
   fileInput.accept = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
-  const status = textNode("span", "slrsld-upload-status", "JPG, PNG, atau WebP, paling besar 5 MB. Ukuran 1600 x 670 piksel paling pas, sesuai bentuk slider di HP pembeli.");
+  fileInput.setAttribute("aria-label", "Pilih gambar slider");
+  // Seluruh kotak gambar bisa diketuk untuk memilih gambar.
+  const thumb = document.createElement("label");
+  thumb.id = "slrsld_editor_upload_thumb";
+  thumb.className = "slrsld-upload-thumb";
+  thumb.htmlFor = fileInput.id;
+  thumb.setAttribute("aria-hidden", "true");
+  const bar = node("div", "", "slrsld-upload-bar");
+  const button = document.createElement("label");
+  button.id = "slrsld_editor_upload_button";
+  button.className = "slrsld-upload-button";
+  button.htmlFor = fileInput.id;
+  const buttonText = textNode("span", "", "Pilih gambar");
+  button.append(createIcon("upload"), buttonText);
+  const status = textNode("span", "slrsld-upload-status", UPLOAD_HINT);
   status.id = "slrsld_editor_upload_status";
   status.setAttribute("aria-live", "polite");
-  const label = document.createElement("label");
-  label.className = "slrsld-label";
-  label.htmlFor = fileInput.id;
-  label.textContent = "Unggah gambar";
-  copy.append(label, fileInput, status);
-  wrap.append(thumb, copy);
+  fileInput.setAttribute("aria-describedby", status.id);
+  bar.append(fileInput, button, status);
+  wrap.append(thumb, bar);
 
-  const showThumb = (url) => {
+  const setStatus = (text, state = "") => {
+    status.textContent = text;
+    status.dataset.state = state;
+  };
+  const showImage = (url) => {
     thumb.replaceChildren();
+    wrap.classList.toggle("has-image", Boolean(url));
+    buttonText.textContent = url ? "Ganti gambar" : "Pilih gambar";
     if (url) {
       const image = document.createElement("img");
       image.src = imageUrl(url);
       image.alt = "";
       thumb.append(image);
-    } else {
-      thumb.append(createIcon("upload"));
+      return;
     }
+    const empty = node("span", "", "slrsld-upload-empty");
+    empty.append(
+      createIcon("image"),
+      textNode("span", "slrsld-upload-empty-title", "Ketuk untuk memilih gambar"),
+      textNode("span", "slrsld-upload-empty-text", "atau tarik gambar ke sini"),
+    );
+    thumb.append(empty);
   };
-  showThumb(initialUrl);
+  showImage(initialUrl);
 
   const uploadFile = async (file) => {
     if (!file) {
@@ -807,21 +937,24 @@ function uploadField({ initialUrl, onUploadImage, onUploaded }) {
     }
     const problem = imageFileProblem(file);
     if (problem) {
-      status.textContent = problem;
+      setStatus(problem, "error");
       return;
     }
+    wrap.classList.remove("is-missing");
     const localUrl = URL.createObjectURL(file);
-    showThumb(localUrl);
-    status.textContent = "Mengunggah gambar...";
+    showImage(localUrl);
+    wrap.classList.add("is-busy");
+    setStatus("Mengunggah gambar...", "busy");
     try {
       const url = await onUploadImage(file);
       onUploaded(url);
-      showThumb(url);
-      status.textContent = "Gambar berhasil diunggah.";
+      showImage(url);
+      setStatus("Gambar berhasil diunggah.", "ok");
     } catch (uploadError) {
-      showThumb(initialUrl);
-      status.textContent = errorMessage(uploadError, "Gambar gagal diunggah.");
+      showImage(initialUrl);
+      setStatus(errorMessage(uploadError, "Gambar gagal diunggah."), "error");
     } finally {
+      wrap.classList.remove("is-busy");
       URL.revokeObjectURL(localUrl);
     }
   };
@@ -836,7 +969,15 @@ function uploadField({ initialUrl, onUploadImage, onUploaded }) {
     wrap.classList.remove("is-dragging");
     uploadFile(event.dataTransfer?.files?.[0] ?? null);
   });
-  return { node: wrap };
+  return {
+    node: wrap,
+    showImage: (url) => {
+      wrap.classList.remove("is-missing");
+      showImage(url);
+    },
+    markMissing: () => wrap.classList.add("is-missing"),
+    focus: () => fileInput.focus(),
+  };
 }
 
 function phoneFrame(banner) {
@@ -922,9 +1063,14 @@ function errorMessage(error, fallback) {
   return String(detail || error?.message || fallback);
 }
 
-function group(titleText, ...children) {
-  const wrap = node("section", "", "slrsld-group");
-  wrap.append(textNode("h3", "slrsld-group-title", titleText), ...children);
+// Satu bagian form: nomor langkah, judul, keterangan singkat, lalu isiannya.
+function step(number, titleText, text, ...children) {
+  const wrap = node("section", "", "slrsld-step");
+  const head = node("div", "", "slrsld-step-head");
+  const copy = node("div", "", "slrsld-step-copy");
+  copy.append(textNode("h3", "slrsld-step-title", titleText), textNode("p", "slrsld-step-text", text));
+  head.append(textNode("span", "slrsld-step-num", String(number)), copy);
+  wrap.append(head, ...children);
   return wrap;
 }
 
