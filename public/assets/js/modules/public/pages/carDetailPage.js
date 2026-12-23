@@ -183,6 +183,12 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
       }));
       return;
     }
+    // Pratinjau seller di layar lebar: bingkai HP langsung tampil (isinya
+    // kerangka HP); saat data tiba hanya status listing yang diisi.
+    if (preview && mobileBuyerLayout) {
+      renderPhoneFramePreview(root, context, null, backgroundVideoLayer, previewBasePath);
+      return;
+    }
     root.replaceChildren(backgroundShell(backgroundVideoLayer, loadingDetail(context, preview, previewBasePath)));
     return;
   }
@@ -313,13 +319,17 @@ function applySellerPreviewColor(page, car, previewColor = null) {
 /**
  * Layar lebar: halaman ini juga dimuat di bingkai HP (lebar 390) supaya isinya
  * tampilan HP pembeli. Bingkai tidak digambar ulang selama alamat dan status
- * mobilnya sama, supaya halaman di dalamnya tidak dimuat ulang.
+ * mobilnya sama, supaya halaman di dalamnya tidak dimuat ulang. car = null:
+ * data masih dimuat; bingkai sudah tampil, status listing menyusul di tempat.
  */
 function renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previewBasePath) {
   const src = previewFrameSrc(window.location.pathname, context.query);
-  const status = getListingStatusMeta(car?.listing_status).label;
-  const key = `${src}|${car?.listing_status ?? ""}`;
-  if (root.firstElementChild?.dataset.previewFrameKey === key) {
+  const listingStatus = car?.listing_status ?? "";
+  const current = root.firstElementChild;
+  if (current?.dataset.previewFrameKey === src
+    && (current.dataset.previewStatus === "" || current.dataset.previewStatus === listingStatus)) {
+    current.dataset.previewStatus = listingStatus;
+    fillPreviewStatus(current.querySelector("#slrc_car_preview_status"), car);
     return;
   }
 
@@ -341,9 +351,7 @@ function renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previ
   const statusLine = document.createElement("p");
   statusLine.id = "slrc_car_preview_status";
   statusLine.className = "text-sm leading-6 text-gray-600";
-  statusLine.textContent = car?.listing_status === "published"
-    ? `Status listing: ${status}. Pembeli sudah bisa melihat mobil ini.`
-    : `Status listing: ${status}. Pembeli baru bisa melihat mobil ini setelah statusnya Published.`;
+  fillPreviewStatus(statusLine, car);
   card.append(title, body, statusLine);
   info.append(backButton(context, true, previewBasePath), card);
 
@@ -359,10 +367,30 @@ function renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previ
   layout.append(info, holder);
 
   const shell = backgroundShell(backgroundVideoLayer, layout);
-  shell.dataset.previewFrameKey = key;
+  shell.dataset.previewFrameKey = src;
+  shell.dataset.previewStatus = listingStatus;
   releasePhoneFrame(root);
   previewFrames.set(root, frame);
   root.replaceChildren(shell);
+}
+
+/** Baris status listing di samping bingkai HP; selama dimuat berupa garis abu-abu. */
+function fillPreviewStatus(line, car) {
+  if (!line) {
+    return;
+  }
+  if (!car) {
+    const bar = document.createElement("span");
+    bar.className = "block h-4 w-3/4 animate-pulse rounded-full bg-gray-200";
+    line.setAttribute("aria-busy", "true");
+    line.replaceChildren(bar);
+    return;
+  }
+  const status = getListingStatusMeta(car.listing_status).label;
+  line.removeAttribute("aria-busy");
+  line.textContent = car.listing_status === "published"
+    ? `Status listing: ${status}. Pembeli sudah bisa melihat mobil ini.`
+    : `Status listing: ${status}. Pembeli baru bisa melihat mobil ini setelah statusnya Published.`;
 }
 
 function backgroundShell(backgroundVideoLayer, ...children) {
