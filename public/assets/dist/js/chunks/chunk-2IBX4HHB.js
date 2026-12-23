@@ -449,6 +449,8 @@ import{d as S}from"./chunk-OZV3XIXV.js";import{d as L}from"./chunk-SBIDK4UX.js";
   }
   @container adu (min-width: 1200px) {
     .adpr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    /* Tiga jenis add-on (listing, marketing, slider) sebaris. */
+    .adpr-addon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 
   @container adu (min-width: 640px) {
