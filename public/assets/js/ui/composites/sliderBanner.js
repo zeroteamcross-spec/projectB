@@ -12,6 +12,16 @@ const TEMPLATE_LABELS = {
   full_image: "Full Image Banner",
 };
 
+/**
+ * Desain bentuk: desain utamanya HTML/CSS (warna showroom, bentuk, garis
+ * aksen, tulisan); gambar slider hanya pemanis yang mengisi satu ruang
+ * berbentuk (segitiga, lingkaran, potongan miring, jendela lengkung,
+ * gelombang). Dipakai slider showroom (seller/pages/slidersPage.js).
+ * Ukuran tulisan dan bentuk mengikuti ukuran slider (satuan cqw/cqh), jadi
+ * rapi di HP, kolom laptop, maupun gambar kecil pilihan desain.
+ */
+export const SLIDER_SHAPE_TEMPLATES = ["shape_triangle", "shape_circle", "shape_slant", "shape_arch", "shape_wave"];
+
 let styleInjected = false;
 
 export function SliderBanner({
@@ -288,6 +298,9 @@ function minimalProductTemplate(slider, { idPrefix, onNavigate, resolveCtaUrl, c
 
 function slideTemplate(slider, options) {
   const templateKey = templateKeyFor(slider);
+  if (SLIDER_SHAPE_TEMPLATES.includes(templateKey)) {
+    return shapeTemplate(slider, options, templateKey);
+  }
   if (templateKey === "full_image") {
     return fullImageTemplate(slider);
   }
@@ -305,6 +318,75 @@ function fullImageTemplate(slider) {
   wrap.className = "pb-slider-inner pb-slider-full-image-inner";
   wrap.append(imagePanel(slider, "pb-slider-full-image-panel"));
   return wrap;
+}
+
+/** Lapisan bentuk + ruang gambar sebuah desain bentuk (CSS: SHAPE_SLIDER_CSS). */
+function shapeFrame(tagName, templateKey, imageUrl, alt) {
+  const wrap = document.createElement(tagName);
+  wrap.className = `pb-shape-inner pb-${templateKey.replace("_", "-")}`;
+  const layer = (name) => {
+    const node = document.createElement("span");
+    node.className = `pb-shape-layer is-${name}`;
+    node.setAttribute("aria-hidden", "true");
+    return node;
+  };
+  const photo = document.createElement("span");
+  photo.className = "pb-shape-photo";
+  const url = normalizeImageUrl(imageUrl);
+  if (url) {
+    const image = document.createElement("img");
+    image.src = url;
+    image.alt = alt;
+    image.loading = "eager";
+    image.decoding = "async";
+    image.className = "pb-shape-img";
+    photo.append(image);
+  } else {
+    photo.append(createIcon("car", { className: "pb-shape-placeholder" }));
+  }
+  wrap.append(layer("a"), layer("b"), layer("c"), photo, layer("d"));
+  return wrap;
+}
+
+function shapeTemplate(slider, { idPrefix, onNavigate, resolveCtaUrl }, templateKey) {
+  const wrap = shapeFrame("section", templateKey, slider.image_url, slider.image_alt || slider.title || "Gambar slider");
+  wrap.classList.add("pb-slider-inner");
+  const copy = document.createElement("section");
+  copy.className = "pb-shape-copy";
+  copy.append(textNode("h2", "pb-shape-title", slider.title || "Promo pilihan"));
+  const description = String(slider.description || slider.body_text || "").trim();
+  if (description) {
+    copy.append(textNode("p", "pb-shape-text", description));
+  }
+  const cta = ctaButton(slider, { idPrefix, onNavigate, resolveCtaUrl });
+  cta.classList.add("pb-shape-cta");
+  copy.append(cta);
+  wrap.append(copy);
+  return wrap;
+}
+
+/**
+ * Gambar kecil sebuah desain untuk pilihan desain: bentuk yang sama dengan
+ * slider aslinya, dengan garis pengganti judul, keterangan, dan tombol.
+ * Foto di dalamnya bisa diganti lewat img.pb-shape-img.
+ */
+export function sliderDesignArt(templateKey, imageUrl = "") {
+  injectSliderStyles();
+  const key = SLIDER_SHAPE_TEMPLATES.includes(templateKey) ? templateKey : "full_image";
+  const art = shapeFrame("span", key === "full_image" ? "shape_full" : key, imageUrl, "");
+  art.classList.add("pb-shape-art");
+  art.setAttribute("aria-hidden", "true");
+  if (key !== "full_image") {
+    const copy = document.createElement("span");
+    copy.className = "pb-shape-copy";
+    for (const name of ["is-1", "is-2", "is-pill"]) {
+      const line = document.createElement("span");
+      line.className = `pb-shape-line ${name}`;
+      copy.append(line);
+    }
+    art.append(copy);
+  }
+  return art;
 }
 
 function productCopy(slider, { idPrefix, onNavigate, resolveCtaUrl }) {
@@ -600,6 +682,9 @@ function wrapIndex(index, total) {
 }
 
 function templateKeyFor(slider) {
+  if (SLIDER_SHAPE_TEMPLATES.includes(slider?.template_key)) {
+    return slider.template_key;
+  }
   return Object.prototype.hasOwnProperty.call(TEMPLATE_LABELS, slider?.template_key)
     ? slider.template_key
     : "elegant_gradient";
@@ -643,6 +728,85 @@ const COMPACT_SLIDER_CSS = `.pb-slider-compact .pb-slider-banner.pb-slider-conte
 // Aturan slider untuk HP: dipakai di layar kecil, kolom HP (mobileRules),
 // dan di dalam SLIDER_PHONE_SCOPE_CLASS.
 const PHONE_SLIDER_CSS = `.pb-slider-banner{aspect-ratio:16/6.4;border-radius:16px}.pb-slider-side-peek{border-radius:0}.pb-slider-item{flex-basis:78%;border-radius:12px}.pb-slider-item-before-active{border-radius:0 12px 12px 0}.pb-slider-item-after-active{border-radius:12px 0 0 12px}.pb-slider-item-active{border-radius:12px}.pb-slider-track{gap:10px}.pb-slider-context-buyer:not(.pb-slider-side-peek){aspect-ratio:auto;min-height:250px}.pb-slider-inner{grid-template-columns:minmax(0,58%) minmax(86px,42%);gap:9px;padding:12px}#pubcat_slider_banner .pb-slider-inner,#byr_slider_banner .pb-slider-inner{padding-top:9px;padding-bottom:9px}.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-inner{grid-template-columns:1fr;grid-template-rows:minmax(78px,42%) minmax(0,1fr);align-content:start;gap:7px;padding:11px 12px 28px}.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-glass-inner,.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-minimal-inner{grid-template-columns:1fr;grid-template-rows:minmax(78px,42%) minmax(0,1fr)}.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-image-panel,.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-product-media{order:1;min-height:0;aspect-ratio:16/7;width:100%;height:auto}.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-copy,.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-glass-card,.pb-slider-context-buyer:not(.pb-slider-side-peek) .pb-slider-product-copy{order:2}.pb-slider-full-image-inner{padding:0}.pb-slider-glass-inner{grid-template-columns:minmax(86px,42%) minmax(0,58%)}.pb-slider-copy,.pb-slider-glass-card{gap:6px}.pb-slider-context-buyer .pb-slider-copy,.pb-slider-context-buyer .pb-slider-glass-card{gap:4px;max-width:100%}.pb-slider-title{font-size:13.3px;line-height:1.08}.pb-slider-context-buyer .pb-slider-title{font-size:11.6px;line-height:1.08;-webkit-line-clamp:2}.pb-slider-description{font-size:8.3px;line-height:1.32}.pb-slider-context-buyer .pb-slider-description{font-size:8px;line-height:1.25;-webkit-line-clamp:1}.pb-slider-pill{padding:4px 7px;font-size:8px}.pb-slider-context-buyer .pb-slider-pill{padding:3px 6px;font-size:8px}.pb-slider-glass-card{border-radius:14px;padding:10px}.pb-slider-context-buyer .pb-slider-glass-card{padding:8px}.pb-slider-image-panel{border-radius:14px}.pb-slider-full-image-panel{border-radius:inherit}.pb-slider-cta{min-height:30px!important;padding:5px 9px!important;font-size:8.3px!important}.pb-slider-context-buyer .pb-slider-cta{min-height:26px!important;padding:4px 8px!important;font-size:8px!important}.pb-slider-dots{bottom:8px}.pb-slider-dot{width:6px;height:6px}.pb-slider-dot-active{width:16px}`;
+
+// Tepi gelombang (desain Gelombang): path di kotak 100 x 100 yang direntangkan,
+// digeser ke kiri sejauh dx untuk garis aksennya.
+const waveMask = (dx = 0) => {
+  const x = (value) => value - dx;
+  const path = `M${x(38)} 0C${x(20)} 20 ${x(52)} 40 ${x(32)} 62C${x(18)} 78 ${x(24)} 90 ${x(36)} 100H100V0Z`;
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'><path d='${path}'/></svg>`)}")`;
+};
+const mask = (value) => `-webkit-mask-image:${value};mask-image:${value};-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat`;
+
+const SHAPE_SLIDER_CSS = [
+  // Dasar: warna dari --pb-slider-tone (warna header showroom) di wadah slider.
+  `.pb-shape-inner{--sh-tone:var(--pb-slider-tone,#2d6d70);--sh-ink:color-mix(in srgb,var(--sh-tone) 62%,#000000);--sh-deep:color-mix(in srgb,var(--sh-tone) 38%,#000000);--sh-soft:color-mix(in srgb,var(--sh-tone) 15%,#ffffff);--sh-paper:color-mix(in srgb,var(--sh-tone) 5%,#ffffff);--sh-gold:#f2c66d;--sh-cta-bg:#ffffff;--sh-cta-fg:var(--sh-ink);position:absolute;inset:0;display:block;overflow:hidden;container-type:size;isolation:isolate;color:#ffffff}`,
+  `.pb-slider-banner .pb-slider-inner.pb-shape-inner{display:block;padding:0!important}`,
+  `.pb-shape-inner>*{position:absolute;display:block}`,
+  `.pb-shape-layer{pointer-events:none}`,
+  `.pb-shape-photo{z-index:2;overflow:hidden;background:var(--sh-soft)}`,
+  `.pb-shape-img{display:block;width:100%;height:100%;object-fit:cover}`,
+  `.pb-shape-placeholder{position:absolute;inset:0;display:grid;place-items:center;font-size:24cqh;color:var(--sh-ink);opacity:.35}`,
+  `.pb-shape-copy{z-index:5;top:0;bottom:0;left:5.4cqw;width:47cqw;display:grid;align-content:center;justify-items:start;gap:2.6cqh;min-width:0}`,
+  `.pb-shape-title{margin:0;font-size:clamp(12px,10.6cqh,26px);line-height:1.14;font-weight:850;letter-spacing:-.005em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}`,
+  `.pb-shape-text{margin:0;font-size:clamp(9px,6.8cqh,15px);line-height:1.38;font-weight:600;opacity:.9;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}`,
+  `.pb-slider-banner .pb-shape-inner .pb-slider-cta.pb-shape-cta{margin-top:1.8cqh;min-height:clamp(22px,18cqh,38px)!important;padding:0 clamp(9px,7.6cqh,16px)!important;gap:clamp(4px,3.4cqh,7px)!important;border:0!important;border-radius:999px!important;background:var(--sh-cta-bg)!important;color:var(--sh-cta-fg)!important;font-size:clamp(9px,6.9cqh,14px)!important;font-weight:800!important;box-shadow:0 4px 14px rgba(0,0,0,.16)}`,
+  `.pb-slider-banner .pb-shape-inner .pb-shape-cta>i,.pb-slider-banner .pb-shape-inner .pb-shape-cta>svg{width:1.05em!important;height:1.05em!important;font-size:1em}`,
+  `.pb-shape-line{position:static!important;display:block;height:8cqh;border-radius:999px;background:currentColor}`,
+  `.pb-shape-line.is-1{width:78%}`,
+  `.pb-shape-line.is-2{width:54%;opacity:.55}`,
+  `.pb-shape-line.is-pill{width:40%;height:14cqh;margin-top:2.5cqh;background:var(--sh-cta-bg);opacity:1}`,
+  `.pb-shape-art .pb-shape-copy{gap:6cqh}`,
+  // Gambar penuh (hanya gambar pilihan desain).
+  `.pb-shape-full{background:var(--sh-ink)}.pb-shape-full .pb-shape-photo{inset:0}`,
+  // Segitiga: latar warna showroom, foto di segitiga sudut kanan dengan dua garis aksen sejajar.
+  `.pb-shape-triangle{background:radial-gradient(130% 160% at 0% 0%,var(--sh-tone) 0%,var(--sh-ink) 52%,var(--sh-deep) 100%);--sh-cta-bg:var(--sh-gold);--sh-cta-fg:var(--sh-deep)}`,
+  `.pb-shape-triangle .is-a{inset:0;z-index:1;background:rgba(255,255,255,.12);clip-path:polygon(88% 0,100% 0,100% 100%,27% 100%)}`,
+  `.pb-shape-triangle .is-b{inset:0;z-index:1;background:var(--sh-gold);clip-path:polygon(95.4% 0,100% 0,100% 100%,34.4% 100%)}`,
+  `.pb-shape-triangle .is-c{left:0;top:0;width:36cqw;height:64cqh;z-index:1;background-image:radial-gradient(rgba(255,255,255,.2) 1px,transparent 1.6px);background-size:9px 9px;${mask("linear-gradient(140deg,#000 0%,transparent 72%)")}}`,
+  `.pb-shape-triangle .pb-shape-photo{inset:0 0 0 39%;clip-path:polygon(100% 0,100% 100%,0 100%)}`,
+  `.pb-shape-triangle .is-d{display:none}`,
+  // Lingkaran: latar terang, foto bulat berbingkai putih, lingkaran besar lembut, cincin putus-putus, titik emas.
+  `.pb-shape-circle{background:radial-gradient(90% 140% at 0% 0%,#ffffff 0%,var(--sh-paper) 55%,var(--sh-soft) 160%);color:var(--sh-deep);--sh-cta-bg:var(--sh-ink);--sh-cta-fg:#ffffff}`,
+  `.pb-shape-circle .is-a{z-index:1;width:156cqh;height:156cqh;right:-40cqh;top:-28cqh;border-radius:50%;background:var(--sh-soft)}`,
+  `.pb-shape-circle .is-b{z-index:1;width:98cqh;height:98cqh;top:1cqh;right:calc(6cqw - 8cqh);border-radius:50%;border:1.5px dashed color-mix(in srgb,var(--sh-tone) 50%,transparent)}`,
+  `.pb-shape-circle .pb-shape-photo{width:82cqh;height:82cqh;top:9cqh;right:6cqw;border-radius:50%;box-shadow:0 0 0 2.5px #ffffff,0 10px 26px color-mix(in srgb,var(--sh-ink) 30%,transparent)}`,
+  `.pb-shape-circle .is-c{z-index:3;width:13cqh;height:13cqh;top:9cqh;right:calc(6cqw + 70cqh);border-radius:50%;background:var(--sh-gold);box-shadow:0 0 0 2.5px #ffffff}`,
+  `.pb-shape-circle .is-d{z-index:3;width:7cqh;height:7cqh;bottom:11cqh;right:calc(6cqw - 1cqh);border-radius:50%;background:var(--sh-tone)}`,
+  `.pb-shape-circle .pb-shape-text{color:#4b5563;opacity:1}`,
+  // Miring: latar gradasi warna showroom, foto terpotong miring dengan garis emas dan putih.
+  `.pb-shape-slant{background:linear-gradient(110deg,var(--sh-deep) 0%,var(--sh-ink) 50%,var(--sh-tone) 100%)}`,
+  `.pb-shape-slant .is-a{inset:0;z-index:1;background:var(--sh-gold);clip-path:polygon(63.4% 0,65% 0,53% 100%,51.4% 100%)}`,
+  `.pb-shape-slant .is-b{inset:0;z-index:1;background:rgba(255,255,255,.4);clip-path:polygon(59.6% 0,60.4% 0,48.4% 100%,47.6% 100%)}`,
+  `.pb-shape-slant .is-c{z-index:1;width:90cqh;height:90cqh;left:-26cqh;top:-38cqh;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.16),transparent 68%)}`,
+  `.pb-shape-slant .pb-shape-photo{inset:0 0 0 56%;clip-path:polygon(27.3% 0,100% 0,100% 100%,0 100%)}`,
+  `.pb-shape-slant .is-d{display:none}`,
+  `.pb-shape-slant .pb-shape-copy{width:44cqw}`,
+  // Jendela: latar krem, foto di bingkai lengkung seperti jendela, lengkung lembut berlapis di belakang, garis bingkai, matahari emas.
+  `.pb-shape-arch{background:linear-gradient(135deg,#fffdf9 0%,color-mix(in srgb,var(--sh-tone) 7%,#fbf5ec) 100%);color:var(--sh-deep);--sh-cta-bg:var(--sh-ink);--sh-cta-fg:#ffffff}`,
+  `.pb-shape-arch .is-a{z-index:1;width:62cqw;height:30cqh;right:-8cqw;bottom:-15cqh;border-radius:50%;background:var(--sh-soft)}`,
+  `.pb-shape-arch .is-b{z-index:1;width:62cqh;height:76cqh;bottom:0;right:calc(9cqw + 52cqh);border-radius:999px 999px 0 0;background:var(--sh-soft)}`,
+  `.pb-shape-arch .pb-shape-photo{width:70cqh;height:90cqh;bottom:0;right:9cqw;border-radius:999px 999px 0 0;box-shadow:0 0 0 2.5px #ffffff}`,
+  `.pb-shape-arch .is-c{z-index:3;width:20cqh;height:20cqh;top:7cqh;right:calc(9cqw - 5cqh);border-radius:50%;background:var(--sh-gold);box-shadow:0 6px 16px rgba(242,198,109,.45)}`,
+  `.pb-shape-arch .is-d{z-index:1;width:82cqh;height:96cqh;bottom:0;right:calc(9cqw - 6cqh);border:1.5px solid color-mix(in srgb,var(--sh-tone) 42%,transparent);border-bottom:0;border-radius:999px 999px 0 0}`,
+  `.pb-shape-arch .pb-shape-text{color:#4b5563;opacity:1}`,
+  // Gelombang: latar warna showroom, foto bertepi gelombang dengan dua garis aksen.
+  `.pb-shape-wave{background:linear-gradient(125deg,var(--sh-ink) 0%,var(--sh-deep) 100%);--sh-cta-bg:var(--sh-gold);--sh-cta-fg:var(--sh-deep)}`,
+  `.pb-shape-wave .is-a{inset:0 0 0 40%;z-index:1;background:rgba(255,255,255,.12);${mask(waveMask(15))}}`,
+  `.pb-shape-wave .is-b{inset:0 0 0 40%;z-index:1;background:var(--sh-gold);${mask(waveMask(6))}}`,
+  `.pb-shape-wave .is-c{z-index:1;width:64cqh;height:64cqh;left:-18cqh;bottom:-30cqh;border-radius:50%;border:1.5px solid rgba(255,255,255,.14)}`,
+  `.pb-shape-wave .pb-shape-photo{inset:0 0 0 40%;${mask(waveMask(0))}}`,
+  `.pb-shape-wave .is-d{display:none}`,
+  // Tulisan putih di latar gelap: bayangan tipis supaya tetap terbaca.
+  `.pb-shape-triangle .pb-shape-title,.pb-shape-slant .pb-shape-title,.pb-shape-wave .pb-shape-title{text-shadow:0 1px 2px rgba(0,0,0,.22)}`,
+  // Animasi pilihan pemilik: tulisan dan foto.
+  `.pb-slider-anim-fade .pb-shape-copy{animation:pbSliderFade .45s ease both}`,
+  `.pb-slider-anim-slide .pb-shape-copy{animation:pbSliderSlide .48s ease both}`,
+  `.pb-slider-anim-rise .pb-shape-copy{animation:pbSliderRise .48s ease both}`,
+  `.pb-slider-anim-zoom .pb-shape-img{animation:pbShapeZoom .7s ease both}`,
+  `.pb-slider-initial-static .pb-shape-copy,.pb-slider-initial-static .pb-shape-img{animation:none!important}`,
+  `@keyframes pbShapeZoom{from{transform:scale(1.1)}to{transform:scale(1)}}`,
+].join("");
 
 function injectSliderStyles() {
   if (styleInjected || typeof document === "undefined") {
@@ -709,6 +873,7 @@ function injectSliderStyles() {
     ${desktopRules("(min-width:641px) and (max-width:1023px)", `.pb-slider-banner{aspect-ratio:16/7.2}.pb-slider-item{flex-basis:78%;border-radius:14px}.pb-slider-item-before-active{border-radius:0 14px 14px 0}.pb-slider-item-after-active{border-radius:14px 0 0 14px}.pb-slider-item-active{border-radius:14px}.pb-slider-track{gap:14px}.pb-slider-inner{padding:20px;gap:14px}#pubcat_slider_banner .pb-slider-inner{padding-top:15px;padding-bottom:15px}.pb-slider-title{font-size:19.9px}.pb-slider-description{font-size:10.8px}.pb-slider-glass-card{padding:15px}`)}
     ${scopeSelectors(PHONE_SLIDER_CSS, `:where(.${SLIDER_PHONE_SCOPE_CLASS})`)}
     ${COMPACT_SLIDER_CSS}
+    ${SHAPE_SLIDER_CSS}
     @media (prefers-reduced-motion:reduce){.pb-slider-banner *{animation:none!important;transition:none!important}}
   `;
   document.head.append(style);

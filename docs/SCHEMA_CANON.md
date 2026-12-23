@@ -993,7 +993,7 @@ Index:
 
 Enum-like values:
 - `position_key`: `landing_hero`, `buyer_home`, `public_home`
-- `template_key`: `elegant_gradient`, `glassmorphism`, `minimal_product`, `full_image`
+- `template_key`: `elegant_gradient`, `glassmorphism`, `minimal_product`, `full_image`, `shape_triangle`, `shape_circle`, `shape_slant`, `shape_arch`, `shape_wave` (lima terakhir: desain bentuk slider showroom sejak 2026-12-23; tiga pertama tidak lagi ditawarkan ke pemilik showroom, slider lama tetap tampil)
 - `animation_key`: `fade`, `slide`, `zoom`, `rise`, `none`
 
 Catatan:

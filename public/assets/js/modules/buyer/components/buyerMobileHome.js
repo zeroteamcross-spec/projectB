@@ -47,6 +47,11 @@ export function BuyerMobileHome({
     // Banner Beranda setinggi 144 px: desain bertulisan memakai susunan
     // slider pendek (SLIDER_COMPACT_CLASS di ui/composites/sliderBanner.js).
     sliderWrap.className = `byrm-slider ${SLIDER_COMPACT_CLASS}`;
+    // Desain bentuk memakai warna header showroom ini.
+    const sliderTone = normalizeHeaderColor(showroom?.headerColor);
+    if (sliderTone) {
+      sliderWrap.style.setProperty("--pb-slider-tone", sliderTone);
+    }
     sliderWrap.append(slider);
     top.append(sliderWrap);
   }
@@ -939,16 +944,15 @@ function ensureMobileHomeStyles() {
       cursor: pointer;
     }
 
+    /* Lebar kolom slider: tinggi banner dihitung dari lebar ini. */
+    .byrm-slider { container-type: inline-size; }
+
     /* ".byrm" di depan: aturan HP slider (min-height 250px untuk satu
        slider) sama kuatnya dan bisa termuat sesudah gaya ini bila slider
-       datang belakangan; tanpa ini tinggi banner berganti 144/250 px. */
-    /* Tinggi banner mengikuti lebar kotaknya dengan rasio ukuran unggahan
-       1600 x 670 (slidersPage seller), jadi gambar tidak terpotong di kolom
-       520px laptop. 144px: cadangan peramban lama (sama dengan HP 390px). */
-    .byrm-slider {
-      container-type: inline-size;
-    }
-
+       datang belakangan; tanpa ini tinggi banner berganti 144/250 px.
+       Tinggi mengikuti lebar slider dengan bentuk 1600 x 670 (344 x 144 di
+       HP 390 px), jadi di HP lebar dan kolom 520 px di laptop gambar tidak
+       makin terpotong atas-bawahnya. 144px untuk peramban tanpa cqw. */
     .byrm .byrm-slider .pb-slider-banner {
       aspect-ratio: auto;
       height: 144px;

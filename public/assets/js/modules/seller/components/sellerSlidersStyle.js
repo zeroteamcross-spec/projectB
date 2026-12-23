@@ -271,38 +271,12 @@ export function ensureSellerSlidersStyle() {
     .slrsld-design.is-active .slrsld-design-check { opacity: 1; transform: scale(1); }
     .slrsld-ed-design-hint { margin: 0; }
 
-    .slrsld-art { position: relative; display: block; width: 100%; aspect-ratio: 16 / 7; overflow: hidden; border-radius: 0.625rem; background: #f1f3f5; }
-    .slrsld-art > span, .slrsld-art-card > span { position: absolute; display: block; }
-    .slrsld-art-photo {
-      background:
-        radial-gradient(circle at 78% 30%, rgba(255, 255, 255, 0.75) 0 7%, transparent 8%),
-        linear-gradient(160deg, color-mix(in srgb, var(--slrs-c) 40%, #ffffff) 0%, var(--slrs-c) 55%, var(--slrs-ink) 100%);
+    /* Gambar desain: bentuk yang sama dengan slider aslinya (sliderDesignArt di
+       ui/composites/sliderBanner.js); warnanya dari --pb-slider-tone di .slrsld-designs. */
+    .slrsld-art {
+      position: relative; display: block; width: 100%; aspect-ratio: 1600 / 670; overflow: hidden;
+      border-radius: 0.5rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
     }
-    .slrsld-art-line { height: 9%; border-radius: 999px; }
-    .slrsld-art-pill { width: 22%; height: 14%; border-radius: 999px; }
-    .slrsld-art.is-full_image .slrsld-art-photo { inset: 0; }
-    .slrsld-art.is-elegant_gradient { background: linear-gradient(115deg, var(--slrs-ink), var(--slrs-c)); }
-    .is-elegant_gradient .slrsld-art-photo { top: 14%; right: 6%; bottom: 14%; width: 34%; border-radius: 0.375rem; }
-    .is-elegant_gradient .slrsld-art-line, .is-elegant_gradient .slrsld-art-pill { left: 8%; background: rgba(255, 255, 255, 0.92); }
-    .is-elegant_gradient .slrsld-art-line.is-1 { top: 24%; width: 38%; }
-    .is-elegant_gradient .slrsld-art-line.is-2 { top: 42%; width: 26%; opacity: 0.6; }
-    .is-elegant_gradient .slrsld-art-pill { top: 62%; opacity: 0.45; }
-    .is-glassmorphism .slrsld-art-photo { inset: 0; }
-    .is-glassmorphism .slrsld-art-card {
-      top: 14%; bottom: 14%; left: 7%; width: 48%; border-radius: 0.375rem;
-      background: rgba(255, 255, 255, 0.72); border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
-    }
-    .is-glassmorphism .slrsld-art-card > span { left: 12%; background: color-mix(in srgb, var(--slrs-ink) 80%, transparent); }
-    .is-glassmorphism .slrsld-art-line.is-1 { top: 20%; width: 66%; height: 12%; }
-    .is-glassmorphism .slrsld-art-line.is-2 { top: 42%; width: 46%; height: 12%; opacity: 0.5; }
-    .is-glassmorphism .slrsld-art-pill { top: 64%; width: 36%; height: 18%; background: var(--slrs-c); }
-    .slrsld-art.is-minimal_product { background: #ffffff; box-shadow: inset 0 0 0 1px #e7e2db; }
-    .is-minimal_product .slrsld-art-photo { top: 0; right: 0; bottom: 0; width: 46%; }
-    .is-minimal_product .slrsld-art-line, .is-minimal_product .slrsld-art-pill { left: 8%; }
-    .is-minimal_product .slrsld-art-line { background: #cbd2da; }
-    .is-minimal_product .slrsld-art-line.is-1 { top: 24%; width: 34%; background: #4b5563; }
-    .is-minimal_product .slrsld-art-line.is-2 { top: 42%; width: 26%; }
-    .is-minimal_product .slrsld-art-pill { top: 62%; background: var(--slrs-c); }
 
     /* Animasi: pilihan bulat */
     .slrsld-chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -388,7 +362,7 @@ export function ensureSellerSlidersStyle() {
     .slrsld-switch-input:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
 
     @container (min-width: 30rem) {
-      .slrsld-designs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .slrsld-designs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .slrsld-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       /* Kotak unggah berdampingan dengan tombolnya, tidak memenuhi lebar. */
       .slrsld-upload { grid-template-columns: 15rem minmax(0, 1fr); align-items: center; }

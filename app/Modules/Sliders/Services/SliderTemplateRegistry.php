@@ -11,6 +11,12 @@ class SliderTemplateRegistry
         'glassmorphism',
         'minimal_product',
         'full_image',
+        // Desain bentuk slider showroom (ui/composites/sliderBanner.js).
+        'shape_triangle',
+        'shape_circle',
+        'shape_slant',
+        'shape_arch',
+        'shape_wave',
     ];
 
     public const POSITIONS = [

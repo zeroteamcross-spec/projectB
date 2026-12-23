@@ -4,9 +4,10 @@ import { slidersResource } from "../../../resources/slidersResource.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { ModalHeaderFormActions } from "../../../ui/composites/modalHeaderFormActions.js";
-import { SLIDER_COMPACT_CLASS, SLIDER_PHONE_SCOPE_CLASS, SliderBanner } from "../../../ui/composites/sliderBanner.js";
+import { SLIDER_COMPACT_CLASS, SLIDER_PHONE_SCOPE_CLASS, SliderBanner, sliderDesignArt } from "../../../ui/composites/sliderBanner.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import { ensureSellerSlidersStyle } from "../components/sellerSlidersStyle.js";
@@ -24,12 +25,22 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // Nama desain dan animasi dalam bahasa sehari-hari. Kuncinya sama dengan
 // slider admin (SliderTemplateRegistry di server, sliderBanner.js).
+// Desain bentuk (ui/composites/sliderBanner.js SLIDER_SHAPE_TEMPLATES):
+// desain utamanya bentuk dan warna showroom, gambar hanya mengisi satu ruang.
 const DESIGNS = [
   { value: "full_image", name: "Gambar penuh", text: "Hanya gambar. Judul dan tombol tidak tampil." },
-  { value: "elegant_gradient", name: "Gradasi", text: "Latar gradasi dengan judul, keterangan, dan tombol." },
-  { value: "glassmorphism", name: "Kartu kaca", text: "Teks di kartu transparan di samping gambar." },
-  { value: "minimal_product", name: "Gambar dan teks", text: "Gambar besar di samping teks yang bersih." },
+  { value: "shape_triangle", name: "Segitiga", text: "Latar warna showroom, gambar di segitiga sudut kanan dengan garis emas." },
+  { value: "shape_circle", name: "Lingkaran", text: "Latar terang, gambar di lingkaran berbingkai putih." },
+  { value: "shape_slant", name: "Miring", text: "Latar gradasi warna showroom, gambar terpotong miring dengan garis emas." },
+  { value: "shape_arch", name: "Jendela", text: "Latar krem, gambar di bingkai lengkung seperti jendela." },
+  { value: "shape_wave", name: "Gelombang", text: "Latar warna showroom, gambar bertepi gelombang." },
 ];
+// Desain lama yang tidak lagi ditawarkan; slider lama tetap tampil seperti dulu.
+const OLD_DESIGN_NAMES = {
+  elegant_gradient: "Gradasi",
+  glassmorphism: "Kartu kaca",
+  minimal_product: "Gambar dan teks",
+};
 const ANIMATIONS = [
   ["fade", "Memudar"],
   ["slide", "Bergeser"],
@@ -656,6 +667,7 @@ function openEditor(slider, actions) {
   preview.append(previewHead, previewStage, previewNote);
   const refreshPreview = () => {
     const values = collect();
+    setDesignPhotos(designs, values.image_url);
     // Bingkai HP: slider yang sedang diisi, nonaktif pun tetap dipratinjau.
     phonePreview.update({
       id: slider?.id ?? "baru",
@@ -693,6 +705,11 @@ function openEditor(slider, actions) {
   previewNote.textContent = "Sama seperti slider di Beranda HP pembeli showroom Anda.";
 
   const designs = node("div", "slrsld_editor_designs", "slrsld-designs");
+  // Warna gambar desain = warna slider di Beranda pembeli (warna header showroom).
+  const designTone = normalizeHeaderColor(showroom?.header_color);
+  if (designTone) {
+    designs.style.setProperty("--pb-slider-tone", designTone);
+  }
   designs.setAttribute("role", "radiogroup");
   designs.setAttribute("aria-label", "Desain slider");
   const designHint = node("p", "slrsld_editor_design_hint", "slrsld-note slrsld-ed-design-hint");
@@ -739,11 +756,17 @@ function openEditor(slider, actions) {
       button.setAttribute("aria-checked", on ? "true" : "false");
       button.tabIndex = on ? 0 : -1;
     });
-    const design = DESIGNS.find((item) => item.value === draft.template_key) ?? DESIGNS[0];
+    const design = DESIGNS.find((item) => item.value === draft.template_key);
+    // Slider dengan desain lama: belum ada pilihan yang menyala, tombol pertama tetap bisa difokus.
+    if (!design) {
+      designButtons[0][1].tabIndex = 0;
+    }
     const fullImage = draft.template_key === "full_image";
-    designHintText.textContent = fullImage
-      ? `${design.text} Judul tetap diisi untuk daftar slider Anda dan pembaca layar.`
-      : design.text;
+    designHintText.textContent = !design
+      ? `Slider ini memakai desain lama "${OLD_DESIGN_NAMES[draft.template_key] ?? "Gradasi"}". Pilih salah satu desain di atas untuk menggantinya.`
+      : fullImage
+        ? `${design.text} Judul tetap diisi untuk daftar slider Anda dan pembaca layar.`
+        : `${design.text} Warnanya mengikuti warna header showroom Anda.`;
     textGroup.hidden = fullImage;
   };
 
@@ -887,21 +910,38 @@ function openEditor(slider, actions) {
 }
 
 // Gambar kecil tiap desain, digambar dengan CSS (sellerSlidersStyle.js .slrsld-art).
+// Foto contoh untuk gambar desain selama gambar slider belum dipilih
+// (images/contoh-mobil, sama dengan halaman Produk).
+const SAMPLE_PHOTO = `${/^(.*\/assets\/(?:v-[^/]+\/)?)/.exec(import.meta.url)?.[1] ?? ""}images/contoh-mobil/innova.webp`;
+
+/**
+ * Gambar kecil tiap desain: bentuk yang sama dengan slider aslinya
+ * (ui/composites/sliderBanner.js sliderDesignArt), dengan foto contoh atau
+ * gambar slider yang sedang diisi.
+ */
 function designArt(templateKey) {
   const art = node("span", "", `slrsld-art is-${templateKey}`);
   art.setAttribute("aria-hidden", "true");
-  const part = (name) => node("span", "", `slrsld-art-${name}`);
-  const lines = () => [part("line is-1"), part("line is-2"), part("pill")];
-  if (templateKey === "glassmorphism") {
-    const card = part("card");
-    card.append(...lines());
-    art.append(part("photo"), card);
-  } else if (templateKey === "full_image") {
-    art.append(part("photo"));
-  } else {
-    art.append(part("photo"), ...lines());
-  }
+  art.append(sliderDesignArt(templateKey, SAMPLE_PHOTO));
+  const image = art.querySelector("img.pb-shape-img");
+  // Alamat gambar yang salah: kembali ke foto contoh, bukan kotak kosong.
+  image?.addEventListener("error", () => {
+    if (image.getAttribute("src") !== SAMPLE_PHOTO) {
+      image.src = SAMPLE_PHOTO;
+    }
+  });
   return art;
+}
+
+/** Foto di gambar desain mengikuti gambar slider (atau foto contoh bila belum ada). */
+function setDesignPhotos(container, imageUrl) {
+  const url = String(imageUrl ?? "").trim() || SAMPLE_PHOTO;
+  for (const image of container.querySelectorAll(".slrsld-art img.pb-shape-img")) {
+    if (image.dataset.url !== url) {
+      image.dataset.url = url;
+      image.src = url;
+    }
+  }
 }
 
 const UPLOAD_HINT = "JPG, PNG, atau WebP, paling besar 5 MB.";
@@ -1010,6 +1050,11 @@ function uploadField({ initialUrl, onUploadImage, onUploaded }) {
 
 function phoneFrame(banner) {
   const frame = node("div", "", `${SLIDER_PHONE_SCOPE_CLASS} ${SLIDER_COMPACT_CLASS} slrsld-frame`);
+  // Sama dengan Beranda pembeli: desain bentuk memakai warna header showroom.
+  const tone = normalizeHeaderColor(currentShowroom()?.header_color);
+  if (tone) {
+    frame.style.setProperty("--pb-slider-tone", tone);
+  }
   frame.append(banner);
   return frame;
 }
@@ -1042,7 +1087,7 @@ function isArchived(slider) {
 }
 
 function designName(templateKey) {
-  return DESIGNS.find((design) => design.value === templateKey)?.name ?? "Gradasi";
+  return DESIGNS.find((design) => design.value === templateKey)?.name ?? OLD_DESIGN_NAMES[templateKey] ?? "Gradasi";
 }
 
 function scheduleText(slider) {

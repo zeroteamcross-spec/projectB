@@ -182,10 +182,12 @@ function ensureStyles() {
   }
   const style = document.createElement("style");
   style.id = STYLE_ID;
-  // Seukuran slider Beranda (344 x 144 di HP, buyerMobileHome.js .byrm-slider).
+  // Seukuran slider Beranda (bentuk 1600 x 670, 344 x 144 di HP; buyerMobileHome.js .byrm-slider).
   style.textContent = `
     .slrsld-lpp-empty {
-      display: grid; place-items: center; align-content: center; gap: 6px; height: 144px; padding: 16px;
+      display: grid; place-items: center; align-content: center; gap: 6px; padding: 16px;
+      margin: 0 var(--byrm-gutter, 23px);
+      height: 144px; height: calc((100cqw - var(--byrm-gutter, 23px) * 2) * 670 / 1600);
       border: 1.5px dashed rgba(15, 23, 42, 0.18); border-radius: 12px; background: rgba(255, 255, 255, 0.8);
       color: #6b7280; font-size: 12px; line-height: 1.45; text-align: center;
     }
