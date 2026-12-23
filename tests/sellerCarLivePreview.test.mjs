@@ -57,7 +57,7 @@ test("seller preview uses the buyer phone component, and the form gets the live 
 
   const detail = await read("../public/assets/js/modules/public/pages/carDetailPage.js");
   assert.match(detail, /if \(preview && mobileBuyerLayout\) \{[\s\S]*?PublicMobileCarDetail\(\{[\s\S]*?onBook: previewOnlyNotice,[\s\S]*?onInfo: previewOnlyNotice,/);
-  assert.match(detail, /renderPhoneFramePreview\(root, context, car, backgroundVideoLayer, previewBasePath\)/);
+  assert.match(detail, /renderPhoneFramePreview\(root, context, \{ car, images \}, backgroundVideoLayer, previewBasePath, previewPanel\)/);
 
   const live = await read("../public/assets/js/modules/seller/pages/carLivePreviewPage.js");
   assert.match(live, /event\.origin !== window\.location\.origin \|\| event\.source !== window\.parent/, "Only the seller page itself may send preview data.");
@@ -66,4 +66,15 @@ test("seller preview uses the buyer phone component, and the form gets the live 
   const cars = await read("../public/assets/js/modules/seller/pages/carsPage.js");
   assert.match(cars, /function setFormState\(form\) \{\s*livePreview\?\.update\(form\);/, "Every change in the form reaches the preview.");
   assert.match(cars, /function closeCarFormModal\(\) \{\s*livePreview\?\.destroy\(\);/, "Closing the form removes the preview.");
+});
+
+test("admin preview uses the same buyer phone frame, with its own panel and showroom color", async () => {
+  const routes = await read("../public/assets/js/modules/admin/routes.js");
+  assert.match(routes, /previewBasePath: "\/admin\/cars",\s*mobileBuyerLayout: true,\s*previewPanel: AdminCarPreviewPanel,\s*previewColor: \(car\) => loadShowroomColorBySlug\(car\?\.showroom_slug\),/);
+
+  const detail = await read("../public/assets/js/modules/public/pages/carDetailPage.js");
+  assert.match(detail, /if \(previewPanel\) \{\s*info\.append\(previewPanel\(\{ car, images, context \}\)\);\s*\} else \{\s*info\.append\(backButton\(context, true, previewBasePath\), card\);/, "Seller keeps its own note; admin gets its panel.");
+
+  const frame = await read("../public/assets/js/modules/public/services/carPreviewFrame.js");
+  assert.match(frame, /export async function loadShowroomColorBySlug\(slug[\s\S]*?validateSlug\(slug\)\)\?\.header_color \?\? null/);
 });

@@ -274,7 +274,6 @@ function eligibleDpPaidSection({ ledgers = [], loading = false } = {}) {
   const list = AdminList({
     id: "adst_dp_paid_section",
     title: "Komisi siap dicairkan",
-    subtitle: "Komisi marketing dari transaksi yang sudah dibayar, belum masuk batch.",
     count: `${formatCount(ledgers.length)} komisi`,
     icon: "commission",
     loading,

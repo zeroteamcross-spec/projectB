@@ -433,7 +433,6 @@ function syncOpenModal(state, actions, sliders) {
     openModal(previewModal(slider, actions), {
       key: `adsl-preview-${modal.id}`,
       title: "Preview Slider",
-      description: "Preview memakai template predefined yang sama dengan halaman publik/buyer.",
       size: "xl",
       footer: null,
       panelId: "adsl_preview_modal",
@@ -457,7 +456,6 @@ function syncOpenModal(state, actions, sliders) {
   }), {
     key: `adsl-form-${modal.mode}-${slider?.id ?? "new"}`,
     title: modal.mode === "edit" ? "Edit Slider" : "Tambah Slider",
-    description: "Konten HTML memakai template predefined. Admin hanya mengatur teks, gambar, CTA, jadwal, posisi, dan urutan.",
     size: "xl",
     footer: null,
     panelId: "adsl_form_modal",

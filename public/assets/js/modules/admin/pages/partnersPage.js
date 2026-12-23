@@ -292,7 +292,6 @@ function openPartnerDetail(partner) {
   openModal(body, {
     key: `admptr-detail-${partner.id}`,
     title: partner.full_name,
-    description: `Kode Mitra ${partner.referral_code}`,
     size: "lg",
     panelId: "admptr_detail_modal",
     onClose: () => { open = false; },

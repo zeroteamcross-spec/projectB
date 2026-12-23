@@ -245,7 +245,6 @@ function openCarFormModal({ runtime, brandOptions }) {
   openModal(content, {
     key: CAR_FORM_MODAL_KEY,
     title: isEdit ? "Edit mobil" : "Tambah mobil",
-    description: "Admin dapat mengelola listing seluruh showroom dari katalog ini.",
     size: "xl",
     footer: "custom",
     footerNode: createCarFormFooter(runtime),

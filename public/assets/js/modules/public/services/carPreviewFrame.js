@@ -63,6 +63,21 @@ export function previewOnlyNotice() {
  * pembeli). Staf hanya punya satu showroom; seller multi-cabang dicocokkan
  * dengan showroom mobilnya. null = warna bawaan.
  */
+/**
+ * Warna header showroom dari alamat (slug) showroom-nya. Dipakai pratinjau
+ * Admin, yang tidak punya showroom sendiri. null = warna bawaan.
+ */
+export async function loadShowroomColorBySlug(slug, { showrooms = showroomsResource } = {}) {
+  if (!slug) {
+    return null;
+  }
+  try {
+    return (await showrooms.validateSlug(slug))?.header_color ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadPreviewShowroomColor(showroomId, { showrooms = showroomsResource } = {}) {
   try {
     const list = await showrooms.mineList();

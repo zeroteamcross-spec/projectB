@@ -338,7 +338,6 @@ function render(root, context, state, actions) {
     }), "admin.approvals.detail"), {
       key: `adpv-review-${filters.userId}`,
       title: "Periksa sebelum approve",
-      description: "Pastikan data akun dan showroom sudah benar.",
       size: "lg",
       footer: null,
       panelId: "adpv_review_modal_section",
