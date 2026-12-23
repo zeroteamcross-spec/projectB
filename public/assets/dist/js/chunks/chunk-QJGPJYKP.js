@@ -1,0 +1,1 @@
+import{a as c}from"./chunk-JUAJ3KFT.js";import{a as s,b as t}from"./chunk-FGYPVJAJ.js";function n(r=[],e={}){let a=document.createElement("article");return a.className=t(e.variant==="raised"?s.surface.raisedCard:s.surface.card,e.className??""),c(a,e.designHook??null),a.append(...Array.isArray(r)?r:[r]),a}export{n as a};

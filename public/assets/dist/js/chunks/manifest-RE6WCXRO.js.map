@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["../../../js/modules/notifications/routes.js", "../../../js/modules/notifications/manifest.js"],
-  "sourcesContent": ["import { NotificationsPage } from \"./pages/notificationsPage.js\";\r\n\r\nexport const notificationRoutes = [\r\n  {\r\n    name: \"notifications.index\",\r\n    path: \"/notifications\",\r\n    shell: \"app\",\r\n    authRequired: true,\r\n    page: NotificationsPage,\r\n    workingStateKey: \"notifications\",\r\n  },\r\n];\r\n", "import { initialNotificationState } from \"./state/notificationState.js\";\r\nimport { notificationRoutes } from \"./routes.js\";\r\n\r\nexport const notificationsManifest = {\r\n  name: \"notifications\",\r\n  roles: [\"buyer\", \"seller\", \"admin\", \"affiliate_admin\"],\r\n  stateNamespace: \"modules.notifications\",\r\n  initialState: initialNotificationState,\r\n  routes: notificationRoutes,\r\n  preload: {\r\n    snapshot: [\"notifications.snapshot\"],\r\n    working: [\"notifications\"],\r\n  },\r\n};\r\n"],
-  "mappings": "otBAEO,IAAMA,EAAqB,CAChC,CACE,KAAM,sBACN,KAAM,iBACN,MAAO,MACP,aAAc,GACd,KAAMC,EACN,gBAAiB,eACnB,CACF,ECRO,IAAMC,EAAwB,CACnC,KAAM,gBACN,MAAO,CAAC,QAAS,SAAU,QAAS,iBAAiB,EACrD,eAAgB,wBAChB,aAAcC,EACd,OAAQC,EACR,QAAS,CACP,SAAU,CAAC,wBAAwB,EACnC,QAAS,CAAC,eAAe,CAC3B,CACF",
-  "names": ["notificationRoutes", "NotificationsPage", "notificationsManifest", "initialNotificationState", "notificationRoutes"]
-}
