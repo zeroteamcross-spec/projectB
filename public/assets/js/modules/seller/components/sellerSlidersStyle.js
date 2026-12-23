@@ -190,20 +190,20 @@ export function ensureSellerSlidersStyle() {
     .slrsld-order { display: inline-flex; gap: 0.25rem; margin-left: auto; }
     .slrsld-order > button { min-width: 2.25rem; padding-inline: 0.5rem; }
 
-    /* Modal ubah slider: panel putih lebar, isi di atas latar krem lembut,
-       setiap bagian kartu putih bernomor. Di layar lebar pratinjau menempel
-       di kolom kiri. Lebar max-w-* bawaan modal kalah urutan di tailwind.css
-       (max-w-lg selalu menang), jadi lebarnya ditulis di sini. */
-    .slrsld-ed-panel { max-width: 62rem !important; background: #ffffff !important; }
+    /* Modal ubah slider: panel putih, isi di atas latar krem lembut, setiap
+       bagian kartu putih bernomor. Di layar lebar (>= 1180px) bingkai HP
+       "Pratinjau di HP pembeli" berdiri di samping form
+       (sellerSliderLivePreview.js). Lebar max-w-* bawaan modal kalah urutan
+       di tailwind.css (max-w-lg selalu menang), jadi lebarnya ditulis di sini. */
+    .slrsld-ed-panel { max-width: 46rem !important; background: #ffffff !important; }
     .slrsld-ed-panel #slrsld_editor_modal_body_section { background: #f6f4f1; }
     .slrsld-modal { display: grid; gap: 1rem; }
     .slrsld-ed { gap: 0.75rem; }
     .slrsld-ed-error { position: sticky; top: 0; z-index: 3; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1); }
-    /* Satu kolom (di bawah 1024px): kolom pratinjau dan form dilebur
-       (display: contents) supaya pratinjau bisa duduk di antara Gambar dan
-       Desain. Ukuran kolom untuk @container diambil dari .slrsld-ed-layout. */
+    /* Kartu form dilebur (display: contents) supaya pratinjau kecil bisa duduk
+       di antara Gambar dan Desain. Ukuran untuk @container dari .slrsld-ed-layout. */
     .slrsld-ed-layout { display: grid; gap: 0.875rem; min-width: 0; container-type: inline-size; }
-    .slrsld-ed-side, .slrsld-ed-main { display: contents; }
+    .slrsld-ed-main { display: contents; }
     .slrsld-ed-main > .slrsld-step { order: 3; }
     .slrsld-ed-main > .slrsld-step:first-child { order: 1; }
     .slrsld-ed-preview { order: 2; }
@@ -211,7 +211,6 @@ export function ensureSellerSlidersStyle() {
     .slrsld-ed-preview { gap: 0.625rem; padding: 0.875rem; border: 1px solid #ebe6df; border-radius: 1.25rem; background: #ffffff; }
     .slrsld-ed-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .slrsld-ed-preview-title { font-size: 0.875rem; font-weight: 700; color: #111827; }
-    .slrsld-ed-chip { padding: 0.1875rem 0.625rem; border-radius: 999px; background: var(--slrs-tint); color: var(--slrs-ink); font-size: 0.6875rem; font-weight: 600; white-space: nowrap; }
     .slrsld-ed-stage { padding: 0.5rem; border-radius: 1rem; background: linear-gradient(160deg, var(--slrs-tint), #f1eee9); }
     .slrsld-ed-empty {
       display: grid; place-items: center; align-content: center; gap: 0.375rem; width: 100%; max-width: 344px; height: 144px; margin: 0 auto;
@@ -220,7 +219,6 @@ export function ensureSellerSlidersStyle() {
     }
     .slrsld-ed-empty > i { font-size: 1.125rem; color: var(--slrs-c); }
     .slrsld-ed-preview-note { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--slrs-muted); text-align: center; }
-    .slrsld-ed-side-note { display: none; margin: 0; padding: 0 0.5rem; font-size: 0.75rem; line-height: 1.5; color: var(--slrs-muted); text-align: center; }
 
     .slrsld-step {
       display: grid; gap: 0.875rem; min-width: 0; padding: 1rem; border: 1px solid #ebe6df; border-radius: 1.25rem;
@@ -400,13 +398,9 @@ export function ensureSellerSlidersStyle() {
       .slrsld-upload-empty > i { width: 2rem; height: 2rem; font-size: 0.875rem; }
       .slrsld-upload-empty-text { display: none; }
     }
-    @media (min-width: 1024px) {
-      .slrsld-ed-layout { grid-template-columns: 23.5rem minmax(0, 1fr); align-items: start; gap: 1rem; }
-      .slrsld-ed-side, .slrsld-ed-main { display: grid; gap: 0.875rem; min-width: 0; align-content: start; }
-      .slrsld-ed-main { container-type: inline-size; }
-      .slrsld-ed-side { position: sticky; top: 0; }
-      .slrsld-ed-preview, .slrsld-ed-main > .slrsld-step, .slrsld-ed-main > .slrsld-step:first-child { order: 0; }
-      .slrsld-ed-side-note { display: block; }
+    /* Layar lebar: Beranda pembeli di bingkai HP sudah tampil di samping form. */
+    @media (min-width: 1180px) {
+      .slrsld-ed-preview { display: none !important; }
     }
     @media (prefers-reduced-motion: reduce) {
       .slrsld-design, .slrsld-design-check, .slrsld-chip span, .slrsld-switch-input, .slrsld-switch-input::before, .slrsld-more-chevron { transition: none; }

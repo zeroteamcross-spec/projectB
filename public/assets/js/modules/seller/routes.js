@@ -18,6 +18,8 @@ import { SellerCarInspectionPage } from "./pages/carInspectionPage.js";
 import { SellerInspectionPage } from "./pages/inspectionPage.js";
 import { SellerMasterInspectionPage } from "./pages/masterInspectionPage.js";
 import { SellerSlidersPage } from "./pages/slidersPage.js";
+import { SellerSliderLivePreviewPage } from "./pages/sliderLivePreviewPage.js";
+import { SLIDER_LIVE_PREVIEW_PATH } from "./services/sliderLivePreviewFrame.js";
 import { slidersResource } from "../../resources/slidersResource.js";
 import { SellerShowroomPage } from "./pages/showroomPage.js";
 import { SellerBillingPage } from "./pages/billingPage.js";
@@ -278,8 +280,20 @@ export const sellerRoutes = [
     },
   },
   {
+    // Isi bingkai HP di form Tambah/Ubah slider: Beranda pembeli dengan
+    // slider yang sedang diisi (components/sellerSliderLivePreview.js).
+    name: "seller.slider-live-preview",
+    path: SLIDER_LIVE_PREVIEW_PATH,
+    shell: "public",
+    role: "seller",
+    ownerOnly: true,
+    page: SellerSliderLivePreviewPage,
+    workingStateKey: null,
+    preload: { snapshot: [] },
+  },
+  {
     // Slider Showroom: slider Beranda pembeli showroom ini. Hanya pemilik
-    // (bukan staf); terkunci bila paketnya tidak termasuk Slider Showroom.
+    // (bukan staf); 1 slider gratis, tambahannya lewat Add-on Slider.
     name: "seller.sliders",
     path: "/seller/sliders",
     shell: "app",

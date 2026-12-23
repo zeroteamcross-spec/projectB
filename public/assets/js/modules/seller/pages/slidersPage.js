@@ -10,6 +10,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import { ensureSellerSlidersStyle } from "../components/sellerSlidersStyle.js";
+import { SLIDER_PREVIEW_ROOT_CLASS, createSellerSliderLivePreview } from "../components/sellerSliderLivePreview.js";
 
 const WORKING_KEY = "sellerSliders";
 const EDITOR_MODAL_KEY = "slrsld-editor";
@@ -17,6 +18,8 @@ const LIMIT_MODAL_KEY = "slrsld-limit";
 const PREVIEW_MODAL_KEY = "slrsld-preview";
 // Beranda pembeli menampilkan paling banyak 5 slider (buyerHomeSliderService.js).
 const HOME_LIMIT = 5;
+// Bingkai HP "Pratinjau di HP pembeli" milik form slider yang sedang terbuka.
+let livePreview = null;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 // Nama desain dan animasi dalam bahasa sehari-hari. Kuncinya sama dengan
@@ -134,6 +137,7 @@ export function SellerSlidersPage() {
         : await slidersResource.mineCreate(showroom.id, payload);
       await reloadSliders(showroom.id);
       closeModal({ notify: false });
+      releaseLivePreview();
       showToast(result.message || "Slider disimpan.", { type: "success" });
     },
   };
@@ -169,6 +173,7 @@ export function SellerSlidersPage() {
     dispose() {
       unsubscribe = null;
       closeModal({ notify: false });
+      releaseLivePreview();
     },
   });
 }
@@ -535,8 +540,16 @@ function openPreview(slider) {
   });
 }
 
+function releaseLivePreview() {
+  livePreview?.destroy();
+  livePreview = null;
+}
+
 function openEditor(slider, actions) {
   const showroom = currentShowroom();
+  releaseLivePreview();
+  livePreview = createSellerSliderLivePreview({ showroom });
+  const phonePreview = livePreview;
   const formId = "slrsld_editor_form";
   const form = document.createElement("form");
   form.id = formId;
@@ -628,19 +641,30 @@ function openEditor(slider, actions) {
     sort_order: Math.max(0, Number.parseInt(order.value, 10) || 0),
   });
 
-  // Pratinjau: di HP tepat di bawah bagian Gambar, di layar lebar menempel di kolom kiri.
+  // Pratinjau kecil (layar sempit): tepat di bawah bagian Gambar, dengan tombol
+  // yang membuka Beranda pembeli di bingkai HP. Di layar lebar bingkai HP itu
+  // sudah tampil di samping form, jadi kartu ini disembunyikan.
   const preview = node("section", "slrsld_editor_preview", "slrsld-preview slrsld-ed-preview");
   preview.setAttribute("aria-label", "Pratinjau slider");
   const previewHead = node("div", "", "slrsld-ed-preview-head");
   previewHead.append(
     textNode("span", "slrsld-ed-preview-title", "Pratinjau"),
-    textNode("span", "slrsld-ed-chip", "Beranda HP pembeli"),
+    phonePreview.openButton(),
   );
   const previewStage = node("div", "slrsld_editor_preview_stage", "slrsld-ed-stage");
   const previewNote = textNode("p", "slrsld-ed-preview-note", "");
   preview.append(previewHead, previewStage, previewNote);
   const refreshPreview = () => {
     const values = collect();
+    // Bingkai HP: slider yang sedang diisi, nonaktif pun tetap dipratinjau.
+    phonePreview.update({
+      id: slider?.id ?? "baru",
+      ...values,
+      title: values.title || "Judul slider",
+      description: values.description || "Keterangan slider tampil di sini.",
+      body_text: values.description,
+      is_active: true,
+    });
     // Tanpa gambar, slider pembeli hanya kotak gelap: tampilkan petunjuk saja.
     if (!values.image_url) {
       const empty = node("div", "slrsld_editor_preview_empty", "slrsld-ed-empty");
@@ -772,12 +796,10 @@ function openEditor(slider, actions) {
     field("Urutan", order, { hint: "Angka kecil tampil lebih dulu. Bisa juga diatur dengan panah di daftar slider." }),
   );
 
-  const side = node("aside", "", "slrsld-ed-side");
-  side.append(preview, textNode("p", "slrsld-ed-side-note", `Beranda menampilkan paling banyak ${HOME_LIMIT} slider yang tayang, bergantian sesuai urutan.`));
   const main = node("div", "", "slrsld-ed-main");
   main.append(imageStep, designStep, contentStep, timeStep);
   const layout = node("div", "", "slrsld-ed-layout");
-  layout.append(side, main);
+  layout.append(preview, main);
   form.append(error, layout);
 
   [title, description, ctaText, ctaUrl].forEach((control) => {
@@ -792,6 +814,9 @@ function openEditor(slider, actions) {
     refreshPreview();
   });
   animation.addEventListener("change", refreshPreview);
+  // Pesan salah hilang begitu isiannya diubah (mis. gambar sudah diunggah).
+  form.addEventListener("input", () => { error.hidden = true; });
+  form.addEventListener("change", () => { error.hidden = true; });
   syncDesigns();
   refreshPreview();
 
@@ -849,6 +874,8 @@ function openEditor(slider, actions) {
     bodyId: "slrsld_editor_modal_body_section",
     headerId: "slrsld_editor_modal_header_section",
     panelClassName: "slrsld-ed-panel",
+    rootClassName: SLIDER_PREVIEW_ROOT_CLASS,
+    onClose: () => releaseLivePreview(),
     footerNode: () => ModalHeaderFormActions({
       formId,
       idPrefix: "slrsld_editor_modal",
@@ -856,6 +883,7 @@ function openEditor(slider, actions) {
       onCancel: () => closeModal(),
     }),
   });
+  phonePreview.mount(document.querySelector("#modal-root"));
 }
 
 // Gambar kecil tiap desain, digambar dengan CSS (sellerSlidersStyle.js .slrsld-art).
