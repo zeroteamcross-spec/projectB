@@ -199,6 +199,57 @@ class PartnerRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Klik link Mitra per tanggal (WIB, seperti waktu yang disimpan) sejak
+     * $from, untuk grafik Beranda.
+     *
+     * @return array<string, int> tanggal Y-m-d => jumlah klik
+     */
+    public function dailyClicks(int $partnerId, string $from): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT SUBSTR(clicked_at, 1, 10) AS click_day, COUNT(*) AS click_count
+             FROM partner_click_logs
+             WHERE partner_id = :partner_id
+             AND clicked_at >= :from_at
+             GROUP BY SUBSTR(clicked_at, 1, 10)'
+        );
+        $stmt->execute(['partner_id' => $partnerId, 'from_at' => $from]);
+
+        $days = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $days[(string) $row['click_day']] = (int) $row['click_count'];
+        }
+
+        return $days;
+    }
+
+    /**
+     * Komisi per bulan tercatat sejak $from, dipisah menurut statusnya
+     * sekarang (belum atau sudah ditransfer), untuk grafik Beranda.
+     *
+     * @return list<array{month: string, ledger_status: string, total: float, ledger_count: int}>
+     */
+    public function monthlyCommissions(int $partnerId, string $from): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT SUBSTR(accrued_at, 1, 7) AS accrued_month, ledger_status,
+                    COALESCE(SUM(commission_amount), 0) AS total_amount, COUNT(*) AS ledger_count
+             FROM partner_commission_ledgers
+             WHERE partner_id = :partner_id
+             AND accrued_at >= :from_at
+             GROUP BY SUBSTR(accrued_at, 1, 7), ledger_status'
+        );
+        $stmt->execute(['partner_id' => $partnerId, 'from_at' => $from]);
+
+        return array_map(static fn (array $row): array => [
+            'month' => (string) $row['accrued_month'],
+            'ledger_status' => (string) $row['ledger_status'],
+            'total' => (float) $row['total_amount'],
+            'ledger_count' => (int) $row['ledger_count'],
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
     /** @return array{registered: int, paid: int} */
     public function showroomCounts(int $partnerId): array
     {

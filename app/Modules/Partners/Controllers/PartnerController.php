@@ -51,6 +51,14 @@ class PartnerController extends Controller
         ], 'Ringkasan Mitra berhasil diambil.');
     }
 
+    /** Beranda: grafik 30 hari dan 6 bulan, showroom dan komisi terbaru. */
+    public function stats(Request $request): JsonResponse
+    {
+        return JsonResponse::success([
+            'stats' => $this->service->stats($this->user($request)),
+        ], 'Statistik Mitra berhasil diambil.');
+    }
+
     /** Showroom bawaan Mitra, tanpa kontak pemilik. */
     public function showrooms(Request $request): JsonResponse
     {

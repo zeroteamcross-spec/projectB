@@ -36,6 +36,12 @@ class PartnerService
     /** Batas baris daftar showroom dan komisi di halaman akun Mitra. */
     private const ACCOUNT_LIST_LIMIT = 500;
 
+    // Grafik Beranda: 30 hari terakhir (klik, mendaftar, bayar), komisi 6
+    // bulan terakhir, dan 3 showroom serta 3 komisi terbaru.
+    private const STATS_DAYS = 30;
+    private const STATS_MONTHS = 6;
+    private const STATS_RECENT = 3;
+
     private const BANK_MASTER_KEY = 'payments.banks';
 
     /** Cara checkProfile() memeriksa rekening. */
@@ -378,46 +384,124 @@ class PartnerService
     {
         $partner = $this->requirePartner($user);
 
-        return array_map(static function (array $row): array {
-            $paidAt = $row['first_paid_at'] ?? null;
-
-            return [
-                'name' => (string) $row['name'],
-                'city_name' => $row['city_name'] !== null && $row['city_name'] !== '' ? (string) $row['city_name'] : null,
-                'registered_at' => $row['created_at'] ?? null,
-                'payment_status' => $paidAt !== null ? 'paid' : 'unpaid',
-                'paid_at' => $paidAt,
-                'commission_amount' => $row['commission_amount'] !== null ? (int) round((float) $row['commission_amount']) : null,
-            ];
-        }, $this->partners->accountShowrooms((int) $partner['id'], self::ACCOUNT_LIST_LIMIT));
+        return array_map(
+            [self::class, 'showroomRow'],
+            $this->partners->accountShowrooms((int) $partner['id'], self::ACCOUNT_LIST_LIMIT)
+        );
     }
 
     /** Halaman Komisi: jumlah, perkiraan pencairan Senin berikutnya, dan riwayat komisi. */
     public function commissions(array $user, ?DateTimeImmutable $now = null): array
     {
         $partner = $this->requirePartner($user);
-        $rows = array_map(static function (array $row): array {
-            $type = (string) $row['commission_type'];
-            $value = (float) $row['commission_value_snapshot'];
-
-            return [
-                'id' => (int) $row['id'],
-                'showroom_name' => $row['showroom_name'] !== null ? (string) $row['showroom_name'] : null,
-                'plan_name' => $row['plan_name'],
-                'plan_billing_period' => $row['plan_billing_period'],
-                'base_amount' => (int) round((float) $row['base_amount']),
-                'commission_type' => $type,
-                'commission_value' => $type === 'flat' ? (int) round($value) : $value,
-                'commission_amount' => (int) round((float) $row['commission_amount']),
-                'status' => (string) $row['ledger_status'],
-                'payout_id' => isset($row['payout_id']) ? (int) $row['payout_id'] : null,
-                'accrued_at' => $row['accrued_at'],
-            ];
-        }, $this->partners->accountLedgers((int) $partner['id'], self::ACCOUNT_LIST_LIMIT));
+        $rows = array_map(
+            [self::class, 'ledgerRow'],
+            $this->partners->accountLedgers((int) $partner['id'], self::ACCOUNT_LIST_LIMIT)
+        );
 
         return $this->commissionTotals((int) $partner['id'], $now ?? new DateTimeImmutable('now')) + [
             'commissions' => $rows,
             'payouts' => $this->payouts((int) $partner['id']),
+        ];
+    }
+
+    /**
+     * Grafik Beranda. `daily`: 30 hari sampai hari ini, tiap hari jumlah
+     * klik link, showroom yang mendaftar, dan showroom yang lunas bayar
+     * pertama. `monthly`: 6 bulan sampai bulan ini, komisi menurut bulan
+     * tercatat, dipisah yang belum dan sudah ditransfer. Ditambah 3 showroom
+     * dan 3 komisi terbaru (bentuknya sama dengan halaman Showroom dan Komisi).
+     */
+    public function stats(array $user, ?DateTimeImmutable $now = null): array
+    {
+        $partner = $this->requirePartner($user);
+        $partnerId = (int) $partner['id'];
+        $today = ($now ?? new DateTimeImmutable('now'))->setTime(0, 0);
+        $firstDay = $today->modify('-' . (self::STATS_DAYS - 1) . ' days');
+
+        $daily = [];
+        for ($day = $firstDay; $day <= $today; $day = $day->modify('+1 day')) {
+            $key = $day->format('Y-m-d');
+            $daily[$key] = ['date' => $key, 'clicks' => 0, 'registered' => 0, 'paid' => 0];
+        }
+        foreach ($this->partners->dailyClicks($partnerId, $firstDay->format('Y-m-d H:i:s')) as $key => $clicks) {
+            if (isset($daily[$key])) {
+                $daily[$key]['clicks'] = $clicks;
+            }
+        }
+        // Sama dengan halaman Showroom: showroom yang dihapus tidak dihitung.
+        $showrooms = $this->partners->accountShowrooms($partnerId, self::ACCOUNT_LIST_LIMIT);
+        foreach ($showrooms as $row) {
+            $registered = substr((string) ($row['created_at'] ?? ''), 0, 10);
+            if (isset($daily[$registered])) {
+                $daily[$registered]['registered']++;
+            }
+            $paid = substr((string) ($row['first_paid_at'] ?? ''), 0, 10);
+            if (isset($daily[$paid])) {
+                $daily[$paid]['paid']++;
+            }
+        }
+
+        $firstMonth = $today->modify('first day of this month')->modify('-' . (self::STATS_MONTHS - 1) . ' months');
+        $monthly = [];
+        for ($i = 0; $i < self::STATS_MONTHS; $i++) {
+            $key = $firstMonth->modify("+{$i} months")->format('Y-m');
+            $monthly[$key] = ['month' => $key, 'accrued' => 0, 'paid_out' => 0, 'count' => 0];
+        }
+        foreach ($this->partners->monthlyCommissions($partnerId, $firstMonth->format('Y-m-d H:i:s')) as $row) {
+            $status = $row['ledger_status'];
+            if (! isset($monthly[$row['month']]) || ! in_array($status, ['accrued', 'paid_out'], true)) {
+                continue;
+            }
+            $monthly[$row['month']][$status] += (int) round($row['total']);
+            $monthly[$row['month']]['count'] += $row['ledger_count'];
+        }
+
+        return [
+            'days' => self::STATS_DAYS,
+            'daily' => array_values($daily),
+            'monthly' => array_values($monthly),
+            'recent_showrooms' => array_map([self::class, 'showroomRow'], array_slice($showrooms, 0, self::STATS_RECENT)),
+            'recent_commissions' => array_map(
+                [self::class, 'ledgerRow'],
+                $this->partners->accountLedgers($partnerId, self::STATS_RECENT)
+            ),
+        ];
+    }
+
+    /** Satu showroom bawaan untuk akun Mitra, tanpa kontak pemilik (K7). */
+    private static function showroomRow(array $row): array
+    {
+        $paidAt = $row['first_paid_at'] ?? null;
+
+        return [
+            'name' => (string) $row['name'],
+            'city_name' => $row['city_name'] !== null && $row['city_name'] !== '' ? (string) $row['city_name'] : null,
+            'registered_at' => $row['created_at'] ?? null,
+            'payment_status' => $paidAt !== null ? 'paid' : 'unpaid',
+            'paid_at' => $paidAt,
+            'commission_amount' => $row['commission_amount'] !== null ? (int) round((float) $row['commission_amount']) : null,
+        ];
+    }
+
+    /** Satu baris komisi untuk akun Mitra. */
+    private static function ledgerRow(array $row): array
+    {
+        $type = (string) $row['commission_type'];
+        $value = (float) $row['commission_value_snapshot'];
+
+        return [
+            'id' => (int) $row['id'],
+            'showroom_name' => $row['showroom_name'] !== null ? (string) $row['showroom_name'] : null,
+            'plan_name' => $row['plan_name'],
+            'plan_billing_period' => $row['plan_billing_period'],
+            'base_amount' => (int) round((float) $row['base_amount']),
+            'commission_type' => $type,
+            'commission_value' => $type === 'flat' ? (int) round($value) : $value,
+            'commission_amount' => (int) round((float) $row['commission_amount']),
+            'status' => (string) $row['ledger_status'],
+            'payout_id' => isset($row['payout_id']) ? (int) $row['payout_id'] : null,
+            'accrued_at' => $row['accrued_at'],
         ];
     }
 

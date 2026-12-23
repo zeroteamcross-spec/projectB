@@ -64,6 +64,15 @@ export const partnerService = {
     return response.data?.summary ?? null;
   },
 
+  /**
+   * Grafik Beranda: { days, daily: [{ date, clicks, registered, paid }] 30 hari,
+   * monthly: [{ month, accrued, paid_out, count }] 6 bulan, recent_showrooms,
+   * recent_commissions }.
+   */
+  async stats(options = {}) {
+    const response = await apiClient.get("/partner/me/stats", options);
+    return response.data?.stats ?? null;
+  },
   /** Showroom bawaan: nama, kota, tanggal daftar, status bayar, komisi. */
   async showrooms(options = {}) {
     const response = await apiClient.get("/partner/me/showrooms", options);

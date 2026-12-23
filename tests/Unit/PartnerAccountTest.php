@@ -28,6 +28,7 @@ class PartnerAccountTest extends TestCase
         $this->nextPayoutFollowsTheMondayRule();
         $this->showroomListLeavesOutTheOwnersContact();
         $this->commissionListIsNewestFirst();
+        $this->statsFeedTheHomeCharts();
         $this->profileUpdateKeepsTheMitraCode();
         $this->profileUpdateIsValidated();
         $this->bankAccountIsFilledLaterInTheProfile();
@@ -198,6 +199,47 @@ class PartnerAccountTest extends TestCase
         $this->assertSame('1234567890', $pdo->query('SELECT bank_account_number FROM partners WHERE id = 1')->fetchColumn());
     }
 
+    private function statsFeedTheHomeCharts(): void
+    {
+        [$pdo, $service] = $this->fixture();
+        $this->seedShowrooms($pdo);
+        // Hari pertama grafik 30 hari sampai 23 Des adalah 24 Nov.
+        $pdo->exec("INSERT INTO partner_click_logs (partner_id, clicked_at, created_at) VALUES
+            (1, '2026-12-23 08:00:00', '2026-12-23 08:00:00'),
+            (1, '2026-12-23 09:30:00', '2026-12-23 09:30:00'),
+            (1, '2026-11-24 00:00:00', '2026-11-24 00:00:00'),
+            (1, '2026-11-23 23:59:59', '2026-11-23 23:59:59'),
+            (2, '2026-12-23 08:00:00', '2026-12-23 08:00:00')");
+        // Grafik 6 bulan sampai Desember mulai 1 Juli.
+        $this->ledger($pdo, 1, 25000, 'paid_out', '2026-07-01 00:00:00', 1);
+        $this->ledger($pdo, 1, 30000, 'paid_out', '2026-06-30 23:59:59', 1);
+
+        $stats = $service->stats(self::MITRA, new DateTimeImmutable('2026-12-23 10:00:00'));
+        $daily = array_column($stats['daily'], null, 'date');
+
+        $this->assertSame(30, $stats['days']);
+        $this->assertSame(30, count($stats['daily']));
+        $this->assertSame(['2026-11-24', '2026-12-23'], [$stats['daily'][0]['date'], $stats['daily'][29]['date']]);
+        $this->assertSame(['date' => '2026-12-23', 'clicks' => 2, 'registered' => 0, 'paid' => 0], $daily['2026-12-23'], 'Another Mitra\'s click is not counted.');
+        $this->assertSame(1, $daily['2026-11-24']['clicks'], 'A click from the day before the window is left out.');
+        $this->assertSame(3, array_sum(array_column($stats['daily'], 'clicks')));
+        $this->assertSame([1, 1], [$daily['2026-12-10']['registered'], $daily['2026-12-21']['registered']]);
+        $this->assertSame(2, array_sum(array_column($stats['daily'], 'registered')), 'A deleted showroom and another Mitra\'s showroom are not counted.');
+        $this->assertSame(1, $daily['2026-12-20']['paid'], 'Paid on the day of the first successful payment.');
+        $this->assertSame(1, array_sum(array_column($stats['daily'], 'paid')));
+
+        $this->assertSame(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'], array_column($stats['monthly'], 'month'));
+        $this->assertSame(['month' => '2026-12', 'accrued' => 150000, 'paid_out' => 40000, 'count' => 2], $stats['monthly'][5]);
+        $this->assertSame(['month' => '2026-07', 'accrued' => 0, 'paid_out' => 25000, 'count' => 1], $stats['monthly'][0], 'June is outside the six months.');
+        $this->assertSame(0, $stats['monthly'][3]['count']);
+
+        $this->assertSame(['Maju Motor', 'Jaya Motor'], array_column($stats['recent_showrooms'], 'name'));
+        $this->assertSame(array_keys($service->showrooms(self::MITRA)[0]), array_keys($stats['recent_showrooms'][0]), 'Same shape as the Showroom page.');
+        $this->assertTrue(strpos(json_encode($stats), '0812') === false, 'No owner phone number reaches the Mitra.');
+        $this->assertSame([150000, 40000, 25000], array_column($stats['recent_commissions'], 'commission_amount'), 'Three newest commissions.');
+        $this->assertSame(array_keys($service->commissions(self::MITRA)['commissions'][0]), array_keys($stats['recent_commissions'][0]), 'Same shape as the Komisi page.');
+    }
+
     private function onlyMitraAccountsOpenTheseData(): void
     {
         [, $service] = $this->fixture();
@@ -205,6 +247,7 @@ class PartnerAccountTest extends TestCase
             static fn (array $user) => $service->summary($user),
             static fn (array $user) => $service->showrooms($user),
             static fn (array $user) => $service->commissions($user),
+            static fn (array $user) => $service->stats($user),
             static fn (array $user) => $service->updateProfile($user, []),
         ];
 
@@ -270,6 +313,10 @@ class PartnerAccountTest extends TestCase
         $pdo->exec('CREATE TABLE showrooms (
             id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, city_name TEXT NULL, phone_number TEXT NULL,
             partner_id INTEGER NULL, created_at TEXT NULL, deleted_at TEXT NULL
+        )');
+        $pdo->exec('CREATE TABLE partner_click_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, clicked_at TEXT NOT NULL,
+            ip_address TEXT NULL, user_agent TEXT NULL, landing_url TEXT NULL, created_at TEXT NOT NULL
         )');
         $pdo->exec('CREATE TABLE showroom_subscription_payments (id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER, status TEXT, decided_at TEXT NULL)');
         $pdo->exec("CREATE TABLE partner_commission_ledgers (

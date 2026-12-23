@@ -15,6 +15,7 @@ return static function (Router $router): void {
         $router->get('', [PartnerController::class, 'me']);
         $router->patch('', [PartnerController::class, 'updateProfile']);
         $router->get('/summary', [PartnerController::class, 'summary']);
+        $router->get('/stats', [PartnerController::class, 'stats']);
         $router->get('/showrooms', [PartnerController::class, 'showrooms']);
         $router->get('/commissions', [PartnerController::class, 'commissions']);
     }, [AuthenticatedUserMiddleware::class]);
