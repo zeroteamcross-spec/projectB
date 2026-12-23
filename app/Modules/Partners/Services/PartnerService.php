@@ -38,6 +38,11 @@ class PartnerService
 
     private const BANK_MASTER_KEY = 'payments.banks';
 
+    /** Cara checkProfile() memeriksa rekening. */
+    private const BANK_SKIP = 'skip';
+    private const BANK_OPTIONAL = 'optional';
+    private const BANK_REQUIRED = 'required';
+
     private PartnerRepository $partners;
 
     private MasterDataRepository $masters;
@@ -56,11 +61,13 @@ class PartnerService
      * rekening disimpan sebagai angka saja; WhatsApp yang diawali 0 diubah ke
      * 62 supaya bisa langsung dipakai untuk link WhatsApp.
      *
-     * @return array{full_name: string, phone_number: string, city_name: string, bank_type: string, bank_account_number: string, bank_account_name: string, referral_code: string}
+     * @return array{full_name: string, phone_number: string, city_name: string, bank_type: null, bank_account_number: null, bank_account_name: null, referral_code: string}
      */
     public function validateSignup(array $data): array
     {
-        [$values, $errors] = $this->checkProfile($data, null);
+        // Rekening tidak diminta saat daftar (keputusan 2026-12-23), diisi
+        // nanti di Profil. Isian bank yang tetap terkirim diabaikan.
+        [$values, $errors] = $this->checkProfile($data, null, self::BANK_SKIP);
 
         $referralCode = PartnerReferralCode::normalize($data['referral_code'] ?? '');
         $codeError = PartnerReferralCode::error($referralCode);
@@ -84,9 +91,15 @@ class PartnerService
      * sudah dinonaktifkan di Master Bank, supaya Mitra bisa mengubah isian
      * lain tanpa dipaksa ganti bank.
      *
-     * @return array{0: array{full_name: string, phone_number: string, city_name: string, bank_type: string, bank_account_number: string, bank_account_name: string}, 1: array<string, string>}
+     * $bankMode: BANK_SKIP (daftar: rekening tidak diminta, disimpan NULL),
+     * BANK_OPTIONAL (Profil Mitra yang belum punya rekening: boleh kosong
+     * semua, tetapi bila salah satu diisi ketiganya wajib benar), atau
+     * BANK_REQUIRED (Profil Mitra yang sudah punya rekening: tidak bisa
+     * dikosongkan lagi).
+     *
+     * @return array{0: array{full_name: string, phone_number: string, city_name: string, bank_type: ?string, bank_account_number: ?string, bank_account_name: ?string}, 1: array<string, string>}
      */
-    private function checkProfile(array $data, ?string $currentBank): array
+    private function checkProfile(array $data, ?string $currentBank, string $bankMode = self::BANK_REQUIRED): array
     {
         $errors = [];
 
@@ -112,14 +125,29 @@ class PartnerService
             $errors['city_name'] = 'Kota maksimal 100 karakter.';
         }
 
+        $values = [
+            'full_name' => $fullName,
+            'phone_number' => $this->whatsappDigits($phoneInput),
+            'city_name' => $cityName,
+            'bank_type' => null,
+            'bank_account_number' => null,
+            'bank_account_name' => null,
+        ];
+
         $bankType = strtolower(trim((string) ($data['bank_type'] ?? '')));
+        $accountInput = trim((string) ($data['bank_account_number'] ?? ''));
+        $accountName = $this->text($data['bank_account_name'] ?? '');
+        $bankEmpty = $bankType === '' && $accountInput === '' && $accountName === '';
+        if ($bankMode === self::BANK_SKIP || ($bankMode === self::BANK_OPTIONAL && $bankEmpty)) {
+            return [$values, $errors];
+        }
+
         if ($bankType === '') {
             $errors['bank_type'] = 'Bank wajib dipilih.';
         } elseif ($bankType !== $currentBank && ! in_array($bankType, $this->activeBankSlugs(), true)) {
             $errors['bank_type'] = 'Pilih bank dari daftar.';
         }
 
-        $accountInput = trim((string) ($data['bank_account_number'] ?? ''));
         $accountError = $accountInput === ''
             ? 'Nomor rekening wajib diisi.'
             : ContactNumber::accountNumberError('Nomor rekening', $accountInput);
@@ -127,21 +155,25 @@ class PartnerService
             $errors['bank_account_number'] = $accountError;
         }
 
-        $accountName = $this->text($data['bank_account_name'] ?? '');
         if ($accountName === '') {
             $errors['bank_account_name'] = 'Nama pemilik rekening wajib diisi.';
         } elseif (mb_strlen($accountName) > 225) {
             $errors['bank_account_name'] = 'Nama pemilik rekening maksimal 225 karakter.';
         }
 
-        return [[
-            'full_name' => $fullName,
-            'phone_number' => $this->whatsappDigits($phoneInput),
-            'city_name' => $cityName,
+        return [array_merge($values, [
             'bank_type' => $bankType,
             'bank_account_number' => (string) preg_replace('/\D/', '', $accountInput),
             'bank_account_name' => $accountName,
-        ], $errors];
+        ]), $errors];
+    }
+
+    /** Rekening Mitra lengkap (bank, nomor, dan atas nama terisi), syarat komisinya bisa ditransfer. */
+    public static function hasBankAccount(array $partner): bool
+    {
+        return trim((string) ($partner['bank_type'] ?? '')) !== ''
+            && trim((string) ($partner['bank_account_number'] ?? '')) !== ''
+            && trim((string) ($partner['bank_account_name'] ?? '')) !== '';
     }
 
     /**
@@ -280,6 +312,7 @@ class PartnerService
     public function me(array $user): array
     {
         $partner = $this->requirePartner($user);
+        $hasBank = self::hasBankAccount($partner);
 
         return [
             'id' => (int) $partner['id'],
@@ -288,10 +321,12 @@ class PartnerService
             'email' => $user['email'] ?? null,
             'phone_number' => (string) $partner['phone_number'],
             'city_name' => (string) $partner['city_name'],
-            'bank_type' => (string) $partner['bank_type'],
-            'bank_name' => $this->bankName((string) $partner['bank_type']),
-            'bank_account_number' => (string) $partner['bank_account_number'],
-            'bank_account_name' => (string) $partner['bank_account_name'],
+            // Rekening belum diisi (daftar tanpa rekening): ketiganya null.
+            'bank_type' => $hasBank ? (string) $partner['bank_type'] : null,
+            'bank_name' => $hasBank ? $this->bankName((string) $partner['bank_type']) : null,
+            'bank_account_number' => $hasBank ? (string) $partner['bank_account_number'] : null,
+            'bank_account_name' => $hasBank ? (string) $partner['bank_account_name'] : null,
+            'has_bank_account' => $hasBank,
             'status' => (string) $partner['status'],
             'total_clicks' => (int) $partner['total_clicks'],
             'created_at' => $partner['created_at'] ?? null,
@@ -302,7 +337,14 @@ class PartnerService
     public function updateProfile(array $user, array $data): array
     {
         $partner = $this->requirePartner($user);
-        [$values, $errors] = $this->checkProfile($data, (string) $partner['bank_type']);
+        // Rekening yang sudah tersimpan tidak bisa dikosongkan lagi; yang
+        // belum pernah diisi boleh tetap kosong.
+        $hasBank = self::hasBankAccount($partner);
+        [$values, $errors] = $this->checkProfile(
+            $data,
+            $hasBank ? (string) $partner['bank_type'] : null,
+            $hasBank ? self::BANK_REQUIRED : self::BANK_OPTIONAL
+        );
 
         if ($errors !== []) {
             throw new ValidationException($errors);

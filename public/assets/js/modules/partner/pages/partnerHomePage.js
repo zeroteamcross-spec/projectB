@@ -12,7 +12,7 @@ import {
   text,
 } from "../components/partnerAccountLayout.js";
 import { commissionFigures, payoutNote } from "../components/partnerCommissionParts.js";
-import { PARTNER_COMMISSIONS_PATH, PARTNER_HOME_PATH, PARTNER_SHOWROOMS_PATH, partnerService } from "../services/partnerService.js";
+import { PARTNER_COMMISSIONS_PATH, PARTNER_HOME_PATH, PARTNER_PROFILE_PATH, PARTNER_SHOWROOMS_PATH, partnerService } from "../services/partnerService.js";
 
 /**
  * Beranda akun Mitra Carlynk (/mitra): link Mitra untuk dibagikan, angka
@@ -101,6 +101,17 @@ function greeting(partner) {
   );
   if (partner.status === "inactive") {
     card.append(partnerMessage("Akun Mitra Anda sedang dinonaktifkan admin. Link Anda tidak mencatat showroom baru, tetapi komisi dari showroom yang sudah tercatat tetap dibayar.", "partner_home_inactive_notice", "warning"));
+  }
+  // Daftar Mitra tidak meminta rekening; komisi menunggu sampai diisi di Profil.
+  if (partner.has_bank_account === false) {
+    const notice = document.createElement("div");
+    notice.id = "partner_home_bank_notice";
+    notice.className = "mt-2 grid min-w-0 gap-2";
+    notice.append(
+      partnerMessage("Rekening Anda belum diisi. Komisi baru bisa ditransfer setelah rekening diisi di Profil.", "partner_home_bank_notice_text", "warning"),
+      linkButton("partner_home_bank_link", "Isi rekening", PARTNER_PROFILE_PATH),
+    );
+    card.append(notice);
   }
   return card;
 }

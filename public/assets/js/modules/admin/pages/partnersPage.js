@@ -316,8 +316,9 @@ function partnerDetailSections(detail) {
     ["Email akun", detail.email || "-"],
     ["WhatsApp", waNumber(detail.phone_number)],
     ["Kota", detail.city_name || "-"],
-    ["Rekening", `${detail.bank_name} ${detail.bank_account_number}`],
-    ["Atas nama", detail.bank_account_name],
+    // Daftar Mitra tidak meminta rekening: kosong sampai diisi Mitra di Profil.
+    ["Rekening", detail.has_bank_account === false ? "Belum diisi" : `${detail.bank_name} ${detail.bank_account_number}`],
+    ["Atas nama", detail.bank_account_name || "-"],
     ["Status", detail.status === "active" ? "Aktif" : "Nonaktif"],
     ["Klik link", String(detail.total_clicks ?? 0)],
     ["Terdaftar", serverDateTime(detail.created_at)],
@@ -444,6 +445,26 @@ function payoutsTab(state, actions) {
     emptyText: "Belum ada Mitra dengan komisi minimal Rp50.000 sampai hari Minggu kemarin.",
     emptyIcon: "money",
   }));
+
+  // Daftar Mitra tidak meminta rekening: komisinya menunggu sampai Mitra
+  // mengisi rekening di Profil, lalu ikut pencairan berikutnya.
+  const noBank = pending?.missing_bank_account ?? [];
+  if (noBank.length) {
+    nodes.push(AdminList({
+      id: "admptr_payout_no_bank_list",
+      title: "Rekening belum diisi",
+      subtitle: "Komisi sudah mencapai minimum, tetapi Mitra belum mengisi rekening di Profil. Hubungi Mitra lewat WhatsApp.",
+      count: `${noBank.length} Mitra`,
+      rows: noBank,
+      rowId: (r) => `admptr_payout_no_bank_${r.partner_id}`,
+      template: "minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr)",
+      columns: [
+        { label: "Mitra", render: (r) => adminStack(r.full_name, r.referral_code) },
+        { label: "WhatsApp", render: (r) => adminStack(waNumber(r.phone_number), r.email || "") },
+        { label: "Komisi", render: (r) => adminStack(formatCurrency(r.amount), `${r.ledger_count} komisi`) },
+      ],
+    }));
+  }
 
   if (below.length) {
     nodes.push(AdminList({

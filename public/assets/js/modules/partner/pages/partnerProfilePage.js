@@ -65,6 +65,10 @@ export function PartnerProfilePage() {
       inputField({ name: "full_name", label: "Nama lengkap", value: values.full_name, error: errors.full_name, autocomplete: "name" }),
       inputField({ name: "phone_number", label: "Nomor WhatsApp", value: values.phone_number, error: errors.phone_number, type: "tel", inputMode: "tel", autocomplete: "tel", placeholder: "contoh: 081234567890" }),
       selectField({ name: "city_name", label: "Kota", value: values.city_name, options: partnerCityOptions(state.cities, values.city_name), emptyLabel: "Kota tidak ditemukan", error: errors.city_name }),
+      // Daftar Mitra tidak meminta rekening, jadi diisi pertama kali di sini.
+      ...(state.partner?.has_bank_account === false
+        ? [partnerMessage("Rekening belum diisi. Isi Bank, Nomor rekening, dan Atas nama rekening supaya komisi Anda bisa ditransfer.", "partner_profile_bank_notice", "warning")]
+        : []),
       selectField({ name: "bank_type", label: "Bank", value: values.bank_type, options: partnerBankOptions(state.banks, values.bank_type), emptyLabel: "Bank tidak ditemukan", error: errors.bank_type, optionMedia: (option) => bankLogo(option?.icon, { placeholder: !option }) }),
       inputField({ name: "bank_account_number", label: "Nomor rekening", value: values.bank_account_number, error: errors.bank_account_number, inputMode: "numeric", placeholder: "Hanya angka" }),
       inputField({ name: "bank_account_name", label: "Atas nama rekening", value: values.bank_account_name, error: errors.bank_account_name }),
@@ -92,7 +96,8 @@ export function PartnerProfilePage() {
       return;
     }
     state.values = readValues(form);
-    state.fieldErrors = partnerProfileErrors(state.values);
+    // Rekening boleh kosong selama belum pernah diisi; yang sudah tersimpan tidak bisa dikosongkan.
+    state.fieldErrors = partnerProfileErrors(state.values, { bank: state.partner?.has_bank_account === false ? "optional" : "required" });
     state.error = "";
     if (Object.keys(state.fieldErrors).length) {
       state.error = "Periksa lagi isian yang ditandai.";

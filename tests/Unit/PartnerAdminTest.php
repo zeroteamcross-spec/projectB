@@ -42,6 +42,7 @@ class PartnerAdminTest extends TestCase
     {
         $this->cutoffIsMondayMidnight();
         $this->payoutListShowsCommissionUpToSunday();
+        $this->mitraWithoutBankAccountWaits();
         $this->transferMarksTheCommissionAndTellsTheMitra();
         $this->changedAmountIsRefusedAndTheProofRemoved();
         $this->commissionBelowTheMinimumWaits();
@@ -84,6 +85,30 @@ class PartnerAdminTest extends TestCase
             'Only commission up to Sunday 23.59 counts; Monday\'s waits and transferred commission is left out.');
         $this->assertSame(['BCA', '1234567890', 'Andi Saputra', self::MITRA_EMAIL], [$ready['bank_name'], $ready['bank_account_number'], $ready['bank_account_name'], $ready['email']]);
         $this->assertSame([2, 20000], [$result['below_minimum'][0]['partner_id'], $result['below_minimum'][0]['amount']], 'Under Rp50.000 is listed apart.');
+    }
+
+    /** Daftar tanpa rekening (2026-12-23): komisinya menunggu sampai rekening diisi di Profil. */
+    private function mitraWithoutBankAccountWaits(): void
+    {
+        $fixture = $this->fixture();
+        $pdo = $fixture['pdo'];
+        $this->seedLedgers($pdo);
+        $pdo->exec('UPDATE partners SET bank_type = NULL, bank_account_number = NULL, bank_account_name = NULL WHERE id = 1');
+
+        $result = $fixture['service']->payoutCandidates(self::ADMIN, new DateTimeImmutable(self::MONDAY));
+        $this->assertSame([], $result['ready'], 'No transfer without a bank account.');
+        $waiting = $result['missing_bank_account'][0] ?? [];
+        $this->assertSame([1, 60000, false, null, null], [$waiting['partner_id'] ?? null, $waiting['amount'] ?? null, $waiting['has_bank_account'] ?? null, $waiting['bank_name'] ?? null, $waiting['bank_account_number'] ?? null]);
+        $this->assertTrue(array_key_exists('bank_account_number', $waiting), 'The bank fields are sent as null.');
+
+        $this->expectException(ValidationException::class, function () use ($fixture): void {
+            $fixture['service']->createPayout(self::ADMIN, $this->payoutInput(1, 60000), new DateTimeImmutable(self::MONDAY));
+        }, 'partner_id');
+        $this->assertSame('0', (string) $pdo->query('SELECT COUNT(*) FROM partner_payouts')->fetchColumn());
+        $this->assertSame('accrued', $pdo->query('SELECT ledger_status FROM partner_commission_ledgers WHERE partner_id = 1 AND commission_amount = 60000')->fetchColumn());
+
+        $detail = $fixture['service']->partner(self::ADMIN, 1);
+        $this->assertSame([false, null], [$detail['has_bank_account'], $detail['bank_account_number']]);
     }
 
     private function transferMarksTheCommissionAndTellsTheMitra(): void

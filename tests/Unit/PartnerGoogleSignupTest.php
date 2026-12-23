@@ -37,6 +37,7 @@ class PartnerGoogleSignupTest extends TestCase
         $this->signupTokenCarriesTheGoogleProfile();
         $this->invalidFormCreatesNothing();
         $this->signupCreatesAnActivePartnerAndSignsIn();
+        $this->signupIgnoresBankFields();
         $this->takenReferralCodeIsRefused();
         $this->secondSubmitSignsInTheSameAccount();
         $this->existingPartnerSignsInWithGoogle();
@@ -112,8 +113,9 @@ class PartnerGoogleSignupTest extends TestCase
             ]]);
             throw new \RuntimeException('Expected validation errors.');
         } catch (ValidationException $exception) {
+            // Rekening tidak diperiksa saat daftar: diisi nanti di Profil.
             $this->assertSame(
-                ['full_name', 'phone_number', 'city_name', 'bank_type', 'bank_account_number', 'bank_account_name', 'referral_code'],
+                ['full_name', 'phone_number', 'city_name', 'referral_code'],
                 array_keys($exception->errors())
             );
         }
@@ -141,16 +143,30 @@ class PartnerGoogleSignupTest extends TestCase
         $partner = $pdo->query('SELECT * FROM partners WHERE user_id = ' . (int) $user['id'])->fetch();
         $this->assertSame('andi-jualmobil', $partner['referral_code'], 'Code is stored in lower case.');
         $this->assertSame('6281234567890', $partner['phone_number'], 'WhatsApp starting with 0 becomes 62, digits only.');
-        $this->assertSame('1234567890', $partner['bank_account_number'], 'Account number is digits only.');
-        $this->assertSame('bca', $partner['bank_type']);
+        $this->assertSame([null, null, null], [$partner['bank_type'], $partner['bank_account_number'], $partner['bank_account_name']], 'No bank account at sign-up.');
         $this->assertSame('Bandung', $partner['city_name']);
         $this->assertSame('active', $partner['status']);
         $this->assertSame(1, $this->count($pdo, 'user_oauth_identities'), 'Google account is linked.');
         $this->assertSame(1, $this->count($pdo, 'user_auth_tokens'));
 
         $me = (new PartnerService(new PartnerRepository($pdo), new MasterDataRepository($pdo)))->me($user);
-        $this->assertSame('BCA', $me['bank_name']);
+        $this->assertSame([null, null, false], [$me['bank_name'], $me['bank_account_number'], $me['has_bank_account']]);
         $this->assertSame('andi@example.test', $me['email']);
+    }
+
+    private function signupIgnoresBankFields(): void
+    {
+        [$pdo, $google] = $this->services();
+
+        $this->call($google, 'signUpPartner', [$this->profile('budi@example.test'), $this->form([
+            'referral_code' => 'budi-mobil',
+            'bank_type' => 'BCA',
+            'bank_account_number' => '1234 5678 90',
+            'bank_account_name' => 'Budi',
+        ])]);
+
+        $partner = $pdo->query("SELECT p.* FROM partners p JOIN users u ON u.id = p.user_id WHERE u.email = 'budi@example.test'")->fetch();
+        $this->assertSame([null, null, null], [$partner['bank_type'], $partner['bank_account_number'], $partner['bank_account_name']], 'Bank fields sent anyway are not stored.');
     }
 
     private function takenReferralCodeIsRefused(): void
@@ -217,9 +233,6 @@ class PartnerGoogleSignupTest extends TestCase
             'full_name' => '  Andi   Pratama ',
             'phone_number' => '0812-3456-7890',
             'city_name' => 'Bandung',
-            'bank_type' => 'BCA',
-            'bank_account_number' => '1234 5678 90',
-            'bank_account_name' => 'Andi Pratama',
             'referral_code' => 'Andi-JualMobil',
         ];
     }

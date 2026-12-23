@@ -1386,9 +1386,10 @@ Field:
 - `full_name` varchar(200) not null
 - `phone_number` varchar(25) not null — nomor WhatsApp, angka saja, awalan 0 disimpan sebagai 62
 - `city_name` varchar(100) not null — dari Master Lokasi
-- `bank_type` varchar(100) not null — slug bank aktif dari Master Bank (`payments.banks`), sama seperti `showrooms.bank_type`
-- `bank_account_number` varchar(50) not null — angka saja, 5-20 angka
-- `bank_account_name` varchar(225) not null
+- `bank_type` varchar(100) null — slug bank aktif dari Master Bank (`payments.banks`), sama seperti `showrooms.bank_type`
+- `bank_account_number` varchar(50) null — angka saja, 5-20 angka
+- `bank_account_name` varchar(225) null
+- rekening (3 kolom di atas) null semua = belum diisi: Daftar Mitra tidak memintanya sejak 2026-12-23, diisi nanti di Profil Mitra (lengkap ketiganya, dan yang sudah tersimpan tidak bisa dikosongkan lagi). Komisi Mitra tanpa rekening tetap tercatat tetapi belum bisa ditransfer (`scripts/sql/20261223_partner_bank_optional.sql`)
 - `status` enum(`active`, `inactive`) not null default `active` — `inactive` = dinonaktifkan admin: link tidak lagi mencatat showroom baru, komisi yang sudah tercatat tetap dibayar, Mitra tetap bisa masuk
 - `total_clicks` int unsigned not null default 0
 - `created_at` datetime not null
@@ -1404,7 +1405,7 @@ Index:
 Catatan:
 - akun Mitra dibuat sendiri tanpa persetujuan admin: login Google di host Mitra (`ROLE_HOST_MITRA`, mis. mitra.carlynk.id), lalu formulir data diri. Email Google baru belum dibuatkan akun; data Google-nya dibawa cookie bertanda tangan `partner_signup` (host-only, 60 menit) ke formulir, dan `users` + `user_oauth_identities` + `partners` dibuat dalam satu transaksi saat formulir dikirim (`users.account_status = 'active'`, `is_approved = 1`). Jadi setiap user ber-role `partner` punya tepat satu baris `partners`.
 - satu email hanya untuk satu akun: email Google yang sudah dipakai peran lain ditolak (`google_reason = partner_email_taken`). Pemilik showroom atau marketing yang ingin menjadi Mitra memakai email lain.
-- endpoint: `GET /api/auth/google/partner-signup` (email dan nama dari cookie pendaftaran, atau `null`), `POST /api/auth/google/partner-signup` (full_name, phone_number, city_name, bank_type, bank_account_number, bank_account_name, referral_code; membuat akun lalu memasang cookie sesi), `GET /api/partner/me` (data Mitra yang login), `PATCH /api/partner/me` (halaman Profil: full_name, phone_number, city_name, bank_type, bank_account_number, bank_account_name; `referral_code` tidak bisa diubah; bank tersimpan yang sudah nonaktif di Master Bank tetap diterima), `GET /api/partner/me/summary` (klik, showroom mendaftar, showroom sudah bayar, jumlah komisi, perkiraan pencairan Senin berikutnya), `GET /api/partner/me/showrooms` (showroom bawaan: nama, kota, tanggal daftar, status bayar, komisi; tanpa kontak pemilik), `GET /api/partner/me/commissions` (jumlah komisi, perkiraan pencairan, dan baris `partner_commission_ledgers`). Daftar showroom dan komisi paling banyak 500 baris terbaru.
+- endpoint: `GET /api/auth/google/partner-signup` (email dan nama dari cookie pendaftaran, atau `null`), `POST /api/auth/google/partner-signup` (full_name, phone_number, city_name, referral_code; tanpa rekening, isian bank yang terkirim diabaikan; membuat akun lalu memasang cookie sesi), `GET /api/partner/me` (data Mitra yang login; rekening null dan `has_bank_account` false bila belum diisi), `PATCH /api/partner/me` (halaman Profil: full_name, phone_number, city_name, bank_type, bank_account_number, bank_account_name; rekening boleh kosong ketiganya selama belum pernah diisi; `referral_code` tidak bisa diubah; bank tersimpan yang sudah nonaktif di Master Bank tetap diterima), `GET /api/partner/me/summary` (klik, showroom mendaftar, showroom sudah bayar, jumlah komisi, perkiraan pencairan Senin berikutnya), `GET /api/partner/me/showrooms` (showroom bawaan: nama, kota, tanggal daftar, status bayar, komisi; tanpa kontak pemilik), `GET /api/partner/me/commissions` (jumlah komisi, perkiraan pencairan, dan baris `partner_commission_ledgers`). Daftar showroom dan komisi paling banyak 500 baris terbaru.
 - notifikasi Mitra (`notifications.role = 'partner'`): `partner_showroom_registered` saat showroom baru mendaftar lewat link Mitra (`source_type = 'partner_showroom'`, `source_id` = id showroom, ikon `showroom`), `partner_commission_accrued` (lihat 4.37), dan `partner_payout_transferred` (lihat 4.38).
 - patch: `scripts/sql/20261222_partner_accounts.sql` (juga menambah `partner` ke `users.role` dan `notifications.role`).
 
@@ -1537,7 +1538,7 @@ Catatan:
 - endpoint admin (peran admin/super_admin dicek di service):
   - `GET /api/admin/partners` (`search`, `status`), `GET /api/admin/partners/{id}`, `PATCH /api/admin/partners/{id}/status` (`active`/`inactive`)
   - `GET /api/admin/partner-commissions` (`search`, `status`, `partner_id`)
-  - `GET /api/admin/partner-payouts/pending` -> `cutoff_at`, `period_end`, `minimum`, `ready[]`, `below_minimum[]`
+  - `GET /api/admin/partner-payouts/pending` -> `cutoff_at`, `period_end`, `minimum`, `ready[]`, `missing_bank_account[]` (komisi sudah mencapai minimum tetapi Mitra belum mengisi rekening; `POST /api/admin/partner-payouts` untuk Mitra ini ditolak 422), `below_minimum[]`
   - `GET /api/admin/partner-payouts` (riwayat), `POST /api/admin/partner-payouts` (multipart: `partner_id`, `expected_amount`, `proof` jpg/png/webp/pdf maks. 5 MB, `note`)
   - semua daftar paling banyak 500 baris.
 - Mitra melihat transfernya di `GET /api/partner/me/commissions` (`payouts[]`, dengan `period_end` dan `proof_url`).

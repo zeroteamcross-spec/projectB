@@ -23,9 +23,6 @@ const values = {
   full_name: "Andi Mitra",
   phone_number: "081234567890",
   city_name: "Kota Depok",
-  bank_type: "bca",
-  bank_account_number: "1234567890",
-  bank_account_name: "Andi Mitra",
   referral_code: "andi-jualmobil",
 };
 
@@ -49,9 +46,10 @@ test("a form older than 24 hours is dropped", () => {
   assert.equal(storage.getItem(PARTNER_SIGNUP_DRAFT_KEY), null);
 });
 
-test("only the form fields are kept, and an empty or broken form gives nothing", () => {
+test("only the form fields are kept (no bank account), and an empty or broken form gives nothing", () => {
   const storage = memoryStorage();
-  savePartnerSignupDraft("andi@example.com", { ...values, password: "x", note: 5 }, { storage, now: () => 1000 });
+  savePartnerSignupDraft("andi@example.com", { ...values, bank_type: "bca", bank_account_number: "5550001112", bank_account_name: "Andi", password: "x", note: 5 }, { storage, now: () => 1000 });
+  assert.equal(storage.getItem(PARTNER_SIGNUP_DRAFT_KEY).includes("5550001112"), false, "the bank account is never stored");
   assert.deepEqual(Object.keys(readPartnerSignupDraft("andi@example.com", { storage, now: () => 1000 })), Object.keys(values));
   savePartnerSignupDraft("andi@example.com", { phone_number: "", referral_code: "" }, { storage, now: () => 1000 });
   assert.equal(readPartnerSignupDraft("andi@example.com", { storage, now: () => 1000 }), null);

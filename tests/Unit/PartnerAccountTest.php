@@ -30,6 +30,7 @@ class PartnerAccountTest extends TestCase
         $this->commissionListIsNewestFirst();
         $this->profileUpdateKeepsTheMitraCode();
         $this->profileUpdateIsValidated();
+        $this->bankAccountIsFilledLaterInTheProfile();
         $this->onlyMitraAccountsOpenTheseData();
     }
 
@@ -162,6 +163,39 @@ class PartnerAccountTest extends TestCase
         $pdo->exec("UPDATE partners SET bank_type = 'bank-lama' WHERE id = 1");
         $saved = $service->updateProfile(self::MITRA, ['bank_type' => 'bank-lama', 'full_name' => 'Andi Baru'] + $valid);
         $this->assertSame(['bank-lama', 'Andi Baru'], [$saved['bank_type'], $saved['full_name']]);
+    }
+
+    /** Daftar tanpa rekening (2026-12-23): rekening diisi nanti di Profil, lengkap atau tidak sama sekali. */
+    private function bankAccountIsFilledLaterInTheProfile(): void
+    {
+        [$pdo, $service] = $this->fixture();
+        $pdo->exec('UPDATE partners SET bank_type = NULL, bank_account_number = NULL, bank_account_name = NULL WHERE id = 1');
+        $base = ['full_name' => 'Andi', 'phone_number' => '081234567890', 'city_name' => 'Bandung'];
+
+        $me = $service->me(self::MITRA);
+        $this->assertSame([null, null, null, null, false], [$me['bank_type'], $me['bank_name'], $me['bank_account_number'], $me['bank_account_name'], $me['has_bank_account']]);
+
+        $saved = $service->updateProfile(self::MITRA, ['full_name' => 'Andi Tanpa Rekening', 'bank_type' => '', 'bank_account_number' => ' ', 'bank_account_name' => ''] + $base);
+        $this->assertSame(['Andi Tanpa Rekening', null, false], [$saved['full_name'], $saved['bank_type'], $saved['has_bank_account']], 'Other data can be saved without a bank account.');
+        $this->assertSame(null, $pdo->query('SELECT bank_account_number FROM partners WHERE id = 1')->fetchColumn());
+
+        try {
+            $service->updateProfile(self::MITRA, $base + ['bank_type' => 'bca']);
+            throw new \RuntimeException('Expected validation errors.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['bank_account_number', 'bank_account_name'], array_keys($exception->errors()), 'Half a bank account is refused.');
+        }
+
+        $saved = $service->updateProfile(self::MITRA, $base + ['bank_type' => 'BCA', 'bank_account_number' => '1234 567 890', 'bank_account_name' => 'Andi']);
+        $this->assertSame(['bca', 'BCA', '1234567890', 'Andi', true], [$saved['bank_type'], $saved['bank_name'], $saved['bank_account_number'], $saved['bank_account_name'], $saved['has_bank_account']]);
+
+        try {
+            $service->updateProfile(self::MITRA, $base + ['bank_type' => '', 'bank_account_number' => '', 'bank_account_name' => '']);
+            throw new \RuntimeException('Expected validation errors.');
+        } catch (ValidationException $exception) {
+            $this->assertSame(['bank_type', 'bank_account_number', 'bank_account_name'], array_keys($exception->errors()), 'A saved bank account cannot be emptied.');
+        }
+        $this->assertSame('1234567890', $pdo->query('SELECT bank_account_number FROM partners WHERE id = 1')->fetchColumn());
     }
 
     private function onlyMitraAccountsOpenTheseData(): void

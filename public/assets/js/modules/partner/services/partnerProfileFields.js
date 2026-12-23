@@ -2,8 +2,8 @@ import { accountNumberError, phoneNumberError } from "../../../utils/contactNumb
 
 /**
  * Isian data diri dan rekening Mitra Carlynk, dipakai formulir daftar
- * (/mitra/daftar) dan halaman Profil (/mitra/profil). Pemeriksaannya sama
- * dengan PartnerService::checkProfile() di server.
+ * (/mitra/daftar, tanpa rekening) dan halaman Profil (/mitra/profil).
+ * Pemeriksaannya sama dengan PartnerService::checkProfile() di server.
  */
 export const PARTNER_PROFILE_FIELDS = [
   "full_name",
@@ -14,13 +14,24 @@ export const PARTNER_PROFILE_FIELDS = [
   "bank_account_name",
 ];
 
-/** Pesan salah per isian; objek kosong bila semuanya benar. */
-export function partnerProfileErrors(values = {}) {
+/**
+ * Pesan salah per isian; objek kosong bila semuanya benar.
+ *
+ * bank: "skip" (formulir daftar: rekening tidak diminta, diisi nanti di
+ * Profil), "optional" (Profil yang belum punya rekening: boleh kosong semua,
+ * tetapi bila salah satu diisi ketiganya wajib), atau "required" (Profil
+ * yang sudah punya rekening: tidak bisa dikosongkan lagi).
+ */
+export function partnerProfileErrors(values = {}, { bank = "required" } = {}) {
   const errors = {};
   if (!values.full_name) errors.full_name = "Nama lengkap wajib diisi.";
   const phone = values.phone_number ? phoneNumberError("Nomor WhatsApp", values.phone_number) : "Nomor WhatsApp wajib diisi.";
   if (phone) errors.phone_number = phone;
   if (!values.city_name) errors.city_name = "Kota wajib dipilih.";
+  const bankEmpty = !values.bank_type && !values.bank_account_number && !values.bank_account_name;
+  if (bank === "skip" || (bank === "optional" && bankEmpty)) {
+    return errors;
+  }
   if (!values.bank_type) errors.bank_type = "Bank wajib dipilih.";
   const account = values.bank_account_number ? accountNumberError("Nomor rekening", values.bank_account_number) : "Nomor rekening wajib diisi.";
   if (account) errors.bank_account_number = account;

@@ -7,11 +7,13 @@
  * sesi pendaftaran habis lalu Mitra login Google lagi di tab yang sama.
  *
  * Isian terikat ke email Google pendaftarnya: akun Google lain yang mendaftar
- * di tab yang sama tidak melihat nomor rekening orang sebelumnya.
+ * di tab yang sama tidak melihat data orang sebelumnya.
  */
 export const PARTNER_SIGNUP_DRAFT_KEY = "pb.partnerSignup.form";
 export const PARTNER_SIGNUP_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-export const PARTNER_SIGNUP_DRAFT_FIELDS = ["full_name", "phone_number", "city_name", "bank_type", "bank_account_number", "bank_account_name", "referral_code"];
+// Rekening tidak ada di formulir daftar (diisi di Profil), jadi tidak disimpan;
+// isian lama yang masih memuatnya diabaikan.
+export const PARTNER_SIGNUP_DRAFT_FIELDS = ["full_name", "phone_number", "city_name", "referral_code"];
 
 /** Simpan isian untuk email Google ini. Tidak pernah melempar galat. */
 export function savePartnerSignupDraft(email, values, { storage = sessionStore(), now = Date.now } = {}) {

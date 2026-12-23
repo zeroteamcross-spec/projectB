@@ -3,16 +3,15 @@ import { navigateTo } from "../../../core/router.js";
 import { authService } from "../../../core/auth.js";
 import { authStore } from "../../../state/authStore.js";
 import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
-import { bankLogo } from "../../../ui/primitives/bankLogo.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { AuthSplitLayout, authField, authHeading, authMessage, authSubmitButton } from "../../auth/components/authSplitLayout.js";
 import { PARTNER_HOME_PATH, PARTNER_ROLE, partnerService } from "../services/partnerService.js";
 import { normalizePartnerCode, partnerCodeError, PARTNER_CODE_MAX_LENGTH } from "../services/partnerReferralCode.js";
 import { ensurePartnerStyles, partnerGoogleButton } from "../components/partnerParts.js";
-import { partnerBankOptions, partnerCityOptions, partnerProfileErrors } from "../services/partnerProfileFields.js";
-import { forgetPartnerSignupDraft, readPartnerSignupDraft, savePartnerSignupDraft } from "../services/partnerSignupDraft.js";
+import { partnerCityOptions, partnerProfileErrors } from "../services/partnerProfileFields.js";
+import { forgetPartnerSignupDraft, PARTNER_SIGNUP_DRAFT_FIELDS, readPartnerSignupDraft, savePartnerSignupDraft } from "../services/partnerSignupDraft.js";
 
-const FIELDS = ["full_name", "phone_number", "city_name", "bank_type", "bank_account_number", "bank_account_name", "referral_code"];
+const FIELDS = PARTNER_SIGNUP_DRAFT_FIELDS;
 const FORM_ID = "partner_signup_form";
 
 /**
@@ -29,7 +28,6 @@ export function PartnerSignupPage() {
     loading: true,
     signup: null,
     cities: [],
-    banks: [],
     values: {},
     fieldErrors: {},
     error: "",
@@ -82,7 +80,7 @@ export function PartnerSignupPage() {
       authHeading({
         id: "partner_signup_title",
         title: "Lengkapi data Mitra",
-        subtitle: `Satu langkah lagi. Data ini dipakai untuk mengirim komisi ke rekening Anda. Akun Google: ${state.signup.email}`,
+        subtitle: `Satu langkah lagi. Rekening untuk komisi bisa diisi nanti di Profil. Akun Google: ${state.signup.email}`,
       }),
     );
     if (state.error) {
@@ -151,18 +149,8 @@ export function PartnerSignupPage() {
     });
     phoneField.querySelector("input").inputMode = "tel";
 
-    const accountField = authField({
-      id: "partner_signup_bank_account_number_input",
-      name: "bank_account_number",
-      label: "Nomor rekening",
-      icon: "bank",
-      placeholder: "Hanya angka",
-      value: values.bank_account_number ?? "",
-      error: errors.bank_account_number ?? "",
-      autocomplete: "off",
-    });
-    accountField.querySelector("input").inputMode = "numeric";
-
+    // Bank, nomor rekening, dan atas nama tidak diminta di sini (keputusan
+    // 2026-12-23, supaya daftar lebih cepat): diisi nanti di Profil Mitra.
     form.append(
       authField({
         id: "partner_signup_full_name_input",
@@ -183,27 +171,6 @@ export function PartnerSignupPage() {
         options: partnerCityOptions(state.cities, values.city_name),
         emptyLabel: "Kota tidak ditemukan",
         error: errors.city_name ?? "",
-      }),
-      selectField({
-        id: "partner_signup_bank_type_input",
-        name: "bank_type",
-        label: "Bank",
-        value: values.bank_type ?? "",
-        options: partnerBankOptions(state.banks),
-        emptyLabel: "Bank tidak ditemukan",
-        error: errors.bank_type ?? "",
-        optionMedia: (option) => bankLogo(option?.icon, { placeholder: !option }),
-      }),
-      accountField,
-      authField({
-        id: "partner_signup_bank_account_name_input",
-        name: "bank_account_name",
-        label: "Atas nama rekening",
-        icon: "user",
-        placeholder: "Nama pemilik rekening",
-        value: values.bank_account_name ?? "",
-        error: errors.bank_account_name ?? "",
-        autocomplete: "off",
       }),
       codeField,
       preview,
@@ -297,9 +264,8 @@ export function PartnerSignupPage() {
   }
 
   async function load() {
-    const [signup, banks, cities] = await Promise.all([
+    const [signup, cities] = await Promise.all([
       partnerService.signupContext().catch(() => null),
-      adminMasterService.getBankMaster().catch(() => adminMasterService.normalizeBankMaster(null)),
       adminMasterService.getLocationMaster().catch(() => adminMasterService.normalizeLocationMaster(null)),
     ]);
     if (disposed) {
@@ -312,7 +278,6 @@ export function PartnerSignupPage() {
       return;
     }
     state.signup = signup;
-    state.banks = banks?.data?.banks ?? [];
     state.cities = cities?.data?.cities ?? [];
     // Isian yang belum terkirim (email Google yang sama) menang atas nama dari Google.
     const draft = signup ? readPartnerSignupDraft(signup.email) : null;
@@ -362,7 +327,7 @@ function readValues(form) {
 
 /** Pemeriksaan yang sama dengan server, supaya isian salah tertahan lebih dulu. */
 function validate(values) {
-  const errors = partnerProfileErrors(values);
+  const errors = partnerProfileErrors(values, { bank: "skip" });
   const code = partnerCodeError(values.referral_code);
   if (code) errors.referral_code = code;
   return errors;

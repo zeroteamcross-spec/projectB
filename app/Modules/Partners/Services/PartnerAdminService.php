@@ -139,6 +139,8 @@ class PartnerAdminService
         $ready = [];
         $below = [];
 
+        $noBank = [];
+
         foreach ($this->repository->payoutCandidates($cutoff->format('Y-m-d H:i:s')) as $row) {
             $amount = (int) round((float) $row['amount']);
             $item = [
@@ -148,18 +150,18 @@ class PartnerAdminService
                 'status' => (string) $row['status'],
                 'email' => $row['email'],
                 'phone_number' => (string) $row['phone_number'],
-                'bank_type' => (string) $row['bank_type'],
-                'bank_name' => $this->bankName((string) $row['bank_type']),
-                'bank_account_number' => (string) $row['bank_account_number'],
-                'bank_account_name' => (string) $row['bank_account_name'],
                 'ledger_count' => (int) $row['ledger_count'],
                 'amount' => $amount,
                 'oldest_accrued_at' => $row['oldest_accrued_at'],
-            ];
-            if ($amount >= PartnerService::PAYOUT_MINIMUM) {
-                $ready[] = $item;
-            } else {
+            ] + $this->bankFields($row);
+            if ($amount < PartnerService::PAYOUT_MINIMUM) {
                 $below[] = $item;
+            } elseif (! $item['has_bank_account']) {
+                // Daftar tanpa rekening: komisinya menunggu sampai Mitra
+                // mengisi rekening di Profil.
+                $noBank[] = $item;
+            } else {
+                $ready[] = $item;
             }
         }
 
@@ -168,6 +170,7 @@ class PartnerAdminService
             'period_end' => $cutoff->modify('-1 day')->format('Y-m-d'),
             'minimum' => PartnerService::PAYOUT_MINIMUM,
             'ready' => $ready,
+            'missing_bank_account' => $noBank,
             'below_minimum' => $below,
         ];
     }
@@ -182,6 +185,9 @@ class PartnerAdminService
         $admin = AuthPolicy::requireAdmin($actor);
         $partnerId = (int) ($data['partner_id'] ?? 0);
         $partner = $this->requirePartner($partnerId);
+        if (! PartnerService::hasBankAccount($partner)) {
+            throw new ValidationException(['partner_id' => 'Mitra ini belum mengisi rekening di Profil, jadi komisinya belum bisa ditransfer.']);
+        }
         $expected = $data['expected_amount'] ?? null;
         if (! is_numeric($expected) || (int) $expected <= 0) {
             throw new ValidationException(['expected_amount' => 'Jumlah transfer tidak terbaca. Muat ulang halaman.']);
@@ -354,13 +360,24 @@ class PartnerAdminService
             'referral_code' => (string) $row['referral_code'],
             'phone_number' => (string) $row['phone_number'],
             'city_name' => (string) $row['city_name'],
-            'bank_type' => (string) $row['bank_type'],
-            'bank_name' => $this->bankName((string) $row['bank_type']),
-            'bank_account_number' => (string) $row['bank_account_number'],
-            'bank_account_name' => (string) $row['bank_account_name'],
+        ] + $this->bankFields($row) + [
             'status' => (string) $row['status'],
             'total_clicks' => (int) $row['total_clicks'],
             'created_at' => $row['created_at'] ?? null,
+        ];
+    }
+
+    /** Rekening Mitra; null semua bila belum diisi (daftar tanpa rekening). */
+    private function bankFields(array $row): array
+    {
+        $hasBank = PartnerService::hasBankAccount($row);
+
+        return [
+            'bank_type' => $hasBank ? (string) $row['bank_type'] : null,
+            'bank_name' => $hasBank ? $this->bankName((string) $row['bank_type']) : null,
+            'bank_account_number' => $hasBank ? (string) $row['bank_account_number'] : null,
+            'bank_account_name' => $hasBank ? (string) $row['bank_account_name'] : null,
+            'has_bank_account' => $hasBank,
         ];
     }
 
