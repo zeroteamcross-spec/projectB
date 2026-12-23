@@ -6,6 +6,7 @@ import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { ModalHeaderFormActions } from "../../../ui/composites/modalHeaderFormActions.js";
 import { SLIDER_COMPACT_CLASS, SLIDER_PHONE_SCOPE_CLASS, SliderBanner } from "../../../ui/composites/sliderBanner.js";
 import { showToast } from "../../../ui/primitives/toast.js";
+import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
@@ -13,6 +14,7 @@ import { ensureSellerSlidersStyle } from "../components/sellerSlidersStyle.js";
 
 const WORKING_KEY = "sellerSliders";
 const EDITOR_MODAL_KEY = "slrsld-editor";
+const LOCKED_MODAL_KEY = "slrsld-locked";
 const PREVIEW_MODAL_KEY = "slrsld-preview";
 // Beranda pembeli menampilkan paling banyak 5 slider (buyerHomeSliderService.js).
 const HOME_LIMIT = 5;
@@ -46,8 +48,37 @@ export function SellerSlidersPage() {
   let currentContext = null;
   let unsubscribe = null;
   const busy = { id: null };
+  let lockedPopupShown = false;
 
-  const rerender = () => render(root, currentContext, actions, busy);
+  // Paket tanpa Slider Showroom: popup dengan overlay hitam setiap halaman
+  // ini dibuka. Tidak bisa ditutup dengan klik di luar (aturan modal.js);
+  // pilihannya Buka Langganan atau Kembali ke Dashboard.
+  const showLockedPopup = async () => {
+    const payload = currentPayload();
+    if (lockedPopupShown || !payload || payload.loadFailed || payload.feature?.allowed === true) {
+      return;
+    }
+    lockedPopupShown = true;
+    const openBilling = await confirmDialog({
+      key: LOCKED_MODAL_KEY,
+      title: "Paket Anda belum termasuk Slider Showroom",
+      message: "Dengan Slider Showroom, Anda bisa memasang slider sendiri di Beranda pembeli showroom Anda.",
+      description: "Ganti ke paket yang termasuk Slider Showroom di halaman Langganan untuk memakainya.",
+      confirmLabel: "Buka Langganan",
+      cancelLabel: "Kembali ke Dashboard",
+      tone: "info",
+      rootClassName: "slrsld-lock-root",
+    });
+    if (!root?.isConnected) {
+      return;
+    }
+    currentContext?.router?.navigate(openBilling ? "/seller/billing" : "/seller");
+  };
+
+  const rerender = () => {
+    render(root, currentContext, actions, busy);
+    showLockedPopup();
+  };
 
   const run = async (slider, task, fallback) => {
     const showroom = currentShowroom();
@@ -196,7 +227,7 @@ function render(root, context, actions, busy) {
   }
 
   if (!loading && !payload?.loadFailed && !allowed) {
-    layout.append(lockedCard(payload?.feature?.message, actions));
+    layout.append(lockedCard(actions));
   }
 
   if (!loading && !payload?.loadFailed) {
@@ -228,7 +259,7 @@ function pageHeader(actions, { canCreate }) {
   return wrap;
 }
 
-function lockedCard(message, actions) {
+function lockedCard(actions) {
   const { card, body } = ShowroomSectionCard({
     id: "slrsld_locked_section",
     icon: "image",
@@ -236,7 +267,7 @@ function lockedCard(message, actions) {
   });
   const wrap = node("div", "slrsld_locked_body", "slrsld-locked");
   wrap.append(
-    textNode("p", "", message || "Ganti ke paket yang termasuk Slider Showroom di halaman Langganan."),
+    textNode("p", "", "Ganti ke paket yang termasuk Slider Showroom di halaman Langganan."),
     textNode("p", "", "Selama itu, Beranda pembeli showroom Anda memakai slider Carlynk. Slider yang sudah ada tetap tersimpan dan tampil lagi setelah paket Anda termasuk fitur ini."),
   );
   const billing = Button({ id: "slrsld_billing_button", label: "Buka Langganan", variant: "netral", onClick: actions.openBilling });

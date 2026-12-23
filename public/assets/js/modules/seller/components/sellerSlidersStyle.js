@@ -24,6 +24,8 @@ export function ensureSellerSlidersStyle() {
     }
 
     .slrsld [hidden], .slrsld-modal [hidden] { display: none !important; }
+    /* Overlay hitam popup "belum termasuk paket" (menimpa --pb-overlay). */
+    .slrsld-lock-root { background: rgba(0, 0, 0, 0.82) !important; }
     .slrsld-up { transform: rotate(180deg); }
 
     /* Judul halaman dan tombol Tambah Slider */
