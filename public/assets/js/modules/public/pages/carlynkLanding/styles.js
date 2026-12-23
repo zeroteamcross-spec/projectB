@@ -32,6 +32,7 @@ const CSS = `
   --ck-teal-judul:#006069;
   --ck-teal-terang:#00707a;
   --ck-emas:#b09b77;
+  --ck-biru:#1e81b0;
   --ck-emas-tombol:#bda67e;
   --ck-emas-band:#9a886a;
   --ck-langit-1:#f3fafc;
@@ -63,6 +64,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 
 #carlynk_landing_root .ck-lajur{max-width:var(--ck-lajur);margin:0 auto;padding:0 24px}
 #carlynk_landing_root .ck-emas{color:var(--ck-emas)}
+#carlynk_landing_root .ck-biru{color:var(--ck-biru)}
 
 /* --- Tipografi -------------------------------------------------------
    Ukuran memakai clamp karena desainnya berproporsi A4: kalau judulnya
