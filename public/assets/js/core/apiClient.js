@@ -10,6 +10,11 @@ import { fixedDataCache } from "./fixedDataCache.js";
  * - Selama halaman sedang dibuka (NAVIGATION_WINDOW_MS sejak router mulai
  *   membukanya), jawaban GET yang baru tiba (REUSE_RESPONSE_MS) dipakai lagi
  *   untuk alamat yang sama.
+ * - GET yang dikirim saat aplikasi baru mulai (beginBoot), sebelum halaman
+ *   pertama dibuka, dipakai lagi oleh halaman pertama itu selama
+ *   NAVIGATION_WINDOW_MS sejak mulai, berapa pun umurnya: cek login dan data
+ *   awal yang dikirim bersamaannya bukan "halaman sebelumnya" (audit buyer
+ *   2026-12-23).
  * Setiap pemanggil mendapat salinan datanya sendiri. Permintaan selain GET
  * tidak pernah dibagi dan menghapus jawaban yang disimpan, dan { fresh: true }
  * selalu meminta jawaban baru (dipakai pemeriksaan status pembayaran).
@@ -74,14 +79,36 @@ export class ApiClient {
     this.inflight = new Map();
     this.recent = new Map();
     this.navigationEndsAt = 0;
+    // Jawaban dari masa mulai aplikasi disimpan untuk halaman pertama,
+    // sampai bootEndsAt.
+    this.booting = false;
+    this.bootEndsAt = 0;
     // Naik saat permintaan pengubah data (selain GET) dikirim dan saat selesai.
     // GET yang sempat "bertemu" perubahan itu tidak dibagi atau dipakai ulang.
     this.writeSeq = 0;
   }
 
+  /**
+   * Dipanggil sekali saat aplikasi mulai, sebelum cek login. Jawaban yang
+   * tiba sejak itu dipakai lagi oleh halaman pertama (lihat beginNavigation).
+   */
+  beginBoot(windowMs = NAVIGATION_WINDOW_MS) {
+    this.recent.clear();
+    this.booting = true;
+    this.bootEndsAt = this.now() + windowMs;
+    this.navigationEndsAt = this.bootEndsAt;
+  }
+
   /** Dipanggil router setiap kali mulai membuka halaman. */
   beginNavigation(windowMs = NAVIGATION_WINDOW_MS) {
-    this.recent.clear();
+    if (this.booting) {
+      // Halaman pertama: jawaban dari masa mulai tetap dipakai sampai
+      // bootEndsAt.
+      this.booting = false;
+    } else {
+      this.bootEndsAt = 0;
+      this.recent.clear();
+    }
     this.navigationEndsAt = this.now() + windowMs;
   }
 
@@ -144,17 +171,21 @@ export class ApiClient {
       }
       const recent = this.recent.get(key);
       const now = this.now();
-      if (recent && now <= this.navigationEndsAt && now - recent.at <= REUSE_RESPONSE_MS) {
+      const reusable = recent && (recent.boot
+        ? now <= this.bootEndsAt
+        : now <= this.navigationEndsAt && now - recent.at <= REUSE_RESPONSE_MS);
+      if (reusable) {
         return this.finish(recent.raw);
       }
     }
 
+    const startedInBoot = this.booting;
     // GET yang dimulai sebelum/selagi ada perubahan tidak dibagi dengan GET sesudahnya.
     const raw = await this.sharedGet(`${key}|${seq}`, url, requestOptions, signal);
     const payload = this.finish(raw);
     if (seq === this.writeSeq) {
       if (this.now() <= this.navigationEndsAt) {
-        this.recent.set(key, { at: this.now(), raw });
+        this.recent.set(key, { at: this.now(), raw, boot: startedInBoot && this.bootEndsAt > 0 });
       }
       this.fixedCache?.write(url, raw);
     }

@@ -30,6 +30,7 @@ class CarPhotoVariantServiceTest extends TestCase
             $this->makesSmallerWebpAndJpegAndReusesThem();
             $this->neverEnlargesOrTouchesOtherFiles();
             $this->forgetRemovesEveryVersionOfOnePhoto();
+            $this->sliderBannersGetOnlyTheirOwnWidth();
         } finally {
             $this->removeTree($this->root);
         }
@@ -37,9 +38,11 @@ class CarPhotoVariantServiceTest extends TestCase
 
     private function onlyAgreedWidthsAndCarPhotosAreAccepted(): void
     {
+        $this->assertSame(320, CarPhotoVariantService::requestedWidth('320'));
         $this->assertSame(640, CarPhotoVariantService::requestedWidth('640'));
+        $this->assertSame(960, CarPhotoVariantService::requestedWidth('960'));
         $this->assertSame(1280, CarPhotoVariantService::requestedWidth('1280'));
-        foreach (['641', '0640', '64', '99999', '640px', '', ' 640'] as $value) {
+        foreach (['641', '0640', '0320', '64', '99999', '640px', '', ' 640', '800'] as $value) {
             $this->assertSame(null, CarPhotoVariantService::requestedWidth($value), 'Lebar ' . var_export($value, true) . ' harus ditolak.');
         }
         $this->assertSame(null, CarPhotoVariantService::requestedWidth(['640']));
@@ -49,6 +52,12 @@ class CarPhotoVariantServiceTest extends TestCase
         $this->assertTrue(CarPhotoVariantService::isCarPhoto('cars/12/abc.WEBP'));
         foreach (['transactions/12/a.jpg', 'showrooms/3/subscription/a.jpg', 'cars/12/../a.jpg', 'cars/x/a.jpg', 'cars/12/a.gif', 'cars/12/sub/a.jpg'] as $path) {
             $this->assertTrue(! CarPhotoVariantService::isCarPhoto($path), $path . ' bukan foto mobil.');
+        }
+
+        $this->assertTrue(CarPhotoVariantService::isSliderImage('sliders/bd117cbc9705a195.webp'));
+        $this->assertTrue(CarPhotoVariantService::isSliderImage('sliders/showrooms/94/a1b2.webp'));
+        foreach (['sliders/x/a.webp', 'sliders/showrooms/x/a.webp', 'sliders/../a.webp', 'sliders/a.gif', 'cars/1/a.jpg', 'transactions/1/a.webp'] as $path) {
+            $this->assertTrue(! CarPhotoVariantService::isSliderImage($path), $path . ' bukan banner slider.');
         }
 
         $this->assertTrue(CarPhotoVariantService::acceptsWebp('image/avif,image/webp,image/apng,*/*;q=0.8'));
@@ -63,8 +72,11 @@ class CarPhotoVariantServiceTest extends TestCase
         $variant = strpos($index, 'carPhotoRequestedWidth($_GET');
         $this->assertTrue($proofs !== false && $variant !== false && $proofs < $variant, 'Bukti transfer harus ditolak sebelum versi kecil foto dibuat.');
         $this->assertTrue(strpos($index, "header('Vary: Accept');") !== false, 'Versi kecil bergantung pada format yang diterima browser.');
-        $this->assertTrue(strpos($index, "in_array(\$value, ['640', '1280'], true)") !== false, 'Lebar di index.php harus sama dengan CarPhotoVariantService::WIDTHS.');
-        $this->assertSame([640, 1280], CarPhotoVariantService::WIDTHS);
+        $this->assertTrue(strpos($index, "in_array(\$value, ['320', '640', '960', '1280'], true)") !== false, 'Lebar di index.php harus sama dengan CarPhotoVariantService::ALL_WIDTHS.');
+        $this->assertTrue(strpos($index, "preg_match('#^(cars/\\d+|sliders(/showrooms/\\d+)?)/[^/]+$#', \$storedPath)") !== false, 'Hanya foto mobil dan banner slider yang punya versi kecil.');
+        $this->assertSame([320, 640, 1280], CarPhotoVariantService::WIDTHS);
+        $this->assertSame([960], CarPhotoVariantService::SLIDER_WIDTHS);
+        $this->assertSame([320, 640, 960, 1280], CarPhotoVariantService::ALL_WIDTHS);
     }
 
     private function makesSmallerWebpAndJpegAndReusesThem(): void
@@ -142,6 +154,32 @@ class CarPhotoVariantServiceTest extends TestCase
         $this->assertSame(0, count(glob($this->root . '/cache/cars/9/first.jpg.*') ?: []));
         $this->assertTrue(is_file($kept['file']), 'Versi foto lain tidak ikut terhapus.');
         $this->assertSame(0, $service->forget('/storage/uploads/transactions/9/first.jpg'));
+    }
+
+    private function sliderBannersGetOnlyTheirOwnWidth(): void
+    {
+        $service = new CarPhotoVariantService($this->root . '/cache');
+        $banner = $this->photo('sliders/showrooms/94/banner.jpg', 1600, 670);
+        $small = $service->variant($banner, 'sliders/showrooms/94/banner.jpg', 960, true);
+        $this->assertNotNull($small, 'Banner 1600 piksel harus punya versi 960.');
+        $this->assertSame([960, 402], array_slice(getimagesize($small['file']), 0, 2), 'Perbandingan sisi banner tetap.');
+        $this->assertSame(
+            str_replace('\\', '/', $this->root . '/cache/sliders/showrooms/94/banner.jpg.w960.webp'),
+            str_replace('\\', '/', $small['file'])
+        );
+        $this->assertSame(null, $service->variant($banner, 'sliders/showrooms/94/banner.jpg', 640, true), 'Banner hanya punya versi 960.');
+
+        $admin = $this->photo('sliders/admin.jpg', 1600, 670);
+        $adminSmall = $service->variant($admin, 'sliders/admin.jpg', 960, false);
+        $this->assertSame(str_replace('\\', '/', $this->root . '/cache/sliders/admin.jpg.w960.jpg'), str_replace('\\', '/', $adminSmall['file']));
+
+        $car = $this->photo('cars/10/front.jpg', 1600, 1200);
+        $this->assertSame(null, $service->variant($car, 'cars/10/front.jpg', 960, true), 'Foto mobil tidak punya versi 960.');
+        $thumb = $service->variant($car, 'cars/10/front.jpg', 320, true);
+        $this->assertSame([320, 240], array_slice(getimagesize($thumb['file']), 0, 2), 'Foto mobil punya versi 320.');
+
+        $this->assertSame(2, $service->forget('/storage/uploads/sliders/showrooms/94/banner.jpg') + $service->forget('sliders/admin.jpg'));
+        $this->assertSame(false, is_file($small['file']));
     }
 
     private function photo(string $storedPath, int $width, int $height): string

@@ -37,7 +37,7 @@ export function MaintenancePage({ showroomName = "" } = {}) {
 
   const home = Button({
     label: "Kembali ke Beranda",
-    variant: "primary",
+    variant: "netral",
     onClick: () => window.location.assign("/"),
   });
   home.id = "public_maintenance_home_button";

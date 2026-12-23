@@ -191,7 +191,8 @@ export class PublicShell {
 
     const isAuthenticated = this.store?.get("auth.isAuthenticated", false) ?? false;
     const role = this.store?.get("auth.role", "public") ?? "public";
-    const target = isAuthenticated ? dashboardHash(role) : loginHashForShowroomRoute() ?? loginHashForCurrentHost();
+    const showroomLogin = loginHashForShowroomRoute();
+    const target = isAuthenticated ? dashboardHash(role) : showroomLogin ?? loginHashForCurrentHost();
 
     // Saat sudah login tautan ini menjadi pintasan dashboard, bukan tombol
     // login, jadi yang disembunyikan hanya versi tamunya.
@@ -214,7 +215,9 @@ export class PublicShell {
         ? (isTargetBuyer
             ? document.createTextNode("Back To Home")
             : createIcon("user", { className: "block h-4 w-4 leading-none" }))
-        : document.createTextNode(usesCatalogHeader ? "Masuk" : "Login")
+        // Alamat showroom (juga yang tidak ditemukan) memakai kata yang sama
+        // dengan katalognya.
+        : document.createTextNode(usesCatalogHeader || showroomLogin ? "Masuk" : "Login")
     );
     this.renderImpersonationBanner();
 

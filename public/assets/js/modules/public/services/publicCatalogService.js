@@ -43,29 +43,7 @@ export const publicCatalogService = {
       showroomId = context.id;
     }
 
-    const cleanFilters = Object.fromEntries(
-      Object.entries(filters).filter(([key, value]) => key !== "brand_names" && value !== "" && value !== null && value !== undefined)
-    );
-    // Filter Merek dijalankan di server: beberapa merek dikirim dipisah koma.
-    const brandNames = Array.isArray(filters.brand_names)
-      ? [...new Set(filters.brand_names.map((name) => String(name ?? "").trim()).filter(Boolean))]
-      : [];
-    if (brandNames.length) {
-      cleanFilters.brand_names = brandNames.join(",");
-    }
-
-    const scopedFilters = {
-      page: positiveInteger(page, 1),
-      limit: positiveInteger(limit, 12),
-      ...cleanFilters,
-      listing_status: "published",
-    };
-
-    if (affiliateSellerUserId) {
-      scopedFilters.seller_user_id = affiliateSellerUserId;
-    } else if (showroomId) {
-      scopedFilters.showroom_id = showroomId;
-    }
+    const scopedFilters = catalogRequestFilters({ page, limit, filters, sellerUserId: affiliateSellerUserId, showroomId });
 
     const requestFilters = (affiliateSellerUserId || showroomId)
       ? scopedFilters
@@ -162,13 +140,10 @@ export const publicCatalogService = {
     // yang sedang `published`. `view_sold` tetap boleh tampil di katalog dan
     // detail, tetapi jangan memicu request publik yang memang akan ditolak
     // 403; cover image dari payload katalog tetap dipakai oleh halaman detail.
-    const isPublished = String(car.listing_status ?? "").toLowerCase() === "published";
-    const hasInspectionSummary = ["partial", "completed"].includes(
-      String(car.inspection_summary_status ?? "").toLowerCase(),
-    );
+    const extras = carDetailExtras(car);
     const [imagesResult, inspectionResult] = await Promise.allSettled([
-      isPublished ? imagesResource.listByCar(carId, options) : Promise.resolve([]),
-      isPublished && hasInspectionSummary ? inspectionsResource.byCar(carId, options) : Promise.resolve(null),
+      extras.images ? imagesResource.listByCar(carId, options) : Promise.resolve([]),
+      extras.inspection ? inspectionsResource.byCar(carId, options) : Promise.resolve(null),
     ]);
 
     const images = imagesResult.status === "fulfilled" ? imagesResult.value : [];
@@ -184,6 +159,49 @@ export const publicCatalogService = {
     };
   },
 };
+
+/**
+ * Filter permintaan daftar mobil katalog. Dipakai juga oleh permintaan awal
+ * (publicInitialFetch.js), jadi keduanya meminta alamat yang persis sama.
+ */
+export function catalogRequestFilters({ page = 1, limit = 12, filters = {}, sellerUserId = null, showroomId = null } = {}) {
+  const cleanFilters = Object.fromEntries(
+    Object.entries(filters).filter(([key, value]) => key !== "brand_names" && value !== "" && value !== null && value !== undefined)
+  );
+  // Filter Merek dijalankan di server: beberapa merek dikirim dipisah koma.
+  const brandNames = Array.isArray(filters.brand_names)
+    ? [...new Set(filters.brand_names.map((name) => String(name ?? "").trim()).filter(Boolean))]
+    : [];
+  if (brandNames.length) {
+    cleanFilters.brand_names = brandNames.join(",");
+  }
+
+  const scopedFilters = {
+    page: positiveInteger(page, 1),
+    limit: positiveInteger(limit, 12),
+    ...cleanFilters,
+    listing_status: "published",
+  };
+
+  if (sellerUserId) {
+    scopedFilters.seller_user_id = sellerUserId;
+  } else if (showroomId) {
+    scopedFilters.showroom_id = showroomId;
+  }
+  return scopedFilters;
+}
+
+/**
+ * Policy publik hanya membuka galeri dan laporan inspeksi untuk listing yang
+ * sedang `published`; laporan inspeksi hanya bila ringkasannya ada.
+ */
+export function carDetailExtras(car) {
+  const isPublished = String(car?.listing_status ?? "").toLowerCase() === "published";
+  const hasInspectionSummary = ["partial", "completed"].includes(
+    String(car?.inspection_summary_status ?? "").toLowerCase(),
+  );
+  return { images: isPublished, inspection: isPublished && hasInspectionSummary };
+}
 
 function normalizeSlug(value) {
   return String(value ?? "").trim().toLowerCase();

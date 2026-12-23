@@ -119,7 +119,11 @@ function serveSpaShell(string $basePath, string $publicPath, string $path): bool
             && isMainCarlynkHost()
             ? 'carlynk.id'
             : null;
-        $html = injectServerTabTitle($html, $normalizedPath, (string) ($ownBranding['app_name'] ?? ''));
+        // Halaman mobil: "Nama mobil | Showroom" (CarShareMetadata).
+        if (($ownBranding['tab_title'] ?? '') !== '') {
+            $tabTitleOverride = $ownBranding['tab_title'];
+        }
+        $html = injectServerTabTitle($html, $normalizedPath, (string) ($ownBranding['tab_title'] ?? $ownBranding['app_name'] ?? ''));
         $pageMetadata = array_merge($metadata, $ownBranding);
         // Showroom/marketing yang punya ikon sendiri tetap memakainya di tab;
         // favicon Konfigurasi WEB hanya cadangan bila ikon itu kosong.
@@ -298,11 +302,24 @@ function loadShowroomShareMetadata(
 
         $title = trim((string) ($context['tab_title'] ?? '')) ?: (string) ($context['name'] ?? '');
 
-        return [
+        $branding = [
             'app_name' => $title,
             'tagline' => (string) ($context['name'] ?? ''),
             'icon_url' => (string) ($context['icon_url'] ?? '') ?: (string) ($context['header_logo_url'] ?? ''),
         ];
+
+        // Halaman mobil: pratinjau dan judul tab memuat mobilnya (audit buyer
+        // 2026-12-23, G). Showroom yang belum disetujui/nonaktif tetap
+        // pratinjau showroom saja (halamannya menampilkan pemeliharaan).
+        $carId = \App\Modules\Cars\Support\CarShareMetadata::carIdFromPath($path);
+        if ($carId !== null && ! empty($context['seller_is_approved']) && ! empty($context['is_active'])) {
+            $car = (new \App\Modules\Cars\Repositories\CarRepository($pdo))->findById($carId);
+            if ($car && \App\Modules\Cars\Support\CarShareMetadata::belongsTo($car, $context, $referralCode !== null)) {
+                $branding = array_merge($branding, \App\Modules\Cars\Support\CarShareMetadata::fromCar($car, $title));
+            }
+        }
+
+        return $branding;
     } catch (Throwable $exception) {
         return [];
     }
@@ -675,6 +692,11 @@ function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOv
     $tagline = (string) ($metadata['tagline'] ?? 'Satu platform untuk manajemen Showroom Mobil');
     $iconUrl = (string) ($metadata['icon_url'] ?? '');
     $absoluteIconUrl = $iconUrl !== '' ? absolutePublicMetadataUrl($iconUrl) : '';
+    // Halaman mobil: judul, keterangan, dan foto mobilnya (CarShareMetadata).
+    $shareTitle = (string) ($metadata['share_title'] ?? '') ?: $appName;
+    $shareDescription = (string) ($metadata['share_description'] ?? '') ?: $tagline;
+    $shareImageUrl = (string) ($metadata['share_image_url'] ?? '');
+    $absoluteShareImageUrl = $shareImageUrl !== '' ? absolutePublicMetadataUrl($shareImageUrl) : $absoluteIconUrl;
     // Tab browser: favicon (Konfigurasi WEB atau ikon showroom), kalau belum
     // ada pakai logo. Gambar saat link dibagikan tetap logo.
     $faviconUrl = (string) ($metadata['favicon_url'] ?? '') ?: $iconUrl;
@@ -683,12 +705,12 @@ function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOv
     foreach ([
         ['name', 'application-name', $appName],
         ['name', 'apple-mobile-web-app-title', $appName],
-        ['name', 'description', $tagline],
+        ['name', 'description', $shareDescription],
         ['property', 'og:site_name', $appName],
-        ['property', 'og:title', $appName],
-        ['property', 'og:description', $tagline],
-        ['name', 'twitter:title', $appName],
-        ['name', 'twitter:description', $tagline],
+        ['property', 'og:title', $shareTitle],
+        ['property', 'og:description', $shareDescription],
+        ['name', 'twitter:title', $shareTitle],
+        ['name', 'twitter:description', $shareDescription],
     ] as [$attribute, $key, $content]) {
         $html = upsertPublicHtmlMeta($html, $attribute, $key, $content);
     }
@@ -699,9 +721,13 @@ function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOv
         $html = upsertPublicHtmlLink($html, 'apple-touch-icon', $faviconUrl);
     }
 
-    if ($absoluteIconUrl !== '') {
-        $html = upsertPublicHtmlMeta($html, 'property', 'og:image', $absoluteIconUrl);
-        $html = upsertPublicHtmlMeta($html, 'name', 'twitter:image', $absoluteIconUrl);
+    if ($absoluteShareImageUrl !== '') {
+        $html = upsertPublicHtmlMeta($html, 'property', 'og:image', $absoluteShareImageUrl);
+        $html = upsertPublicHtmlMeta($html, 'name', 'twitter:image', $absoluteShareImageUrl);
+    }
+    if ($shareImageUrl !== '') {
+        // Foto mobil tampil besar di pratinjau, bukan kotak kecil.
+        $html = upsertPublicHtmlMeta($html, 'name', 'twitter:card', 'summary_large_image');
     }
 
     return $html;
@@ -799,12 +825,13 @@ function serveStorageUpload(string $basePath): bool
         return true;
     }
 
-    // Versi kecil foto mobil (A6 audit kecepatan 2026-12-18): ?w=640 atau
-    // ?w=1280. Tanpa ?w, atau bila versinya tidak bisa dibuat, foto asli yang
-    // dikirim. Lihat CarPhotoVariantService.
+    // Versi kecil foto mobil (A6 audit kecepatan 2026-12-18): ?w=320, ?w=640
+    // atau ?w=1280; banner slider: ?w=960 (audit buyer 2026-12-23). Tanpa ?w,
+    // atau bila versinya tidak bisa dibuat, foto asli yang dikirim. Lihat
+    // CarPhotoVariantService.
     $mime = null;
     $variantWidth = carPhotoRequestedWidth($_GET['w'] ?? null);
-    if ($variantWidth !== null && preg_match('#^cars/\d+/[^/]+$#', $storedPath) === 1) {
+    if ($variantWidth !== null && preg_match('#^(cars/\d+|sliders(/showrooms/\d+)?)/[^/]+$#', $storedPath) === 1) {
         header('Vary: Accept');
         try {
             require_once $basePath . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'helpers.php';
@@ -839,7 +866,7 @@ function serveStorageUpload(string $basePath): bool
 
 function carPhotoRequestedWidth($value): ?int
 {
-    // Sama dengan CarPhotoVariantService::WIDTHS; dicek di sini dulu supaya
-    // permintaan foto biasa tidak perlu memuat kode aplikasi.
-    return is_string($value) && in_array($value, ['640', '1280'], true) ? (int) $value : null;
+    // Sama dengan CarPhotoVariantService::ALL_WIDTHS; dicek di sini dulu
+    // supaya permintaan foto biasa tidak perlu memuat kode aplikasi.
+    return is_string($value) && in_array($value, ['320', '640', '960', '1280'], true) ? (int) $value : null;
 }

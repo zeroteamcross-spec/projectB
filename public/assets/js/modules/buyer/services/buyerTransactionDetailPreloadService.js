@@ -1,7 +1,11 @@
 import { appStore } from "../../../state/store.js";
 import { buyerTransactionService } from "./buyerTransactionService.js";
+import { afterVisibleImages } from "../../../utils/afterVisibleImages.js";
 
 const PRELOAD_INTERVAL_MS = 500;
+// Hanya transaksi teratas, dan sesudah foto yang terlihat tampil (audit buyer
+// 2026-12-23, B).
+export const TRANSACTION_DETAIL_PRELOAD_LIMIT = 4;
 
 let queue = [];
 let queuedIds = new Set();
@@ -12,8 +16,9 @@ let timer = null;
 let isLoading = false;
 
 export const buyerTransactionDetailPreloadService = {
-  enqueueTransactions(transactions = []) {
-    const items = Array.isArray(transactions) ? transactions : [];
+  /** `root`: halaman daftarnya. */
+  enqueueTransactions(transactions = [], { root = null } = {}) {
+    const items = (Array.isArray(transactions) ? transactions : []).slice(0, TRANSACTION_DETAIL_PRELOAD_LIMIT);
 
     items.forEach((transaction) => {
       const id = normalizeId(transaction?.id);
@@ -26,7 +31,7 @@ export const buyerTransactionDetailPreloadService = {
       queue.push({ id });
     });
 
-    scheduleNext();
+    afterVisibleImages(root).then(scheduleNext);
   },
 
   async detailOrFetch(transactionId, options = {}) {

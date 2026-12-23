@@ -8,7 +8,6 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { notificationService } from "../services/notificationService.js";
 import { NotificationFilterTabs } from "../components/notificationFilterTabs.js";
 import { NotificationsPageList } from "../components/notificationsPageList.js";
-import { NotificationBell } from "../components/notificationBell.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../../buyer/components/buyerMobileFooterNav.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
 import {
@@ -20,9 +19,8 @@ import {
   AffiliateNotificationsToolbar,
 } from "../../affiliate/components/affiliateNotificationsView.js";
 import { navigateToLink } from "../utils/navigateToLink.js";
-import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
-import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
+import { BuyerFlatPage, FlatChips, FlatEmpty } from "../../buyer/components/buyerFlatPage.js";
 import { createPartnerAccountLayout } from "../../partner/components/partnerAccountLayout.js";
 import { PARTNER_NOTIFICATIONS_PATH } from "../../partner/services/partnerService.js";
 
@@ -360,28 +358,29 @@ function updatePartnerNotifications(root, state, actions, viewState) {
 function updateBuyerNotifications(root, context, state, actions, viewState) {
   const { working, items, isLoadingInitial, unreadCount } = viewState;
   const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/notifications");
-  const user = authStore.user() ?? {};
 
+  // Gaya rata seperti Riwayat: judul + "Tandai semua dibaca", pil filter
+  // berteks (jumlah belum dibaca di pilnya), lalu kartu putih.
   const shell = ensureNotificationsShell(root, "buyer", () => {
-    const page = document.createElement("section");
-    page.id = "byr_notifications_page";
-    page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
-    page.dataset.ds = "buyer.notifications.page";
-
-    const headerHost = hostSection("byr_notifications_header_host");
-    const filterHost = buyerFilterSectionShell();
-    const listHost = hostSection("byr_notifications_list_region", "relative grid min-h-[380px] min-w-0 content-start gap-3");
-    const moreHost = hostSection("byr_notifications_load_more_region", "flex min-h-12 justify-center");
+    const headerHost = document.createElement("span");
+    headerHost.id = "byr_notifications_header_host";
+    headerHost.style.display = "contents";
+    const filterHost = hostSection("byr_notifications_filter", "grid min-w-0");
+    filterHost.dataset.ds = "buyer.notifications.filter";
+    const listHost = hostSection("byr_notifications_list_region", "relative grid min-h-[320px] min-w-0 content-start gap-3");
+    const moreHost = hostSection("byr_notifications_load_more_region", "flex justify-center empty:hidden");
+    const flat = BuyerFlatPage({
+      id: "byr_notifications_page",
+      ds: "buyer.notifications.page",
+      title: "Notifikasi",
+      subtitle: "Pantau update transaksi, pembayaran, dan aktivitas akun Anda.",
+      titleActions: [headerHost],
+      actions: { navigate: actions.navigate, openCatalog: () => actions.navigate(getBuyerShowroomCatalogUrl() || "/public") },
+      body: [filterHost, listHost, moreHost],
+    });
+    const page = document.createElement("div");
     page.append(
-      buyerTopNavigation({ activePath, user, actions }),
-      BuyerMobileThemedBar({
-        id: "byr_notifications_mobile_header",
-        actions: { navigate: actions.navigate, openCatalog: () => actions.navigate(getBuyerShowroomCatalogUrl() || "/public") },
-      }),
-      headerHost,
-      filterHost,
-      listHost,
-      moreHost,
+      flat,
       BuyerMobileFooterNav({
         activePath,
         items: BUYER_MOBILE_FOOTER_ITEMS,
@@ -393,8 +392,18 @@ function updateBuyerNotifications(root, context, state, actions, viewState) {
     return { page, headerHost, filterHost, listHost, moreHost };
   });
 
-  replaceHost(shell.headerHost, buyerNotificationsHeader({ unreadCount, working, actions }));
-  replaceHost(shell.filterHost, NotificationFilterTabs({ active: state.filter, onChange: actions.changeFilter }));
+  replaceHost(shell.headerHost, buyerMarkAllButton({ unreadCount, working, actions }));
+  replaceHost(shell.filterHost, FlatChips({
+    id: "byr_notifications_filter_chips",
+    label: "Filter notifikasi",
+    items: [
+      { id: "all", label: "Semua" },
+      { id: "unread", label: "Belum Dibaca", count: unreadCount > 0 ? unreadCount : undefined },
+      { id: "read", label: "Sudah Dibaca" },
+    ],
+    active: state.filter,
+    onChange: actions.changeFilter,
+  }));
   updateListHost(shell.listHost, listContent({
     working,
     items,
@@ -489,55 +498,7 @@ function loadMoreButton({ working, items, state, actions, buyer = false }) {
   return more;
 }
 
-function buyerTopNavigation({ activePath, user, actions }) {
-  const nav = document.createElement("nav");
-  nav.id = "byrtx_desktop_top_nav";
-  nav.className = "sticky top-0 z-40 hidden min-w-0 items-center justify-between gap-4 rounded-[1.75rem] border border-[var(--pb-border)] bg-[color-mix(in_srgb,var(--pb-surface-card)_92%,transparent)] p-3 shadow-[var(--pb-shadow-card)] backdrop-blur-xl md:flex";
-  nav.setAttribute("aria-label", "Navigasi buyer desktop");
-
-  const brand = document.createElement("section");
-  brand.className = "flex min-w-0 items-center gap-3 px-1";
-  brand.append(
-    renderBuyerBrandIcon({ size: "h-11 w-11", wrapperClassName: "rounded-full bg-[linear-gradient(135deg,var(--pb-btn-primary-from),var(--pb-btn-primary-to))] text-white shadow-[var(--pb-shadow-soft)]", icon: "bell", iconSize: "h-5 w-5" }),
-    textNode("strong", "truncate text-sm font-black text-[var(--pb-text)]", "Notifikasi"),
-  );
-
-  const links = document.createElement("section");
-  links.className = "flex min-w-0 items-center justify-end gap-2";
-  BUYER_MOBILE_FOOTER_ITEMS.forEach((item) => {
-    links.append(buyerDesktopNavLink(item, activePath, actions));
-  });
-
-  const actionsWrap = document.createElement("section");
-  actionsWrap.className = "inline-flex shrink-0 items-center justify-end gap-2";
-  actionsWrap.append(
-    NotificationBell({ idPrefix: "byr_notifications_desktop", onNavigate: actions.navigate, withBackdrop: true }),
-    buyerProfileAvatarButton(user, actions),
-  );
-
-  const right = document.createElement("section");
-  right.className = "flex min-w-0 items-center justify-end gap-2";
-  right.append(links, actionsWrap);
-  nav.append(brand, right);
-  return nav;
-}
-
-function buyerNotificationsHeader({ unreadCount, working, actions }) {
-  const header = document.createElement("header");
-  header.id = "byr_notifications_header";
-  header.className = "grid min-w-0 gap-4 rounded-[1.9rem] border border-[color-mix(in_srgb,var(--pb-brand-primary)_14%,var(--pb-border))] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-primary)_8%,white),var(--pb-surface-card)_54%,color-mix(in_srgb,var(--pb-brand-accent)_7%,white))] p-5 shadow-[var(--pb-shadow-card)] md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:p-6";
-  header.dataset.ds = "buyer.notifications.header";
-
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-2";
-  copy.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-normal text-[var(--pb-brand-secondary)]", unreadCount > 0 ? `${unreadCount} belum dibaca` : "Semua sudah dibaca"),
-    textNode("h2", "break-words text-2xl font-black leading-tight tracking-normal text-[var(--pb-text)] md:text-3xl", "Notifikasi"),
-    textNode("p", "max-w-2xl text-xs font-semibold leading-6 text-[var(--pb-text-muted)]", "Pantau update transaksi, pembayaran, dan aktivitas akun Anda."),
-  );
-
-  const actionWrap = document.createElement("section");
-  actionWrap.className = "grid min-w-0 gap-2 sm:flex sm:justify-start md:justify-end";
+function buyerMarkAllButton({ unreadCount, working, actions }) {
   const markAll = Button({
     label: working.isMarkingAllRead ? "Memproses..." : "Tandai semua dibaca",
     variant: "secondary",
@@ -546,29 +507,8 @@ function buyerNotificationsHeader({ unreadCount, working, actions }) {
     designHook: "shared.button.secondary",
   });
   markAll.id = "byr_notifications_mark_all_button";
-  markAll.classList.add("w-full", "sm:w-auto");
   markAll.prepend(createIcon("circleCheck", { className: "block h-4 w-4 leading-none" }));
-  actionWrap.append(markAll);
-
-  header.append(copy, actionWrap);
-  return header;
-}
-
-function buyerFilterSection(state, actions) {
-  const section = document.createElement("section");
-  section.id = "byr_notifications_filter";
-  section.className = "grid min-w-0 gap-3 rounded-[1.55rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-3 shadow-[var(--pb-shadow-soft)]";
-  section.dataset.ds = "buyer.notifications.filter";
-  section.append(NotificationFilterTabs({ active: state.filter, onChange: actions.changeFilter }));
-  return section;
-}
-
-function buyerFilterSectionShell() {
-  const section = document.createElement("section");
-  section.id = "byr_notifications_filter";
-  section.className = "grid min-h-[4.15rem] min-w-0 gap-3 rounded-[1.55rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-3 shadow-[var(--pb-shadow-soft)]";
-  section.dataset.ds = "buyer.notifications.filter";
-  return section;
+  return markAll;
 }
 
 function buyerEmptyStateForFilter(filter, actions) {
@@ -587,37 +527,21 @@ function buyerEmptyStateForFilter(filter, actions) {
     },
   };
   const copy = map[filter] ?? map.all;
-  const card = document.createElement("section");
-  card.id = "byr_notifications_empty";
-  card.className = "grid min-h-[320px] min-w-0 place-items-center gap-4 rounded-[1.75rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-6 text-center shadow-[var(--pb-shadow-card)]";
-  card.append(
-    iconBox("bell", "h-14 w-14 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_10%,white)] text-[var(--pb-brand-secondary)]"),
-    textNode("h2", "text-lg font-black text-[var(--pb-text)]", copy.title),
-    textNode("p", "max-w-md text-xs font-semibold leading-6 text-[var(--pb-text-muted)]", copy.description),
-  );
+  let home = null;
   if (filter === "all") {
-    const home = Button({
+    home = Button({
       label: "Kembali ke Beranda",
-      variant: "secondary",
+      variant: "netral",
       onClick: () => actions.navigate("/buyer"),
       designHook: "shared.button.secondary",
     });
     home.id = "byr_notifications_empty_home_button";
     home.prepend(createIcon("home", { className: "block h-4 w-4 leading-none" }));
-    card.append(home);
   }
-  return card;
+  return FlatEmpty({ id: "byr_notifications_empty", title: copy.title, text: copy.description, action: home });
 }
 
 function buyerErrorState(actions) {
-  const wrap = document.createElement("section");
-  wrap.id = "byr_notifications_error";
-  wrap.className = "grid min-h-[320px] min-w-0 place-items-center gap-4 rounded-[1.75rem] border border-[var(--pb-error-border)] bg-[var(--pb-error-bg)] p-6 text-center shadow-[var(--pb-shadow-card)]";
-  wrap.append(
-    iconBox("triangleWarning", "h-14 w-14 rounded-full bg-white text-[var(--pb-danger)] shadow-[var(--pb-shadow-soft)]"),
-    textNode("h2", "text-lg font-black text-[var(--pb-danger)]", "Notifikasi belum bisa dimuat"),
-    textNode("p", "max-w-md text-xs font-semibold leading-6 text-[var(--pb-text-muted)]", "Coba lagi nanti."),
-  );
   const retry = Button({
     label: "Coba Lagi",
     variant: "secondary",
@@ -626,108 +550,7 @@ function buyerErrorState(actions) {
   });
   retry.id = "byr_notifications_retry_button";
   retry.prepend(createIcon("history", { className: "block h-4 w-4 leading-none" }));
-  wrap.append(retry);
-  return wrap;
-}
-
-function buyerDesktopNavLink(item, activePath, actions) {
-  const active = isActiveBuyerNav(item, activePath);
-  const link = item.disabled ? document.createElement("button") : document.createElement("a");
-  link.id = `byr_notifications_nav_desktop_${item.id}`;
-  const getTarget = () => item.id === "catalog" ? notificationsBuyerCatalogTarget() : item.path;
-  const target = getTarget();
-  if (item.disabled) {
-    link.type = "button";
-    link.disabled = true;
-    link.setAttribute("aria-disabled", "true");
-  } else {
-    if (target) {
-      link.href = target;
-    } else {
-      link.setAttribute("aria-disabled", "true");
-    }
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      const destination = getTarget();
-      if (destination) {
-        actions.navigate(destination);
-      }
-    });
-  }
-  link.className = active
-    ? "inline-flex min-w-0 items-center justify-center gap-2 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-4 py-2 text-xs font-black text-[var(--pb-brand-secondary)] no-underline shadow-[var(--pb-shadow-soft)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]"
-    : "inline-flex min-w-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-[var(--pb-text-muted)] no-underline transition hover:bg-[var(--pb-surface-muted)] hover:text-[var(--pb-text)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] disabled:cursor-not-allowed disabled:opacity-55";
-  if (active) {
-    link.setAttribute("aria-current", "page");
-  }
-  link.append(
-    iconBox(item.icon, active ? "h-7 w-7 rounded-full text-[var(--pb-brand-secondary)]" : "h-7 w-7 rounded-full text-[var(--pb-text-muted)]"),
-    textNode("span", "truncate", item.label),
-  );
-  return link;
-}
-
-function buyerProfileAvatarButton(user, actions, compact = false) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = compact
-    ? "inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]"
-    : "inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  button.setAttribute("aria-label", "Profil Saya");
-  button.title = "Profil Saya";
-  button.addEventListener("click", () => actions.navigate("/profile"));
-  const src = user?.avatar_url ?? user?.photo_url ?? user?.profile_photo_url ?? "";
-  if (src) {
-    const image = document.createElement("img");
-    image.src = src;
-    image.alt = "Foto profil";
-    image.loading = "lazy";
-    image.className = "block h-full w-full object-cover";
-    image.addEventListener("error", () => {
-      button.textContent = initials(user);
-    }, { once: true });
-    button.append(image);
-    return button;
-  }
-  button.textContent = initials(user);
-  return button;
-}
-
-function isActiveBuyerNav(item, activePath) {
-  const path = String(activePath ?? "");
-  if (item.path === "/buyer") {
-    return path === "/buyer";
-  }
-  if (item.path === "/buyer/portfolio") {
-    return path === "/buyer/portfolio" || path === "/buyer/transactions" || path.startsWith("/buyer/transactions/");
-  }
-  if (item.path === "/") {
-    return path === "/" || path === "/buyer/cars";
-  }
-  return path === item.path || path.startsWith(`${item.path}/`);
-}
-
-function iconBox(icon, className) {
-  const wrap = document.createElement("span");
-  wrap.className = `inline-flex shrink-0 items-center justify-center ${className}`;
-  wrap.append(createIcon(icon, { className: "block h-5 w-5 leading-none" }));
-  return wrap;
-}
-
-function initials(user) {
-  const source = String(user?.name ?? user?.full_name ?? user?.username ?? user?.email ?? "U").trim();
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase() || "U";
-}
-
-function textNode(tagName, className, text) {
-  const node = document.createElement(tagName);
-  node.className = className ?? "";
-  node.textContent = text ?? "";
-  return node;
+  return FlatEmpty({ id: "byr_notifications_error", title: "Notifikasi belum bisa dimuat", text: "Coba lagi nanti.", action: retry });
 }
 
 function pageHeader(unreadCount, working, actions) {

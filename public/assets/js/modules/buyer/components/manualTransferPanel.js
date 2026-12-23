@@ -19,15 +19,14 @@ export function ManualTransferPanel({
   section.id = "byrpay_manual_transfer_panel";
   section.className = `grid gap-4 ${tw.surface.raisedCard} p-5 sm:p-6`;
 
+  // Keterangan kecil "TRANSFER MANUAL" dihapus (gaya rata Detail Transaksi);
+  // metodenya sudah tertulis di judul dan di ringkasan.
   const header = document.createElement("div");
   header.className = "grid gap-2";
-  const eyebrow = document.createElement("p");
-  eyebrow.className = tw.text.eyebrow;
-  eyebrow.textContent = "Transfer Manual";
   const title = document.createElement("h2");
-  title.className = "text-base font-bold tracking-normal text-gray-950";
+  title.className = "text-sm font-extrabold tracking-normal text-gray-950";
   title.textContent = "Transfer Booking Fee ke Rekening Showroom";
-  header.append(eyebrow, title);
+  header.append(title);
   section.append(header, bankDetailBlock(bank, transaction, Boolean(manualTransfer.proof_path), banks));
 
   if (manualTransfer.rejected_reason) {
@@ -53,7 +52,7 @@ function bankDetailBlock(bank, transaction, hasProof, banks = []) {
   box.className = "grid gap-2 rounded-2xl border border-[color-mix(in_srgb,var(--pb-brand-primary)_24%,white)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] px-4 py-3 text-xs";
 
   const nominal = document.createElement("p");
-  nominal.className = "text-[10px] font-bold uppercase tracking-wide text-[var(--pb-brand-secondary)]";
+  nominal.className = "text-[11px] font-semibold text-[var(--pb-brand-secondary)]";
   nominal.textContent = "Nominal transfer";
   const nominalValue = document.createElement("strong");
   nominalValue.className = "block text-xl font-black leading-tight text-[var(--pb-text)]";

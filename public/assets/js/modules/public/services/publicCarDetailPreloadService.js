@@ -1,7 +1,12 @@
 import { appStore } from "../../../state/store.js";
 import { publicCatalogService } from "./publicCatalogService.js";
+import { afterVisibleImages } from "../../../utils/afterVisibleImages.js";
 
 const PRELOAD_INTERVAL_MS = 500;
+// Hanya mobil teratas yang paling mungkin dibuka. Dulu semua mobil di katalog
+// dimuat satu per satu, jadi jaringan sibuk 15-24 detik (audit buyer
+// 2026-12-23, B).
+export const CAR_DETAIL_PRELOAD_LIMIT = 4;
 
 let queue = [];
 let queuedIds = new Set();
@@ -12,10 +17,14 @@ let timer = null;
 let isLoading = false;
 
 export const publicCarDetailPreloadService = {
+  /**
+   * `root`: halaman katalog. Pemuatan baru mulai sesudah foto yang terlihat
+   * di halaman itu tampil.
+   */
   enqueueCars(cars = [], options = {}) {
     const affiliateSlug = String(options.affiliateSlug ?? "").trim();
     const showroomSlug = String(options.showroomSlug ?? "").trim();
-    const items = Array.isArray(cars) ? cars : [];
+    const items = (Array.isArray(cars) ? cars : []).slice(0, CAR_DETAIL_PRELOAD_LIMIT);
 
     items.forEach((car) => {
       const id = normalizeId(car?.id);
@@ -28,7 +37,7 @@ export const publicCarDetailPreloadService = {
       queue.push({ id, affiliateSlug, showroomSlug });
     });
 
-    scheduleNext();
+    afterVisibleImages(options.root).then(scheduleNext);
   },
 
   async detailOrFetch(carId, options = {}) {

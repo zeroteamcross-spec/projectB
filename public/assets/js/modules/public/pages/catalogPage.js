@@ -10,6 +10,7 @@ import { authStore } from "../../../state/authStore.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { createBackgroundVideoLayer } from "../../../ui/composites/backgroundVideo.js";
 import { SliderBanner } from "../../../ui/composites/sliderBanner.js";
+import { SLIDER_IMAGE_PHONE } from "../../../ui/primitives/carPhotoUrl.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { publicCatalogService } from "../services/publicCatalogService.js";
 import { publicCarDetailPreloadService } from "../services/publicCarDetailPreloadService.js";
@@ -377,7 +378,7 @@ function render(root, context, flags) {
   );
   disposeSliderBanners(root);
   root.replaceChildren(shell);
-  publicCarDetailPreloadService.enqueueCars(allCars, { affiliateSlug, showroomSlug });
+  publicCarDetailPreloadService.enqueueCars(allCars, { affiliateSlug, showroomSlug, root });
 }
 
 function renderMobileCatalog(root, context, flags, {
@@ -496,7 +497,7 @@ function renderMobileCatalog(root, context, flags, {
   });
   root.replaceChildren(page, sheet);
   if (!loading) {
-    publicCarDetailPreloadService.enqueueCars(cars, { affiliateSlug, showroomSlug });
+    publicCarDetailPreloadService.enqueueCars(cars, { affiliateSlug, showroomSlug, root });
   }
 }
 
@@ -892,6 +893,7 @@ function publicCatalogSliderNode(root, sliders, context, { isAffiliateRoute, isS
         sliders,
         idPrefix: "pubcat",
         context: "public",
+        imageWidth: SLIDER_IMAGE_PHONE,
         onNavigate: (path) => context?.router?.navigate(path),
         resolveCtaUrl: (url) => isAffiliateRoute
           ? affiliateSliderCtaUrl(url, affiliateSlug, affiliate?.showroom?.slug ?? "")

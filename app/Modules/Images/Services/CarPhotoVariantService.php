@@ -17,6 +17,10 @@ use RuntimeException;
  * storage/cache/car-photos/, lalu dipakai ulang. Foto lama ikut otomatis
  * tanpa perlu diproses ulang, dan foto asli tidak pernah diubah.
  *
+ * Audit buyer 2026-12-23 (D): foto mobil juga punya versi 320 piksel (kartu
+ * katalog dan gambar kecil), dan banner slider (sliders/...) punya versi 960
+ * piksel untuk kolom HP pembeli. Banner diunggah selebar 1600 piksel.
+ *
  * Format WebP dipakai bila peramban menyatakan mendukungnya (header Accept),
  * selain itu JPEG. Bila versi kecil tidak bisa dibuat (foto JPEG/WebP yang
  * sudah lebih kecil dari ukuran yang diminta, terlalu besar untuk memori,
@@ -25,10 +29,19 @@ use RuntimeException;
  */
 final class CarPhotoVariantService
 {
-    /** Lebar yang boleh diminta; selain ini foto asli yang dikirim. */
-    public const WIDTHS = [640, 1280];
+    /** Lebar foto mobil yang boleh diminta; selain ini foto asli yang dikirim. */
+    public const WIDTHS = [320, 640, 1280];
+
+    /** Lebar banner slider yang boleh diminta. */
+    public const SLIDER_WIDTHS = [960];
+
+    /** Semua lebar yang dikenal; dicek index.php sebelum kode aplikasi dimuat. */
+    public const ALL_WIDTHS = [320, 640, 960, 1280];
 
     private const STORED_PATH = '~^cars/(\d+)/([A-Za-z0-9_-]+\.(?:jpe?g|png|webp))$~i';
+
+    /** Banner admin (sliders/a.webp) dan banner showroom (sliders/showrooms/3/a.webp). */
+    private const SLIDER_PATH = '~^sliders/(?:showrooms/(\d+)/)?([A-Za-z0-9_-]+\.(?:jpe?g|png|webp))$~i';
 
     private const WEBP_QUALITY = 78;
 
@@ -46,9 +59,9 @@ final class CarPhotoVariantService
 
     public static function requestedWidth($value): ?int
     {
-        // Persis "640" atau "1280": bentuk lain seperti "0640" ditolak, supaya
-        // satu foto tidak punya banyak alamat untuk isi yang sama.
-        if (! is_string($value) || ! in_array($value, array_map('strval', self::WIDTHS), true)) {
+        // Persis salah satu lebar yang dikenal: bentuk lain seperti "0640"
+        // ditolak, supaya satu foto tidak punya banyak alamat untuk isi yang sama.
+        if (! is_string($value) || ! in_array($value, array_map('strval', self::ALL_WIDTHS), true)) {
             return null;
         }
 
@@ -65,6 +78,37 @@ final class CarPhotoVariantService
         return preg_match(self::STORED_PATH, $storedPath) === 1;
     }
 
+    public static function isSliderImage(string $storedPath): bool
+    {
+        return preg_match(self::SLIDER_PATH, $storedPath) === 1;
+    }
+
+    /**
+     * Lebar yang boleh dan folder cache untuk jalur simpan ini.
+     *
+     * @return array{widths: int[], folder: string, file: string}|null null berarti bukan foto yang punya versi kecil
+     */
+    private function kindOf(string $storedPath): ?array
+    {
+        if (preg_match(self::STORED_PATH, $storedPath, $match) === 1) {
+            return [
+                'widths' => self::WIDTHS,
+                'folder' => $this->cacheRoot . DIRECTORY_SEPARATOR . 'cars' . DIRECTORY_SEPARATOR . $match[1],
+                'file' => $match[2],
+            ];
+        }
+        if (preg_match(self::SLIDER_PATH, $storedPath, $match) === 1) {
+            $folder = $this->cacheRoot . DIRECTORY_SEPARATOR . 'sliders';
+            if ($match[1] !== '') {
+                $folder .= DIRECTORY_SEPARATOR . 'showrooms' . DIRECTORY_SEPARATOR . $match[1];
+            }
+
+            return ['widths' => self::SLIDER_WIDTHS, 'folder' => $folder, 'file' => $match[2]];
+        }
+
+        return null;
+    }
+
     /**
      * Berkas versi kecil untuk foto ini, dibuat bila belum ada.
      *
@@ -72,7 +116,8 @@ final class CarPhotoVariantService
      */
     public function variant(string $sourceFile, string $storedPath, int $width, bool $webp): ?array
     {
-        if (! in_array($width, self::WIDTHS, true) || preg_match(self::STORED_PATH, $storedPath, $match) !== 1 || ! is_file($sourceFile)) {
+        $kind = $this->kindOf($storedPath);
+        if ($kind === null || ! in_array($width, $kind['widths'], true) || ! is_file($sourceFile)) {
             return null;
         }
 
@@ -103,8 +148,7 @@ final class CarPhotoVariantService
 
         $useWebp = $webp && function_exists('imagewebp');
         $extension = $useWebp ? 'webp' : 'jpg';
-        $target = $this->cacheRoot . DIRECTORY_SEPARATOR . 'cars' . DIRECTORY_SEPARATOR . $match[1]
-            . DIRECTORY_SEPARATOR . $match[2] . '.w' . $width . '.' . $extension;
+        $target = $kind['folder'] . DIRECTORY_SEPARATOR . $kind['file'] . '.w' . $width . '.' . $extension;
         $result = ['file' => $target, 'mime' => $useWebp ? 'image/webp' : 'image/jpeg'];
 
         if (is_file($target) && filemtime($target) >= filemtime($sourceFile)) {
@@ -155,15 +199,15 @@ final class CarPhotoVariantService
     public function forget(string $storedPath): int
     {
         $storedPath = (string) preg_replace('~^/?storage/uploads/~', '', str_replace('\\', '/', $storedPath));
-        if (preg_match(self::STORED_PATH, $storedPath, $match) !== 1) {
+        $kind = $this->kindOf($storedPath);
+        if ($kind === null) {
             return 0;
         }
 
         $removed = 0;
-        $folder = $this->cacheRoot . DIRECTORY_SEPARATOR . 'cars' . DIRECTORY_SEPARATOR . $match[1];
-        foreach (self::WIDTHS as $width) {
+        foreach ($kind['widths'] as $width) {
             foreach (['webp', 'jpg'] as $extension) {
-                $file = $folder . DIRECTORY_SEPARATOR . $match[2] . '.w' . $width . '.' . $extension;
+                $file = $kind['folder'] . DIRECTORY_SEPARATOR . $kind['file'] . '.w' . $width . '.' . $extension;
                 if (is_file($file) && unlink($file)) {
                     $removed++;
                 }

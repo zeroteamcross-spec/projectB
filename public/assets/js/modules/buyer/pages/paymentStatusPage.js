@@ -2,7 +2,6 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { syncBusinessTransaction } from "../../../state/sync/businessStatusSync.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { buyerTransactionService } from "../services/buyerTransactionService.js";
@@ -21,10 +20,9 @@ import { tw } from "../../../theme/tailwindClasses.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
 import { buyerCancelDialog } from "../components/buyerCancelDialog.js";
-import { BuyerDesktopTopNav } from "../components/buyerDesktopTopNav.js";
 import { isPaymentPaid } from "../../../utils/transactionStatus.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { BuyerMobileThemedBar } from "../components/buyerMobileThemedBar.js";
+import { BuyerFlatPage, FlatCard, FlatEmpty, FlatRows, flatNote } from "../components/buyerFlatPage.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -68,7 +66,7 @@ export function PaymentStatusPage() {
   return createPageLifecycle({
     mount(context) {
       root = document.createElement("div");
-      root.className = "grid gap-6 pb-28 sm:pb-6";
+      // Polos: halaman rata (.byrm) sendiri yang mengatur jarak tepinya.
       scrollToPageTop();
       render(root, context, flags, booking);
       syncAutoStatusPolling(context, flags, poller);
@@ -160,16 +158,14 @@ function render(root, context, flags, booking = { panel: null }) {
 
   if (!transaction && !hasHydrated) {
     disposeChildren(root);
-    root.replaceChildren(buyerTopNavigation(context), buyerMobileBar(context), loadingState(), buyerFooter(context));
+    root.replaceChildren(flatPage(context, null, [loadingState()]), buyerFooter(context));
     return;
   }
 
   if (!transaction) {
     disposeChildren(root);
     root.replaceChildren(
-      buyerTopNavigation(context),
-      buyerMobileBar(context),
-      rawTransaction?.loadFailed ? PageLoadFailed("Transaksi gagal dimuat") : emptyState(context),
+      flatPage(context, null, [rawTransaction?.loadFailed ? PageLoadFailed("Transaksi gagal dimuat") : emptyState(context)]),
       buyerFooter(context),
     );
     return;
@@ -180,11 +176,12 @@ function render(root, context, flags, booking = { panel: null }) {
 
   // Tombol "Kembali ke transaksi" di atas detail dihapus atas permintaan;
   // kembali ke daftar lewat menu bawah (Riwayat) atau tombol kembali.
+  // Gaya rata (seperti Riwayat): panel-panel jadi kartu putih polos.
   const layout = document.createElement("div");
-  layout.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start xl:gap-6";
+  layout.className = "byrf-stack";
 
   const main = document.createElement("div");
-  main.className = "grid gap-4";
+  main.className = "byrf-stack byrf-plain";
   const isManualTransfer = transaction.payment_method === "manual_transfer";
   if (isPaymentPaid(transaction)) {
     main.append(paymentSuccessPanel(transaction));
@@ -233,7 +230,7 @@ function render(root, context, flags, booking = { panel: null }) {
   }
 
   const aside = document.createElement("aside");
-  aside.className = "grid min-w-0 gap-4 lg:sticky lg:top-6 xl:top-8";
+  aside.className = "byrf-stack byrf-plain";
   // Transaksi yang dibatalkan atau kedaluwarsa tidak punya langkah
   // berikutnya: kartu "Langkah berikutnya" tidak ditampilkan (atas permintaan).
   const closedStatus = String(transaction?.transaction_status ?? "").toLowerCase();
@@ -267,33 +264,29 @@ function render(root, context, flags, booking = { panel: null }) {
     }), "buyer.payment.completion"));
   }
 
+  layout.append(main);
   if (aside.childElementCount) {
-    layout.append(main, aside);
-  } else {
-    layout.className = "grid gap-5 xl:gap-6";
-    layout.append(main);
+    layout.append(aside);
   }
   disposeChildren(root);
-  const children = [buyerTopNavigation(context), buyerMobileBar(context), layout, buyerFooter(context)];
+  const children = [flatPage(context, transaction, [layout]), buyerFooter(context)];
   if (successOverlay.open && String(successOverlay.transactionId ?? "") === String(transaction.id ?? "")) {
     children.push(paymentSuccessOverlay(() => closePaymentSuccessOverlay()));
   }
   root.replaceChildren(...children);
 }
 
-function buyerTopNavigation(context) {
-  return BuyerDesktopTopNav({
-    activePath: context?.path ?? "/buyer/transactions",
-    onNavigate: (path) => context?.router?.navigate(path),
-    brandLabel: "Status Transaksi",
-    brandIcon: "transaction",
-  });
-}
-
-function buyerMobileBar(context) {
+/** Kerangka halaman rata: header showroom, judul + nomor transaksi, isi. */
+function flatPage(context, transaction, body) {
   const navigate = (path) => context?.router?.navigate(path);
-  return BuyerMobileThemedBar({
+  const code = !transaction ? "" : transaction.transaction_code ? `#${transaction.transaction_code}` : `Transaksi #${transaction.id ?? "-"}`;
+  return BuyerFlatPage({
+    id: "byrpay_page",
+    ds: "buyer.payment.page",
+    title: "Detail Transaksi",
+    subtitle: code,
     actions: { navigate, openCatalog: () => navigate(getBuyerShowroomCatalogUrl() || "/public") },
+    body,
   });
 }
 
@@ -315,7 +308,7 @@ function bookingPaymentSection(booking, transaction) {
   const isQris = subscriptionMidtransMethod(view).kind === "qris";
   const section = document.createElement("section");
   section.id = "byrpay_booking_payment";
-  section.className = "grid gap-3";
+  section.className = "grid gap-3 byrf-plain";
   section.append(PaymentMethodSwitch({
     idPrefix: "byrpay",
     method: "midtrans",
@@ -394,67 +387,44 @@ function disposeChildren(root) {
 
 function loadingState() {
   const wrap = document.createElement("div");
-  wrap.className = "grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]";
-  const main = document.createElement("div");
-  main.className = "grid gap-4";
-  main.append(Skeleton({ lines: 8 }), Skeleton({ lines: 5 }));
-  const side = document.createElement("div");
-  side.className = "grid gap-4";
-  side.append(Skeleton({ lines: 5 }), Skeleton({ lines: 4 }));
-  wrap.append(main, side);
+  wrap.className = "byrf-stack";
+  wrap.append(Skeleton({ lines: 8 }), Skeleton({ lines: 5 }));
   return wrap;
 }
 
 function emptyState(context) {
-  const wrap = document.createElement("div");
-  wrap.className = "grid min-h-[60vh] place-items-center gap-4";
-  const content = document.createElement("div");
-  content.className = "grid max-w-lg gap-4";
-  wrap.append(EmptyState({
+  const button = Button({ label: "Kembali ke transaksi", variant: "netral", onClick: () => context.router.navigate("/buyer/transactions") });
+  return FlatEmpty({
+    id: "byrpay_not_found",
     title: "Transaksi tidak ditemukan",
-    description: "Pastikan transaksi dibuka dari daftar transaksi buyer yang sesuai.",
-  }));
-  const button = Button({ label: "Kembali ke transaksi", variant: "secondary", onClick: () => context.router.navigate("/buyer/transactions") });
-  button.classList.add("justify-self-center");
-  content.append(...wrap.childNodes, button);
-  wrap.replaceChildren(content);
-  return wrap;
+    text: "Pastikan transaksi dibuka dari daftar transaksi buyer yang sesuai.",
+    action: button,
+  });
 }
 
 function carSummary(transaction) {
-  const section = document.createElement("section");
-  section.className = `grid gap-3 ${tw.surface.raisedCard} p-5`;
-  const title = document.createElement("h2");
-  title.className = "text-base font-bold tracking-normal text-gray-950";
-  title.textContent = "Mobil yang dibeli";
-  const name = document.createElement("p");
-  name.className = "text-xs leading-6 text-gray-700";
-  name.textContent = [transaction?.car?.brand_name, transaction?.car?.model_name].filter(Boolean).join(" ") || `Mobil #${transaction?.car_id ?? "-"}`;
   // Baris "Seller: {nama showroom}" dihapus atas permintaan.
-  section.append(title, name);
-  return section;
+  const name = [transaction?.car?.brand_name, transaction?.car?.model_name].filter(Boolean).join(" ") || `Mobil #${transaction?.car_id ?? "-"}`;
+  return FlatCard({ title: "Mobil yang dibeli", children: [flatNote(name)] });
 }
 
 function manualPaymentStatusSummary(transaction) {
   const hasProof = Boolean(transaction?.manual_transfer?.proof_path);
   const section = document.createElement("section");
   section.id = "buyer_payment_detail_summary";
-  section.className = `grid gap-4 ${tw.surface.raisedCard} p-5`;
+  section.className = "byrf-card";
   applyDesignHook(section, "buyer.payment.summary");
 
-  const title = textNode("h1", "break-words text-xl font-bold text-gray-950", transaction.transaction_code ?? `Transaksi #${transaction.id}`);
-  const status = textNode("p", "text-xs font-bold text-gray-800", hasProof
+  const status = textNode("h2", "byrf-card__title", hasProof
     ? "Menunggu konfirmasi transfer oleh showroom"
     : transaction?.manual_transfer?.rejected_reason
       ? "Bukti transfer ditolak. Unggah ulang bukti yang benar."
       : "Menunggu transfer dan bukti pembayaran");
-  const detail = textNode("p", "text-xs leading-6 text-gray-600", hasProof
+  const detail = textNode("p", "byrf-card__note", hasProof
     ? "Showroom akan memeriksa rekening sebelum pembayaran dinyatakan lunas."
     : "Transfer Booking Fee ke rekening showroom, lalu unggah bukti pada form di atas.");
-  section.append(title, status, detail);
+  section.append(status, detail);
 
-  const facts = document.createElement("div");
-  facts.className = `grid gap-2 ${tw.surface.insetGrid} sm:grid-cols-2`;
   const values = [
     ["Metode", "Transfer Manual"],
     ["Harga mobil", formatCurrency(transaction.car_price)],
@@ -464,16 +434,7 @@ function manualPaymentStatusSummary(transaction) {
   if (!hasProof && transaction.expires_at) {
     values.push(["Batas waktu transaksi", transaction.expires_at]);
   }
-  values.forEach(([label, value]) => {
-    const row = document.createElement("div");
-    row.className = "grid gap-1 rounded-2xl bg-white/90 px-3 py-3 text-xs shadow-sm";
-    row.append(
-      textNode("span", "text-gray-500", label),
-      textNode("span", "break-words font-semibold text-gray-900", value),
-    );
-    facts.append(row);
-  });
-  section.append(facts);
+  section.append(FlatRows(values));
   return section;
 }
 
@@ -482,21 +443,21 @@ function paymentSuccessPanel(transaction) {
     String(transaction?.transaction_status ?? "").toLowerCase(),
   );
   const section = document.createElement("section");
-  section.className = `grid gap-4 ${tw.surface.successInset} p-5`;
+  section.className = "byrf-card";
   applyDesignHook(section, "buyer.payment.success");
 
   const copy = document.createElement("div");
-  copy.className = "grid gap-2";
+  copy.className = "grid gap-1";
   const title = document.createElement("h2");
-  title.className = "text-xl font-bold tracking-normal text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
+  title.className = "byrf-card__title text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
   title.textContent = isCompleted ? "Transaksi Selesai" : "Pembayaran Berhasil";
   const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
+  body.className = "byrf-card__note";
   body.textContent = isCompleted
     ? "Pembayaran sudah diterima dan transaksi ini sudah selesai."
     : "Pembayaran Anda sudah diterima.";
   const detail = document.createElement("p");
-  detail.className = "text-xs leading-6 text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
+  detail.className = "byrf-card__note";
   detail.textContent = isCompleted
     ? "Terima kasih, status akhir transaksi sudah tercatat."
     : "Status pembayaran sedang diproses.";
@@ -619,25 +580,22 @@ function pendingPaymentGuidePanel({ transaction, isRefreshing = false, onRefresh
 
   const copy = document.createElement("div");
   copy.className = "grid gap-2";
-  const eyebrow = document.createElement("p");
-  eyebrow.className = tw.text.eyebrow;
-  eyebrow.textContent = isManualTransfer && hasProof ? "Menunggu konfirmasi showroom" : "Menunggu pembayaran";
   const title = document.createElement("h2");
-  title.className = "text-lg font-bold tracking-normal text-gray-950";
+  title.className = "byrf-card__title";
   title.textContent = isManualTransfer
     ? hasProof ? "Bukti transfer sedang diperiksa" : "Transfer ke rekening showroom"
     : "Lanjutkan dari instruksi pembayaran di bawah";
   const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-gray-700";
+  body.className = "byrf-card__note";
   body.textContent = isManualTransfer
     ? hasProof
       ? "Bukti transfer sudah terkirim. Showroom akan memeriksa mutasi rekening dan mengonfirmasi pembayaran."
       : "Gunakan rekening showroom dan nominal Booking Fee yang tertera, lalu unggah bukti transfer pada form di atas."
     : "Status transaksi belum berubah karena pembayaran belum terkonfirmasi. Setelah membayar, halaman ini akan mengecek otomatis dan menampilkan notifikasi saat status berubah.";
-  copy.append(eyebrow, title, body);
+  copy.append(title, body);
 
   const steps = document.createElement("div");
-  steps.className = "grid gap-2 sm:grid-cols-3";
+  steps.className = "grid gap-2";
   const guideSteps = isManualTransfer
     ? [
         ["1", "Transfer Booking Fee", "Transfer sesuai nominal ke rekening showroom yang tertera di atas."],
@@ -651,15 +609,15 @@ function pendingPaymentGuidePanel({ transaction, isRefreshing = false, onRefresh
       ];
   guideSteps.forEach(([number, label, description]) => {
     const item = document.createElement("section");
-    item.className = "grid gap-2 rounded-2xl border border-[var(--pb-card-border)] bg-white/90 p-4 shadow-sm";
+    item.className = "grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 rounded-lg bg-[#f5f6f7] px-3 py-2.5";
     const mark = document.createElement("span");
-    mark.className = "grid h-8 w-8 place-items-center rounded-full bg-[var(--pb-brand-primary)] text-xs font-black text-white";
+    mark.className = "row-span-2 grid h-6 w-6 place-items-center rounded-full bg-[var(--pb-brand-primary)] text-[11px] font-bold text-white";
     mark.textContent = number;
     const itemTitle = document.createElement("h3");
-    itemTitle.className = "text-xs font-black text-gray-950";
+    itemTitle.className = "text-xs font-bold text-gray-950";
     itemTitle.textContent = label;
     const itemBody = document.createElement("p");
-    itemBody.className = "text-xs leading-6 text-gray-600";
+    itemBody.className = "text-[11.5px] leading-5 text-gray-600";
     itemBody.textContent = description;
     item.append(mark, itemTitle, itemBody);
     steps.append(item);
@@ -685,16 +643,16 @@ function cancelTransactionPanel({ transaction, isCancelling = false, onCancel = 
   const status = String(transaction?.transaction_status ?? "").toLowerCase();
   const isDpPaid = status === "dp_paid";
   const section = document.createElement("section");
-  section.className = `grid gap-3 ${tw.surface.raisedCard} p-5`;
+  section.className = "byrf-card";
 
   const title = document.createElement("h2");
-  title.className = "text-base font-bold tracking-normal text-gray-950";
+  title.className = "byrf-card__title";
   title.textContent = "Batalkan transaksi";
   // Sebelum DP dibayar tidak ada keterangan (teks "Buyer bisa membatalkan
   // selama pembayaran belum lunas." dihapus atas permintaan).
   const body = isDpPaid ? document.createElement("p") : null;
   if (body) {
-    body.className = "text-xs leading-6 text-gray-600";
+    body.className = "byrf-card__note";
     body.textContent = "Buyer bisa membatalkan sebelum pelunasan. Refund DP akan dipotong 10%, dan nomor rekening wajib diisi.";
   }
 

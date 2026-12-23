@@ -5,7 +5,7 @@ import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
 import { desktopRules } from "../../../layout/mobileFrame.js";
 import { attachProfileMenu } from "../../../layout/profileMenu.js";
 import { authStore } from "../../../state/authStore.js";
-import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { CAR_PHOTO_SMALL, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 import { SLIDER_COMPACT_CLASS } from "../../../ui/composites/sliderBanner.js";
 
 const STYLE_ID = "pb-buyer-mobile-home-style";
@@ -241,7 +241,7 @@ export function MobileHomeHistoryCard({ transaction = {}, status = null, onOpen 
   const media = document.createElement("span");
   media.className = "byrm-history__media";
   const image = document.createElement("img");
-  image.src = carPhotoUrl(carImageUrl(car), CAR_PHOTO_CARD) || fallbackImage();
+  image.src = carPhotoUrl(carImageUrl(car), CAR_PHOTO_SMALL) || fallbackImage();
   image.alt = cardTitle(car);
   image.loading = "lazy";
   image.addEventListener("error", () => {
@@ -572,7 +572,7 @@ function carCard(car, actions) {
   const media = document.createElement("span");
   media.className = "byrm-card__media";
   const image = document.createElement("img");
-  image.src = carPhotoUrl(carImageUrl(car), CAR_PHOTO_CARD) || fallbackImage();
+  image.src = carPhotoUrl(carImageUrl(car), CAR_PHOTO_SMALL) || fallbackImage();
   image.alt = cardTitle(car);
   image.loading = "lazy";
   image.addEventListener("error", () => {
@@ -942,9 +942,17 @@ function ensureMobileHomeStyles() {
     /* ".byrm" di depan: aturan HP slider (min-height 250px untuk satu
        slider) sama kuatnya dan bisa termuat sesudah gaya ini bila slider
        datang belakangan; tanpa ini tinggi banner berganti 144/250 px. */
+    /* Tinggi banner mengikuti lebar kotaknya dengan rasio ukuran unggahan
+       1600 x 670 (slidersPage seller), jadi gambar tidak terpotong di kolom
+       520px laptop. 144px: cadangan peramban lama (sama dengan HP 390px). */
+    .byrm-slider {
+      container-type: inline-size;
+    }
+
     .byrm .byrm-slider .pb-slider-banner {
       aspect-ratio: auto;
       height: 144px;
+      height: calc((100cqw - var(--byrm-gutter) * 2) * 670 / 1600);
       min-height: 0;
       border-radius: 0;
       box-shadow: none;
@@ -1010,9 +1018,11 @@ function ensureMobileHomeStyles() {
       color: #111111;
     }
 
+    /* Bidang sentuh 36px; margin negatif menjaga tinggi barisnya tetap. */
     .byrm-section__link {
       flex-shrink: 0;
-      padding: 4px 0;
+      margin: -7px 0;
+      padding: 11px 0 11px 10px;
       border: 0;
       background: transparent;
       font: inherit;
@@ -1078,7 +1088,7 @@ function ensureMobileHomeStyles() {
       border-radius: 999px;
       background: rgba(17, 17, 17, 0.78);
       color: #ffffff;
-      font-size: 8px;
+      font-size: 10px;
       font-weight: 700;
     }
 
@@ -1356,8 +1366,8 @@ function ensureMobileHomeStyles() {
       display: flex;
       flex-wrap: wrap;
       gap: 2px 8px;
-      min-height: 11px;
-      font-size: 8px;
+      min-height: 14px;
+      font-size: 11px;
       font-weight: 400;
       line-height: 1.3;
       color: #737373;
@@ -1371,7 +1381,7 @@ function ensureMobileHomeStyles() {
     }
 
     .byrm-card__meta-icon {
-      font-size: 6.5px;
+      font-size: 9px;
       color: #8a8a8a;
     }
 

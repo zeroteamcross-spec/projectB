@@ -150,7 +150,7 @@ function render(root, context, actions, { view = {}, isMobile = false } = {}) {
 
   disposeChildren(root);
   root.replaceChildren(page);
-  buyerTransactionDetailPreloadService.enqueueTransactions(transactions);
+  buyerTransactionDetailPreloadService.enqueueTransactions(transactions, { root });
 }
 
 /**
@@ -202,7 +202,7 @@ function renderPurchaseHistory(root, context, actions, { transactions, showroom,
       onNavigate: (path) => actions.navigate(path),
     }),
   );
-  buyerTransactionDetailPreloadService.enqueueTransactions(transactions);
+  buyerTransactionDetailPreloadService.enqueueTransactions(transactions, { root });
 }
 
 function historyTone(variant) {

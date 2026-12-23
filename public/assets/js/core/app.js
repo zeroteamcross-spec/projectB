@@ -29,7 +29,8 @@ import {
 } from "./buyerPreviewFrame.js";
 import { NotFoundPage } from "./pages/notFoundPage.js";
 import { bindDesignStudioPreviewRuntime } from "../theme/designStudioPreviewRuntime.js";
-import { bindDesignStudioStyleLoader } from "../theme/designStudioStyleLoader.js";
+import { bindDesignStudioStyleLoader, prefetchPublishedStyles } from "../theme/designStudioStyleLoader.js";
+import { earlyBuyerShowroom } from "../modules/public/services/publicInitialFetch.js";
 import { bindUniqueControlIds } from "../utils/controlIds.js";
 import { routePageLoader } from "./lazyPage.js";
 
@@ -272,6 +273,9 @@ export class ProjectBApp {
     if (!this.root) {
       throw new Error("SPA root element is missing.");
     }
+    // Jawaban yang tiba sebelum halaman pertama dibuka (cek login, data awal)
+    // dipakai lagi oleh halaman pertama itu, bukan diminta ulang.
+    apiClient.beginBoot();
 
     this.cleanup.push(bindUniqueControlIds(document.body));
     this.root.replaceChildren(this.shell.render());
@@ -382,14 +386,27 @@ export class ProjectBApp {
    * - Kode halamannya, bila halaman itu file terpisah (core/lazyPage.js).
    * - Data awal publik yang disebut rutenya (detail mobil: daftar 10 mobil
    *   terbaru).
+   * - Gaya terbit halaman itu, dan permintaan baca-saja `early` rutenya
+   *   (data showroom, mobil; publicInitialFetch.js).
+   * - Halaman akun pembeli: data showroom yang terakhir dilihat.
    * Hanya rute yang sudah terdaftar (publik dan login); rute peran menyusul
    * bersama manifestnya.
    */
   prefetchInitialRoute() {
     try {
-      const route = this.router.match(this.router.normalize(window.location.pathname))?.route ?? null;
+      const location = this.router.location();
+      prefetchPublishedStyles(location.path);
+      const match = this.router.match(location.path);
+      const route = match?.route ?? null;
       if (!route) {
+        if (/^\/(buyer|profile|notifications)(\/|$)/.test(location.path)) {
+          earlyBuyerShowroom();
+        }
         return;
+      }
+
+      if (typeof route.early === "function") {
+        route.early({ params: match.params ?? {}, query: location.query });
       }
 
       routePageLoader(route)?.().catch(() => {

@@ -2,7 +2,7 @@ import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { BuyerCapsuleFooterNav } from "./buyerCapsuleFooterNav.js";
 
 export const BUYER_MOBILE_FOOTER_ITEMS = [
-  { id: "home", label: "Home", icon: "home", path: "/buyer" },
+  { id: "home", label: "Beranda", icon: "home", path: "/buyer" },
   { id: "portfolio", label: "Portofolio", icon: "dashboard", path: "/buyer/portfolio" },
   { id: "catalog", label: "Katalog", icon: "carb", path: "/", featured: true },
   { id: "notifications", label: "Notif", icon: "bell", path: "/notifications" },

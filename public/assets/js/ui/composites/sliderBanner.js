@@ -3,6 +3,7 @@ import { createIcon } from "../../theme/iconRegistry.js";
 import { navigateTo } from "../../core/router.js";
 import { isBuyerPreviewFrame, showBuyerPreviewNotice } from "../../core/buyerPreviewFrame.js";
 import { desktopRules, mobileRules, scopeSelectors } from "../../layout/mobileFrame.js";
+import { sliderImageUrl } from "../primitives/carPhotoUrl.js";
 
 const TEMPLATE_LABELS = {
   elegant_gradient: "Elegant Gradient Hero",
@@ -20,8 +21,13 @@ export function SliderBanner({
   context = "public",
   onNavigate = null,
   resolveCtaUrl = null,
+  // Lebar versi kecil gambar banner (SLIDER_IMAGE_PHONE di kolom HP pembeli);
+  // kosong = gambar unggahan apa adanya.
+  imageWidth = null,
 } = {}) {
-  const items = normalizeSliders(sliders);
+  const items = normalizeSliders(sliders).map((item) => (imageWidth && item.image_url
+    ? { ...item, image_url: sliderImageUrl(normalizeImageUrl(item.image_url), imageWidth) }
+    : item));
 
   if (!items.length) {
     return typeof fallback === "function" ? fallback() : fallback;

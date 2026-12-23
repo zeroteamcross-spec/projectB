@@ -28,7 +28,7 @@ import { BUYER_FAVORITES_SECTION_ID } from "../components/buyerCapsuleFooterNav.
 import { openBuyerCarDetail, loadBuyerHeaderShowroom } from "../services/buyerHomeShowroomService.js";
 import { rememberedShowroomSliders } from "../services/buyerHomeSliderService.js";
 import { matchesMobileLayout, watchLayout } from "../../../layout/mobileFrame.js";
-import { CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { CAR_PHOTO_LARGE, SLIDER_IMAGE_PHONE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 // Home memakai tata letak mobile tersendiri (desain "Home Buyer Carlynk"):
 // di bawah breakpoint md, dan di kolom HP (layout/mobileFrame.js) yang kini
@@ -234,6 +234,7 @@ function render(root, context, actions, uiState, notFound, isMobile = false) {
         sliders,
         idPrefix: "byr",
         context: "buyer",
+        imageWidth: SLIDER_IMAGE_PHONE,
         onNavigate: actions.navigate,
         fallback: () => buyerHero({ cars, notFound, actions }),
       });
@@ -275,6 +276,7 @@ function renderMobile(root, context, actions, uiState) {
         sliders,
         idPrefix: "byr",
         context: "buyer",
+        imageWidth: SLIDER_IMAGE_PHONE,
         onNavigate: actions.navigate,
         fallback: null,
       });

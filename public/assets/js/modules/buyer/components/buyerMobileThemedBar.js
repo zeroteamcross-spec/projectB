@@ -24,17 +24,29 @@ export function BuyerMobileThemedBar({ id = "", actions = {}, flush = false } = 
   if (id) {
     bar.id = id;
   }
+  bar.append(BuyerThemedHeader({ actions }));
+  return bar;
+}
+
+/**
+ * Hanya header showroom-nya (tanpa pembungkus .byrm-bar), untuk halaman
+ * buyer bergaya rata yang menaruh header di dalam halaman .byrm sendiri.
+ * Pembungkusnya display: contents, jadi header tetap anak langsung halaman.
+ */
+export function BuyerThemedHeader({ actions = {} } = {}) {
+  const slot = document.createElement("div");
+  slot.style.display = "contents";
 
   const user = authStore.user();
   const path = buyerDesignContextPath(user);
   const draw = (showroom) => {
-    bar.querySelectorAll("*").forEach((node) => node.dispose?.());
-    bar.replaceChildren(MobileHomeHeader({ user: user ?? {}, showroom, actions }));
+    slot.querySelectorAll("*").forEach((node) => node.dispose?.());
+    slot.replaceChildren(MobileHomeHeader({ user: user ?? {}, showroom, actions }));
   };
 
   if (cached.path === path) {
     draw(nextHeaderShowroom(null, cached.showroom));
-    return bar;
+    return slot;
   }
 
   // Header kosong sampai showroom-nya diketahui; bila tidak ada showroom,
@@ -44,7 +56,7 @@ export function BuyerMobileThemedBar({ id = "", actions = {}, flush = false } = 
     cached = { path, showroom };
     draw(nextHeaderShowroom(null, showroom));
   }).catch(() => draw(NO_SHOWROOM));
-  return bar;
+  return slot;
 }
 
 /**

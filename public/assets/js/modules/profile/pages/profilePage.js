@@ -8,18 +8,15 @@ import { appStore } from "../../../state/store.js";
 import { authStore } from "../../../state/authStore.js";
 import { mergeActiveUserIdentity, syncAuthUserPatch } from "../../../state/sync/authUserSync.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { Badge } from "../../../ui/primitives/badge.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
-import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../../buyer/components/buyerMobileFooterNav.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
-import { renderBuyerBrandIcon } from "../../../utils/buyerShowroomIcon.js";
 import { AffiliateAccountLayout, affiliateAccountActions } from "../../affiliate/components/affiliateAccountShell.js";
-import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
+import { BuyerFlatPage, FlatCard, FlatRows } from "../../buyer/components/buyerFlatPage.js";
 import { activeShowroom } from "../../seller/state/activeShowroom.js";
 import { ShowroomProfileView } from "../components/showroomProfileView.js";
 import { AffiliateProfileView, profileDateLabel, profileStatus } from "../components/affiliateProfileView.js";
@@ -275,321 +272,87 @@ function renderAffiliateProfile(root, context, profile, actions) {
 
 function renderBuyerProfile(root, context, profile, actions) {
   const activePath = context?.path ?? "/profile";
-  const page = document.createElement("section");
-  page.id = "byr_profile_page";
-  page.className = "mx-auto grid min-w-0 w-full max-w-[520px] gap-5 pb-28 text-[var(--pb-text)] md:max-w-[1180px] md:gap-6 md:pb-8";
-  page.dataset.ds = "buyer.profile.page";
+  // Gaya rata seperti Riwayat: kartu identitas (satu tombol Edit Profil),
+  // Informasi Akun tanpa mengulang nama/email, lalu satu tombol Logout.
+  const page = BuyerFlatPage({
+    id: "byr_profile_page",
+    ds: "buyer.profile.page",
+    title: "Profil Saya",
+    actions: { navigate: actions.navigate, openCatalog: () => actions.navigate(getBuyerShowroomCatalogUrl() || "/public") },
+    body: [
+      buyerHeroCard(profile, actions),
+      buyerAccountCard(profile),
+      buyerLogoutCard(actions),
+    ],
+  });
 
-  const isGoogle = Boolean(profile.has_google_identity);
-
-  page.append(
-    buyerTopNavigation({ activePath, profile, actions }),
-    BuyerMobileThemedBar({
-      id: "byr_profile_mobile_header",
-      actions: { navigate: actions.navigate, openCatalog: () => actions.navigate(getBuyerShowroomCatalogUrl() || "/public") },
-    }),
-    buyerHeroCard(profile, actions),
-    buyerAccountCard(profile)
-  );
-
-  const hideShortcutCard = ["buyer", "seller", "admin"].includes(profile.role);
-  if (!isGoogle && !hideShortcutCard) {
-    page.append(
-      buyerShortcutCard(actions)
-    );
-  }
-
-  page.append(
-    buyerLogoutCard(actions),
+  disposeChildren(root);
+  root.replaceChildren(
+    page,
     BuyerMobileFooterNav({
       activePath,
       items: BUYER_MOBILE_FOOTER_ITEMS,
       onNavigate: (path) => actions.navigate(path),
-    })
+    }),
   );
-
-  disposeChildren(root);
-  root.replaceChildren(page);
 }
 
 function disposeChildren(root) {
   root?.querySelectorAll?.("*").forEach((node) => node.dispose?.());
 }
 
-function buyerTopNavigation({ activePath, profile, actions }) {
-  const nav = document.createElement("nav");
-  nav.id = "byrtx_desktop_top_nav";
-  nav.className = "sticky top-0 z-40 hidden min-w-0 items-center justify-between gap-4 rounded-[1.75rem] border border-[var(--pb-border)] bg-[color-mix(in_srgb,var(--pb-surface-card)_92%,transparent)] p-3 shadow-[var(--pb-shadow-card)] backdrop-blur-xl md:flex";
-  nav.setAttribute("aria-label", "Navigasi buyer desktop");
-
-  const brand = document.createElement("section");
-  brand.className = "flex min-w-0 items-center gap-3 px-1";
-  brand.append(
-    renderBuyerBrandIcon({ size: "h-11 w-11", wrapperClassName: "rounded-full bg-[linear-gradient(135deg,var(--pb-btn-primary-from),var(--pb-btn-primary-to))] text-white", icon: "user", iconSize: "h-4 w-4" }),
-    textNode("strong", "truncate text-sm font-black text-[var(--pb-text)]", "Profil Saya"),
-  );
-
-  const links = document.createElement("section");
-  links.className = "flex min-w-0 items-center justify-end gap-2";
-  BUYER_MOBILE_FOOTER_ITEMS.forEach((item) => {
-    links.append(buyerDesktopNavLink(item, activePath, actions));
-  });
-
-  const actionsWrap = document.createElement("section");
-  actionsWrap.className = "inline-flex shrink-0 items-center justify-end gap-2";
-  actionsWrap.append(
-    NotificationBell({ idPrefix: "byr_profile_desktop", onNavigate: actions.navigate, withBackdrop: true }),
-    buyerProfileAvatarButton(profile, actions),
-  );
-
-  const right = document.createElement("section");
-  right.className = "flex min-w-0 items-center justify-end gap-2";
-  right.append(links, actionsWrap);
-  nav.append(brand, right);
-  return nav;
-}
-
 function buyerHeroCard(profile, actions) {
-  const card = document.createElement("section");
-  card.id = "byr_profile_identity_card";
-  card.className = "relative overflow-hidden rounded-[1.9rem] border border-[color-mix(in_srgb,var(--pb-brand-primary)_14%,var(--pb-border))] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-primary)_8%,white),var(--pb-surface-card)_52%,color-mix(in_srgb,var(--pb-brand-accent)_8%,white))] p-5 shadow-[var(--pb-shadow-card)] md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-5 md:p-6";
-  card.dataset.ds = "buyer.profile.identity_card";
-
   const avatar = avatarNode(profile);
-  avatar.classList.add("justify-self-center", "md:justify-self-start");
+  avatar.classList.remove("h-24", "w-24", "text-2xl", "shadow-[var(--pb-shadow-card)]");
+  avatar.classList.add("h-16", "w-16", "text-lg");
 
   const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-2 pt-4 text-center md:pt-0 md:text-left";
+  copy.className = "grid min-w-0 gap-0.5";
   copy.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-normal text-[var(--pb-brand-secondary)]", "Akun Buyer"),
-    textNode("h2", "break-words text-2xl font-black leading-tight text-[var(--pb-text)]", profileName(profile)),
-    textNode("p", "break-words text-xs font-semibold text-[var(--pb-text-muted)]", compactContact(profile)),
-    buyerBadgeRow(profile),
+    textNode("h2", "break-words text-[15px] font-extrabold leading-tight text-[#111111]", profileName(profile)),
+    textNode("p", "break-words text-xs text-[#6b6b6b]", compactContact(profile)),
   );
+  const who = document.createElement("section");
+  who.className = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3";
+  who.append(avatar, copy);
 
-  const actionWrap = document.createElement("section");
-  actionWrap.className = "mt-5 grid gap-2 sm:grid-cols-2 md:mt-0 md:w-[220px] md:grid-cols-1";
   const edit = Button({ label: "Edit Profil", onClick: actions.openEditProfile, designHook: "shared.button.primary" });
   edit.id = "byr_profile_edit_button";
   edit.prepend(createIcon("edit", { className: "block h-4 w-4 leading-none" }));
-  actionWrap.append(
-    edit,
-    hiddenLegacyLogoutButton("byr_profile_logout_button", actions.logout),
-    roleSpecificLogoutButton("byr_profile_role_specific_logout_button", actions.logout),
-  );
 
-  card.append(avatar, copy, actionWrap);
+  const card = FlatCard({
+    id: "byr_profile_identity_card",
+    children: [who, edit, hiddenLegacyLogoutButton("byr_profile_logout_button", actions.logout)],
+  });
+  card.dataset.ds = "buyer.profile.identity_card";
   return card;
 }
 
 function buyerAccountCard(profile) {
-  return buyerSectionCard({
+  const card = FlatCard({
     id: "byr_profile_account_card",
     title: "Informasi Akun",
-    icon: "idCard",
-    rows: [
-      ["Nama", profileName(profile)],
-      ["Email", cleanValue(profile.email)],
+    children: [FlatRows([
       ["Nomor HP", cleanValue(profile.phone_number || profile.phone)],
-      ["Level User", roleLabel(profile.role)],
+      ["Level User", cleanValue(roleLabel(profile.role))],
       ["Status akun", accountStatusLabel(profile.account_status)],
       ["Tanggal bergabung", cleanValue(formatDate(profile.created_at))],
-    ],
+    ])],
   });
-}
-
-function buyerSecurityCard(actions) {
-  const card = document.createElement("section");
-  card.id = "byr_profile_security_card";
-  card.className = "grid min-w-0 gap-4 rounded-[1.75rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[var(--pb-shadow-card)] md:grid-cols-[minmax(0,1fr)_auto] md:items-center";
-  card.dataset.ds = "buyer.profile.security_card";
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-3";
-  copy.append(
-    iconBox("lock", "h-12 w-12 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_10%,white)] text-[var(--pb-brand-secondary)]"),
-    textWrap("Keamanan Akun", "Ubah password akun pribadi Anda secara aman."),
-  );
-  const blocked = isAdminImpersonatingAffiliate();
-  const action = Button({
-    label: blocked ? "Password Dikunci" : "Ubah Password",
-    variant: "secondary",
-    disabled: blocked,
-    onClick: blocked ? null : actions.openChangePassword,
-    designHook: "shared.button.secondary",
-  });
-  action.id = "byr_profile_change_password_button";
-  action.prepend(createIcon("lock", { className: "block h-4 w-4 leading-none" }));
-  card.append(copy, action);
-  if (blocked) {
-    card.append(textNode("p", "text-xs font-semibold leading-6 text-[color-mix(in_srgb,var(--pb-warning)_84%,black)] md:col-span-2", "Password akun marketing tidak dapat diubah saat admin sedang login sebagai marketing."));
-  }
-  return card;
-}
-
-function buyerShortcutCard(actions) {
-  const card = document.createElement("section");
-  card.id = "byr_profile_shortcut_card";
-  card.className = "grid min-w-0 gap-3 rounded-[1.75rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[var(--pb-shadow-card)]";
-  card.dataset.ds = "buyer.profile.shortcut_card";
-  card.append(sectionTitle("Shortcut", "settings"));
-
-  const grid = document.createElement("section");
-  grid.className = "grid min-w-0 gap-2 sm:grid-cols-2";
-  [
-    ["Transaksi Saya", "transaction", "/buyer/transactions"],
-    ["Katalog Mobil", "car", "/buyer/cars"],
-    ["Notifikasi", "bell", "/notifications"],
-  ].forEach(([label, icon, path]) => grid.append(shortcutButton(label, icon, () => actions.navigate(path))));
-  card.append(grid);
+  card.dataset.ds = "buyer.profile.info_card";
   return card;
 }
 
 function buyerLogoutCard(actions) {
-  const card = document.createElement("section");
-  card.id = "byr_profile_logout_card";
-  card.className = "grid min-w-0 gap-3 rounded-[1.75rem] border border-[color-mix(in_srgb,var(--pb-danger)_22%,var(--pb-border))] bg-[var(--pb-surface-card)] p-5 shadow-[var(--pb-shadow-card)] sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center";
+  const logout = roleSpecificLogoutButton("byr_profile_footer_role_specific_logout_button", actions.logout);
+  const card = FlatCard({
+    id: "byr_profile_logout_card",
+    title: "Keluar dari akun",
+    note: "Gunakan logout saat Anda selesai memakai akun di perangkat ini.",
+    children: [hiddenLegacyLogoutButton("byr_profile_footer_logout_button", actions.logout), logout],
+  });
   card.dataset.ds = "buyer.profile.logout_card";
-  const copy = document.createElement("section");
-  copy.className = "grid min-w-0 gap-1";
-  copy.append(
-    textNode("h2", "text-base font-black text-[var(--pb-text)]", "Keluar dari akun"),
-    textNode("p", "text-xs font-semibold leading-6 text-[var(--pb-text-muted)]", "Gunakan logout saat Anda selesai memakai akun di perangkat ini."),
-  );
-  card.append(
-    copy,
-    hiddenLegacyLogoutButton("byr_profile_footer_logout_button", actions.logout),
-    roleSpecificLogoutButton("byr_profile_footer_role_specific_logout_button", actions.logout, ["w-full", "sm:w-auto"]),
-  );
   return card;
-}
-
-function buyerSectionCard({ id, title, icon, rows }) {
-  const card = document.createElement("section");
-  card.id = id;
-  card.className = "grid min-w-0 gap-4 rounded-[1.75rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[var(--pb-shadow-card)]";
-  card.dataset.ds = "buyer.profile.info_card";
-  card.append(sectionTitle(title, icon));
-
-  const grid = document.createElement("section");
-  grid.className = "grid min-w-0 gap-3 sm:grid-cols-2";
-  rows.forEach(([label, value]) => grid.append(buyerInfoItem(label, value)));
-  card.append(grid);
-  return card;
-}
-
-function buyerInfoItem(label, value) {
-  const item = document.createElement("section");
-  item.className = "grid min-w-0 gap-1 rounded-[1.2rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3";
-  item.append(
-    textNode("p", "text-[10px] font-black uppercase tracking-normal text-[var(--pb-text-muted)]", label),
-    textNode("p", "break-words text-xs font-bold text-[var(--pb-text)]", cleanValue(value)),
-  );
-  return item;
-}
-
-function buyerBadgeRow(profile) {
-  const row = document.createElement("section");
-  row.className = "flex flex-wrap justify-center gap-2 md:justify-start";
-  row.append(
-    Badge({ label: "Buyer", variant: "info" }),
-    Badge({ label: accountStatusLabel(profile.account_status), variant: profile.account_status === "suspended" ? "danger" : "success" }),
-  );
-  return row;
-}
-
-function sectionTitle(title, icon) {
-  const header = document.createElement("header");
-  header.className = "flex min-w-0 items-center gap-3";
-  header.append(
-    iconBox(icon, "h-11 w-11 rounded-full bg-[var(--pb-brand-primary)] text-white"),
-    textNode("h2", "break-words text-base font-black text-[var(--pb-text)]", title),
-  );
-  return header;
-}
-
-function shortcutButton(label, icon, onClick) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-[1.2rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3 text-left transition hover:bg-[var(--pb-surface-card)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  button.addEventListener("click", onClick);
-  button.append(
-    iconBox(icon, "h-10 w-10 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_10%,white)] text-[var(--pb-brand-secondary)]"),
-    textNode("span", "min-w-0 break-words text-xs font-black text-[var(--pb-text)]", label),
-    createIcon("chevronRight", { className: "block h-4 w-4 leading-none text-[var(--pb-text-muted)]" }),
-  );
-  return button;
-}
-
-function buyerDesktopNavLink(item, activePath, actions) {
-  const active = isActiveBuyerNav(item, activePath);
-  const link = item.disabled ? document.createElement("button") : document.createElement("a");
-  link.id = `byr_profile_nav_desktop_${item.id}`;
-  const target = item.id === "catalog" ? getBuyerShowroomCatalogUrl() : item.path;
-  if (item.disabled) {
-    link.type = "button";
-    link.disabled = true;
-    link.setAttribute("aria-disabled", "true");
-  } else {
-    if (target) {
-      link.href = target;
-    } else {
-      link.setAttribute("aria-disabled", "true");
-    }
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      if (target) {
-        actions.navigate(target);
-      }
-    });
-  }
-  link.className = active
-    ? "inline-flex min-w-0 items-center justify-center gap-2 rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] px-4 py-2 text-xs font-black text-[var(--pb-brand-secondary)] no-underline shadow-[var(--pb-shadow-soft)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]"
-    : "inline-flex min-w-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-[var(--pb-text-muted)] no-underline transition hover:bg-[var(--pb-surface-muted)] hover:text-[var(--pb-text)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] disabled:cursor-not-allowed disabled:opacity-55";
-  if (active) {
-    link.setAttribute("aria-current", "page");
-  }
-  link.append(
-    iconBox(item.icon, active ? "h-7 w-7 rounded-full text-[var(--pb-brand-secondary)]" : "h-7 w-7 rounded-full text-[var(--pb-text-muted)]"),
-    textNode("span", "truncate", item.label),
-  );
-  return link;
-}
-
-function buyerProfileAvatarButton(profile, actions, compact = false) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = compact
-    ? "inline-flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]"
-    : "inline-flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-xs font-black text-[var(--pb-brand-secondary)] shadow-[var(--pb-shadow-card)] ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
-  button.setAttribute("aria-label", "Profil Saya");
-  button.title = "Profil Saya";
-  button.addEventListener("click", () => actions.navigate("/profile"));
-  const src = avatarSource(profile);
-  if (src) {
-    const image = document.createElement("img");
-    image.src = normalizeImageUrl(src);
-    image.alt = "Foto profil";
-    image.loading = "lazy";
-    image.className = "block h-full w-full object-cover";
-    image.addEventListener("error", () => {
-      button.textContent = initials(profile);
-    }, { once: true });
-    button.append(image);
-    return button;
-  }
-  button.textContent = initials(profile);
-  return button;
-}
-
-function isActiveBuyerNav(item, activePath) {
-  const path = String(activePath ?? "");
-  if (item.path === "/buyer") {
-    return path === "/buyer";
-  }
-  if (item.path === "/") {
-    return path === "/" || path === "/buyer/cars";
-  }
-  return path.startsWith(item.path);
 }
 
 function pageHeader(profile, actions) {

@@ -1,4 +1,5 @@
 import { Button } from "../../../ui/primitives/button.js";
+import { transmissionLabel } from "../../../utils/transmissionLabel.js";
 import { Input } from "../../../ui/primitives/input.js";
 import { enableThousandsSeparator, rawNumericValue } from "../../../ui/primitives/numericInput.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
@@ -48,7 +49,7 @@ export function PublicFilterBottomSheet({
       },
     }))),
     filterGroup("Transmisi", withEmptyOption(options.transmissions ?? [], "Semua transmisi").map((item) => ({
-      label: item.label,
+      label: item.value ? transmissionLabel(item.value) : item.label,
       value: item.value,
       icon: "sort",
       active: String(filters.transmission ?? "") === item.value,

@@ -114,6 +114,7 @@ export function PublicCarDetailPage({
     },
     unmount() {},
     dispose() {
+      publicContextService.setPageTitle("");
       closePhotoViewer();
       releasePhoneFrame(root);
       backgroundVideoLayer?.dispose?.();
@@ -157,6 +158,10 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
     page: publicCatalogState.page(),
   });
   const car = detail?.car ?? summary;
+  if (!preview) {
+    // Tab: "Nama mobil | Showroom", sama dengan judul dari server.
+    publicContextService.setPageTitle(car ? carTitle(car) : "");
+  }
   const images = detail?.images ?? car?.images ?? [];
   const inspection = detail?.inspection ?? null;
   const backgroundVideoLayer = preview || isPublicCarDetailRoute(context) ? getBackgroundVideoLayer?.() : null;
@@ -485,6 +490,11 @@ function previewLoadFailure(context, result, previewBasePath) {
   return wrap;
 }
 
+/** Sama dengan carName() di publicMobileCarDetail.js dan CarShareMetadata::carName(). */
+function carTitle(car) {
+  return [car?.brand_name, car?.model_name, car?.sub_model_name].map((part) => String(part ?? "").trim()).filter(Boolean).join(" ") || "Mobil pilihan";
+}
+
 function retryCarPreview(context, previewBasePath) {
   const query = new URLSearchParams();
   if (context.query?.status === "archived") {
@@ -497,7 +507,8 @@ function retryCarPreview(context, previewBasePath) {
 function backButton(context, preview = false, previewBasePath = "/seller/cars") {
   const button = Button({
     label: preview ? "Kembali ke daftar mobil" : "Kembali ke katalog",
-    variant: "secondary",
+    // Pindah halaman, bukan membatalkan: biru (netral), bukan merah.
+    variant: "netral",
     onClick: () => context.router.navigate(preview ? previewBasePath : publicContextService.catalogPath()),
   });
   button.classList.add("w-fit");

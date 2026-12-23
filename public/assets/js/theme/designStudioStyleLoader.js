@@ -84,6 +84,21 @@ function generateCss(elements = {}) {
     return css;
 }
 
+function publishedStylesUrl(route) {
+    return `/design-studio-v2/published?route=${encodeURIComponent(route)}`;
+}
+
+/**
+ * Gaya terbit halaman pertama diminta bersamaan dengan cek login; saat
+ * halaman dibuka, route:change di bawah memakai jawaban yang sama (apiClient
+ * beginBoot()).
+ */
+export function prefetchPublishedStyles(route) {
+    if (route) {
+        apiClient.get(publishedStylesUrl(route)).catch(() => null);
+    }
+}
+
 export function bindDesignStudioStyleLoader(bus) {
     const STYLE_ID = 'ds-v2-published-styles';
 
@@ -102,7 +117,7 @@ export function bindDesignStudioStyleLoader(bus) {
 
         try {
             // Fetch published configuration
-            const response = await apiClient.get(`/design-studio-v2/published?route=${encodeURIComponent(route)}`);
+            const response = await apiClient.get(publishedStylesUrl(route));
             const elements = response.data?.published?.elements || {};
             styleTag.textContent = generateCss(elements);
         } catch (error) {

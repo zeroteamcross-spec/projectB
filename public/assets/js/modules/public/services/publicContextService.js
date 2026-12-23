@@ -52,6 +52,16 @@ function showroomBeforeMarketing(path, code) {
   return first;
 }
 
+// Judul halaman di depan judul showroom, mis. nama mobil di halaman detail:
+// "Toyota Avanza 1.5 G | Hakim Mobilindo" (audit buyer 2026-12-23, G). Sama
+// dengan judul dari server (CarShareMetadata). Kosong = judul showroom saja.
+let pageTitle = "";
+let brandingTabTitle = "";
+
+function brandedTitle(tabTitle) {
+  return pageTitle ? `${pageTitle} | ${tabTitle}` : tabTitle;
+}
+
 function applyShowroomBranding(showroom) {
   const iconUrl = String(showroom?.showroom?.icon_url ?? "").trim();
   const tabTitle = String(showroom?.showroom?.tab_title ?? "").trim()
@@ -75,7 +85,8 @@ function applyShowroomBranding(showroom) {
   brandingShowroomId = showroom?.id ?? null;
 
   if (tabTitle) {
-    document.title = tabTitle;
+    brandingTabTitle = tabTitle;
+    document.title = brandedTitle(tabTitle);
   }
 
   if (iconUrl) {
@@ -87,6 +98,7 @@ function revertShowroomBranding() {
   if (brandingOriginal === null) {
     return;
   }
+  brandingTabTitle = "";
 
   document.title = typeof globalThis.__PROJECTB_RESOLVE_TAB_TITLE__ === "function"
     ? globalThis.__PROJECTB_RESOLVE_TAB_TITLE__(brandingOriginal.title)
@@ -127,6 +139,21 @@ function upsertShowroomIconLink(rel, href) {
 }
 
 export const publicContextService = {
+  /**
+   * Judul halaman ini di depan judul showroom (lihat brandedTitle). Halaman
+   * yang memakainya mengosongkannya lagi saat ditinggalkan.
+   */
+  setPageTitle(text = "") {
+    const next = String(text ?? "").trim();
+    if (next === pageTitle) {
+      return;
+    }
+    pageTitle = next;
+    if (brandingTabTitle) {
+      document.title = brandedTitle(brandingTabTitle);
+    }
+  },
+
   restore() {
     publicContextState.setDefault();
     return null;

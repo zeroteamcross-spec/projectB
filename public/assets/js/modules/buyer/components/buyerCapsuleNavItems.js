@@ -5,7 +5,7 @@
  * dan Beranda bisa memakai daftar yang sama.
  */
 export const BUYER_MOBILE_CAPSULE_ITEMS = [
-  { id: "home", label: "Home", icon: "home", path: "/buyer" },
+  { id: "home", label: "Beranda", icon: "home", path: "/buyer" },
   { id: "catalog", label: "Katalog", icon: "carFront", path: "/" },
   { id: "favorites", label: "Favorit", icon: "heart", path: "/buyer/favorites" },
   { id: "history", label: "Riwayat", icon: "listCard", path: "/buyer/portfolio" },

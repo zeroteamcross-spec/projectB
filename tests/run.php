@@ -96,6 +96,7 @@ $tests = [
     Tests\Unit\RegistrationSlugReleaseTest::class,
     Tests\Unit\ModulePreloadHintsTest::class,
     Tests\Unit\CarPhotoVariantServiceTest::class,
+    Tests\Unit\CarShareMetadataTest::class,
     Tests\Unit\WebpUploadTest::class,
     Tests\Unit\ShowroomSliderTest::class,
 ];

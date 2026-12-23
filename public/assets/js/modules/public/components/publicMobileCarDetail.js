@@ -1,8 +1,9 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { transmissionLabel } from "../../../utils/transmissionLabel.js";
 import { carBodyTypeLabel } from "../../../core/carBodyTypes.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
-import { CAR_PHOTO_CARD, CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { CAR_PHOTO_LARGE, CAR_PHOTO_SMALL, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 import { openPhotoViewer } from "./publicPhotoViewer.js";
 
 const STYLE_ID = "pb-public-mobile-car-detail-style";
@@ -155,7 +156,7 @@ function gallery(car, images) {
       button.dataset.active = String(index === 0);
       button.setAttribute("aria-label", `Foto ${index + 1}`);
       const img = document.createElement("img");
-      img.src = carPhotoUrl(url, CAR_PHOTO_CARD);
+      img.src = carPhotoUrl(url, CAR_PHOTO_SMALL);
       img.alt = "";
       img.loading = "lazy";
       button.append(img);
@@ -297,11 +298,6 @@ function priceText(car) {
   const discount = Number(car?.price_discount ?? 0);
   const value = discount > 0 && discount < cash ? discount : (cash || Number(car?.price_credit ?? 0));
   return value > 0 ? `Rp${formatNumber(value)}` : "Konsultasikan harga";
-}
-
-function transmissionLabel(value) {
-  const key = String(value ?? "").trim().toLowerCase();
-  return { automatic: "Automatic", manual: "Manual", cvt: "CVT", amt: "AMT", dct: "DCT" }[key] ?? (key ? key.toUpperCase() : "");
 }
 
 function formatNumber(value) {

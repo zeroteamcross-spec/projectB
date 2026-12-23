@@ -349,7 +349,7 @@ function emptyState(context, title, description) {
   const content = document.createElement("div");
   content.className = "grid gap-4";
   content.append(EmptyState({ title, description }));
-  const button = Button({ label: "Kembali ke katalog", variant: "secondary", onClick: () => context.router.navigate(publicContextService.catalogPath()) });
+  const button = Button({ label: "Kembali ke katalog", variant: "netral", onClick: () => context.router.navigate(publicContextService.catalogPath()) });
   button.classList.add("justify-self-center");
   content.append(button);
   wrap.append(content);

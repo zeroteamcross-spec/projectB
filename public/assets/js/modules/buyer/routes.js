@@ -1,4 +1,3 @@
-import { carsResource } from "../../resources/carsResource.js";
 import { favoritesStore } from "../../state/favoritesStore.js";
 import { profileResource } from "../../resources/profileResource.js";
 import { transactionsResource } from "../../resources/transactionsResource.js";
@@ -6,14 +5,30 @@ import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { buyerTransactionDetailPreloadService } from "./services/buyerTransactionDetailPreloadService.js";
 import { loadBuyerLatestCars } from "./services/buyerHomeShowroomService.js";
 import { loadBuyerHomeSliders } from "./services/buyerHomeSliderService.js";
-import { BuyerAccountPage } from "./pages/accountPage.js";
-import { BuyerCarsPage } from "./pages/carsPage.js";
 import { BuyerDashboardPage } from "./pages/dashboardPage.js";
 import { BuyerFavoritesPage } from "./pages/favoritesPage.js";
 import { BuyerPortfolioPage } from "./pages/portfolioPage.js";
 import { BuyerTransactionsPage } from "./pages/transactionsPage.js";
 import { PaymentStatusPage } from "./pages/paymentStatusPage.js";
 import { detailLoadFailed, listLoadFailed } from "../../utils/pageLoadFailure.js";
+import { getBuyerShowroomCatalogUrl } from "../../utils/buyerShowroomUrl.js";
+
+/**
+ * Alamat lama yang isinya sudah ada di halaman lain (Profil, katalog
+ * showroom): tetap bisa dibuka dari bookmark, tapi langsung diganti ke
+ * halaman barunya tanpa menambah riwayat, jadi tombol kembali tidak memantul
+ * ke sini.
+ */
+function replaceWith(resolveTarget) {
+  return () => {
+    const target = resolveTarget() || "/buyer";
+    window.setTimeout(() => {
+      window.history.replaceState(null, "", target);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, 0);
+    return document.createElement("div");
+  };
+}
 
 export const buyerRoutes = [
   {
@@ -95,32 +110,17 @@ export const buyerRoutes = [
     path: "/buyer/account",
     shell: "app",
     role: "buyer",
-    page: BuyerAccountPage,
-    workingStateKey: "buyerAccount",
-    preload: {
-      working: [
-        {
-          key: "profile",
-          loader: ({ signal }) => profileResource.me({ signal }).catch(() => null),
-        },
-      ],
-    },
+    // Isinya sama dengan Profil.
+    page: replaceWith(() => "/profile"),
   },
   {
     name: "buyer.cars",
     path: "/buyer/cars",
     shell: "app",
     role: "buyer",
-    page: BuyerCarsPage,
-    workingStateKey: "buyerCars",
-    preload: {
-      working: [
-        {
-          key: "catalog",
-          loader: ({ query, signal }) => carsResource.list({ limit: 100, ...query, listing_status: "published" }, { signal }),
-        },
-      ],
-    },
+    // Dulu daftar mobil semua showroom; pembeli sekarang memakai katalog
+    // showroom yang sedang ia lihat.
+    page: replaceWith(getBuyerShowroomCatalogUrl),
   },
   {
     name: "buyer.transactions",

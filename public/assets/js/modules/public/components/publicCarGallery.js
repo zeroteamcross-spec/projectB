@@ -1,6 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { tw } from "../../../theme/tailwindClasses.js";
-import { CAR_PHOTO_CARD, CAR_PHOTO_LARGE, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { CAR_PHOTO_LARGE, CAR_PHOTO_SMALL, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 
 export function PublicCarGallery({ car, images = [] } = {}) {
   const galleryImages = normalizeImages(car, images);
@@ -43,7 +43,7 @@ export function PublicCarGallery({ car, images = [] } = {}) {
       });
 
       const thumb = document.createElement("img");
-      thumb.src = carPhotoUrl(url, CAR_PHOTO_CARD);
+      thumb.src = carPhotoUrl(url, CAR_PHOTO_SMALL);
       thumb.alt = "";
       thumb.loading = "lazy";
       thumb.className = "block h-full w-full object-cover";

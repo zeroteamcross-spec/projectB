@@ -11,6 +11,13 @@ import { affiliatesResource } from "../../resources/affiliatesResource.js";
 import { publicReservedRoutePrefixes } from "../../core/publicReservedRouteWords.js";
 import { publicTasksBackupService, publicTasksService } from "./services/publicTasksService.js";
 import { detailLoadFailed, listLoadFailed } from "../../utils/pageLoadFailure.js";
+import {
+  earlyCarDetail,
+  earlyMarketing,
+  earlyMarketingCatalog,
+  earlyShowroom,
+  earlyShowroomCatalog,
+} from "./services/publicInitialFetch.js";
 // Halaman yang kodenya diunduh terpisah saat dibuka (core/lazyPage.js).
 import {
   AuthLandingPage,
@@ -116,6 +123,11 @@ export const publicRoutes = [
     page: PublicCatalogPage,
     prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCatalog",
+    // Dikirim bersamaan dengan cek login (ProjectBApp.prefetchInitialRoute).
+    early: ({ params }) => {
+      earlyShowroomCatalog(params.slug);
+      earlyCatalogExtras();
+    },
     preload: {
       working: [
         {
@@ -141,6 +153,10 @@ export const publicRoutes = [
     page: PublicCarDetailPage,
     prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCarDetail",
+    early: ({ params }) => {
+      earlyShowroom(params.slug);
+      earlyCarDetail(params.id);
+    },
     preload: {
       // Ringkasan mobil tampil lebih dulu bila mobilnya ada di 10 mobil
       // terbaru (publicCatalogState.selectedCarSummary). Dimuat sejak awal,
@@ -161,6 +177,10 @@ export const publicRoutes = [
     shell: "public",
     page: TransactionEntryPage,
     workingStateKey: "transactionEntry",
+    early: ({ params, query }) => {
+      earlyShowroom(params.slug);
+      earlyCarDetail(query.car_id);
+    },
     preload: {
       working: [
         {
@@ -183,6 +203,7 @@ export const publicRoutes = [
     pattern: compileRootSlugPattern("/login"),
     shell: "public",
     load: GoogleLoginPage.load,
+    early: ({ params }) => earlyShowroom(params.slug),
     page: (context) => GoogleLoginPage({
       roleSlug: "buyer",
       next: `/${encodeURIComponent(context.params.slug)}`,
@@ -256,6 +277,10 @@ export const publicRoutes = [
     page: PublicCatalogPage,
     prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCatalog",
+    early: ({ params }) => {
+      earlyMarketingCatalog(params.slug, params.marketingSlug);
+      earlyCatalogExtras();
+    },
     preload: {
       working: [
         {
@@ -281,6 +306,10 @@ export const publicRoutes = [
     page: PublicCarDetailPage,
     prefetch: BUYER_NEXT_PAGES,
     workingStateKey: "publicCarDetail",
+    early: ({ params }) => {
+      earlyMarketing(params.slug, params.marketingSlug);
+      earlyCarDetail(params.id);
+    },
     preload: {
       // Ringkasan mobil tampil lebih dulu bila mobilnya ada di 10 mobil
       // terbaru (publicCatalogState.selectedCarSummary). Dimuat sejak awal,
@@ -301,6 +330,10 @@ export const publicRoutes = [
     shell: "public",
     page: TransactionEntryPage,
     workingStateKey: "transactionEntry",
+    early: ({ params, query }) => {
+      earlyMarketing(params.slug, params.marketingSlug);
+      earlyCarDetail(query.car_id);
+    },
     preload: {
       working: [
         {
@@ -588,6 +621,12 @@ export const publicRoutes = [
     workingStateKey: null,
   },
 ];
+
+/** Daftar kota dan banner katalog, sama dengan loader masterLocation dan sliders. */
+function earlyCatalogExtras() {
+  adminMasterService.getLocationMaster().catch(() => null);
+  loadPublicLandingSliders();
+}
 
 function loadPublicLandingSliders(signal) {
   return Promise.all([

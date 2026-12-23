@@ -33,32 +33,43 @@ function NotificationPageItem({ item, marking = false, onNavigate = null, onChan
 
   const dot = document.createElement("span");
   dot.className = item.isRead
-    ? "h-2.5 w-2.5 rounded-full bg-[var(--pb-danger)] opacity-0"
-    : "h-2.5 w-2.5 rounded-full bg-[var(--pb-danger)]";
+    ? "mt-1.5 h-2 w-2 rounded-full bg-[var(--pb-danger)] opacity-0"
+    : "mt-1.5 h-2 w-2 rounded-full bg-[var(--pb-danger)]";
   dot.setAttribute("aria-hidden", "true");
 
   const content = document.createElement("section");
-  content.className = "grid min-w-0 gap-2";
+  content.className = variant === "buyer" ? "grid min-w-0 gap-1" : "grid min-w-0 gap-2";
 
   const titleRow = document.createElement("section");
   titleRow.className = "flex min-w-0 flex-wrap items-center gap-2";
   const title = document.createElement("h2");
-  title.className = "min-w-0 break-words text-sm font-black leading-tight tracking-normal text-[var(--pb-text)]";
+  const isBuyer = variant === "buyer";
+  title.className = isBuyer
+    ? `min-w-0 break-words text-[13.5px] leading-tight tracking-normal text-[#111111] ${item.isRead ? "font-bold" : "font-extrabold"}`
+    : "min-w-0 break-words text-sm font-black leading-tight tracking-normal text-[var(--pb-text)]";
   title.textContent = item.title || "Notifikasi";
-  titleRow.append(title, statusBadge(item.isRead));
+  // Pembeli (gaya rata): titik merah sudah menandai belum dibaca, jadi label
+  // "Belum dibaca"/"Dibaca" tidak diulang.
+  titleRow.append(...(isBuyer ? [title] : [title, statusBadge(item.isRead)]));
 
   const body = document.createElement("p");
-  body.className = "break-words text-xs font-semibold leading-6 text-[var(--pb-text-muted)]";
+  body.className = isBuyer
+    ? "break-words text-xs leading-5 text-[#6b6b6b]"
+    : "break-words text-xs font-semibold leading-6 text-[var(--pb-text-muted)]";
   body.textContent = item.body || "Aktivitas baru tersedia.";
 
   const meta = document.createElement("section");
-  meta.className = "flex min-w-0 flex-wrap items-center gap-2 text-[10px] font-bold text-[var(--pb-text-muted)]";
-  meta.append(textNode("span", relativeTime(item.createdAt)), typeBadge(item));
+  meta.className = isBuyer
+    ? "flex min-w-0 flex-wrap items-center gap-2 text-[10px] text-[#8a8a8a]"
+    : "flex min-w-0 flex-wrap items-center gap-2 text-[10px] font-bold text-[var(--pb-text-muted)]";
+  meta.append(textNode("span", relativeTime(item.createdAt)), typeBadge(item, isBuyer));
 
   content.append(titleRow, body, meta);
 
   const action = document.createElement("span");
-  action.className = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--pb-text-muted)]";
+  action.className = variant === "buyer"
+    ? "inline-flex h-8 w-6 shrink-0 items-center justify-center self-center text-[#b3b3b3]"
+    : "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--pb-text-muted)]";
   action.append(createIcon(item.linkUrl ? "chevronRight" : "bell", { className: "block h-4 w-4 leading-none" }));
 
   button.append(dot, NotificationIcon({ item }), content, action);
@@ -82,9 +93,8 @@ function NotificationPageItem({ item, marking = false, onNavigate = null, onChan
 
 function itemClassName({ read, variant }) {
   if (variant === "buyer") {
-    return read
-      ? "grid min-h-[122px] min-w-0 grid-cols-[10px_50px_minmax(0,1fr)_auto] items-start gap-3 rounded-[1.35rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 text-left shadow-[var(--pb-shadow-soft)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] sm:grid-cols-[10px_58px_minmax(0,1fr)_auto] sm:p-5"
-      : "grid min-h-[122px] min-w-0 grid-cols-[10px_50px_minmax(0,1fr)_auto] items-start gap-3 rounded-[1.35rem] border border-[color-mix(in_srgb,var(--pb-brand-primary)_22%,var(--pb-border))] bg-[color-mix(in_srgb,var(--pb-brand-primary)_7%,white)] p-4 text-left shadow-[var(--pb-shadow-card)] transition hover:bg-[color-mix(in_srgb,var(--pb-brand-primary)_10%,white)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)] sm:grid-cols-[10px_58px_minmax(0,1fr)_auto] sm:p-5";
+    // Kartu putih rata seperti Riwayat; yang belum dibaca ditandai titik.
+    return "grid min-w-0 grid-cols-[8px_34px_minmax(0,1fr)_auto] items-start gap-2.5 rounded-[9px] border-0 bg-white py-3 pl-2.5 pr-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)]";
   }
 
   return "grid min-h-[104px] min-w-0 grid-cols-[12px_54px_minmax(0,1fr)_auto] items-center gap-4 border-b border-[var(--pb-border)] bg-transparent px-4 py-4 text-left transition last:border-b-0 hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[var(--pb-form-focus)] sm:grid-cols-[12px_58px_minmax(0,1fr)_auto] sm:px-5";
@@ -127,9 +137,11 @@ const TYPE_LABELS = {
   subscription_limit_reduced: "Langganan",
 };
 
-function typeBadge(item) {
+function typeBadge(item, flat = false) {
   const badge = document.createElement("span");
-  badge.className = "inline-flex rounded-full border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--pb-text-strong)]";
+  badge.className = flat
+    ? "inline-flex rounded-full bg-[#eceff1] px-2 py-0.5 text-[10px] font-semibold text-[#475569]"
+    : "inline-flex rounded-full border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] px-2 py-0.5 text-[10px] font-bold text-[var(--pb-text-strong)]";
   const type = String(item.type ?? "system_message");
   badge.textContent = TYPE_LABELS[type] ?? type.replace(/_/g, " ");
   return badge;
