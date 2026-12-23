@@ -33,7 +33,7 @@ export function AdminCarsList({
     rows: cars,
     rowId: (car) => `slrc_car_row_${car.id}_section`,
     rowClassName: (car) => (car.listing_status === "archived" ? "is-muted" : ""),
-    template: "minmax(0, 1fr) 11rem 8.5rem 18.5rem",
+    template: "minmax(0, 1fr) 11rem 8.5rem 14rem",
     columns: [
       {
         label: "Mobil",
@@ -92,13 +92,14 @@ export function AdminCarsList({
   });
 }
 
+/** Semua tombol berupa ikon berukuran sama; namanya muncul saat kursor diarahkan. */
 function actionButtons(car, { onEdit, onArchive, onImages, onInspection, onPreview, onMarkSoldExternal }) {
   const carId = car?.id ?? "unknown";
   const buttons = [
-    adminAction({ id: `slrc_edit_car_button_${carId}`, label: "Edit", icon: "edit", variant: "netral", onClick: () => onEdit?.(car) }),
-    adminAction({ id: `slrc_car_images_button_${carId}`, label: "Foto", icon: "image", variant: "netral", onClick: () => onImages?.(car) }),
+    adminAction({ id: `slrc_edit_car_button_${carId}`, label: "Edit", icon: "edit", variant: "netral", iconOnly: true, onClick: () => onEdit?.(car) }),
+    adminAction({ id: `slrc_car_images_button_${carId}`, label: "Foto", icon: "image", variant: "netral", iconOnly: true, onClick: () => onImages?.(car) }),
     adminAction({ id: `slrc_car_inspection_button_${carId}`, label: "Inspeksi", icon: "clipboard", variant: "netral", iconOnly: true, onClick: () => onInspection?.(car) }),
-    adminAction({ id: `slrc_car_live_preview_button_${carId}`, label: "Live Preview", icon: "eye", variant: "netral", iconOnly: true, onClick: () => onPreview?.(car) }),
+    adminAction({ id: `slrc_car_live_preview_button_${carId}`, label: "Pratinjau", icon: "eye", variant: "netral", iconOnly: true, onClick: () => onPreview?.(car) }),
   ];
   if (onMarkSoldExternal && car.listing_status !== "sold" && car.listing_status !== "archived") {
     buttons.push(adminAction({ id: `slrc_mark_sold_external_button_${carId}`, label: "Tandai Terjual (Luar Sistem)", icon: "circleCheck", variant: "ya", iconOnly: true, onClick: () => onMarkSoldExternal(car) }));

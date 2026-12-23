@@ -1251,5 +1251,9 @@ const ADMIN_UI_CSS = `
     .adu-cell.is-actions { padding-top: 0; justify-self: end; }
     .adu-col.is-actions { text-align: right; }
     .adu-cell.is-actions .adu-actions { justify-content: flex-end; }
+    /* Katalog Mobil: ikon aksi rata kiri, jadi Edit/Foto/Inspeksi/Pratinjau selalu di posisi yang sama */
+    #slrc_cars_table_section .adu-cell.is-actions { justify-self: stretch; }
+    #slrc_cars_table_section .adu-col.is-actions { text-align: left; }
+    #slrc_cars_table_section .adu-cell.is-actions .adu-actions { justify-content: flex-start; }
   }
 `;
