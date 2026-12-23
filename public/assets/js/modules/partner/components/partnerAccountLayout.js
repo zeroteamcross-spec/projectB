@@ -89,14 +89,18 @@ export function createPartnerAccountLayout({ activePath = PARTNER_HOME_PATH, tit
     logo.alt = "";
     logo.className = "h-9 w-auto max-w-[7rem] object-contain";
     brand.append(logo);
+  } else {
+    // Tanpa logo, nama akun menggantikannya. Di samping logo tulisan ini
+    // terpotong di kolom HP ("Mitra…"), dan judul halaman sudah menyebut
+    // "Mitra Carlynk".
+    const brandText = document.createElement("span");
+    brandText.className = "grid min-w-0";
+    brandText.append(
+      text("span", "truncate text-[11px] font-bold text-[var(--pb-text-muted)]", "Akun"),
+      text("span", "truncate text-sm font-black text-[var(--pb-text-strong)]", "Mitra Carlynk"),
+    );
+    brand.append(brandText);
   }
-  const brandText = document.createElement("span");
-  brandText.className = "grid min-w-0";
-  brandText.append(
-    text("span", "truncate text-[11px] font-bold text-[var(--pb-text-muted)]", "Akun"),
-    text("span", "truncate text-sm font-black text-[var(--pb-text-strong)]", "Mitra Carlynk"),
-  );
-  brand.append(brandText);
   const headerActions = document.createElement("div");
   headerActions.className = "flex shrink-0 items-center gap-2";
   headerActions.append(bell, logout);

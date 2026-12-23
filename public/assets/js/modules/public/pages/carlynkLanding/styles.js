@@ -543,7 +543,7 @@ ${gayaKartuHarga("#carlynk_landing_root")}
 #carlynk_landing_root .ck-footer__kolom a:hover{opacity:1;text-decoration:underline}
 #carlynk_landing_root .ck-footer__sosial{display:flex;gap:12px}
 #carlynk_landing_root .ck-footer__sosial a,#carlynk_landing_root .ck-footer__sosial button{
-  width:34px;height:34px;border-radius:50%;background:#fff;color:var(--ck-teal);
+  width:40px;height:40px;border-radius:50%;background:#fff;color:var(--ck-teal);
   display:grid;place-items:center;transition:transform .2s ease;border:0;padding:0;
 }
 #carlynk_landing_root .ck-footer__sosial a:hover{transform:translateY(-2px)}

@@ -314,7 +314,7 @@ function ensureStyles() {
     .afn-tab.is-active { color: #111827; background: #ffffff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 4px 10px -6px rgba(15, 23, 42, 0.25); }
     .afn-tab:focus-visible, .afn-mark-all:focus-visible, .afn-item:focus-visible { outline: 2px solid var(--pb-btn-primary-from, #1e81b0); outline-offset: 2px; }
     .afn-tab-count { display: inline-grid; place-items: center; min-width: 1.15rem; height: 1.15rem; border-radius: 9999px; padding: 0 0.3rem; font-size: 10.5px; font-weight: 800; color: #ffffff; background: #dc3c3d; font-variant-numeric: tabular-nums; }
-    .afn-mark-all { justify-self: end; display: inline-flex; align-items: center; gap: 0.35rem; border-radius: 9999px; padding: 0.4rem 0.8rem; font-size: 12px; font-weight: 700; color: var(--pb-btn-primary-to, #0a5f9e); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 10%, white); transition: background-color 150ms; }
+    .afn-mark-all { justify-self: end; display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.5rem; border-radius: 9999px; padding: 0.4rem 0.9rem; font-size: 12px; font-weight: 700; color: var(--pb-btn-primary-to, #0a5f9e); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 10%, white); transition: background-color 150ms; }
     .afn-mark-all:hover:not(:disabled) { background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 16%, white); }
     .afn-mark-all:disabled { opacity: 0.65; cursor: wait; }
 

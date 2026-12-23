@@ -1012,6 +1012,8 @@ function planOfferCard(plan, state, actions, context, { onChoose = null, chooseL
   });
   choose.id = `shr_register_plan_choose_button_${plan.id}`;
   choose.setAttribute("aria-label", isCurrent ? `Ganti durasi paket ${plan.name}` : `Pilih paket ${plan.name}`);
+  // Tinggi 44 px supaya mudah ditekan jari di HP.
+  choose.classList.replace("min-h-3", "min-h-11");
   choose.classList.add("mt-auto", "w-full");
   card.append(choose);
 
@@ -1193,7 +1195,7 @@ function planSummaryCard(state, actions, context) {
   const change = document.createElement("button");
   change.type = "button";
   change.id = "shr_register_change_plan_button";
-  change.className = "inline-flex w-fit items-center gap-1.5 rounded-full border border-white/40 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
+  change.className = "inline-flex min-h-10 w-fit items-center gap-1.5 rounded-full border border-white/40 px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
   change.append(createIcon("arrowLeft", { className: "block h-3.5 w-3.5 leading-none" }), document.createTextNode("Ganti paket"));
   change.addEventListener("click", () => actions.changePlan(context));
   head.append(eyebrow, nameRow, ...headExtras, change);
@@ -1769,6 +1771,7 @@ function registerPanel(state, actions, context) {
   });
   submit.id = "shr_register_submit_button";
   submit.type = "submit";
+  submit.classList.replace("min-h-3", "min-h-11");
   submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
   form.append(submit);
 
@@ -1936,6 +1939,7 @@ function confirmPlanStep(state, actions, context) {
     onClick: () => actions.savePlan(context),
   });
   submit.id = "shr_register_plan_confirm_button";
+  submit.classList.replace("min-h-3", "min-h-11");
   submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
   panel.append(submit);
   if (switching) {
@@ -2302,6 +2306,7 @@ function paymentPanel(state, actions, context) {
     onClick: () => actions.submitProof(context),
   });
   submit.id = "shr_register_payment_submit_button";
+  submit.classList.replace("min-h-3", "min-h-11");
   submit.classList.add("w-full", "shadow-[0_16px_34px_rgba(0,63,70,0.24)]", "transition", "duration-200");
   area.append(submit);
 

@@ -67,13 +67,13 @@ export function PartnerSignupPage() {
         authHeading({
           id: "partner_signup_title",
           title: "Lengkapi data Mitra",
-          subtitle: "Sesi pendaftaran sudah berakhir atau belum dimulai. Masuk dengan Google lagi untuk melanjutkan.",
+          subtitle: "Sesi pendaftaran sudah berakhir atau belum dimulai. Login Google lagi untuk melanjutkan.",
         }),
       );
       if (state.error) {
         section.append(authMessage(state.error, "error", "partner_signup_error"));
       }
-      section.append(partnerGoogleButton({ id: "partner_signup_google_button", busy: state.googleBusy, label: "Masuk dengan Google", onClick: beginGoogle }));
+      section.append(partnerGoogleButton({ id: "partner_signup_google_button", busy: state.googleBusy, label: "Login Google", onClick: beginGoogle }));
       return section;
     }
 
