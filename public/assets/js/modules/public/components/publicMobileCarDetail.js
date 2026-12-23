@@ -38,6 +38,63 @@ export function PublicMobileCarDetail({ car, images = [], inspection = null, onB
   return root;
 }
 
+/**
+ * Kerangka sementara selama data mobil dimuat: bentuknya sama dengan
+ * PublicMobileCarDetail (foto, nama dan harga, kotak spesifikasi, laporan
+ * inspeksi, bar bawah), supaya halaman tidak berganti tampilan saat data tiba.
+ */
+export function PublicMobileCarDetailSkeleton({ onBack = null } = {}) {
+  ensureStyles();
+  const root = document.createElement("main");
+  root.id = "pcdm_loading_page";
+  root.className = "pcdm";
+  root.setAttribute("aria-busy", "true");
+  root.setAttribute("aria-label", "Memuat detail mobil");
+
+  const back = document.createElement("button");
+  back.type = "button";
+  back.id = "pcdm_back_button";
+  back.className = "pcdm-back";
+  back.setAttribute("aria-label", "Kembali ke katalog");
+  back.append(createIcon("arrowLeft"));
+  back.addEventListener("click", () => onBack?.());
+  const topBar = document.createElement("div");
+  topBar.className = "pcdm-topbar";
+  const heading = document.createElement("p");
+  heading.className = "pcdm-topbar__title";
+  heading.textContent = "Deskripsi";
+  topBar.append(back, heading);
+
+  const bone = (className) => {
+    const el = document.createElement("div");
+    el.className = `pcdm-bone ${className}`;
+    return el;
+  };
+  const title = document.createElement("div");
+  title.className = "pcdm-title pcdm-title--loading";
+  title.append(bone("pcdm-bone--name"), bone("pcdm-bone--price"));
+
+  const specs = document.createElement("section");
+  specs.className = "pcdm-specs";
+  for (let index = 0; index < 8; index += 1) {
+    const box = document.createElement("div");
+    box.className = "pcdm-spec";
+    box.append(bone("pcdm-bone--label"), bone("pcdm-bone--value"));
+    specs.append(box);
+  }
+
+  const inspection = document.createElement("section");
+  inspection.className = "pcdm-inspection pcdm-inspection--loading";
+  inspection.append(bone("pcdm-bone--heading"), bone("pcdm-bone--line"));
+
+  const bar = document.createElement("div");
+  bar.className = "pcdm-actions pcdm-actions--loading";
+  bar.append(bone("pcdm-bone--button"), bone("pcdm-bone--button"));
+
+  root.append(topBar, bone("pcdm-bone--photo"), title, specs, inspection, bar);
+  return root;
+}
+
 function gallery(car, images) {
   const urls = normalizeImages(car, images);
   const wrap = document.createElement("section");
@@ -358,6 +415,25 @@ function ensureStyles() {
     @media (max-width: 345px) {
       .pcdm-actions button { padding: 0 4px; font-size: 12px; }
     }
+    /* Kerangka pemuatan */
+    .pcdm-bone {
+      border-radius: 8px;
+      background: linear-gradient(90deg, #ececec 0%, #f6f6f6 45%, #ececec 90%) 0 0 / 200% 100%;
+      animation: pcdm-shimmer 1.3s ease-in-out infinite;
+    }
+    .pcdm-spec .pcdm-bone { background-color: #e4e4e4; background-image: linear-gradient(90deg, #e2e2e2 0%, #ebebeb 45%, #e2e2e2 90%); }
+    .pcdm-bone--photo { width: 100%; aspect-ratio: 15 / 8; border-radius: 12px; }
+    .pcdm-title--loading { display: grid; gap: 8px; }
+    .pcdm-bone--name { width: 72%; height: 22px; }
+    .pcdm-bone--price { width: 38%; height: 16px; }
+    .pcdm-bone--label { width: 46%; height: 10px; margin: 3px 0; }
+    .pcdm-bone--value { width: 64%; height: 14px; }
+    .pcdm-inspection--loading { display: grid; gap: 10px; padding: 14px 14px 16px; }
+    .pcdm-bone--heading { width: 44%; height: 16px; }
+    .pcdm-bone--line { width: 82%; height: 12px; }
+    .pcdm-actions--loading .pcdm-bone--button { height: 40px; border-radius: 999px; }
+    @keyframes pcdm-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+    @media (prefers-reduced-motion: reduce) { .pcdm-bone { animation: none; } }
   `;
   document.head.append(style);
 }

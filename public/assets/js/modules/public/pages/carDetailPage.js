@@ -13,7 +13,7 @@ import { PublicPriceBlock } from "../components/publicPriceBlock.js";
 import { PublicSellerSummary } from "../components/publicSellerSummary.js";
 import { PublicSpecSummary } from "../components/publicSpecSummary.js";
 import { PublicStickyCta } from "../components/publicStickyCta.js";
-import { PublicMobileCarDetail } from "../components/publicMobileCarDetail.js";
+import { PublicMobileCarDetail, PublicMobileCarDetailSkeleton } from "../components/publicMobileCarDetail.js";
 import { closePhotoViewer } from "../components/publicPhotoViewer.js";
 import { applyShowroomActionColor, syncShowroomActionColor } from "../services/publicShowroomColorService.js";
 import { isPreviewFrame, loadPreviewShowroomColor, markPreviewFrame, previewFrameSrc, previewOnlyNotice } from "../services/carPreviewFrame.js";
@@ -172,6 +172,17 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
   }
 
   if (!car && !hasHydrated) {
+    // Tampilan HP (pembeli, pratinjau admin, pratinjau seller di HP/bingkai):
+    // kerangka berbentuk halaman HP, bukan kerangka tata letak desktop.
+    if (isMobileViewport()) {
+      releasePhoneFrame(root);
+      root.replaceChildren(PublicMobileCarDetailSkeleton({
+        onBack: preview
+          ? (isPreviewFrame(context) ? previewOnlyNotice : () => context.router.navigate(previewBasePath))
+          : () => context.router.navigate(publicContextService.catalogPath()),
+      }));
+      return;
+    }
     root.replaceChildren(backgroundShell(backgroundVideoLayer, loadingDetail(context, preview, previewBasePath)));
     return;
   }
