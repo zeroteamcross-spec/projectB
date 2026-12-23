@@ -16,6 +16,8 @@ import {
 } from "../components/partnerAccountLayout.js";
 import { payoutNote } from "../components/partnerCommissionParts.js";
 import {
+  PMH_TONES,
+  PMH_TREND,
   cardClass,
   clicksChartCard,
   commissionChartCard,
@@ -25,7 +27,13 @@ import {
   funnelCard,
   monthLong,
   prefersReducedMotion,
+  sectionTitle,
   shortDay,
+  showroomStatusBar,
+  sparkline,
+  tintCard,
+  toneChip,
+  weekdayCard,
 } from "../components/partnerHomeCharts.js";
 import {
   PARTNER_COMMISSIONS_PATH,
@@ -38,8 +46,8 @@ import {
 
 /**
  * Beranda akun Mitra Carlynk (/mitra): komisi, link Mitra, angka ringkas,
- * menu cepat, grafik klik 30 hari dan komisi 6 bulan, alur klik sampai
- * bayar, showroom dan komisi terbaru. Animasi masuk hanya diputar sekali,
+ * menu cepat, grafik klik 30 hari, hari paling ramai, komisi 6 bulan, alur
+ * klik sampai bayar, showroom dan komisi terbaru. Animasi masuk hanya diputar sekali,
  * saat data pertama tampil, dan tidak diputar bila perangkat meminta
  * gerakan dikurangi. docs/RANCANGAN_MITRA_CARLYNK.md bagian 5.
  */
@@ -69,22 +77,23 @@ export function PartnerHomePage() {
     animated = true;
     const { partner, summary, stats } = state;
     const nodes = [
-      heroCard(partner, summary, animate),
+      heroCard(partner, summary, stats, animate),
       ...notices(partner),
       linkCard(partner),
       summary ? statsGrid(summary, stats, animate) : null,
       shortcutsCard(partner),
       summary ? null : partnerMessage(state.summaryError || "Ringkasan Anda belum bisa dimuat.", "partner_home_summary_error", "error"),
       stats ? clicksChartCard(stats.daily, { animate }) : null,
+      stats ? weekdayCard(stats.daily, { animate }) : null,
       stats ? commissionChartCard(stats.monthly, { animate }) : null,
       stats ? null : partnerMessage(state.statsError || "Grafik Anda belum bisa dimuat.", "partner_home_stats_error", "error"),
       summary && stats ? null : partnerRetry("partner_home_summary_retry_button", reload),
       summary ? funnelCard(summary, { animate }) : null,
-      stats ? recentShowroomsCard(stats.recent_showrooms) : null,
+      stats ? recentShowroomsCard(stats.recent_showrooms, summary, animate) : null,
       stats ? recentCommissionsCard(stats.recent_commissions, summary) : null,
       stepsCard(),
     ].filter(Boolean);
-    nodes.forEach((node, index) => node.style.setProperty("--pmh-d", `${Math.min(index, 8) * 70}ms`));
+    nodes.forEach((node, index) => node.style.setProperty("--pmh-d", `${Math.min(index, 9) * 70}ms`));
 
     const root = document.createElement("div");
     root.id = "partner_home_dashboard";
@@ -144,11 +153,10 @@ export function PartnerHomePage() {
 
 /* ---------- Kartu utama: komisi ---------- */
 
-function heroCard(partner, summary, animate) {
+function heroCard(partner, summary, stats, animate) {
   const card = document.createElement("section");
   card.id = "partner_home_hero";
   card.className = "pmh-hero pmh-rise grid min-w-0 gap-4 rounded-[1.75rem] p-5 shadow-[0_22px_48px_rgba(13,63,88,0.32)]";
-  card.append(routeArt());
 
   const top = document.createElement("div");
   top.className = "flex min-w-0 items-center justify-between gap-3";
@@ -171,6 +179,22 @@ function heroCard(partner, summary, animate) {
   countUp(total, commission.total, (value) => formatCurrency(value), { animate, delay: 200, duration: 1200 });
   figure.append(text("p", "text-xs font-semibold text-white/70", "Total komisi Anda"), total);
 
+  const monthly = Array.isArray(stats?.monthly) ? stats.monthly : [];
+  let trend = null;
+  if (monthly.length > 1) {
+    const totals = monthly.map((row) => (Number(row.accrued) || 0) + (Number(row.paid_out) || 0));
+    trend = document.createElement("div");
+    trend.id = "partner_home_hero_trend";
+    trend.className = "grid min-w-0 gap-1";
+    const labels = document.createElement("div");
+    labels.className = "flex min-w-0 items-center justify-between gap-2 text-[10px] font-semibold text-white/60";
+    labels.append(
+      text("span", "", "Komisi 6 bulan terakhir"),
+      text("span", "", `${monthLong(monthly[0].month).split(" ")[0]} – ${monthLong(monthly[monthly.length - 1].month).split(" ")[0]}`),
+    );
+    trend.append(sparkline(totals, "#f3c58f", { animate, delay: 700, height: 46, label: `Komisi per bulan: ${monthly.map((row, i) => `${monthLong(row.month)} ${formatCurrency(totals[i])}`).join(", ")}` }), labels);
+  }
+
   const split = document.createElement("div");
   split.className = "grid min-w-0 grid-cols-2 overflow-hidden rounded-[1.1rem] bg-[rgba(6,34,50,0.38)] ring-1 ring-white/15 backdrop-blur-[2px]";
   [
@@ -186,7 +210,8 @@ function heroCard(partner, summary, animate) {
     split.append(box);
   });
 
-  card.append(top, figure, split, payoutChip(partner, summary));
+  // Garis hiasan hanya tampil bila grafik komisi kecil tidak ada.
+  card.append(...(trend ? [] : [routeArt()]), top, figure, ...(trend ? [trend] : []), split, payoutChip(partner, summary));
   return card;
 }
 
@@ -261,19 +286,16 @@ function linkCard(partner) {
   const card = document.createElement("section");
   card.id = "partner_home_link_card";
   card.className = cardClass();
+  tintCard(card, "sand");
 
-  const head = document.createElement("div");
-  head.className = "flex min-w-0 items-center justify-between gap-3";
-  head.append(
-    text("h2", "text-sm font-black text-[var(--pb-text-strong)]", "Link Mitra Anda"),
-    text("span", "inline-flex max-w-[55%] shrink-0 truncate rounded-full bg-[var(--pb-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--pb-text-muted)] ring-1 ring-[var(--pb-border)]", partner.referral_code),
-  );
+  const code = text("span", "inline-flex max-w-[45%] shrink-0 truncate rounded-full bg-[var(--pb-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--pb-text-muted)] ring-1 ring-[var(--pb-border)]", partner.referral_code);
+  const head = sectionTitle({ icon: "link", tone: "sand", title: "Link Mitra Anda", subtitle: "Bagikan ke pemilik showroom", aside: code });
 
   const linkBox = document.createElement("div");
-  linkBox.className = "flex min-w-0 items-center gap-2.5 rounded-[1rem] bg-[var(--pb-surface-muted)] px-3.5 py-3";
+  linkBox.className = "flex min-w-0 items-center gap-2.5 rounded-[1rem] border border-dashed border-[#e2c9a6] bg-[var(--pb-surface-muted)] px-3.5 py-3";
   const linkText = text("p", "min-w-0 text-sm font-bold text-[var(--pb-text-strong)] [overflow-wrap:anywhere]", link);
   linkText.id = "partner_home_link_text";
-  linkBox.append(iconChip("link"), linkText);
+  linkBox.append(createIcon("globe", { className: "h-4 w-4 shrink-0 text-[#b07a37]" }), linkText);
 
   const copy = document.createElement("button");
   copy.type = "button";
@@ -324,18 +346,24 @@ function statsGrid(summary, stats, animate) {
   section.id = "partner_home_stats_card";
   section.className = "pmh-rise grid min-w-0 grid-cols-2 gap-3";
   section.setAttribute("aria-label", "Ringkasan");
+  // Garis tren: jumlah berjalan 30 hari (klik, daftar, bayar) dan komisi per bulan.
+  const running = (key) => {
+    let sum = 0;
+    return daily.map((row) => (sum += Number(row[key]) || 0));
+  };
   const tiles = [
-    { key: "clicks", icon: "link", label: "Klik link", value: summary.total_clicks, format: formatCount, note: stats ? `${formatCount(last30("clicks"))} dalam 30 hari` : "" },
-    { key: "registered", icon: "showroom", label: "Showroom mendaftar", value: summary.showrooms_registered, format: formatCount, note: stats ? `${formatCount(last30("registered"))} dalam 30 hari` : "" },
-    { key: "paid", icon: "circleCheck", label: "Sudah bayar", value: summary.showrooms_paid, format: formatCount, note: stats ? `${formatCount(last30("paid"))} dalam 30 hari` : "" },
+    { key: "clicks", icon: "link", tone: "blue", label: "Klik link", value: summary.total_clicks, format: formatCount, note: stats ? `+${formatCount(last30("clicks"))} dalam 30 hari` : "", trend: daily.length ? running("clicks") : null, color: PMH_TREND.clicks },
+    { key: "registered", icon: "showroom", tone: "orange", label: "Showroom mendaftar", value: summary.showrooms_registered, format: formatCount, note: stats ? `+${formatCount(last30("registered"))} dalam 30 hari` : "", trend: daily.length ? running("registered") : null, color: PMH_TREND.registered },
+    { key: "paid", icon: "circleCheck", tone: "green", label: "Sudah bayar", value: summary.showrooms_paid, format: formatCount, note: stats ? `+${formatCount(last30("paid"))} dalam 30 hari` : "", trend: daily.length ? running("paid") : null, color: PMH_TREND.paid },
     thisMonth
-      ? { key: "month", icon: "wallet", label: `Komisi ${monthLong(thisMonth.month).split(" ")[0]}`, value: monthTotal(thisMonth), format: (n) => formatCurrency(n), note: lastMonth ? `${monthLong(lastMonth.month).split(" ")[0]}: ${formatCurrency(monthTotal(lastMonth))}` : "", small: true }
-      : { key: "count", icon: "wallet", label: "Jumlah komisi", value: summary.commission?.count, format: formatCount, note: "" },
+      ? { key: "month", icon: "wallet", tone: "gold", label: `Komisi ${monthLong(thisMonth.month).split(" ")[0]}`, value: monthTotal(thisMonth), format: (n) => formatCurrency(n), note: lastMonth ? `${monthLong(lastMonth.month).split(" ")[0]}: ${formatCurrency(monthTotal(lastMonth))}` : "", small: true, trend: monthly.map(monthTotal), color: PMH_TREND.month }
+      : { key: "count", icon: "wallet", tone: "gold", label: "Jumlah komisi", value: summary.commission?.count, format: formatCount, note: "" },
   ];
   tiles.forEach((tile, index) => {
     const box = document.createElement("div");
     box.id = `partner_home_stat_${tile.key}`;
-    box.className = "grid min-w-0 content-start gap-2 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[0_8px_22px_rgba(47,42,38,0.06)]";
+    box.className = "pmh-card grid min-w-0 content-start gap-1.5 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[0_10px_24px_rgba(47,42,38,0.07)]";
+    box.style.setProperty("--pmh-tint", (PMH_TONES[tile.tone] ?? PMH_TONES.blue).tint);
     const value = text("strong", `block min-w-0 truncate font-black leading-none text-[var(--pb-text-strong)] ${tile.small ? "text-lg" : "text-2xl"}`, "");
     countUp(value, tile.value, tile.format, { animate, delay: 300 + index * 90 });
     const label = text("span", "min-w-0 text-xs font-bold leading-tight text-[var(--pb-text)]", tile.label);
@@ -343,10 +371,15 @@ function statsGrid(summary, stats, animate) {
     if (tile.note) {
       box.append(text("span", "min-w-0 truncate text-[11px] font-semibold text-[var(--pb-text-muted)]", tile.note));
     }
+    if (tile.trend && tile.trend.length > 1) {
+      const spark = sparkline(tile.trend, tile.color, { animate, delay: 450 + index * 110, height: 34, label: `Tren ${tile.label.toLowerCase()}` });
+      spark.classList.add("-mx-1", "mt-1");
+      box.append(spark);
+    }
     // Ikon tampil di atas angka, tetapi ditulis setelahnya, supaya teks
     // kotak (dan pembaca layar) dimulai dengan angkanya.
-    const iconWrap = iconChip(tile.icon, "brand", "small");
-    iconWrap.classList.add("order-first", "mb-1");
+    const iconWrap = toneChip(tile.icon, tile.tone, "sm");
+    iconWrap.classList.add("order-first", "mb-1.5");
     box.append(iconWrap);
     section.append(box);
   });
@@ -359,6 +392,7 @@ function shortcutsCard(partner) {
   const card = document.createElement("section");
   card.id = "partner_home_shortcuts";
   card.className = cardClass();
+  tintCard(card, "blue");
   const grid = document.createElement("div");
   grid.className = "grid min-w-0 grid-cols-2 gap-2.5";
   const bankInfo = partner.has_bank_account === false
@@ -367,18 +401,19 @@ function shortcutsCard(partner) {
       ? `${partner.bank_name} ${maskAccount(partner.bank_account_number)}`
       : "Data diri dan rekening";
   [
-    { key: "showrooms", icon: "showroom", title: "Showroom", info: "Daftar dan status bayar", path: PARTNER_SHOWROOMS_PATH },
-    { key: "commissions", icon: "wallet", title: "Komisi", info: "Riwayat transfer", path: PARTNER_COMMISSIONS_PATH },
-    { key: "notifications", icon: "bell", title: "Notifikasi", info: unreadText(), path: PARTNER_NOTIFICATIONS_PATH },
-    { key: "profile", icon: partner.has_bank_account === false ? "triangleWarning" : "bank", title: "Profil", info: bankInfo, path: PARTNER_PROFILE_PATH, warn: partner.has_bank_account === false },
+    { key: "showrooms", icon: "showroom", tone: "orange", title: "Showroom", info: "Daftar dan status bayar", path: PARTNER_SHOWROOMS_PATH },
+    { key: "commissions", icon: "wallet", tone: "green", title: "Komisi", info: "Riwayat transfer", path: PARTNER_COMMISSIONS_PATH },
+    { key: "notifications", icon: "bell", tone: "blue", title: "Notifikasi", info: unreadText(), path: PARTNER_NOTIFICATIONS_PATH },
+    { key: "profile", icon: partner.has_bank_account === false ? "triangleWarning" : "bank", tone: partner.has_bank_account === false ? "gold" : "navy", title: "Profil", info: bankInfo, path: PARTNER_PROFILE_PATH, warn: partner.has_bank_account === false },
   ].forEach((item) => {
     const link = document.createElement("a");
     link.id = `partner_home_shortcut_${item.key}`;
     link.href = item.path;
-    link.className = "pmh-tile grid min-h-[6.25rem] min-w-0 content-between gap-3 rounded-[1.15rem] border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] p-3.5 no-underline hover:shadow-[0_8px_20px_rgba(47,42,38,0.08)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+    link.className = "pmh-tile grid min-h-[6.25rem] min-w-0 content-between gap-3 rounded-[1.15rem] border border-[rgba(47,42,38,0.06)] p-3.5 no-underline hover:shadow-[0_8px_20px_rgba(47,42,38,0.08)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+    link.style.background = `linear-gradient(160deg, ${(PMH_TONES[item.tone] ?? PMH_TONES.blue).soft}, #ffffff 85%)`;
     const top = document.createElement("div");
     top.className = "flex min-w-0 items-start justify-between gap-2";
-    top.append(iconChip(item.icon, item.warn ? "warn" : "brand"), createIcon("chevronRight", { className: "mt-1 h-3.5 w-3.5 text-[var(--pb-text-muted)]" }));
+    top.append(toneChip(item.icon, item.tone, "lg"), createIcon("chevronRight", { className: "mt-1 h-3.5 w-3.5 text-[var(--pb-text-muted)]" }));
     const bottom = document.createElement("div");
     bottom.className = "grid min-w-0 gap-0.5";
     const info = text("span", `min-w-0 truncate text-[11px] font-semibold ${item.warn ? "text-amber-800" : "text-[var(--pb-text-muted)]"}`, item.info);
@@ -393,7 +428,7 @@ function shortcutsCard(partner) {
     });
     grid.append(link);
   });
-  card.append(text("h2", "text-sm font-black text-[var(--pb-text-strong)]", "Menu cepat"), grid);
+  card.append(sectionTitle({ icon: "bolt", tone: "blue", title: "Menu cepat", subtitle: "Buka halaman lain dengan satu sentuhan" }), grid);
   return card;
 }
 
@@ -416,11 +451,16 @@ function maskAccount(value) {
 
 /* ---------- Terbaru ---------- */
 
-function recentShowroomsCard(rows = []) {
+function recentShowroomsCard(rows = [], summary = null, animate = false) {
   const card = document.createElement("section");
   card.id = "partner_home_recent_showrooms";
   card.className = cardClass();
-  card.append(sectionHead("Showroom terbaru", "partner_home_showrooms_link", "Lihat semua", PARTNER_SHOWROOMS_PATH));
+  tintCard(card, "orange");
+  card.append(sectionHead("Showroom terbaru", "partner_home_showrooms_link", "Lihat semua", PARTNER_SHOWROOMS_PATH, { icon: "showroom", tone: "orange" }));
+  const status = showroomStatusBar(summary, { animate });
+  if (status) {
+    card.append(status);
+  }
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) {
     card.append(text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Belum ada showroom dari link Anda. Bagikan link Mitra ke pemilik showroom mobil."));
@@ -432,7 +472,8 @@ function recentShowroomsCard(rows = []) {
     const li = document.createElement("li");
     li.id = `partner_home_recent_showroom_${index}`;
     li.className = "flex min-w-0 items-center gap-3 py-2.5 first:pt-0 last:pb-0";
-    const avatar = text("span", "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-sm font-black text-[var(--pb-brand-secondary)]", initials(row.name));
+    const avatar = text("span", "grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-black text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]", initials(row.name));
+    avatar.style.background = avatarTone(row.name).chip;
     const body = document.createElement("div");
     body.className = "grid min-w-0 flex-1 gap-0.5";
     body.append(
@@ -450,7 +491,8 @@ function recentCommissionsCard(rows = [], summary = null) {
   const card = document.createElement("section");
   card.id = "partner_home_recent_commissions";
   card.className = cardClass();
-  card.append(sectionHead("Komisi terbaru", "partner_home_commissions_link", "Riwayat", PARTNER_COMMISSIONS_PATH));
+  tintCard(card, "green");
+  card.append(sectionHead("Komisi terbaru", "partner_home_commissions_link", "Riwayat", PARTNER_COMMISSIONS_PATH, { icon: "wallet", tone: "green" }));
   const list = Array.isArray(rows) ? rows : [];
   if (!list.length) {
     card.append(text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Belum ada komisi. Komisi tercatat saat showroom dari link Anda membayar paket pertamanya."));
@@ -461,6 +503,11 @@ function recentCommissionsCard(rows = [], summary = null) {
       const li = document.createElement("li");
       li.id = `partner_home_recent_commission_${index}`;
       li.className = "flex min-w-0 items-center gap-3 py-2.5 first:pt-0 last:pb-0";
+      const paidOut = row.status === "paid_out";
+      const mark = document.createElement("span");
+      mark.className = `grid h-10 w-10 shrink-0 place-items-center rounded-full ${paidOut ? "bg-[#e3f4e6] text-[#006b12]" : "bg-[#e6f0fc] text-[#1757ac]"}`;
+      mark.setAttribute("aria-hidden", "true");
+      mark.append(createIcon(paidOut ? "circleCheck" : "clock", { className: "h-4 w-4" }));
       const body = document.createElement("div");
       body.className = "grid min-w-0 flex-1 gap-0.5";
       body.append(
@@ -473,7 +520,7 @@ function recentCommissionsCard(rows = [], summary = null) {
         text("strong", "text-sm font-black text-[var(--pb-text-strong)]", formatCurrency(row.commission_amount)),
         partnerBadge(row.status === "paid_out" ? "Sudah ditransfer" : "Belum ditransfer", row.status === "paid_out"),
       );
-      li.append(body, right);
+      li.append(mark, body, right);
       ul.append(li);
     });
     card.append(ul);
@@ -484,9 +531,7 @@ function recentCommissionsCard(rows = [], summary = null) {
   return card;
 }
 
-function sectionHead(title, linkId, linkLabel, path) {
-  const head = document.createElement("div");
-  head.className = "flex min-w-0 items-center justify-between gap-3";
+function sectionHead(title, linkId, linkLabel, path, { icon = "list", tone = "blue" } = {}) {
   const link = document.createElement("a");
   link.id = linkId;
   link.href = path;
@@ -496,8 +541,7 @@ function sectionHead(title, linkId, linkLabel, path) {
     event.preventDefault();
     navigateTo(path);
   });
-  head.append(text("h2", "text-sm font-black text-[var(--pb-text-strong)]", title), link);
-  return head;
+  return sectionTitle({ icon, tone, title, aside: link });
 }
 
 /* ---------- Cara mendapat komisi ---------- */
@@ -506,38 +550,40 @@ function stepsCard() {
   const card = document.createElement("section");
   card.id = "partner_home_steps_card";
   card.className = cardClass();
+  tintCard(card, "gold");
   const list = document.createElement("ol");
-  list.className = "relative grid min-w-0 gap-4 before:absolute before:bottom-5 before:left-[1.2rem] before:top-5 before:w-px before:bg-[var(--pb-border)]";
+  list.className = "relative grid min-w-0 gap-4 before:absolute before:bottom-6 before:left-[1.35rem] before:top-6 before:w-[2px] before:rounded-full before:bg-gradient-to-b before:from-[#43a3e8] before:via-[#34c9a2] before:to-[#f7c552]";
   [
-    ["link", "Bagikan link", "Pemilik showroom membuka link Anda, lalu mendaftar di Carlynk."],
-    ["circleCheck", "Showroom membayar", "Saat pembayaran paket pertamanya berhasil, komisi Anda tercatat."],
-    ["wallet", "Komisi ditransfer", "Admin mentransfer komisi ke rekening Anda setiap Senin, minimal Rp50.000."],
-  ].forEach(([icon, title, body]) => {
+    ["link", "blue", "Bagikan link", "Pemilik showroom membuka link Anda, lalu mendaftar di Carlynk."],
+    ["circleCheck", "green", "Showroom membayar", "Saat pembayaran paket pertamanya berhasil, komisi Anda tercatat."],
+    ["wallet", "gold", "Komisi ditransfer", "Admin mentransfer komisi ke rekening Anda setiap Senin, minimal Rp50.000."],
+  ].forEach(([icon, tone, title, body]) => {
     const row = document.createElement("li");
-    row.className = "relative grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3";
+    row.className = "relative grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-start gap-3";
     const body2 = document.createElement("div");
     body2.className = "grid min-w-0 gap-0.5 pt-0.5";
     body2.append(text("span", "text-sm font-black text-[var(--pb-text-strong)]", title), text("span", "text-xs leading-relaxed text-[var(--pb-text-muted)]", body));
-    const chip = iconChip(icon);
+    const chip = toneChip(icon, tone, "lg");
     chip.classList.add("relative", "ring-4", "ring-[var(--pb-surface-card)]");
     row.append(chip, body2);
     list.append(row);
   });
-  card.append(text("h2", "text-sm font-black text-[var(--pb-text-strong)]", "Cara mendapat komisi"), list);
+  card.append(sectionTitle({ icon: "sparkles", tone: "gold", title: "Cara mendapat komisi", subtitle: "Tiga langkah sederhana" }), list);
   return card;
 }
 
 /* ---------- Bagian kecil ---------- */
 
-function iconChip(name, tone = "brand", size = "normal") {
-  const chip = document.createElement("span");
-  const box = size === "small" ? "h-8 w-8 rounded-[0.75rem]" : "h-10 w-10 rounded-[0.9rem]";
-  chip.className = tone === "warn"
-    ? `grid ${box} shrink-0 place-items-center bg-amber-100 text-amber-800`
-    : `grid ${box} shrink-0 place-items-center bg-[color-mix(in_srgb,var(--pb-brand-primary)_12%,white)] text-[var(--pb-brand-secondary)]`;
-  chip.setAttribute("aria-hidden", "true");
-  chip.append(createIcon(name, { className: "h-4 w-4" }));
-  return chip;
+const AVATAR_TONES = ["blue", "orange", "green", "gold", "navy"];
+
+/** Warna avatar tetap untuk satu nama showroom. */
+function avatarTone(name) {
+  const value = String(name ?? "");
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  }
+  return PMH_TONES[AVATAR_TONES[hash % AVATAR_TONES.length]];
 }
 
 function initials(name) {

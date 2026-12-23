@@ -1,3 +1,4 @@
+import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { text } from "./partnerAccountLayout.js";
 
@@ -9,7 +10,10 @@ import { text } from "./partnerAccountLayout.js";
  *
  * Warna lolos uji palet (mode terang, permukaan putih): biru #257de0 dan
  * hijau #008a17 untuk dua seri komisi; gradasi biru #84b9f3 → #1757ac
- * untuk tahap alur. Teks tidak pernah memakai warna seri.
+ * untuk tahap alur; hijau #008a17 dan kuning #f2a600 untuk status showroom;
+ * garis tren kotak angka biru, oranye, hijau tosca, kuning (urutan palet).
+ * Warna yang kontrasnya di bawah 3:1 selalu disertai angka tertulis dan
+ * tabel tersembunyi. Teks tidak pernah memakai warna seri.
  */
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -29,6 +33,20 @@ export const PMH_COLOR = {
   ink2: "#6f665e",
 };
 const FUNNEL_COLORS = ["#84b9f3", "#338ced", "#1757ac"];
+const STATUS_COLORS = { paid: "#008a17", unpaid: "#f2a600" };
+
+/** Warna garis tren di kotak angka Beranda. */
+export const PMH_TREND = { clicks: "#257de0", registered: "#f47230", paid: "#00b894", month: "#f2a600" };
+
+/** Nada hiasan kartu: latar ikon (gradasi) dan cahaya lembut di pojok kartu. */
+export const PMH_TONES = {
+  blue: { chip: "linear-gradient(135deg,#43a3e8,#17698f)", tint: "rgba(37,125,224,.16)", glow: "rgba(23,105,143,.45)", soft: "#eaf3fd" },
+  orange: { chip: "linear-gradient(135deg,#f9a06d,#d2541a)", tint: "rgba(244,114,48,.15)", glow: "rgba(210,84,26,.4)", soft: "#fef0e7" },
+  green: { chip: "linear-gradient(135deg,#34c9a2,#00866b)", tint: "rgba(0,184,148,.16)", glow: "rgba(0,134,107,.4)", soft: "#e6f7f2" },
+  gold: { chip: "linear-gradient(135deg,#f7c552,#cf8a04)", tint: "rgba(242,166,0,.17)", glow: "rgba(207,138,4,.4)", soft: "#fdf4dc" },
+  navy: { chip: "linear-gradient(135deg,#1e81b0,#0d3f58)", tint: "rgba(13,63,88,.13)", glow: "rgba(13,63,88,.45)", soft: "#e8eff4" },
+  sand: { chip: "linear-gradient(135deg,#eec08a,#c0843d)", tint: "rgba(234,182,118,.24)", glow: "rgba(192,132,61,.4)", soft: "#fbf1e4" },
+};
 
 const STYLE_ID = "pmh-style";
 
@@ -77,9 +95,27 @@ export function ensurePartnerHomeStyle() {
 .pmh-chart svg:focus { outline: none; }
 .pmh-chart svg:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 4px; border-radius: .5rem; }
 .pmh-num { font-variant-numeric: tabular-nums; }
+.pmh-card { position: relative; overflow: hidden; isolation: isolate; }
+.pmh-card::before { content: ""; position: absolute; z-index: -1; top: -90px; right: -70px; width: 240px; height: 240px; border-radius: 9999px;
+  background: radial-gradient(closest-side, var(--pmh-tint, rgba(30,129,176,.12)), transparent); pointer-events: none; }
+.pmh-chip { display: grid; place-items: center; flex: none; color: #fff; background: var(--pmh-chip-bg);
+  box-shadow: 0 8px 16px -8px var(--pmh-chip-glow, rgba(23,105,143,.5)), inset 0 1px 0 rgba(255,255,255,.28); }
+.pmh-mark { position: absolute; right: -6px; bottom: -10px; opacity: .09; pointer-events: none; }
+.pmh-line { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.pmh-anim .pmh-line { animation: pmh-draw 1.5s cubic-bezier(.45,0,.2,1) both; animation-delay: var(--pmh-d, 300ms); }
+.pmh-anim .pmh-area { animation: pmh-fade 1s ease both; animation-delay: calc(var(--pmh-d, 300ms) + 500ms); }
+.pmh-dot { transform-box: fill-box; transform-origin: center; }
+.pmh-anim .pmh-dot { animation: pmh-pop .55s cubic-bezier(.2,.8,.2,1.4) both; animation-delay: calc(var(--pmh-d, 300ms) + 1200ms); }
+@keyframes pmh-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.pmh-anim .pmh-ring-arc { animation: pmh-ring 1.3s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--pmh-d, 300ms); }
+@keyframes pmh-ring { from { stroke-dashoffset: 100; } }
+.pmh-seg { transform-origin: 0 50%; }
+.pmh-anim .pmh-seg { animation: pmh-grow-x .85s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--pmh-d, 300ms); }
+.pmh-seg:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .pmh-anim .pmh-rise, .pmh-anim .pmh-bar, .pmh-anim .pmh-cap, .pmh-anim .pmh-funnel-fill,
-  .pmh-anim .pmh-hero::after, .pmh-anim .pmh-route path { animation: none !important; }
+  .pmh-anim .pmh-hero::after, .pmh-anim .pmh-route path, .pmh-anim .pmh-line, .pmh-anim .pmh-area,
+  .pmh-anim .pmh-dot, .pmh-anim .pmh-ring-arc, .pmh-anim .pmh-seg { animation: none !important; }
 }`;
   document.head.append(style);
 }
@@ -168,6 +204,8 @@ export function clicksChartCard(daily = [], { animate = false } = {}) {
 
   const card = chartCard({
     id: "partner_home_clicks_chart",
+    icon: "link",
+    tone: "blue",
     title: "Klik link 30 hari terakhir",
     caption: range,
     value: `${formatCount(total)} klik`,
@@ -175,7 +213,7 @@ export function clicksChartCard(daily = [], { animate = false } = {}) {
   });
   const note = total === 0
     ? "Belum ada yang membuka link Anda dalam 30 hari terakhir. Bagikan link di atas untuk mulai."
-    : `${formatCount(registered)} showroom mendaftar dalam periode yang sama. Sentuh batang untuk melihat rinciannya.`;
+    : `${formatCount(registered)} showroom mendaftar dalam periode yang sama. Sentuh grafik untuk melihat rincian per hari.`;
 
   card.body.append(responsiveChart((width) => drawClicks(rows, width, animate), "Grafik klik link Mitra per hari, 30 hari terakhir"));
   card.append(
@@ -188,76 +226,93 @@ export function clicksChartCard(daily = [], { animate = false } = {}) {
 }
 
 function drawClicks(rows, width, animate) {
-  const pad = { top: 22, right: 6, bottom: 24, left: 30 };
-  const plotH = 132;
+  const pad = { top: 24, right: 12, bottom: 24, left: 30 };
+  const plotH = 140;
   const height = pad.top + plotH + pad.bottom;
   const plotW = Math.max(120, width - pad.left - pad.right);
-  const max = Math.max(0, ...rows.map((row) => Number(row.clicks) || 0));
+  const values = rows.map((row) => Number(row.clicks) || 0);
+  const max = Math.max(0, ...values);
   const ticks = niceTicks(Math.max(1, max), 3);
   const top = ticks[ticks.length - 1] || 1;
-  const y = (value) => pad.top + plotH - (value / top) * plotH;
-  const slot = plotW / Math.max(1, rows.length);
-  const barW = Math.max(3, Math.min(24, slot - Math.max(2, slot * 0.34)));
+  const base = pad.top + plotH;
+  const y = (value) => base - (value / top) * plotH;
+  const step = plotW / Math.max(1, rows.length - 1);
+  const x = (index) => pad.left + step * index;
+  const points = values.map((value, index) => [x(index), y(value)]);
 
   const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
+  const gradientId = `pmh_clicks_wash_${Math.random().toString(36).slice(2, 8)}`;
+  const defs = svgNode("defs");
+  const gradient = svgNode("linearGradient", { id: gradientId, x1: 0, x2: 0, y1: 0, y2: 1 });
+  gradient.append(svgNode("stop", { offset: "0%", "stop-color": PMH_COLOR.clicks, "stop-opacity": 0.2 }), svgNode("stop", { offset: "100%", "stop-color": PMH_COLOR.clicks, "stop-opacity": 0 }));
+  defs.append(gradient);
+  svg.append(defs);
   drawGrid(svg, ticks, y, pad.left, pad.left + plotW, formatCount);
 
-  const bars = [];
-  const maxIndex = rows.reduce((best, row, index) => ((Number(row.clicks) || 0) > (Number(rows[best]?.clicks) || 0) ? index : best), 0);
-  rows.forEach((row, index) => {
-    const value = Number(row.clicks) || 0;
-    const x = pad.left + slot * index + (slot - barW) / 2;
-    const delay = animate ? `${180 + index * 22}ms` : "0ms";
-    if (value > 0) {
-      const barTop = y(value);
-      const bar = svgNode("path", { d: roundedTopBar(x, barTop, barW, pad.top + plotH - barTop), fill: PMH_COLOR.clicks, class: "pmh-bar" });
-      bar.style.setProperty("--pmh-d", delay);
-      svg.append(bar);
-      bars[index] = bar;
-    } else {
-      // Hari tanpa klik tetap terlihat sebagai garis pendek di dasar.
-      svg.append(svgNode("rect", { x, y: pad.top + plotH - 2, width: barW, height: 2, rx: 1, fill: PMH_COLOR.stub }));
-    }
-  });
+  const delay = animate ? "250ms" : "0ms";
+  if (rows.length > 1) {
+    const line = smoothPath(points);
+    const area = svgNode("path", { d: `${line} L${x(rows.length - 1).toFixed(1)},${base} L${x(0).toFixed(1)},${base} Z`, fill: `url(#${gradientId})`, class: "pmh-area" });
+    area.style.setProperty("--pmh-d", delay);
+    const stroke = svgNode("path", { d: line, fill: "none", stroke: PMH_COLOR.clicks, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", pathLength: 1, class: "pmh-line" });
+    stroke.style.setProperty("--pmh-d", delay);
+    svg.append(area, stroke);
+  }
+  svg.append(svgNode("line", { x1: pad.left, x2: pad.left + plotW, y1: base, y2: base, stroke: PMH_COLOR.baseline, "stroke-width": 1 }));
 
+  // Titik akhir (hari ini) dan titik tertinggi, dengan cincin putih 2px.
+  const marks = [rows.length - 1];
+  const maxIndex = values.indexOf(max);
+  if (max > 0 && maxIndex !== rows.length - 1) marks.push(maxIndex);
+  marks.forEach((index) => {
+    if (index < 0) return;
+    const dot = svgNode("circle", { cx: x(index), cy: y(values[index]), r: 4, fill: PMH_COLOR.clicks, stroke: "#fff", "stroke-width": 2, class: "pmh-dot" });
+    dot.style.setProperty("--pmh-d", delay);
+    svg.append(dot);
+  });
   if (max > 0) {
-    const row = rows[maxIndex];
-    const cx = pad.left + slot * maxIndex + slot / 2;
     const cap = svgNode("text", {
-      x: Math.min(Math.max(cx, pad.left + 10), pad.left + plotW - 10),
-      y: y(Number(row.clicks)) - 7,
+      x: Math.min(Math.max(x(maxIndex), pad.left + 10), pad.left + plotW - 6),
+      y: y(max) - 9,
       "text-anchor": "middle",
       "font-size": 10.5,
       "font-weight": 800,
       fill: PMH_COLOR.ink,
       class: "pmh-cap",
     });
-    cap.textContent = formatCount(row.clicks);
-    cap.style.setProperty("--pmh-d", animate ? "900ms" : "0ms");
+    cap.textContent = formatCount(max);
+    cap.style.setProperty("--pmh-d", animate ? "1400ms" : "0ms");
     svg.append(cap);
   }
 
-  svg.append(svgNode("line", { x1: pad.left, x2: pad.left + plotW, y1: pad.top + plotH, y2: pad.top + plotH, stroke: PMH_COLOR.baseline, "stroke-width": 1 }));
   const labelAt = [0, 10, 20, rows.length - 1].filter((index, position, list) => index >= 0 && index < rows.length && list.indexOf(index) === position);
   labelAt.forEach((index) => {
-    const cx = pad.left + slot * index + slot / 2;
     const anchor = index === 0 ? "start" : index === rows.length - 1 ? "end" : "middle";
-    const label = svgNode("text", {
-      x: anchor === "start" ? pad.left : anchor === "end" ? pad.left + plotW : cx,
-      y: height - 6,
-      "text-anchor": anchor,
-      "font-size": 10,
-      fill: PMH_COLOR.ink2,
-    });
+    const label = svgNode("text", { x: x(index), y: height - 6, "text-anchor": anchor, "font-size": 10, fill: PMH_COLOR.ink2 });
     label.textContent = index === rows.length - 1 ? "Hari ini" : shortDay(rows[index].date);
     svg.append(label);
   });
 
+  // Garis bantu tegak dan titik yang mengikuti jari atau penunjuk.
+  const crosshair = svgNode("line", { x1: 0, x2: 0, y1: pad.top, y2: base, stroke: PMH_COLOR.ink2, "stroke-width": 1, opacity: 0 });
+  const focusDot = svgNode("circle", { cx: 0, cy: 0, r: 4.5, fill: PMH_COLOR.clicksActive, stroke: "#fff", "stroke-width": 2, opacity: 0 });
+  svg.append(crosshair, focusDot);
+
   return attachHover(svg, {
     count: rows.length,
-    slotRect: (index) => ({ x: pad.left + slot * index, width: slot, top: pad.top, height: plotH }),
-    anchor: (index) => ({ x: pad.left + slot * index + slot / 2, y: y(Number(rows[index].clicks) || 0) }),
-    onActive: (index) => bars.forEach((bar, i) => bar?.setAttribute("fill", i === index ? PMH_COLOR.clicksActive : PMH_COLOR.clicks)),
+    slotRect: (index) => ({ x: x(index) - step / 2, width: step, top: pad.top, height: plotH }),
+    anchor: (index) => ({ x: x(index), y: y(values[index]) }),
+    onActive: (index) => {
+      const on = index !== null && index !== undefined;
+      crosshair.setAttribute("opacity", on ? "0.35" : "0");
+      focusDot.setAttribute("opacity", on ? "1" : "0");
+      if (on) {
+        crosshair.setAttribute("x1", x(index));
+        crosshair.setAttribute("x2", x(index));
+        focusDot.setAttribute("cx", x(index));
+        focusDot.setAttribute("cy", y(values[index]));
+      }
+    },
     content: (index) => {
       const row = rows[index];
       return {
@@ -280,11 +335,13 @@ export function commissionChartCard(monthly = [], { animate = false } = {}) {
   const rows = Array.isArray(monthly) ? monthly : [];
   const sum = (row) => (Number(row.accrued) || 0) + (Number(row.paid_out) || 0);
   const total = rows.reduce((acc, row) => acc + sum(row), 0);
-  const range = rows.length ? `${monthLong(rows[0].month)} – ${monthLong(rows[rows.length - 1].month)}` : "";
+  const range = rows.length ? `${monthShort(rows[0].month)} – ${monthShort(rows[rows.length - 1].month)} ${String(rows[rows.length - 1].month).slice(0, 4)}` : "";
 
   const card = chartCard({
     id: "partner_home_commission_chart",
-    title: "Komisi 6 bulan terakhir",
+    icon: "wallet",
+    tone: "green",
+    title: "Komisi 6 bulan",
     caption: range,
     value: formatCurrency(total),
     valueId: "partner_home_commission_chart_total",
@@ -416,12 +473,25 @@ export function funnelCard(summary = {}, { animate = false } = {}) {
   const card = document.createElement("section");
   card.id = "partner_home_funnel_card";
   card.className = cardClass();
-  const head = document.createElement("div");
-  head.className = "grid min-w-0 gap-0.5";
-  head.append(
-    text("h2", "text-sm font-black text-[var(--pb-text-strong)]", "Dari klik sampai bayar"),
-    text("p", "text-xs text-[var(--pb-text-muted)]", "Sejak akun Mitra Anda dibuat"),
-  );
+  tintCard(card, "navy");
+  const head = sectionTitle({ icon: "chart", tone: "navy", title: "Dari klik sampai bayar", subtitle: "Sejak akun Mitra Anda dibuat" });
+  const registered = steps[1].value;
+  const rings = document.createElement("div");
+  rings.id = "partner_home_funnel_rings";
+  rings.className = "grid min-w-0 grid-cols-2 gap-2.5";
+  [
+    { key: "click_to_signup", label: "Klik jadi daftar", ratio: clicks > 0 ? registered / clicks : 0, note: `${formatCount(registered)} dari ${formatCount(clicks)} klik`, color: FUNNEL_COLORS[1] },
+    { key: "signup_to_paid", label: "Daftar jadi bayar", ratio: registered > 0 ? steps[2].value / registered : 0, note: `${formatCount(steps[2].value)} dari ${formatCount(registered)} showroom`, color: FUNNEL_COLORS[2] },
+  ].forEach((item, index) => {
+    const box = document.createElement("div");
+    box.id = `partner_home_funnel_ring_${item.key}`;
+    box.className = "grid min-w-0 justify-items-center gap-2 rounded-[1.1rem] bg-[#eef5fd] px-2 py-3.5 text-center";
+    const words = document.createElement("div");
+    words.className = "grid min-w-0 gap-0.5";
+    words.append(text("span", "text-xs font-black leading-tight text-[var(--pb-text-strong)]", item.label), text("span", "text-[11px] leading-tight text-[var(--pb-text-muted)]", item.note));
+    box.append(ring({ ratio: item.ratio, color: item.color, track: "#cce3fd", size: 66, stroke: 7, label: percent(item.ratio), animate, delay: 300 + index * 160 }), words);
+    rings.append(box);
+  });
   const list = document.createElement("ol");
   list.className = "grid min-w-0 gap-3";
   steps.forEach((step, index) => {
@@ -460,6 +530,7 @@ export function funnelCard(summary = {}, { animate = false } = {}) {
   const conversion = steps[1].value > 0 ? `${percent(steps[2].value / steps[1].value)} showroom yang mendaftar sudah membayar paket.` : "Belum ada showroom yang mendaftar dari link Anda.";
   card.append(
     head,
+    rings,
     list,
     text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", conversion),
     dataTable("Alur klik sampai bayar", ["Tahap", "Jumlah"], steps.map((step) => [step.label, formatCount(step.value)])),
@@ -475,24 +546,52 @@ function percent(ratio) {
 /* ---------- Bagian umum ---------- */
 
 export function cardClass() {
-  return "pmh-rise grid min-w-0 gap-3 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[0_10px_30px_rgba(47,42,38,0.07)]";
+  return "pmh-rise pmh-card grid min-w-0 gap-3.5 rounded-[1.5rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-5 shadow-[0_12px_32px_rgba(47,42,38,0.08)]";
 }
 
-function chartCard({ id, title, caption, value, valueId }) {
+/** Cahaya lembut berwarna di pojok kanan atas kartu. */
+export function tintCard(card, tone = "blue") {
+  card.style.setProperty("--pmh-tint", (PMH_TONES[tone] ?? PMH_TONES.blue).tint);
+  return card;
+}
+
+/** Ikon dalam kotak bergradasi. */
+export function toneChip(icon, tone = "blue", size = "md") {
+  const colors = PMH_TONES[tone] ?? PMH_TONES.blue;
+  const chip = document.createElement("span");
+  chip.className = `pmh-chip ${size === "sm" ? "h-8 w-8 rounded-[0.7rem]" : size === "lg" ? "h-11 w-11 rounded-[0.95rem]" : "h-9 w-9 rounded-[0.8rem]"}`;
+  chip.style.setProperty("--pmh-chip-bg", colors.chip);
+  chip.style.setProperty("--pmh-chip-glow", colors.glow);
+  chip.setAttribute("aria-hidden", "true");
+  chip.append(createIcon(icon, { className: size === "sm" ? "h-3.5 w-3.5" : "h-4 w-4" }));
+  return chip;
+}
+
+/** Judul kartu: ikon bergradasi, judul, keterangan, dan isi kanan (angka atau tautan). */
+export function sectionTitle({ icon, tone = "blue", title, subtitle = "", aside = null }) {
+  const head = document.createElement("div");
+  head.className = "flex min-w-0 items-center gap-3";
+  const titles = document.createElement("div");
+  titles.className = "grid min-w-0 flex-1 gap-0.5";
+  titles.append(text("h2", "truncate text-sm font-black text-[var(--pb-text-strong)]", title));
+  if (subtitle) {
+    titles.append(text("p", "truncate text-xs text-[var(--pb-text-muted)]", subtitle));
+  }
+  head.append(toneChip(icon, tone), titles);
+  if (aside) {
+    head.append(aside);
+  }
+  return head;
+}
+
+function chartCard({ id, icon = "chart", tone = "blue", title, caption, value, valueId }) {
   const card = document.createElement("section");
   card.id = id;
   card.className = cardClass();
-  const head = document.createElement("div");
-  head.className = "flex min-w-0 items-start justify-between gap-3";
-  const titles = document.createElement("div");
-  titles.className = "grid min-w-0 gap-0.5";
-  titles.append(
-    text("h2", "text-sm font-black text-[var(--pb-text-strong)]", title),
-    text("p", "truncate text-xs text-[var(--pb-text-muted)]", caption),
-  );
+  tintCard(card, tone);
   const figure = text("strong", "shrink-0 text-base font-black text-[var(--pb-text-strong)]", value);
   figure.id = valueId;
-  head.append(titles, figure);
+  const head = sectionTitle({ icon, tone, title, subtitle: caption, aside: figure });
   const body = document.createElement("div");
   body.className = "pmh-chart grid min-w-0 gap-2";
   card.append(head, body);
@@ -534,7 +633,7 @@ function responsiveChart(draw, label) {
     const node = draw(width);
     node.setAttribute("aria-label", label);
     if (drawn && !animateOnce) {
-      node.querySelectorAll(".pmh-bar, .pmh-cap").forEach((el) => el.style.setProperty("animation", "none"));
+      node.querySelectorAll(".pmh-bar, .pmh-cap, .pmh-line, .pmh-area, .pmh-dot").forEach((el) => el.style.setProperty("animation", "none"));
     }
     animateOnce = false;
     drawn = true;
@@ -721,6 +820,249 @@ function svgNode(tag, attrs = {}) {
     }
   });
   return node;
+}
+
+/* ---------- Garis tren kecil, cincin, hari ramai, status showroom ---------- */
+
+/** Garis tren kecil untuk kotak angka: garis 2px, cahaya tipis, titik akhir. */
+export function sparkline(values = [], color = PMH_COLOR.clicks, { animate = false, label = "", delay = 400, height = 40 } = {}) {
+  const wrap = responsiveChart((width) => drawSpark(values, color, width, height, animate, delay), label);
+  wrap.classList.add("pointer-events-none");
+  return wrap;
+}
+
+function drawSpark(values, color, width, height, animate, delay) {
+  const nums = (Array.isArray(values) ? values : []).map((value) => Number(value) || 0);
+  const max = Math.max(0, ...nums);
+  const padX = 5;
+  const padY = 6;
+  const bottom = height - 2;
+  const x = (index) => padX + (nums.length <= 1 ? 0 : (index * (width - padX * 2)) / (nums.length - 1));
+  const y = (value) => (max > 0 ? padY + (bottom - padY) * (1 - value / max) : bottom - 1);
+  const points = nums.map((value, index) => [x(index), y(value)]);
+  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
+  if (points.length > 1) {
+    const line = smoothPath(points);
+    const area = svgNode("path", { d: `${line} L${x(nums.length - 1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`, fill: color, "fill-opacity": 0.12, class: "pmh-area" });
+    const stroke = svgNode("path", { d: line, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", pathLength: 1, class: "pmh-line" });
+    const end = points[points.length - 1];
+    const dot = svgNode("circle", { cx: end[0], cy: end[1], r: 4, fill: color, stroke: "#fff", "stroke-width": 2, class: "pmh-dot" });
+    [area, stroke, dot].forEach((node) => node.style.setProperty("--pmh-d", animate ? `${delay}ms` : "0ms"));
+    svg.append(area, stroke, dot);
+  }
+  return svg;
+}
+
+/** Cincin persen (0–1) dengan angka di tengah. */
+export function ring({ ratio = 0, color = PMH_COLOR.clicks, track = "#e7e0d6", size = 60, stroke = 7, label = "", labelColor = PMH_COLOR.ink, animate = false, delay = 300 } = {}) {
+  const value = Math.max(0, Math.min(1, Number(ratio) || 0));
+  const center = size / 2;
+  const radius = (size - stroke) / 2;
+  const svg = svgNode("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}`, "aria-hidden": "true", class: "shrink-0" });
+  svg.append(svgNode("circle", { cx: center, cy: center, r: radius, fill: "none", stroke: track, "stroke-width": stroke }));
+  if (value > 0) {
+    const arc = svgNode("circle", {
+      cx: center, cy: center, r: radius, fill: "none", stroke: color, "stroke-width": stroke, "stroke-linecap": "round",
+      pathLength: 100, "stroke-dasharray": 100, "stroke-dashoffset": (100 - value * 100).toFixed(2),
+      transform: `rotate(-90 ${center} ${center})`, class: "pmh-ring-arc",
+    });
+    arc.style.setProperty("--pmh-d", animate ? `${delay}ms` : "0ms");
+    svg.append(arc);
+  }
+  if (label) {
+    const caption = svgNode("text", { x: center, y: center + size * 0.075, "text-anchor": "middle", "font-size": Math.round(size * 0.22), "font-weight": 800, fill: labelColor });
+    caption.textContent = label;
+    svg.append(caption);
+  }
+  return svg;
+}
+
+const WEEK = [
+  { day: 1, short: "Sen", long: "Senin" },
+  { day: 2, short: "Sel", long: "Selasa" },
+  { day: 3, short: "Rab", long: "Rabu" },
+  { day: 4, short: "Kam", long: "Kamis" },
+  { day: 5, short: "Jum", long: "Jumat" },
+  { day: 6, short: "Sab", long: "Sabtu" },
+  { day: 0, short: "Min", long: "Minggu" },
+];
+
+/** Kartu "Hari paling ramai": jumlah klik per hari dalam seminggu, 30 hari terakhir. */
+export function weekdayCard(daily = [], { animate = false } = {}) {
+  const rows = WEEK.map((item) => ({ ...item, clicks: 0, days: 0 }));
+  (Array.isArray(daily) ? daily : []).forEach((row) => {
+    const parts = dateParts(row.date);
+    if (!parts) return;
+    const weekday = new Date(Date.UTC(parts.y, parts.m, parts.d)).getUTCDay();
+    const target = rows.find((item) => item.day === weekday);
+    target.clicks += Number(row.clicks) || 0;
+    target.days += 1;
+  });
+  const max = Math.max(0, ...rows.map((row) => row.clicks));
+  const topIndex = max > 0 ? rows.findIndex((row) => row.clicks === max) : -1;
+  const figure = text("strong", "shrink-0 text-base font-black text-[var(--pb-text-strong)]", topIndex >= 0 ? rows[topIndex].long : "-");
+  figure.id = "partner_home_weekday_top";
+
+  const card = document.createElement("section");
+  card.id = "partner_home_weekday_chart";
+  card.className = cardClass();
+  tintCard(card, "orange");
+  const body = document.createElement("div");
+  body.className = "pmh-chart grid min-w-0 gap-2";
+  body.append(responsiveChart((width) => drawWeekdays(rows, topIndex, width, animate), "Grafik klik link per hari dalam seminggu, 30 hari terakhir"));
+  card.append(
+    sectionTitle({ icon: "calendar", tone: "orange", title: "Hari paling ramai", subtitle: "Klik per hari dalam seminggu, 30 hari", aside: figure }),
+    body,
+    text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", topIndex >= 0
+      ? `Link Anda paling sering dibuka hari ${rows[topIndex].long}. Bagikan ulang link di hari itu agar lebih banyak yang melihat.`
+      : "Hari paling ramai muncul setelah link Anda dibuka."),
+    dataTable("Klik per hari dalam seminggu", ["Hari", "Klik", "Jumlah hari"], rows.map((row) => [row.long, formatCount(row.clicks), formatCount(row.days)])),
+  );
+  return card;
+}
+
+function drawWeekdays(rows, topIndex, width, animate) {
+  const pad = { top: 22, right: 4, bottom: 22, left: 4 };
+  const plotH = 96;
+  const height = pad.top + plotH + pad.bottom;
+  const plotW = Math.max(120, width - pad.left - pad.right);
+  const max = Math.max(1, ...rows.map((row) => row.clicks));
+  const base = pad.top + plotH;
+  const y = (value) => base - (value / max) * plotH;
+  const slot = plotW / rows.length;
+  const barW = Math.min(24, Math.max(10, slot * 0.46));
+  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
+  const bars = [];
+  rows.forEach((row, index) => {
+    const bx = pad.left + slot * index + (slot - barW) / 2;
+    // Hari teramai berwarna, hari lain abu-abu hangat (sorotan satu batang).
+    const fill = index === topIndex ? PMH_COLOR.clicks : "#ddd4c8";
+    if (row.clicks > 0) {
+      const barTop = y(row.clicks);
+      const bar = svgNode("path", { d: roundedTopBar(bx, barTop, barW, base - barTop), fill, class: "pmh-bar" });
+      bar.style.setProperty("--pmh-d", animate ? `${250 + index * 70}ms` : "0ms");
+      svg.append(bar);
+      bars[index] = { bar, fill };
+    } else {
+      svg.append(svgNode("rect", { x: bx, y: base - 2, width: barW, height: 2, rx: 1, fill: PMH_COLOR.stub }));
+    }
+    const label = svgNode("text", { x: pad.left + slot * index + slot / 2, y: height - 5, "text-anchor": "middle", "font-size": 10, "font-weight": index === topIndex ? 800 : 500, fill: index === topIndex ? PMH_COLOR.ink : PMH_COLOR.ink2 });
+    label.textContent = row.short;
+    svg.append(label);
+  });
+  if (topIndex >= 0) {
+    const cap = svgNode("text", { x: pad.left + slot * topIndex + slot / 2, y: y(rows[topIndex].clicks) - 7, "text-anchor": "middle", "font-size": 10.5, "font-weight": 800, fill: PMH_COLOR.ink, class: "pmh-cap" });
+    cap.textContent = formatCount(rows[topIndex].clicks);
+    cap.style.setProperty("--pmh-d", animate ? "900ms" : "0ms");
+    svg.append(cap);
+  }
+  svg.append(svgNode("line", { x1: pad.left, x2: pad.left + plotW, y1: base, y2: base, stroke: PMH_COLOR.baseline, "stroke-width": 1 }));
+  return attachHover(svg, {
+    count: rows.length,
+    slotRect: (index) => ({ x: pad.left + slot * index, width: slot, top: pad.top, height: plotH }),
+    anchor: (index) => ({ x: pad.left + slot * index + slot / 2, y: y(rows[index].clicks) }),
+    onActive: (index) => bars.forEach((item, i) => item?.bar.setAttribute("fill", i === index ? PMH_COLOR.clicksActive : item.fill)),
+    content: (index) => {
+      const row = rows[index];
+      const average = row.days ? row.clicks / row.days : 0;
+      return {
+        title: row.long,
+        rows: [
+          { color: PMH_COLOR.clicks, value: formatCount(row.clicks), label: `klik dari ${formatCount(row.days)} hari` },
+          { value: new Intl.NumberFormat("id-ID", { maximumFractionDigits: 1 }).format(average), label: "klik rata-rata per hari" },
+        ],
+      };
+    },
+    initial: topIndex >= 0 ? topIndex : 0,
+  });
+}
+
+/**
+ * Batang status showroom bawaan: sudah bayar dan belum bayar, satu batang
+ * utuh dibagi dua (angkanya tertulis di dalam bila muat).
+ */
+export function showroomStatusBar(summary = {}, { animate = false } = {}) {
+  const registered = Number(summary?.showrooms_registered) || 0;
+  const paid = Math.min(registered, Number(summary?.showrooms_paid) || 0);
+  if (registered <= 0) {
+    return null;
+  }
+  const parts = [
+    { key: "paid", label: "Sudah bayar", value: paid, color: STATUS_COLORS.paid, ink: "#ffffff" },
+    { key: "unpaid", label: "Belum bayar", value: registered - paid, color: STATUS_COLORS.unpaid, ink: "#0b0b0b" },
+  ];
+  const wrap = document.createElement("div");
+  wrap.id = "partner_home_showroom_status";
+  wrap.className = "grid min-w-0 gap-2";
+  const bar = document.createElement("div");
+  bar.className = "flex h-7 min-w-0 gap-[2px]";
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", parts.map((part) => `${part.label}: ${formatCount(part.value)} showroom (${percent(part.value / registered)})`).join(", "));
+  parts.forEach((part, index) => {
+    if (part.value <= 0) return;
+    const share = part.value / registered;
+    const block = document.createElement("div");
+    block.id = `partner_home_showroom_status_${part.key}`;
+    block.className = "pmh-seg flex min-w-0 items-center rounded-[4px] px-2.5 text-xs font-black";
+    block.style.flex = `${part.value} 1 0`;
+    block.style.background = part.color;
+    block.style.color = part.ink;
+    block.style.setProperty("--pmh-d", animate ? `${300 + index * 150}ms` : "0ms");
+    block.tabIndex = 0;
+    block.title = `${part.label}: ${formatCount(part.value)} showroom (${percent(share)})`;
+    if (share >= 0.16) {
+      block.textContent = formatCount(part.value);
+    }
+    bar.append(block);
+  });
+  const legendNode = legend(parts.filter((part) => part.value > 0).map((part) => ({ color: part.color, label: part.label })));
+  wrap.append(bar, legendNode);
+  return wrap;
+}
+
+/**
+ * Garis melengkung halus lewat titik data (kurva monoton): tidak pernah
+ * melewati nilai di atas atau bawah titiknya, jadi puncaknya tetap jujur.
+ */
+function smoothPath(points) {
+  const line = (pts) => pts.map(([px, py], index) => `${index ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
+  if (points.length < 3) {
+    return line(points);
+  }
+  const n = points.length;
+  const dx = [];
+  const slope = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    dx[i] = points[i + 1][0] - points[i][0];
+    slope[i] = dx[i] === 0 ? 0 : (points[i + 1][1] - points[i][1]) / dx[i];
+  }
+  const tangent = [slope[0]];
+  for (let i = 1; i < n - 1; i += 1) {
+    tangent[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2;
+  }
+  tangent[n - 1] = slope[n - 2];
+  for (let i = 0; i < n - 1; i += 1) {
+    if (slope[i] === 0) {
+      tangent[i] = 0;
+      tangent[i + 1] = 0;
+      continue;
+    }
+    const a = tangent[i] / slope[i];
+    const b = tangent[i + 1] / slope[i];
+    const h = Math.hypot(a, b);
+    if (h > 3) {
+      tangent[i] = (3 * a * slope[i]) / h;
+      tangent[i + 1] = (3 * b * slope[i]) / h;
+    }
+  }
+  let d = `M${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[i + 1];
+    const third = dx[i] / 3;
+    d += ` C${(x0 + third).toFixed(1)},${(y0 + tangent[i] * third).toFixed(1)} ${(x1 - third).toFixed(1)},${(y1 - tangent[i + 1] * third).toFixed(1)} ${x1.toFixed(1)},${y1.toFixed(1)}`;
+  }
+  return d;
 }
 
 /* Untuk tes unit. */
