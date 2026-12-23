@@ -3,6 +3,7 @@ import { navigateTo } from "../../../core/router.js";
 import { authService } from "../../../core/auth.js";
 import { authStore } from "../../../state/authStore.js";
 import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
+import { bankLogo } from "../../../ui/primitives/bankLogo.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { AuthSplitLayout, authField, authHeading, authMessage, authSubmitButton } from "../../auth/components/authSplitLayout.js";
 import { PARTNER_HOME_PATH, PARTNER_ROLE, partnerService } from "../services/partnerService.js";
@@ -190,6 +191,7 @@ export function PartnerSignupPage() {
         options: partnerBankOptions(state.banks),
         emptyLabel: "Bank tidak ditemukan",
         error: errors.bank_type ?? "",
+        optionMedia: (option) => bankLogo(option?.icon, { placeholder: !option }),
       }),
       accountField,
       authField({
@@ -351,7 +353,7 @@ function validate(values) {
   return errors;
 }
 
-function selectField({ id, name, label, value, options, emptyLabel, error }) {
+function selectField({ id, name, label, value, options, emptyLabel, error, optionMedia = null }) {
   const field = SearchableSelect({
     id,
     name,
@@ -359,6 +361,7 @@ function selectField({ id, name, label, value, options, emptyLabel, error }) {
     value,
     options,
     emptyLabel,
+    optionMedia,
     labelClass: "pbmitra-select",
     controlClass: "pbmitra-select-control",
   });

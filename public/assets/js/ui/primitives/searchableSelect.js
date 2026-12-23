@@ -16,6 +16,10 @@ import { ensureControlId } from "../../utils/controlIds.js";
  *
  * Bentuk options sama dengan Select: { value, label }. Pilihan dengan value
  * kosong diperlakukan sebagai placeholder.
+ *
+ * optionMedia (opsional) membuat gambar kecil untuk satu pilihan, misalnya
+ * logo bank. Gambarnya tampil di depan tiap pilihan dan di dalam kolom untuk
+ * pilihan yang sedang aktif (dipanggil dengan null bila belum ada pilihan).
  */
 export function SearchableSelect({
   id = "",
@@ -29,6 +33,7 @@ export function SearchableSelect({
   // celah ini kotak pencarian akan terlihat berbeda dari kolom di sebelahnya.
   labelClass = tw.form.label,
   controlClass = tw.form.control,
+  optionMedia = null,
 } = {}) {
   const daftar = Array.isArray(options) ? options : [];
   const placeholder = daftar.find((option) => String(option?.value ?? "") === "");
@@ -81,6 +86,33 @@ export function SearchableSelect({
   anchor.append(hidden, search, panel);
   wrap.append(anchor);
 
+  // Gambar pilihan aktif di sisi kiri kolom, 0.75rem dari tepi. Ruang teks
+  // di kolom mengikuti lebar gambarnya (yang kosong bisa berbeda dengan yang
+  // terpilih), jadi diukur ulang setiap ukurannya berubah, sebelum digambar.
+  const mediaSlot = typeof optionMedia === "function" ? document.createElement("span") : null;
+  if (mediaSlot) {
+    mediaSlot.className = "pointer-events-none absolute left-3 top-1/2 flex -translate-y-1/2 items-center";
+    mediaSlot.dataset.searchableSelectMedia = "";
+    anchor.insertBefore(mediaSlot, panel);
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(aturRuangTeks).observe(mediaSlot);
+    } else {
+      search.style.paddingLeft = "5.75rem";
+    }
+  }
+
+  function aturRuangTeks() {
+    const kanan = mediaSlot.getBoundingClientRect().right - search.getBoundingClientRect().left;
+    search.style.paddingLeft = kanan > 0 ? `${Math.round(kanan) + 14}px` : "";
+  }
+
+  function gambarMediaKolom() {
+    if (mediaSlot) {
+      mediaSlot.replaceChildren(...[optionMedia(terpilih)].filter((node) => node instanceof Node));
+    }
+  }
+  gambarMediaKolom();
+
   if (helper) {
     const helperNode = document.createElement("span");
     helperNode.className = "text-[10px] font-semibold text-gray-500";
@@ -127,6 +159,7 @@ export function SearchableSelect({
     terpilih = option;
     hidden.value = String(option.value);
     search.value = String(option.label);
+    gambarMediaKolom();
     tutupPanel();
     hidden.dispatchEvent(new Event("change", { bubbles: true }));
   }
@@ -146,7 +179,17 @@ export function SearchableSelect({
     tampilkan.forEach((option, index) => {
       const item = document.createElement("span");
       item.className = itemClass(index === sorotan, terpilih && String(option.value) === String(terpilih.value));
-      item.textContent = String(option.label);
+      const media = mediaSlot ? optionMedia(option) : null;
+      if (media instanceof Node) {
+        item.classList.replace("block", "flex");
+        item.classList.add("items-center", "gap-2.5");
+        const labelNode = document.createElement("span");
+        labelNode.className = "min-w-0 truncate";
+        labelNode.textContent = String(option.label);
+        item.append(media, labelNode);
+      } else {
+        item.textContent = String(option.label);
+      }
       item.setAttribute("role", "option");
       item.setAttribute("aria-selected", terpilih && String(option.value) === String(terpilih.value) ? "true" : "false");
       // mousedown, bukan click: blur pada input berjalan lebih dulu daripada

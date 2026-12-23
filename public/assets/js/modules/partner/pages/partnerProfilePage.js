@@ -1,5 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
+import { bankLogo } from "../../../ui/primitives/bankLogo.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import {
@@ -64,7 +65,7 @@ export function PartnerProfilePage() {
       inputField({ name: "full_name", label: "Nama lengkap", value: values.full_name, error: errors.full_name, autocomplete: "name" }),
       inputField({ name: "phone_number", label: "Nomor WhatsApp", value: values.phone_number, error: errors.phone_number, type: "tel", inputMode: "tel", autocomplete: "tel", placeholder: "contoh: 081234567890" }),
       selectField({ name: "city_name", label: "Kota", value: values.city_name, options: partnerCityOptions(state.cities, values.city_name), emptyLabel: "Kota tidak ditemukan", error: errors.city_name }),
-      selectField({ name: "bank_type", label: "Bank", value: values.bank_type, options: partnerBankOptions(state.banks, values.bank_type), emptyLabel: "Bank tidak ditemukan", error: errors.bank_type }),
+      selectField({ name: "bank_type", label: "Bank", value: values.bank_type, options: partnerBankOptions(state.banks, values.bank_type), emptyLabel: "Bank tidak ditemukan", error: errors.bank_type, optionMedia: (option) => bankLogo(option?.icon, { placeholder: !option }) }),
       inputField({ name: "bank_account_number", label: "Nomor rekening", value: values.bank_account_number, error: errors.bank_account_number, inputMode: "numeric", placeholder: "Hanya angka" }),
       inputField({ name: "bank_account_name", label: "Atas nama rekening", value: values.bank_account_name, error: errors.bank_account_name }),
     );
@@ -251,7 +252,7 @@ function inputField({ name, label, value = "", error = "", type = "text", inputM
   return wrap;
 }
 
-function selectField({ name, label, value, options, emptyLabel, error = "" }) {
+function selectField({ name, label, value, options, emptyLabel, error = "", optionMedia = null }) {
   const field = SearchableSelect({
     id: `partner_profile_${name}_input`,
     name,
@@ -259,6 +260,7 @@ function selectField({ name, label, value, options, emptyLabel, error = "" }) {
     value,
     options,
     emptyLabel,
+    optionMedia,
     labelClass: LABEL,
     controlClass: CONTROL,
   });
