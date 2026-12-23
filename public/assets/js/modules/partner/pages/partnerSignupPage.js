@@ -10,6 +10,7 @@ import { PARTNER_HOME_PATH, PARTNER_ROLE, partnerService } from "../services/par
 import { normalizePartnerCode, partnerCodeError, PARTNER_CODE_MAX_LENGTH } from "../services/partnerReferralCode.js";
 import { ensurePartnerStyles, partnerGoogleButton } from "../components/partnerParts.js";
 import { partnerBankOptions, partnerCityOptions, partnerProfileErrors } from "../services/partnerProfileFields.js";
+import { forgetPartnerSignupDraft, readPartnerSignupDraft, savePartnerSignupDraft } from "../services/partnerSignupDraft.js";
 
 const FIELDS = ["full_name", "phone_number", "city_name", "bank_type", "bank_account_number", "bank_account_name", "referral_code"];
 const FORM_ID = "partner_signup_form";
@@ -213,6 +214,15 @@ export function PartnerSignupPage() {
       }),
     );
 
+    // Setiap ketikan dan pilihan langsung disimpan di tab ini (lihat
+    // partnerSignupDraft.js), supaya tidak hilang saat dimuat ulang atau saat
+    // harus login Google lagi.
+    const keep = () => {
+      state.values = readValues(form);
+      savePartnerSignupDraft(state.signup?.email, state.values);
+    };
+    form.addEventListener("input", keep);
+    form.addEventListener("change", keep);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       submit(form);
@@ -225,6 +235,7 @@ export function PartnerSignupPage() {
       return;
     }
     state.values = readValues(form);
+    savePartnerSignupDraft(state.signup?.email, state.values);
     state.fieldErrors = validate(state.values);
     state.error = "";
     if (Object.keys(state.fieldErrors).length) {
@@ -238,6 +249,7 @@ export function PartnerSignupPage() {
     render();
     try {
       await partnerService.completeSignup(state.values);
+      forgetPartnerSignupDraft();
       // Data akun lengkap (sama dengan setelah login biasa).
       await authService.loadCurrentUser().catch(() => null);
       if (disposed) {
@@ -295,13 +307,16 @@ export function PartnerSignupPage() {
     }
     // Mitra yang sudah terdaftar dan masuk tidak perlu formulir ini.
     if (!signup && authStore.isAuthenticated() && authStore.role() === PARTNER_ROLE) {
+      forgetPartnerSignupDraft();
       navigateTo(PARTNER_HOME_PATH);
       return;
     }
     state.signup = signup;
     state.banks = banks?.data?.banks ?? [];
     state.cities = cities?.data?.cities ?? [];
-    state.values = { full_name: signup?.name ?? "", ...state.values };
+    // Isian yang belum terkirim (email Google yang sama) menang atas nama dari Google.
+    const draft = signup ? readPartnerSignupDraft(signup.email) : null;
+    state.values = { full_name: signup?.name ?? "", ...(draft ?? {}), ...state.values };
     state.loading = false;
     render();
   }
