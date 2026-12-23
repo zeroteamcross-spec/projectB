@@ -627,10 +627,7 @@ function planChangeCard(plan, showroom, state, actions) {
     limits.append(featureLine("users", marketingLine));
   }
   limits.append(featureLine("globe", customDomainLine(plan)));
-  const sliderLine = customSliderLine(plan);
-  if (sliderLine) {
-    limits.append(featureLine("image", sliderLine));
-  }
+  limits.append(featureLine("image", customSliderLine(plan)));
   card.append(limits);
 
   const features = (plan.features ?? []).filter(Boolean);

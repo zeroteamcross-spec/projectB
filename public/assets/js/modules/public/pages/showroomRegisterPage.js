@@ -1079,11 +1079,7 @@ function planLimitLines(plan) {
     lines.push(["users", marketing]);
   }
   lines.push(["globe", customDomainLine(plan)]);
-  // Slider Showroom hanya disebut bila paketnya termasuk.
-  const slider = customSliderLine(plan);
-  if (slider) {
-    lines.push(["image", slider]);
-  }
+  lines.push(["image", customSliderLine(plan)]);
   return lines;
 }
 

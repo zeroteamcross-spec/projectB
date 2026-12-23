@@ -228,6 +228,7 @@ Sejak 2026-12-23. Pemilik showroom mengatur slider Beranda pembeli showroomnya s
 
 - Hanya pemilik (`seller`), bukan staf. Showroom lain, staf, dan pembeli ditolak.
 - Fitur paket: centang "Termasuk Slider Showroom" di Master Harga (`pricing.plans[].allows_custom_slider`, bawaan tidak dicentang). Disalin ke `showrooms.selected_plan_allows_custom_slider` saat showroom memilih paket, jadi perubahan centang baru berlaku untuk showroom yang memilih paket itu sesudahnya.
+- Kartu paket di Langganan (`/seller/billing`) dan Daftar Showroom selalu menyebut fitur ini, di bawah baris domain: "Bisa pasang slider sendiri" atau "Tidak termasuk slider sendiri" (`customSliderLine()` di `utils/planCustomSlider.js`).
 - Tanpa fitur: setiap halaman Slider dibuka, muncul popup khusus dengan overlay hitam ("Slider Showroom belum ada di paket Anda", gambar slider terkunci, tiga keuntungan, warna mengikuti warna header showroom) yang tidak bisa ditutup dengan klik di luar atau Escape; pilihannya Lihat Paket di Langganan (`/seller/billing`) atau Kembali ke Dashboard (`/seller`). Server tetap hanya menerima daftar dan arsipkan, dan Beranda pembeli memakai slider Carlynk.
 - Isian sama dengan slider admin, tanpa posisi dan kode: gambar (unggah atau alamat https://), judul, keterangan, teks dan link tombol (kosong = katalog showroom `/{slug}`), desain, animasi, jadwal, aktif, urutan. Posisi selalu `buyer_home`; kode dibuat otomatis.
 - Tidak ada batas jumlah slider. Beranda pembeli menampilkan 5 slider tayang teratas (`sort_order`, lalu id terbaru).

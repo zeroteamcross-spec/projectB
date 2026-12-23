@@ -11,9 +11,12 @@ export function planAllowsCustomSlider(plan) {
   return value === true || value === 1 || value === "1" || value === "true";
 }
 
-/** Baris kartu paket untuk pemilik: hanya bila termasuk (kosong = tidak ditampilkan). */
+/**
+ * Baris kartu paket (Langganan, Daftar Showroom): selalu tampil, seperti baris
+ * domain, supaya pemilik bisa membandingkan paket mana yang termasuk slider.
+ */
 export function customSliderLine(plan) {
-  return planAllowsCustomSlider(plan) ? "Bisa pasang slider sendiri" : "";
+  return planAllowsCustomSlider(plan) ? "Bisa pasang slider sendiri" : "Tidak termasuk slider sendiri";
 }
 
 /** Teks singkat untuk ringkasan paket: "Termasuk" / "Tidak termasuk". */
