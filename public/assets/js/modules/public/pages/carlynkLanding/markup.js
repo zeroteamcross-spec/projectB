@@ -410,11 +410,10 @@ function logoKonfigurasi() {
 
 /* ---------- teks ---------- */
 
-/** Markup yang boleh ada di dalam kopi: *ini* jadi sorotan emas, ~ini~ biru, "\n" ganti baris. */
+/** Markup yang boleh ada di dalam kopi: *ini* jadi sorotan emas, "\n" ganti baris. */
 function judul(nilai) {
   return teks(nilai)
     .replace(/\*([^*]+)\*/g, (_, isi) => `<span class="ck-emas">${isi}</span>`)
-    .replace(/~([^~]+)~/g, (_, isi) => `<span class="ck-biru">${isi}</span>`)
     .replace(/\n/g, "<br>");
 }
 

@@ -48,8 +48,8 @@ export const KONTEN = Object.freeze({
 
   hero: {
     // "\n" = ganti baris (permintaan 2026-12-22): tiga baris tetap.
-    // ~...~ = biru (permintaan 2026-12-23: "Manajemen" biru), *...* = emas.
-    judul: "Satu Platform\nuntuk ~Manajemen~\n*Showroom Mobil*",
+    // *...* = emas. "Manajemen" sewarna "Satu Platform untuk" (permintaan 2026-12-23).
+    judul: "Satu Platform\nuntuk Manajemen\n*Showroom Mobil*",
     deskripsi: "Solusi terintegrasi untuk pengelolaan katalog mobil, jangkauan pembeli nasional, penerimaan booking fee dan sistem affiliate profesional, praktis dan hemat biaya.",
     // Gambar hero berlapis: ponsel diam, tiga mobil melayang sendiri-sendiri.
     // Semuanya dipotong dari hero-showroom-digital.webp (894 x 745). x, y,
