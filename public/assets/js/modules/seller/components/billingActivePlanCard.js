@@ -5,7 +5,7 @@ import { activeAddonQuantity } from "../../../utils/planAddons.js";
 import { billingCycleMonths, billingCycleText } from "../../../utils/billingCycle.js";
 import { marketingLimitText, normalizeMarketingLimit } from "../../../utils/marketingLimit.js";
 import { customDomainText } from "../../../utils/planCustomDomain.js";
-import { customSliderText } from "../../../utils/planCustomSlider.js";
+import { showroomSliderLimitText } from "../../../utils/showroomSliderLimit.js";
 
 const STYLE_ID = "slrbil_plan_style";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -255,7 +255,8 @@ function facts(showroom, vaState) {
   }
   rows.push(["showroom", "Cabang", showroom.selected_plan_allows_multi_branch ? "Bisa tambah cabang" : "1 showroom"]);
   rows.push(["globe", "Domain Custom", customDomainText(showroom.custom_domain_allowed)]);
-  rows.push(["image", "Slider Showroom", customSliderText(showroom.custom_slider_allowed)]);
+  // 1 slider gratis untuk semua paket + Add-on Slider (ShowroomSliderLimit).
+  rows.push(["image", "Batas slider", showroomSliderLimitText(showroom)]);
   const paidAt = parseServerDateTime(showroom.subscription_confirmed_at);
   if (paidAt) {
     // VA baru untuk siklus ini mengganti subscription_payment_method, jadi

@@ -21,6 +21,7 @@ use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Support\AddonCatalog;
 use App\Modules\Showrooms\Support\BillingCycle;
 use App\Modules\Showrooms\Support\MidtransChargeData;
+use App\Modules\Showrooms\Support\ShowroomSliderLimit;
 use App\Modules\Showrooms\Support\SubscriptionPaymentMode;
 use Throwable;
 
@@ -542,6 +543,21 @@ class ShowroomAddonService
         return null;
     }
 
+    /**
+     * Batas tanpa add-on: batas paket untuk listing/marketing (null = tanpa
+     * batas), slider gratis untuk slider (sama untuk semua paket).
+     */
+    private static function planLimit(array $showroom, string $type): ?int
+    {
+        $limit = match ($type) {
+            AddonCatalog::TYPE_SLIDER => ShowroomSliderLimit::FREE,
+            AddonCatalog::TYPE_MARKETING => $showroom['selected_plan_marketing_limit'] ?? null,
+            default => $showroom['selected_plan_listing_limit'] ?? null,
+        };
+
+        return $limit === null || $limit === '' ? null : (int) $limit;
+    }
+
     /** Alasan jenis add-on ini tidak tersedia untuk paket showroom; null = tersedia. */
     private function typeUnavailableReason(array $showroom, ?array $plan, string $type): ?string
     {
@@ -549,9 +565,7 @@ class ShowroomAddonService
             return 'Paket Anda belum termasuk ' . AddonCatalog::typeLabel($type) . '.';
         }
 
-        $limit = $type === AddonCatalog::TYPE_LISTING
-            ? ($showroom['selected_plan_listing_limit'] ?? null)
-            : ($showroom['selected_plan_marketing_limit'] ?? null);
+        $limit = self::planLimit($showroom, $type);
         if ($limit === null) {
             return $type === AddonCatalog::TYPE_LISTING
                 ? 'Paket Anda sudah tanpa batas listing, jadi tidak perlu Add-on Listing.'
@@ -823,9 +837,7 @@ class ShowroomAddonService
                 ];
             }
 
-            $planLimit = $type === AddonCatalog::TYPE_LISTING
-                ? ($showroom['selected_plan_listing_limit'] ?? null)
-                : ($showroom['selected_plan_marketing_limit'] ?? null);
+            $planLimit = self::planLimit($showroom, $type);
 
             $types[] = [
                 'type' => $type,
@@ -833,8 +845,9 @@ class ShowroomAddonService
                 'available' => $unavailable === null,
                 'unavailable_reason' => $unavailable,
                 'plan_limit' => $planLimit !== null ? (int) $planLimit : null,
-                // Mobil (showroom ini) / marketing aktif (akun pemilik) yang
-                // terpakai, dan batasnya setelah tagihan berikutnya lunas.
+                // Mobil (showroom ini) / marketing aktif (akun pemilik) /
+                // slider belum diarsipkan (showroom ini) yang terpakai, dan
+                // batasnya setelah tagihan berikutnya lunas.
                 // Kelebihannya dinonaktifkan saat itu (ShowroomLimitEnforcer).
                 'in_use' => $usage[$type] ?? null,
                 'limit_after_payment' => $planLimit !== null ? (int) $planLimit + ($billedQuantity[$type] ?? 0) : null,

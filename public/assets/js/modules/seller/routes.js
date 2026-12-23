@@ -299,8 +299,8 @@ export const sellerRoutes = [
           loader: ({ signal }) => activeShowroom.resolveMine({ signal })
             .then((showroom) => showroom?.id
               ? slidersResource.mineList(showroom.id, { signal })
-              : { sliders: [], feature: { allowed: false, message: "" } })
-            .catch(() => ({ sliders: [], feature: null, loadFailed: true })),
+              : { sliders: [], limit: null })
+            .catch(() => ({ sliders: [], limit: null, loadFailed: true })),
         },
       ],
     },

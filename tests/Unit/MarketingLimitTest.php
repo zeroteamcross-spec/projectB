@@ -181,7 +181,7 @@ class MarketingLimitTest extends TestCase
         )');
         $pdo->exec("INSERT INTO users (id, role, name, email, account_status, is_approved) VALUES (1, 'seller', 'Pemilik', 'pemilik@example.test', 'active', 1)");
         $pdo->exec('CREATE TABLE showrooms (
-            id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL, selected_plan_allows_custom_slider INTEGER NULL,
+            id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL,
             created_at TEXT, deleted_at TEXT
         )');
         $insert = $pdo->prepare('INSERT INTO showrooms (id, user_id, name, selected_plan_marketing_limit, created_at) VALUES (?, 1, ?, ?, ?)');
@@ -237,7 +237,7 @@ class MarketingLimitTest extends TestCase
             bank_type TEXT NULL, bank_account_name TEXT NULL, icon_url TEXT NULL, header_logo_url TEXT NULL, header_color TEXT NULL, tab_title TEXT NULL,
             selected_plan_name TEXT NULL, selected_plan_price REAL NULL, selected_plan_renewal_price REAL NULL, selected_plan_renewal_base_price REAL NULL, selected_plan_billing_period TEXT NULL,
             selected_plan_listing_limit INTEGER NULL, selected_plan_allows_multi_branch INTEGER NULL,
-            selected_plan_staff_limit INTEGER NULL, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL, selected_plan_allows_custom_slider INTEGER NULL, selected_plan_selected_at TEXT NULL,
+            selected_plan_staff_limit INTEGER NULL, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL, selected_plan_selected_at TEXT NULL,
             subscription_payment_status TEXT NULL, subscription_proof_path TEXT NULL, subscription_proof_note TEXT NULL,
             subscription_proof_submitted_at TEXT NULL, subscription_confirmed_at TEXT NULL, subscription_confirmed_by INTEGER NULL,
             subscription_rejected_at TEXT NULL, subscription_rejected_reason TEXT NULL, subscription_next_due_at TEXT NULL,

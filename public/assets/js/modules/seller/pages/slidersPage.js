@@ -13,7 +13,7 @@ import { ensureSellerSlidersStyle } from "../components/sellerSlidersStyle.js";
 
 const WORKING_KEY = "sellerSliders";
 const EDITOR_MODAL_KEY = "slrsld-editor";
-const LOCKED_MODAL_KEY = "slrsld-locked";
+const LIMIT_MODAL_KEY = "slrsld-limit";
 const PREVIEW_MODAL_KEY = "slrsld-preview";
 // Beranda pembeli menampilkan paling banyak 5 slider (buyerHomeSliderService.js).
 const HOME_LIMIT = 5;
@@ -38,8 +38,9 @@ const ANIMATIONS = [
 /**
  * Slider (khusus pemilik showroom): slider Beranda pembeli showroom ini.
  * Selama ada slider yang tayang, Beranda pembeli showroom ini memakai slider
- * ini, bukan slider Carlynk. Fitur paket "Termasuk Slider Showroom" di
- * Master Harga; tanpa fitur itu slider hanya bisa dilihat dan diarsipkan.
+ * ini, bukan slider Carlynk. Setiap showroom boleh punya 1 slider (slider
+ * arsip tidak dihitung); tambahannya lewat Add-on Slider di Langganan.
+ * Batas penuh: Tambah Slider dan Pulihkan membuka popup batas, bukan form.
  * Aturan lengkap di app/Modules/Sliders/Services/ShowroomSliderService.php.
  */
 export function SellerSlidersPage() {
@@ -47,27 +48,22 @@ export function SellerSlidersPage() {
   let currentContext = null;
   let unsubscribe = null;
   const busy = { id: null };
-  let lockedPopupShown = false;
-
-  // Paket tanpa Slider Showroom: popup dengan overlay hitam setiap halaman
-  // ini dibuka. Tidak bisa ditutup dengan klik di luar atau Escape (aturan
-  // modal.js); pilihannya Langganan atau kembali ke Dashboard.
-  const showLockedPopup = () => {
-    const payload = currentPayload();
-    if (lockedPopupShown || !payload || payload.loadFailed || payload.feature?.allowed === true) {
-      return;
-    }
-    lockedPopupShown = true;
-    const go = (path) => {
-      closeModal({ notify: false });
-      currentContext?.router?.navigate(path);
-    };
-    openLockedPopup({ onBilling: () => go("/seller/billing"), onDashboard: () => go("/seller") });
-  };
 
   const rerender = () => {
     render(root, currentContext, actions, busy);
-    showLockedPopup();
+  };
+
+  // Batas slider sudah terpakai: popup dengan overlay hitam yang mengarah ke
+  // Add-on Slider di Langganan. Ditutup lewat "Nanti saja" (modal.js tidak
+  // menutup popup dengan klik di luar atau Escape).
+  const showLimitPopup = () => {
+    openLimitPopup(currentLimit(), {
+      onBilling: () => {
+        closeModal({ notify: false });
+        currentContext?.router?.navigate("/seller/billing");
+      },
+      onClose: () => closeModal({ notify: false }),
+    });
   };
 
   const run = async (slider, task, fallback) => {
@@ -92,14 +88,16 @@ export function SellerSlidersPage() {
   };
 
   const actions = {
-    openCreate: () => openEditor(null, actions),
+    openCreate: () => (limitFull() ? showLimitPopup() : openEditor(null, actions)),
     openEdit: (slider) => openEditor(slider, actions),
     openPreview: (slider) => openPreview(slider),
     openBilling: () => currentContext?.router?.navigate("/seller/billing"),
     goHome: () => currentContext?.router?.navigate("/seller"),
     toggle: (slider) => run(slider, (showroomId) => slidersResource.mineToggle(showroomId, slider.id), "Status slider gagal diubah."),
     archive: (slider) => run(slider, (showroomId) => slidersResource.mineArchive(showroomId, slider.id), "Slider gagal diarsipkan."),
-    restore: (slider) => run(slider, (showroomId) => slidersResource.mineRestore(showroomId, slider.id), "Slider gagal dipulihkan."),
+    restore: (slider) => (limitFull()
+      ? showLimitPopup()
+      : run(slider, (showroomId) => slidersResource.mineRestore(showroomId, slider.id), "Slider gagal dipulihkan.")),
     move: (slider, direction) => {
       const ordered = sortSliders(currentSliders().filter((item) => !isArchived(item)));
       const index = ordered.findIndex((item) => Number(item.id) === Number(slider.id));
@@ -193,6 +191,36 @@ function currentSliders() {
   return Array.isArray(sliders) ? sliders.filter(Boolean) : [];
 }
 
+/**
+ * Batas slider dari server ({ max, used, free, addon_quantity, remaining });
+ * tanpa data dari server dihitung sendiri dengan 1 slider gratis.
+ */
+function currentLimit() {
+  const limit = currentPayload()?.limit;
+  if (limit && Number.isFinite(Number(limit.max))) {
+    return {
+      max: Number(limit.max),
+      used: Number(limit.used) || 0,
+      free: Number(limit.free) || 1,
+      addon: Number(limit.addon_quantity) || 0,
+      remaining: Math.max(0, Number(limit.remaining) || 0),
+    };
+  }
+  const used = currentSliders().filter((slider) => !isArchived(slider)).length;
+  return { max: 1, used, free: 1, addon: 0, remaining: Math.max(0, 1 - used) };
+}
+
+function limitFull() {
+  return currentLimit().remaining <= 0;
+}
+
+/** "1 slider gratis" / "1 slider gratis + 2 dari Add-on Slider". */
+function limitSourceText(limit) {
+  return limit.addon > 0
+    ? `${limit.free} slider gratis + ${limit.addon} dari Add-on Slider`
+    : `${limit.free} slider gratis untuk setiap showroom`;
+}
+
 function render(root, context, actions, busy) {
   if (!root || !context) {
     return;
@@ -201,13 +229,13 @@ function render(root, context, actions, busy) {
   const showroom = currentShowroom();
   const payload = currentPayload();
   const loading = !payload;
-  const allowed = payload?.feature?.allowed === true;
   const sliders = sortSliders(currentSliders());
-  const states = sliderStates(sliders, allowed);
+  const states = sliderStates(sliders);
+  const limit = currentLimit();
 
   const layout = node("section", "slrsld_page_section", "slrs slrsld");
   layout.dataset.ds = "seller.sliders.page";
-  layout.append(pageHeader(actions, { canCreate: allowed && Boolean(showroom?.id) }));
+  layout.append(pageHeader(actions, { canCreate: !loading && !payload?.loadFailed && Boolean(showroom?.id) }));
 
   if (payload?.loadFailed) {
     const error = node("p", "slrsld_error_section", "slrsld-msg");
@@ -216,15 +244,11 @@ function render(root, context, actions, busy) {
     layout.append(error);
   }
 
-  if (!loading && !payload?.loadFailed && !allowed) {
-    layout.append(lockedCard(actions));
-  }
-
   if (!loading && !payload?.loadFailed) {
-    layout.append(summaryCard(sliders, states, allowed));
+    layout.append(summaryCard(sliders, states, limit, actions));
   }
 
-  layout.append(listCard({ sliders, states, loading, allowed, busy, actions }));
+  layout.append(listCard({ sliders, states, loading, busy, actions }));
   root.replaceChildren(layout);
 }
 
@@ -249,24 +273,7 @@ function pageHeader(actions, { canCreate }) {
   return wrap;
 }
 
-function lockedCard(actions) {
-  const { card, body } = ShowroomSectionCard({
-    id: "slrsld_locked_section",
-    icon: "image",
-    title: "Paket Anda belum termasuk Slider Showroom",
-  });
-  const wrap = node("div", "slrsld_locked_body", "slrsld-locked");
-  wrap.append(
-    textNode("p", "", "Ganti ke paket yang termasuk Slider Showroom di halaman Langganan."),
-    textNode("p", "", "Selama itu, Beranda pembeli showroom Anda memakai slider Carlynk. Slider yang sudah ada tetap tersimpan dan tampil lagi setelah paket Anda termasuk fitur ini."),
-  );
-  const billing = Button({ id: "slrsld_billing_button", label: "Buka Langganan", variant: "netral", onClick: actions.openBilling });
-  wrap.append(billing);
-  body.append(wrap);
-  return card;
-}
-
-function summaryCard(sliders, states, allowed) {
+function summaryCard(sliders, states, limit, actions) {
   const live = sliders.filter((slider) => states.get(slider.id)?.key === "live").length;
   const archived = sliders.filter(isArchived).length;
   const inactive = sliders.filter((slider) => !isArchived(slider) && !slider.is_active).length;
@@ -274,25 +281,37 @@ function summaryCard(sliders, states, allowed) {
     id: "slrsld_summary_section",
     icon: "image",
     title: "Beranda pembeli",
-    note: allowed
-      ? live
-        ? "Beranda pembeli showroom Anda memakai slider di bawah ini, bukan slider Carlynk."
-        : "Belum ada slider yang tayang, jadi Beranda pembeli showroom Anda memakai slider Carlynk."
-      : "",
+    note: live
+      ? "Beranda pembeli showroom Anda memakai slider di bawah ini, bukan slider Carlynk."
+      : "Belum ada slider yang tayang, jadi Beranda pembeli showroom Anda memakai slider Carlynk.",
   });
   body.append(SellerStatTiles({
     id: "slrsld_summary_tiles",
     items: [
       { id: "slrsld_summary_live", tone: "main", icon: "image", label: "Tayang di Beranda", value: String(Math.min(live, HOME_LIMIT)), help: `Paling banyak ${HOME_LIMIT} slider, urut dari atas` },
-      { id: "slrsld_summary_total", tone: "indigo", icon: "sort", label: "Semua slider", value: String(sliders.length - archived) },
+      { id: "slrsld_summary_limit", tone: "indigo", icon: "sort", label: "Batas slider", value: `${limit.used}/${limit.max}`, help: limitSourceText(limit) },
       { id: "slrsld_summary_inactive", tone: "slate", icon: "eyeSlash", label: "Nonaktif", value: String(inactive) },
       { id: "slrsld_summary_archived", tone: "orange", icon: "folder", label: "Diarsipkan", value: String(archived) },
     ],
   }));
+
+  // Batas penuh: arahkan ke Add-on Slider sebelum pemilik menekan Tambah.
+  if (limit.remaining <= 0) {
+    const full = node("div", "slrsld_limit_note", "slrsld-limit");
+    full.append(
+      createIcon("info"),
+      textNode("p", "", limit.used > limit.max
+        ? `Slider Anda ${limit.used}, melebihi batas ${limit.max}. Slider tambahan diarsipkan otomatis saat tagihan paket berikutnya lunas, kecuali Anda menambah Add-on Slider.`
+        : `Batas ${limit.max} slider sudah terpakai. Arsipkan slider lain atau tambah batasnya dengan Add-on Slider.`),
+    );
+    const billing = Button({ id: "slrsld_limit_billing_button", label: "Lihat Add-on Slider", variant: "netral", onClick: actions.openBilling });
+    full.append(billing);
+    body.append(full);
+  }
   return card;
 }
 
-function listCard({ sliders, states, loading, allowed, busy, actions }) {
+function listCard({ sliders, states, loading, busy, actions }) {
   const count = ShowroomPill(loading ? "" : `${sliders.length} slider`, "info");
   count.id = "slrsld_count_pill";
   count.hidden = loading || !sliders.length;
@@ -306,9 +325,7 @@ function listCard({ sliders, states, loading, allowed, busy, actions }) {
 
   if (!loading && !sliders.length) {
     const empty = node("p", "slrsld_empty_note", "slrsld-note");
-    empty.append(createIcon("info"), textNode("span", "", allowed
-      ? "Belum ada slider. Tekan Tambah Slider untuk membuat slider pertama Beranda pembeli showroom Anda."
-      : "Belum ada slider."));
+    empty.append(createIcon("info"), textNode("span", "", "Belum ada slider. Tekan Tambah Slider untuk membuat slider pertama Beranda pembeli showroom Anda."));
     body.append(empty);
     return card;
   }
@@ -318,7 +335,6 @@ function listCard({ sliders, states, loading, allowed, busy, actions }) {
   sliders.forEach((slider) => {
     list.append(sliderRow(slider, {
       state: states.get(slider.id),
-      allowed,
       busy: busy.id !== null,
       isFirst: movable[0]?.id === slider.id,
       isLast: movable[movable.length - 1]?.id === slider.id,
@@ -329,7 +345,7 @@ function listCard({ sliders, states, loading, allowed, busy, actions }) {
   return card;
 }
 
-function sliderRow(slider, { state, allowed, busy, isFirst, isLast, actions }) {
+function sliderRow(slider, { state, busy, isFirst, isLast, actions }) {
   const archived = isArchived(slider);
   const row = node("li", `slrsld_row_${slider.id}`, `slrsld-row${state?.key === "live" ? "" : " is-muted"}`);
 
@@ -358,7 +374,7 @@ function sliderRow(slider, { state, allowed, busy, isFirst, isLast, actions }) {
     buttons.append(button);
   };
   add(Button({ id: `slrsld_preview_button_${slider.id}`, label: "Lihat", variant: "netral", onClick: () => actions.openPreview(slider) }));
-  if (allowed && !archived) {
+  if (!archived) {
     add(Button({ id: `slrsld_edit_button_${slider.id}`, label: "Ubah", variant: "netral", onClick: () => actions.openEdit(slider) }));
     add(Button({
       id: `slrsld_toggle_button_${slider.id}`,
@@ -366,13 +382,13 @@ function sliderRow(slider, { state, allowed, busy, isFirst, isLast, actions }) {
       onClick: () => actions.toggle(slider),
     }));
   }
-  if (allowed && archived) {
+  if (archived) {
     add(Button({ id: `slrsld_restore_button_${slider.id}`, label: "Pulihkan", variant: "ya", onClick: () => actions.restore(slider) }));
   }
   if (!archived) {
     add(Button({ id: `slrsld_archive_button_${slider.id}`, label: "Arsipkan", variant: "tidak", onClick: () => actions.archive(slider) }));
   }
-  if (allowed && !archived) {
+  if (!archived) {
     const order = node("span", "", "slrsld-order");
     const up = Button({ id: `slrsld_move_up_button_${slider.id}`, label: "", variant: "netral", disabled: isFirst || busy, onClick: () => actions.move(slider, "up") });
     up.setAttribute("aria-label", `Naikkan ${slider.title || "slider"}`);
@@ -394,7 +410,7 @@ function sliderRow(slider, { state, allowed, busy, isFirst, isLast, actions }) {
  * Status tiap slider seperti yang dilihat pembeli. Urutannya sama dengan
  * server (sort_order lalu id terbaru): 5 slider tayang teratas yang tampil.
  */
-function sliderStates(sliders, allowed) {
+function sliderStates(sliders) {
   const states = new Map();
   const now = Date.now();
   let liveCount = 0;
@@ -417,10 +433,6 @@ function sliderStates(sliders, allowed) {
       states.set(slider.id, { key: "ended", label: "Selesai tayang", tone: "warn" });
       return;
     }
-    if (!allowed) {
-      states.set(slider.id, { key: "locked", label: "Tidak tayang", tone: "warn" });
-      return;
-    }
     liveCount += 1;
     states.set(slider.id, liveCount > HOME_LIMIT
       ? { key: "overflow", label: `Tidak muat (maks. ${HOME_LIMIT})`, tone: "warn" }
@@ -429,17 +441,17 @@ function sliderStates(sliders, allowed) {
   return states;
 }
 
-function openLockedPopup({ onBilling, onDashboard }) {
-  const popup = node("section", "slrsld_locked_popup", "slrsld-lock");
+function openLimitPopup(limit, { onBilling, onClose }) {
+  const popup = node("section", "slrsld_limit_popup", "slrsld-lock");
   popup.setAttribute("role", "dialog");
   popup.setAttribute("aria-modal", "true");
-  popup.setAttribute("aria-labelledby", "slrsld_locked_popup_title");
-  popup.setAttribute("aria-describedby", "slrsld_locked_popup_text");
+  popup.setAttribute("aria-labelledby", "slrsld_limit_popup_title");
+  popup.setAttribute("aria-describedby", "slrsld_limit_popup_text");
   // Fokus awal di popup, bukan di tombol: pembaca layar membaca popupnya,
   // dan di HP tidak muncul garis fokus di tombol.
   popup.tabIndex = -1;
 
-  // Gambar kecil: slider Beranda yang masih terkunci.
+  // Gambar kecil: slider Beranda dengan angka batasnya.
   const art = node("div", "", "slrsld-lock-art");
   art.setAttribute("aria-hidden", "true");
   const screen = node("div", "", "slrsld-lock-screen");
@@ -451,20 +463,20 @@ function openLockedPopup({ onBilling, onDashboard }) {
     node("span", "", "slrsld-lock-cta"),
     photo,
   );
-  const badge = node("span", "", "slrsld-lock-badge");
-  badge.append(createIcon("lock"));
+  const badge = node("span", "", "slrsld-lock-badge is-count");
+  badge.textContent = `${Math.min(limit.used, limit.max)}/${limit.max}`;
   art.append(screen, badge);
 
-  const title = textNode("h2", "slrsld-lock-title", "Slider Showroom belum ada di paket Anda");
-  title.id = "slrsld_locked_popup_title";
-  const text = textNode("p", "slrsld-lock-text", "Pasang slider promo Anda sendiri di Beranda pembeli showroom, menggantikan slider Carlynk.");
-  text.id = "slrsld_locked_popup_text";
+  const title = textNode("h2", "slrsld-lock-title", "Batas slider Anda sudah terpakai");
+  title.id = "slrsld_limit_popup_title";
+  const text = textNode("p", "slrsld-lock-text", `Showroom Anda bisa punya ${limit.max} slider (${limitSourceText(limit)}), dan semuanya sudah dipakai.`);
+  text.id = "slrsld_limit_popup_text";
 
-  const list = node("ul", "slrsld_locked_popup_list", "slrsld-lock-list");
+  const list = node("ul", "slrsld_limit_popup_list", "slrsld-lock-list");
   [
-    "Gambar, judul, dan tombol promo sesuai keinginan Anda",
-    "Atur sendiri jadwal tayang dan urutannya",
-    "Lihat pratinjaunya persis seperti di HP pembeli",
+    "Tambah jumlah slider dengan Add-on Slider di halaman Langganan",
+    "Add-on dibayar per bulan, mengikuti masa aktif paket Anda",
+    "Atau arsipkan slider lain: slider arsip tidak dihitung",
   ].forEach((item) => {
     const row = document.createElement("li");
     row.append(createIcon("circleCheck"), textNode("span", "", item));
@@ -474,26 +486,26 @@ function openLockedPopup({ onBilling, onDashboard }) {
   const actions = node("div", "", "slrsld-lock-actions");
   const billing = document.createElement("button");
   billing.type = "button";
-  billing.id = "slrsld_locked_billing_button";
+  billing.id = "slrsld_limit_billing_button_popup";
   billing.className = "slrsld-lock-primary";
-  billing.append(textNode("span", "", "Lihat Paket di Langganan"), createIcon("arrowRight"));
+  billing.append(textNode("span", "", "Lihat Add-on Slider"), createIcon("arrowRight"));
   billing.addEventListener("click", onBilling);
-  const dashboard = document.createElement("button");
-  dashboard.type = "button";
-  dashboard.id = "slrsld_locked_dashboard_button";
-  dashboard.className = "slrsld-lock-secondary";
-  dashboard.textContent = "Kembali ke Dashboard";
-  dashboard.addEventListener("click", onDashboard);
-  actions.append(billing, dashboard);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.id = "slrsld_limit_close_button";
+  close.className = "slrsld-lock-secondary";
+  close.textContent = "Nanti saja";
+  close.addEventListener("click", onClose);
+  actions.append(billing, close);
 
   popup.append(art, title, text, list, actions);
   openModal(popup, {
-    key: LOCKED_MODAL_KEY,
+    key: LIMIT_MODAL_KEY,
     title: "",
     footer: null,
     hideClose: true,
-    panelId: "slrsld_locked_popup_panel",
-    bodyId: "slrsld_locked_popup_body",
+    panelId: "slrsld_limit_popup_panel",
+    bodyId: "slrsld_limit_popup_body",
     panelClassName: "slrsld-lock-panel",
     rootClassName: "slrsld-lock-root",
     bodyClassName: "slrsld-lock-body modal-scrollbar min-h-0 flex-1 overflow-y-auto",

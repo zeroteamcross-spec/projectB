@@ -77,7 +77,9 @@ export const slidersResource = {
     const response = await apiClient.get(mineSlidersPath(showroomId), options);
     return {
       sliders: response.data?.sliders ?? [],
-      feature: response.data?.feature ?? { allowed: false, message: "" },
+      // Batas slider: { max, used, free, addon_quantity, remaining }
+      // (1 slider gratis + Add-on Slider, ShowroomSliderLimit di server).
+      limit: response.data?.limit ?? null,
       meta: response.meta ?? {},
     };
   },
@@ -111,7 +113,7 @@ export const slidersResource = {
     const response = await apiClient.post(mineSlidersPath(showroomId, "/reorder"), { items }, options);
     return {
       sliders: response.data?.sliders ?? [],
-      feature: response.data?.feature ?? { allowed: false, message: "" },
+      limit: response.data?.limit ?? null,
     };
   },
 

@@ -3,8 +3,8 @@ import { slidersResource } from "../../../resources/slidersResource.js";
 import { buyerHomeShowroomSlug } from "./buyerHomeShowroomService.js";
 
 // Slider Beranda pembeli. Showroom yang terakhir dilihat pembeli
-// (buyerHomeShowroomSlug) boleh punya slider sendiri (Slider Showroom, paket
-// "Termasuk Slider Showroom"): kalau ada yang tayang, hanya slider itu yang
+// (buyerHomeShowroomSlug) boleh punya slider sendiri (Slider Showroom: 1
+// gratis + Add-on Slider): kalau ada yang tayang, hanya slider itu yang
 // tampil; kalau tidak, Beranda memakai slider Carlynk seperti biasa.
 //
 // Slider showroom disimpan di browser per showroom, supaya kunjungan

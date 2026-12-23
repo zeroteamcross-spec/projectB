@@ -29,7 +29,7 @@ class ShowroomSliderController extends Controller
 
         return JsonResponse::success([
             'sliders' => $result['sliders'],
-            'feature' => $result['feature'],
+            'limit' => $result['limit'],
         ], 'Slider showroom berhasil diambil.', ['total' => count($result['sliders'])]);
     }
 
@@ -81,7 +81,7 @@ class ShowroomSliderController extends Controller
 
         return JsonResponse::success([
             'sliders' => $result['sliders'],
-            'feature' => $result['feature'],
+            'limit' => $result['limit'],
         ], 'Urutan slider disimpan.', ['total' => count($result['sliders'])]);
     }
 

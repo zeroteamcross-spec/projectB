@@ -18,6 +18,7 @@ use App\Modules\Showrooms\Repositories\ShowroomRepository;
 use App\Modules\Showrooms\Services\ShowroomAddonBilling;
 use App\Modules\Showrooms\Services\ShowroomAddonService;
 use App\Modules\Showrooms\Services\ShowroomLimitEnforcer;
+use App\Modules\Sliders\Repositories\SliderRepository;
 use App\Modules\Showrooms\Services\ShowroomService;
 use PDO;
 use Tests\TestCase;
@@ -41,6 +42,73 @@ class ShowroomLimitEnforcementTest extends TestCase
         $this->confirmedRenewalWithStoppedAddonsAppliesTheLowerLimits();
         $this->paidSwitchToASmallerPlanAppliesItsLimits();
         $this->archivedCarComesBackOnlyWithinTheLimit();
+        $this->excessSlidersAreArchivedInactiveFirstThenFromTheBottom();
+        $this->stoppedSliderAddonArchivesTheExtraSlidersOnRenewal();
+    }
+
+    private function excessSlidersAreArchivedInactiveFirstThenFromTheBottom(): void
+    {
+        [$pdo, , , $limits, $notes] = $this->fixture();
+        // Showroom #100: 1 slider gratis + add-on +2 = 3. Ada 5 yang belum
+        // diarsipkan: #1 (urutan 10), #2 (20), #3 nonaktif (5), #4 (30),
+        // #5 (30, lebih baru). #6 sudah arsip, #7 milik showroom lain.
+        $this->activeAddon($pdo, 'slider', 's2', 2, 15000);
+        $this->slider($pdo, 1, 10);
+        $this->slider($pdo, 2, 20);
+        $this->slider($pdo, 3, 5, false);
+        $this->slider($pdo, 4, 30);
+        $this->slider($pdo, 5, 30);
+        $this->slider($pdo, 6, 40, true, true);
+        $this->slider($pdo, 7, 50, true, false, 200);
+
+        $result = $limits->enforce(100);
+        $this->assertSame(3, $result['slider_limit']);
+        $this->assertSame([3, 4], $result['archived_slider_ids'], 'The inactive slider first, then the bottom of the order (same order: the older one).');
+        $this->assertSame('1,2,5', (string) $pdo->query('SELECT GROUP_CONCAT(id) FROM (SELECT id FROM sliders WHERE showroom_id = 100 AND archived_at IS NULL ORDER BY id)')->fetchColumn());
+        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM sliders WHERE id = 7 AND archived_at IS NULL')->fetchColumn(), 'Another showroom is not touched.');
+        $this->assertSame('/seller/sliders', $notes->sent[0]['link_url']);
+        $this->assertTrue(strpos($notes->sent[0]['body'], '3 slider, jadi 2 slider diarsipkan') !== false, $notes->sent[0]['body']);
+
+        // Tanpa add-on: 1 slider gratis. Slider arsip tidak dihitung.
+        $pdo->exec('DELETE FROM showroom_addons');
+        $this->assertSame([5, 2], $limits->enforce(100)['archived_slider_ids'], 'Only the top slider (#1, order 10) stays.');
+        $this->assertSame(['listing' => 0, 'marketing' => 0, 'slider' => 1], $limits->usage(['id' => 100, 'user_id' => 1]));
+        $this->assertSame([], $limits->enforce(100)['archived_slider_ids'], 'Within the limit nothing changes.');
+    }
+
+    private function stoppedSliderAddonArchivesTheExtraSlidersOnRenewal(): void
+    {
+        [$pdo, $showrooms, $addons, , $notes] = $this->fixture(['due' => '+2 months']);
+        $this->activeAddon($pdo, 'slider', 's2', 2, 15000);
+        foreach ([1 => 10, 2 => 20, 3 => 30] as $id => $order) {
+            $this->slider($pdo, $id, $order);
+        }
+
+        $overview = $addons->setRenewal(self::SELLER, 'slider', ['action' => 'stop']);
+        $slider = $overview['types'][2];
+        $this->assertSame('slider', $slider['type']);
+        $this->assertSame('Add-on Slider', $slider['label']);
+        $this->assertSame(1, $slider['plan_limit'], 'Every showroom has 1 free slider.');
+        $this->assertSame(3, $slider['in_use']);
+        $this->assertSame(1, $slider['limit_after_payment']);
+
+        $due = date('Y-m-d H:i:s', strtotime('-1 hour'));
+        $pdo->exec("UPDATE showrooms SET subscription_next_due_at = '{$due}' WHERE id = 100");
+        $pdo->exec("UPDATE showroom_addons SET period_ends_at = '{$due}'");
+        $showrooms->submitSubscriptionProof(self::SELLER, ['proof' => ['name' => 'bukti.png'], 'note' => '']);
+        $showrooms->confirmSubscriptionPayment(self::ADMIN, 100);
+
+        $this->assertSame('1', (string) $pdo->query('SELECT GROUP_CONCAT(id) FROM sliders WHERE archived_at IS NULL')->fetchColumn(), 'Only the top slider stays.');
+        $limited = array_values(array_filter($notes->sent, static fn (array $note): bool => $note['type'] === 'subscription_limit_reduced'));
+        $this->assertSame(1, count($limited));
+        $this->assertTrue(strpos($limited[0]['body'], '1 slider, jadi 2 slider diarsipkan') !== false, $limited[0]['body']);
+    }
+
+    private function slider(PDO $pdo, int $id, int $order, bool $active = true, bool $archived = false, int $showroomId = 100): void
+    {
+        $stmt = $pdo->prepare("INSERT INTO sliders (id, showroom_id, code, title, position_key, template_key, animation_key, sort_order, is_active, archived_at, created_at)
+            VALUES (:id, :showroom, :code, 'Slider', 'buyer_home', 'full_image', 'fade', :sort, :active, :archived, '2026-12-01 09:00:00')");
+        $stmt->execute(['id' => $id, 'showroom' => $showroomId, 'code' => 'sr-' . $id, 'sort' => $order, 'active' => (int) $active, 'archived' => $archived ? '2026-12-02 09:00:00' : null]);
     }
 
     private function excessCarsAreArchivedDraftsThenSoldThenNewest(): void
@@ -276,7 +344,7 @@ class ShowroomLimitEnforcementTest extends TestCase
             bank_type TEXT NULL, bank_account_name TEXT NULL, icon_url TEXT NULL, header_logo_url TEXT NULL, header_color TEXT NULL, tab_title TEXT NULL,
             selected_plan_name TEXT NULL, selected_plan_price REAL NULL, selected_plan_renewal_price REAL NULL, selected_plan_renewal_base_price REAL NULL, selected_plan_billing_period TEXT NULL,
             selected_plan_listing_limit INTEGER NULL, selected_plan_allows_multi_branch INTEGER NULL,
-            selected_plan_staff_limit INTEGER NULL, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL, selected_plan_allows_custom_slider INTEGER NULL,
+            selected_plan_staff_limit INTEGER NULL, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL,
             selected_plan_selected_at TEXT NULL,
             subscription_payment_status TEXT NULL, subscription_proof_path TEXT NULL, subscription_proof_note TEXT NULL,
             subscription_proof_submitted_at TEXT NULL, subscription_confirmed_at TEXT NULL, subscription_confirmed_by INTEGER NULL,
@@ -337,6 +405,13 @@ class ShowroomLimitEnforcementTest extends TestCase
         $pdo->exec('CREATE TABLE transactions (
             id INTEGER PRIMARY KEY AUTOINCREMENT, car_id INTEGER, transaction_status TEXT, deleted_at TEXT NULL
         )');
+        $pdo->exec('CREATE TABLE sliders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER NULL, code TEXT, title TEXT, subtitle TEXT NULL,
+            body_text TEXT NULL, html_content TEXT NULL, image_url TEXT NULL, image_alt TEXT NULL, cta_text TEXT NULL,
+            cta_url TEXT NULL, position_key TEXT, template_key TEXT, animation_key TEXT, sort_order INTEGER, is_active INTEGER,
+            start_at TEXT NULL, end_at TEXT NULL, created_by INTEGER NULL, updated_by INTEGER NULL, created_at TEXT,
+            updated_at TEXT NULL, deleted_at TEXT NULL, archived_at TEXT NULL
+        )');
         $pdo->exec('CREATE TABLE affiliates (
             id INTEGER PRIMARY KEY, user_id INTEGER, seller_user_id INTEGER, referral_code TEXT, commission_type TEXT NULL,
             commission_percent REAL NULL, commission_flat REAL NULL, status TEXT, created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL
@@ -361,6 +436,7 @@ class ShowroomLimitEnforcementTest extends TestCase
                     return ['data' => ['addons' => [
                         ['id' => 'l5', 'type' => 'listing', 'quantity' => 5, 'monthly_price' => 50000, 'status' => 'active'],
                         ['id' => 'm2', 'type' => 'marketing', 'quantity' => 2, 'monthly_price' => 30000, 'status' => 'active'],
+                        ['id' => 's2', 'type' => 'slider', 'quantity' => 2, 'monthly_price' => 15000, 'status' => 'active'],
                     ]]];
                 }
 
@@ -405,7 +481,7 @@ class ShowroomLimitEnforcementTest extends TestCase
 
         $showroomRepository = new ShowroomRepository($pdo);
         $addonRepository = new ShowroomAddonRepository($pdo);
-        $limits = new ShowroomLimitEnforcer($showroomRepository, $addonRepository, new CarRepository($pdo), new AffiliateRepository($pdo), $notes);
+        $limits = new ShowroomLimitEnforcer($showroomRepository, $addonRepository, new CarRepository($pdo), new AffiliateRepository($pdo), $notes, new SliderRepository($pdo));
         $billing = new ShowroomAddonBilling($addonRepository, $master);
         $storage = new FakeManualTransferStorageService();
         $addons = new ShowroomAddonService($showroomRepository, $addonRepository, $billing, $master, $storage, $midtrans, null, null, $limits);

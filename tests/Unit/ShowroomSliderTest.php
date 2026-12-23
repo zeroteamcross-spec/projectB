@@ -7,24 +7,21 @@ namespace Tests\Unit;
 use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
-use App\Infrastructure\Payment\Midtrans\MidtransHttpClient;
-use App\Modules\Auth\Repositories\AuthUserRepository;
-use App\Modules\MasterData\Services\MasterDataService;
+use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
-use App\Modules\Showrooms\Services\ShowroomService;
-use App\Modules\Showrooms\Support\PlanCustomSlider;
+use App\Modules\Showrooms\Support\AddonCatalog;
+use App\Modules\Showrooms\Support\ShowroomSliderLimit;
 use App\Modules\Sliders\Repositories\SliderRepository;
 use App\Modules\Sliders\Services\ShowroomSliderService;
 use App\Modules\Sliders\Services\SliderService;
 use PDO;
-use ReflectionClass;
 use Tests\TestCase;
 
 /**
  * Slider Showroom (2026-12-23): pemilik showroom mengatur slider Beranda
- * pembeli showroomnya. Fitur paket "Termasuk Slider Showroom" (awalnya tidak
- * termasuk, disalin saat memilih paket), hanya pemilik, slider showroom dan
- * slider admin tidak saling terbaca, dan Beranda hanya memakai slider
+ * pembeli showroomnya. Setiap showroom boleh punya 1 slider tanpa melihat
+ * paketnya, tambahannya lewat Add-on Slider; hanya pemilik, slider showroom
+ * dan slider admin tidak saling terbaca, dan Beranda hanya memakai slider
  * showroom yang tayang dari showroom yang tayang.
  */
 class ShowroomSliderTest extends TestCase
@@ -36,52 +33,71 @@ class ShowroomSliderTest extends TestCase
 
     public function run(): void
     {
-        $this->planValueDefaultsToNotIncluded();
-        $this->choosingAPlanCopiesTheFeature();
+        $this->sliderAddonTypeIsForEveryPlan();
+        $this->oneFreeSliderPlusTheAddon();
         $this->ownerManagesSliders();
-        $this->onlyTheOwnerWithTheFeature();
+        $this->onlyTheOwner();
         $this->showroomAndAdminSlidersStaySeparate();
         $this->buyerHomeListsOnlyLiveSliders();
     }
 
-    private function planValueDefaultsToNotIncluded(): void
+    private function sliderAddonTypeIsForEveryPlan(): void
     {
-        $this->assertSame(false, PlanCustomSlider::planAllows(['name' => 'Lama']), 'A plan without the field does not include Slider Showroom.');
-        $this->assertSame(false, PlanCustomSlider::planAllows(['allows_custom_slider' => null]));
-        $this->assertTrue(PlanCustomSlider::planAllows(['allows_custom_slider' => true]));
-        $this->assertTrue(PlanCustomSlider::planAllows(['allows_custom_slider' => '1']));
-        $this->assertSame(false, PlanCustomSlider::planAllows(['allows_custom_slider' => false]));
-        $this->assertSame(false, PlanCustomSlider::showroomAllows(['selected_plan_allows_custom_slider' => null]), 'NULL = not included.');
-        $this->assertSame(false, PlanCustomSlider::showroomAllows([]));
-        $this->assertSame(false, PlanCustomSlider::showroomAllows(['selected_plan_allows_custom_slider' => '0']));
-        $this->assertTrue(PlanCustomSlider::showroomAllows(['selected_plan_allows_custom_slider' => '1']));
+        $this->assertTrue(in_array('slider', AddonCatalog::TYPES, true));
+        $this->assertTrue(AddonCatalog::planAllows(['name' => 'Basic'], 'slider'), 'Every plan may buy the slider add-on, without a tick.');
+        $this->assertTrue(AddonCatalog::planAllows(null, 'slider'));
+        $this->assertSame(false, AddonCatalog::planAllows(['name' => 'Basic'], 'listing'), 'The other add-ons still need the plan tick.');
+        $this->assertSame('+2 slider', AddonCatalog::label('slider', 2));
+        $this->assertSame('Add-on Slider', AddonCatalog::typeLabel('slider'));
+        $this->assertSame(1, ShowroomSliderLimit::FREE);
+        $this->assertSame(3, ShowroomSliderLimit::total(2));
+        $options = AddonCatalog::options(['addons' => [['id' => 's2', 'type' => 'slider', 'quantity' => 2, 'monthly_price' => 15000]]]);
+        $this->assertSame('slider', $options[0]['type'] ?? null, 'Slider options from Master Harga are kept.');
     }
 
-    private function choosingAPlanCopiesTheFeature(): void
+    private function oneFreeSliderPlusTheAddon(): void
     {
-        [$pdo] = $this->fixture(null);
-        $showrooms = $this->showroomService($pdo);
-        $column = static fn (): mixed => $pdo->query('SELECT selected_plan_allows_custom_slider FROM showrooms WHERE id = 100')->fetchColumn();
+        [$pdo, $service] = $this->fixture();
 
-        $basic = $showrooms->upsertMine(self::OWNER, ['selected_plan_name' => 'Basic']);
-        $this->assertSame(false, $basic['custom_slider_allowed']);
-        $this->assertSame(0, (int) $column());
+        $this->assertSame(['max' => 1, 'used' => 0, 'free' => 1, 'addon_quantity' => 0, 'remaining' => 1], $service->list(self::OWNER, 100)['limit']);
+        $first = $service->create(self::OWNER, 100, $this->payload(['title' => 'Satu']));
+        $this->expectException(ValidationException::class, function () use ($service): void {
+            $service->create(self::OWNER, 100, $this->payload(['title' => 'Dua']));
+        }, 'slider');
+        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM sliders WHERE showroom_id = 100')->fetchColumn(), 'The second slider was not saved.');
 
-        $pro = $showrooms->upsertMine(self::OWNER, ['selected_plan_name' => 'Pro']);
-        $this->assertTrue($pro['custom_slider_allowed']);
-        $this->assertSame(1, (int) $column());
+        // Slider nonaktif tetap dihitung; slider arsip tidak.
+        $service->toggle(self::OWNER, 100, $first['id']);
+        $this->expectException(ValidationException::class, function () use ($service): void {
+            $service->create(self::OWNER, 100, $this->payload(['title' => 'Dua']));
+        }, 'slider');
+        $service->archive(self::OWNER, 100, $first['id']);
+        $second = $service->create(self::OWNER, 100, $this->payload(['title' => 'Dua']));
+        $this->expectException(ValidationException::class, function () use ($service, $first): void {
+            $service->restore(self::OWNER, 100, $first['id']);
+        }, 'slider');
+        $this->assertSame(1, (int) $pdo->query('SELECT COUNT(*) FROM sliders WHERE id = ' . (int) $first['id'] . ' AND archived_at IS NOT NULL')->fetchColumn(), 'A full limit keeps it archived.');
 
-        // Menyimpan profil tanpa memilih paket tidak mengubah nilainya.
-        $profile = $showrooms->upsertMine(self::OWNER, ['name' => 'Jaya Motor Baru']);
-        $this->assertTrue($profile['custom_slider_allowed']);
+        // Add-on Slider +2: batasnya 3.
+        $pdo->exec("INSERT INTO showroom_addons (showroom_id, addon_type, addon_option_id, quantity, status) VALUES (100, 'slider', 's2', 2, 'active')");
+        $this->assertSame(['max' => 3, 'used' => 1, 'free' => 1, 'addon_quantity' => 2, 'remaining' => 2], $service->list(self::OWNER, 100)['limit']);
+        $this->assertSame(false, $service->restore(self::OWNER, 100, $first['id'])['is_archived']);
+        $service->create(self::OWNER, 100, $this->payload(['title' => 'Tiga']));
+        $this->expectException(ValidationException::class, function () use ($service): void {
+            $service->create(self::OWNER, 100, $this->payload(['title' => 'Empat']));
+        }, 'slider');
+        $this->assertSame(0, $service->list(self::OWNER, 100)['limit']['remaining']);
 
-        $lama = $showrooms->upsertMine(self::OWNER, ['selected_plan_name' => 'Lama']);
-        $this->assertSame(false, $lama['custom_slider_allowed'], 'A plan without the field copies "not included".');
+        // Add-on yang berhenti tidak dihitung; showroom lain tidak ikut.
+        $pdo->exec("UPDATE showroom_addons SET status = 'stopped'");
+        $this->assertSame(1, $service->list(self::OWNER, 100)['limit']['max']);
+        $this->assertSame(false, $service->update(self::OWNER, 100, $second['id'], ['title' => 'Dua Baru'])['is_archived'], 'Editing still works above the limit.');
+        $this->assertSame(1, $service->list(self::OTHER_OWNER, 200)['limit']['used'], 'The other showroom counts its own sliders.');
     }
 
     private function ownerManagesSliders(): void
     {
-        [$pdo, $service] = $this->fixture(1);
+        [$pdo, $service] = $this->fixture(2);
 
         $created = $service->create(self::OWNER, 100, $this->payload(['title' => 'Promo Akhir Tahun', 'position_key' => 'public_home', 'code' => 'kode-sendiri']));
         $this->assertSame(100, $created['showroom_id']);
@@ -133,12 +149,12 @@ class ShowroomSliderTest extends TestCase
 
         $list = $service->list(self::OWNER, 100);
         $this->assertSame([$second['id'], $created['id']], array_column($list['sliders'], 'id'), 'Only this showroom\'s sliders are listed.');
-        $this->assertSame(['allowed' => true, 'message' => null], $list['feature']);
+        $this->assertSame(['max' => 3, 'used' => 2, 'free' => 1, 'addon_quantity' => 2, 'remaining' => 1], $list['limit']);
     }
 
-    private function onlyTheOwnerWithTheFeature(): void
+    private function onlyTheOwner(): void
     {
-        [, $service] = $this->fixture(1);
+        [, $service] = $this->fixture();
 
         foreach ([self::STAFF, self::OTHER_OWNER, ['id' => 5, 'role' => 'buyer']] as $user) {
             $this->expectException(ForbiddenException::class, function () use ($service, $user): void {
@@ -155,32 +171,11 @@ class ShowroomSliderTest extends TestCase
         $this->expectException(NotFoundException::class, function () use ($service): void {
             $service->update(self::OWNER, 100, 2, ['title' => 'Bukan milik saya']);
         });
-
-        [$pdo, $locked] = $this->fixture(null);
-        $pdo->exec("INSERT INTO sliders (id, showroom_id, code, title, position_key, template_key, animation_key, sort_order, is_active, created_at)
-            VALUES (10, 100, 'sr-lama', 'Lama', 'buyer_home', 'full_image', 'fade', 10, 1, '2026-12-01 09:00:00')");
-
-        $list = $locked->list(self::OWNER, 100);
-        $this->assertSame(false, $list['feature']['allowed']);
-        $this->assertSame(PlanCustomSlider::LOCKED_MESSAGE, $list['feature']['message']);
-        $this->assertSame(1, count($list['sliders']), 'Existing sliders stay visible to the owner.');
-
-        foreach ([
-            fn () => $locked->create(self::OWNER, 100, $this->payload()),
-            fn () => $locked->update(self::OWNER, 100, 10, ['title' => 'Baru']),
-            fn () => $locked->toggle(self::OWNER, 100, 10),
-            fn () => $locked->restore(self::OWNER, 100, 10),
-            fn () => $locked->reorder(self::OWNER, 100, [['id' => 10, 'sort_order' => 1]]),
-            fn () => $locked->uploadImage(self::OWNER, 100, []),
-        ] as $call) {
-            $this->expectException(ValidationException::class, $call, 'slider');
-        }
-        $this->assertTrue($locked->archive(self::OWNER, 100, 10)['is_archived'], 'Archiving is allowed without the feature.');
     }
 
     private function showroomAndAdminSlidersStaySeparate(): void
     {
-        [$pdo] = $this->fixture(1);
+        [$pdo] = $this->fixture();
         $admin = $this->sliderService($pdo);
         $this->insertShowroomSlider($pdo);
 
@@ -204,7 +199,7 @@ class ShowroomSliderTest extends TestCase
 
     private function buyerHomeListsOnlyLiveSliders(): void
     {
-        [$pdo] = $this->fixture(1);
+        [$pdo] = $this->fixture();
         $admin = $this->sliderService($pdo);
         $this->insertShowroomSlider($pdo);
         $pdo->exec("INSERT INTO sliders (id, showroom_id, code, title, position_key, template_key, animation_key, sort_order, is_active, start_at, end_at, archived_at, created_at) VALUES
@@ -223,9 +218,7 @@ class ShowroomSliderTest extends TestCase
             $admin->publicList(['showroom' => 'jaya', 'position' => 'public_home']);
         }, 'position');
 
-        $pdo->exec('UPDATE showrooms SET selected_plan_allows_custom_slider = 0 WHERE id = 100');
-        $this->assertSame([], $admin->publicList(['showroom' => 'jaya'])['sliders'], 'Plan without the feature: the buyer home falls back to the Carlynk sliders.');
-        $pdo->exec('UPDATE showrooms SET selected_plan_allows_custom_slider = 1, is_active = 0 WHERE id = 100');
+        $pdo->exec('UPDATE showrooms SET is_active = 0 WHERE id = 100');
         $this->assertSame([], $admin->publicList(['showroom' => 'jaya'])['sliders'], 'Deactivated showroom.');
         $pdo->exec('UPDATE showrooms SET is_active = 1 WHERE id = 100');
         $pdo->exec('UPDATE users SET is_approved = 0 WHERE id = 1');
@@ -257,12 +250,13 @@ class ShowroomSliderTest extends TestCase
     }
 
     /**
-     * Showroom 100 (pemilik user 1, alamat "jaya") dengan nilai fitur paket
-     * $allowsSlider; slider admin #1 dan slider showroom lain #2 (showroom 200).
+     * Showroom 100 (pemilik user 1, alamat "jaya") dengan Add-on Slider
+     * +$sliderAddon (0 = tanpa add-on); slider admin #1 dan slider showroom
+     * lain #2 (showroom 200).
      *
      * @return array{0: PDO, 1: ShowroomSliderService}
      */
-    private function fixture(?int $allowsSlider): array
+    private function fixture(int $sliderAddon = 0): array
     {
         $pdo = $this->sqlite();
         $pdo->exec('CREATE TABLE users (
@@ -279,7 +273,7 @@ class ShowroomSliderTest extends TestCase
             bank_type TEXT NULL, bank_account_name TEXT NULL, icon_url TEXT NULL, header_logo_url TEXT NULL, header_color TEXT NULL, tab_title TEXT NULL,
             selected_plan_name TEXT NULL, selected_plan_price REAL NULL, selected_plan_renewal_price REAL NULL, selected_plan_renewal_base_price REAL NULL, selected_plan_billing_period TEXT NULL,
             selected_plan_listing_limit INTEGER NULL, selected_plan_allows_multi_branch INTEGER NULL,
-            selected_plan_staff_limit INTEGER NULL, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL, selected_plan_allows_custom_slider INTEGER NULL,
+            selected_plan_staff_limit INTEGER NULL, selected_plan_marketing_limit INTEGER NULL, selected_plan_allows_custom_domain INTEGER NULL,
             selected_plan_selected_at TEXT NULL,
             subscription_payment_status TEXT NULL, subscription_proof_path TEXT NULL, subscription_proof_note TEXT NULL,
             subscription_proof_submitted_at TEXT NULL, subscription_confirmed_at TEXT NULL, subscription_confirmed_by INTEGER NULL,
@@ -290,10 +284,17 @@ class ShowroomSliderTest extends TestCase
             is_active INTEGER NULL, deactivated_reason TEXT NULL, deactivated_at TEXT NULL, deactivated_by INTEGER NULL,
             created_at TEXT NULL, updated_at TEXT NULL, deleted_at TEXT NULL
         )');
-        $insert = $pdo->prepare("INSERT INTO showrooms (id, user_id, slug, name, is_active, subscription_payment_status, selected_plan_allows_custom_slider, created_at)
-            VALUES (:id, :user_id, :slug, :name, 1, 'unpaid', :allows, '2026-12-01 09:00:00')");
-        $insert->execute(['id' => 100, 'user_id' => 1, 'slug' => 'jaya', 'name' => 'Jaya Motor', 'allows' => $allowsSlider]);
-        $insert->execute(['id' => 200, 'user_id' => 2, 'slug' => 'lain', 'name' => 'Lain Motor', 'allows' => 1]);
+        $insert = $pdo->prepare("INSERT INTO showrooms (id, user_id, slug, name, is_active, subscription_payment_status, created_at)
+            VALUES (:id, :user_id, :slug, :name, 1, 'unpaid', '2026-12-01 09:00:00')");
+        $insert->execute(['id' => 100, 'user_id' => 1, 'slug' => 'jaya', 'name' => 'Jaya Motor']);
+        $insert->execute(['id' => 200, 'user_id' => 2, 'slug' => 'lain', 'name' => 'Lain Motor']);
+        $pdo->exec('CREATE TABLE showroom_addons (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER NOT NULL, addon_type TEXT NOT NULL, addon_option_id TEXT NOT NULL,
+            quantity INTEGER NOT NULL, status TEXT NOT NULL, UNIQUE (showroom_id, addon_type)
+        )');
+        if ($sliderAddon > 0) {
+            $pdo->exec("INSERT INTO showroom_addons (showroom_id, addon_type, addon_option_id, quantity, status) VALUES (100, 'slider', 's" . $sliderAddon . "', " . $sliderAddon . ", 'active')");
+        }
         $pdo->exec('CREATE TABLE showroom_subscription_payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER, plan_name TEXT NULL, plan_price REAL NULL, status TEXT
         )');
@@ -309,7 +310,7 @@ class ShowroomSliderTest extends TestCase
             (2, 200, 'sr-lain', 'Slider Showroom Lain', 'buyer_home', 'full_image', 'fade', 10, 1, '2026-12-01 09:00:00')");
 
         $sliders = new SliderRepository($pdo);
-        $service = new ShowroomSliderService($sliders, new ShowroomRepository($pdo), $this->sliderService($pdo));
+        $service = new ShowroomSliderService($sliders, new ShowroomRepository($pdo), $this->sliderService($pdo), new ShowroomAddonRepository($pdo));
 
         return [$pdo, $service];
     }
@@ -317,31 +318,5 @@ class ShowroomSliderTest extends TestCase
     private function sliderService(PDO $pdo): SliderService
     {
         return new SliderService(new SliderRepository($pdo), new FakeManualTransferStorageService());
-    }
-
-    private function showroomService(PDO $pdo): ShowroomService
-    {
-        $master = new class extends MasterDataService {
-            public function __construct()
-            {
-            }
-
-            public function get(string $masterKey): array
-            {
-                return ['data' => ['plans' => [
-                    ['name' => 'Basic', 'price' => 500000, 'billing_period' => '/bulan', 'allows_custom_slider' => false, 'status' => 'active'],
-                    ['name' => 'Pro', 'price' => 1500000, 'billing_period' => '/bulan', 'allows_custom_slider' => true, 'status' => 'active'],
-                    ['name' => 'Lama', 'price' => 300000, 'billing_period' => '/bulan', 'status' => 'active'],
-                ]]];
-            }
-        };
-
-        return new ShowroomService(
-            new ShowroomRepository($pdo),
-            $master,
-            new FakeManualTransferStorageService(),
-            (new ReflectionClass(MidtransHttpClient::class))->newInstanceWithoutConstructor(),
-            new AuthUserRepository($pdo)
-        );
     }
 }

@@ -1199,6 +1199,8 @@ const ADMIN_UI_CSS = `
   }
   @container adu (min-width: 1200px) {
     .adpr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    /* Tiga jenis add-on (listing, marketing, slider) sebaris. */
+    .adpr-addon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 
   @container adu (min-width: 640px) {

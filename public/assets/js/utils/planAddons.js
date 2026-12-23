@@ -1,21 +1,27 @@
 /**
  * Add-on paket showroom (docs/TUGAS_ADDON_MASTER_HARGA.md): Add-on Listing
  * menambah batas listing mobil, Add-on Marketing menambah batas marketing
- * aktif. Pilihannya diatur Admin di Master Harga (master "pricing.addons");
+ * aktif, Add-on Slider menambah batas Slider Showroom (1 slider gratis).
+ * Pilihannya diatur Admin di Master Harga (master "pricing.addons");
  * aturan normalisasinya sama dengan App\Modules\Showrooms\Support\AddonCatalog.
  */
 
-export const ADDON_TYPES = ["listing", "marketing"];
+export const ADDON_TYPES = ["listing", "marketing", "slider"];
 export const MAX_ADDON_QUANTITY = 20;
 
-/** "Add-on Listing" / "Add-on Marketing". */
+/** Slider gratis setiap showroom (sama dengan utils/showroomSliderLimit.js). */
+const FREE_SLIDERS = 1;
+
+const TYPE_LABELS = { listing: "Add-on Listing", marketing: "Add-on Marketing", slider: "Add-on Slider" };
+
+/** "Add-on Listing" / "Add-on Marketing" / "Add-on Slider". */
 export function addonTypeLabel(type) {
-  return type === "marketing" ? "Add-on Marketing" : "Add-on Listing";
+  return TYPE_LABELS[type] ?? TYPE_LABELS.listing;
 }
 
-/** "+20 listing" / "+2 marketing". */
+/** "+20 listing" / "+2 marketing" / "+2 slider". */
 export function addonLabel(type, quantity) {
-  return `+${Number(quantity) || 0} ${type === "marketing" ? "marketing" : "listing"}`;
+  return `+${Number(quantity) || 0} ${type === "marketing" || type === "slider" ? type : "listing"}`;
 }
 
 /**
@@ -49,9 +55,12 @@ export function normalizeAddonOptions(options = []) {
   }).filter(Boolean).sort((a, b) => (a.type === b.type ? a.quantity - b.quantity : a.type < b.type ? -1 : 1));
 }
 
-/** true kalau paket ini boleh membeli add-on jenis ini (centang di form paket). */
+/**
+ * true kalau paket ini boleh membeli add-on jenis ini: centang di form paket
+ * untuk listing/marketing; Add-on Slider boleh dibeli semua paket.
+ */
 export function planAllowsAddon(plan, type) {
-  return Boolean(plan?.[`allows_${type}_addon`]);
+  return type === "slider" ? true : Boolean(plan?.[`allows_${type}_addon`]);
 }
 
 /** Jumlah tambahan dari add-on aktif showroom (subscription_addons), 0 kalau tidak ada. */
@@ -65,6 +74,9 @@ export function activeAddonQuantity(showroom, type) {
  * null = tanpa batas. Batas marketing 0 = paket tanpa marketing aktif.
  */
 export function planLimitFor(plan, type) {
+  if (type === "slider") {
+    return FREE_SLIDERS;
+  }
   const raw = type === "marketing" ? plan?.marketing_limit : plan?.listing_limit;
   if (raw === null || raw === undefined || raw === "") {
     return null;
@@ -107,6 +119,9 @@ export function limitDropSentence(type, limit, inUse) {
   const excess = limitExcess(inUse, limit);
   if (excess <= 0) {
     return null;
+  }
+  if (type === "slider") {
+    return `batas slider jadi ${limit}, sedangkan sekarang ada ${inUse}: ${excess} slider diarsipkan otomatis (yang nonaktif dulu, lalu dari urutan paling bawah)`;
   }
   if (type === "marketing") {
     return limit > 0

@@ -11,10 +11,11 @@ use DateTimeImmutable;
  * hitungnya. Lihat docs/TUGAS_ADDON_MASTER_HARGA.md.
  *
  * Bentuk data master:
- *   { schema, type, addons: [ { id, type: listing|marketing, quantity: 1-20,
- *     monthly_price, status: active|inactive } ] }
- * Paket yang boleh membeli ditandai di "pricing.plans" dengan
- * allows_listing_addon / allows_marketing_addon.
+ *   { schema, type, addons: [ { id, type: listing|marketing|slider,
+ *     quantity: 1-20, monthly_price, status: active|inactive } ] }
+ * Paket yang boleh membeli add-on listing/marketing ditandai di
+ * "pricing.plans" dengan allows_listing_addon / allows_marketing_addon.
+ * Add-on Slider (sejak 2026-12-23) boleh dibeli semua paket, tanpa centang.
  *
  * Data master tidak divalidasi saat disimpan (MasterDataService menyimpannya
  * apa adanya), jadi semua yang dibaca di sini dinormalisasi: pilihan yang
@@ -28,7 +29,10 @@ final class AddonCatalog
 
     public const TYPE_MARKETING = 'marketing';
 
-    public const TYPES = [self::TYPE_LISTING, self::TYPE_MARKETING];
+    /** Menambah batas Slider Showroom (ShowroomSliderLimit). */
+    public const TYPE_SLIDER = 'slider';
+
+    public const TYPES = [self::TYPE_LISTING, self::TYPE_MARKETING, self::TYPE_SLIDER];
 
     public const MAX_QUANTITY = 20;
 
@@ -92,6 +96,11 @@ final class AddonCatalog
 
     public static function planAllows(?array $plan, string $type): bool
     {
+        // Add-on Slider: semua paket boleh membeli (keputusan 2026-12-23).
+        if ($type === self::TYPE_SLIDER) {
+            return true;
+        }
+
         if ($plan === null || ! in_array($type, self::TYPES, true)) {
             return false;
         }
@@ -130,15 +139,23 @@ final class AddonCatalog
         return max(1, self::wholeMonthsLeft($periodEndsAt, $now));
     }
 
-    /** "+20 listing" / "+2 marketing". */
+    /** "+20 listing" / "+2 marketing" / "+2 slider". */
     public static function label(string $type, int $quantity): string
     {
-        return '+' . $quantity . ' ' . ($type === self::TYPE_MARKETING ? 'marketing' : 'listing');
+        return '+' . $quantity . ' ' . match ($type) {
+            self::TYPE_MARKETING => 'marketing',
+            self::TYPE_SLIDER => 'slider',
+            default => 'listing',
+        };
     }
 
-    /** "Add-on Listing" / "Add-on Marketing". */
+    /** "Add-on Listing" / "Add-on Marketing" / "Add-on Slider". */
     public static function typeLabel(string $type): string
     {
-        return $type === self::TYPE_MARKETING ? 'Add-on Marketing' : 'Add-on Listing';
+        return match ($type) {
+            self::TYPE_MARKETING => 'Add-on Marketing',
+            self::TYPE_SLIDER => 'Add-on Slider',
+            default => 'Add-on Listing',
+        };
     }
 }

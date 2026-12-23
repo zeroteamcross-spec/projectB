@@ -139,11 +139,88 @@ class SliderRepository
     }
 
     /**
+     * Slider showroom yang dihitung ke batas slider (ShowroomSliderLimit):
+     * semua yang belum diarsipkan, tayang maupun nonaktif.
+     */
+    public function countForLimit(int $showroomId): int
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM sliders
+             WHERE showroom_id = :showroom_id
+             AND deleted_at IS NULL
+             AND archived_at IS NULL'
+        );
+        $stmt->execute(['showroom_id' => $showroomId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
+     * Slider yang diarsipkan saat batas slider turun (ShowroomLimitEnforcer):
+     * yang nonaktif dulu, lalu dari urutan paling bawah (kebalikan urutan
+     * tampil: sort_order terbesar, lalu id terlama).
+     *
+     * @return list<int>
+     */
+    public function findIdsToArchiveForLimit(int $showroomId, int $count): array
+    {
+        if ($count <= 0) {
+            return [];
+        }
+
+        $stmt = $this->pdo->prepare(
+            'SELECT id FROM sliders
+             WHERE showroom_id = :showroom_id
+             AND deleted_at IS NULL
+             AND archived_at IS NULL
+             ORDER BY is_active ASC, sort_order DESC, id ASC
+             LIMIT ' . (int) $count
+        );
+        $stmt->execute(['showroom_id' => $showroomId]);
+
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * Mengarsipkan slider showroom ini karena batas turun; slider showroom
+     * lain dan slider admin tidak pernah ikut. Mengembalikan jumlah baris.
+     *
+     * @param list<int> $ids
+     */
+    public function archiveForLimit(int $showroomId, array $ids, string $now): int
+    {
+        $ids = array_values(array_filter(array_map('intval', $ids), static fn (int $id): bool => $id > 0));
+        if ($ids === []) {
+            return 0;
+        }
+
+        $placeholders = [];
+        $params = ['showroom_id' => $showroomId, 'archived_at' => $now, 'updated_at' => $now];
+        foreach ($ids as $index => $id) {
+            $placeholders[] = ':id_' . $index;
+            $params['id_' . $index] = $id;
+        }
+
+        $stmt = $this->pdo->prepare(
+            'UPDATE sliders
+             SET archived_at = :archived_at,
+                 updated_at = :updated_at
+             WHERE showroom_id = :showroom_id
+             AND deleted_at IS NULL
+             AND archived_at IS NULL
+             AND id IN (' . implode(', ', $placeholders) . ')'
+        );
+        $stmt->execute($params);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * Slider yang tampil di Beranda pembeli showroom dengan alamat ini:
      * slider aktif, belum diarsipkan, lolos jadwal, dari showroom yang tayang
      * untuk publik (aktif dan pemiliknya disetujui, lihat
-     * PublicShowroomVisibility) dan paketnya termasuk Slider Showroom
-     * (PlanCustomSlider). Kosong = Beranda memakai slider admin.
+     * PublicShowroomVisibility). Setiap showroom boleh punya slider sendiri
+     * (ShowroomSliderLimit). Kosong = Beranda memakai slider admin.
      */
     public function publicListForShowroomSlug(string $slug, int $limit, string $now): array
     {
@@ -159,7 +236,6 @@ class SliderRepository
              AND sh.is_active = 1
              AND u.deleted_at IS NULL
              AND u.is_approved = 1
-             AND sh.selected_plan_allows_custom_slider = 1
              AND s.deleted_at IS NULL
              AND s.archived_at IS NULL
              AND s.is_active = 1

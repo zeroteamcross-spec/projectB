@@ -14,14 +14,18 @@ const TYPE_TEXT = {
   marketing: {
     icon: "users",
   },
+  slider: {
+    icon: "image",
+  },
 };
 
 /**
- * Bagian "Add-on" di Master Harga: pilihan Add-on Listing dan Add-on
- * Marketing (jumlah 1-20, harga per bulan) yang bisa dibeli showroom di
- * halaman Langganan. Paket mana yang boleh membeli diatur lewat centang di
- * form paket; daftar paketnya ditampilkan di sini supaya Admin tidak perlu
- * membuka setiap paket.
+ * Bagian "Add-on" di Master Harga: pilihan Add-on Listing, Add-on Marketing,
+ * dan Add-on Slider (jumlah 1-20, harga per bulan) yang bisa dibeli showroom
+ * di halaman Langganan. Paket mana yang boleh membeli listing/marketing
+ * diatur lewat centang di form paket; daftar paketnya ditampilkan di sini
+ * supaya Admin tidak perlu membuka setiap paket. Add-on Slider boleh dibeli
+ * semua paket.
  */
 export function AdminMasterAddonSection({
   loading = false,
@@ -90,7 +94,15 @@ function typePanel({ type, loading, options, plans, saving, onCreate, onEdit, on
   const plansLine = document.createElement("p");
   plansLine.id = `admstpr_addon_${type}_plans`;
   plansLine.className = "rounded-xl bg-[#f5f8fa] px-3 py-2 text-[11px] leading-5 text-gray-600";
-  if (allowed.length) {
+  if (type === "slider") {
+    // Tanpa centang paket: setiap showroom punya 1 slider gratis dan semua
+    // paket boleh membeli tambahannya (keputusan 2026-12-23).
+    plansLine.append(
+      textNode("span", "font-bold text-gray-500", "Bisa dibeli paket: "),
+      textNode("span", "font-semibold text-gray-900", "semua paket"),
+      document.createTextNode(". Setiap showroom sudah punya 1 slider gratis; add-on ini menambah jumlahnya."),
+    );
+  } else if (allowed.length) {
     plansLine.append(
       textNode("span", "font-bold text-gray-500", "Bisa dibeli paket: "),
       textNode("span", "font-semibold text-gray-900", allowed.map((plan) => plan.name).join(", ")),

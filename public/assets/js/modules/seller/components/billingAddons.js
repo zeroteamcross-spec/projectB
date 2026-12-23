@@ -17,8 +17,8 @@ import { addonManualTransferKey, requestManualTransferEmailOnce } from "../../..
 import { ShowroomSectionCard } from "./sellerShowroomView.js";
 import { BillingTransferDestination } from "./billingTransferDestination.js";
 
-const TYPE_ICON = { listing: "car", marketing: "users" };
-const TYPE_UNIT = { listing: "listing", marketing: "marketing" };
+const TYPE_ICON = { listing: "car", marketing: "users", slider: "image" };
+const TYPE_UNIT = { listing: "listing", marketing: "marketing", slider: "slider" };
 
 /**
  * Bagian "Add-on" di halaman Langganan (docs/TUGAS_ADDON_MASTER_HARGA.md):

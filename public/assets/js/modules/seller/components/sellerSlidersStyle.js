@@ -89,6 +89,8 @@ export function ensureSellerSlidersStyle() {
       font-size: 1rem;
       box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
     }
+    /* Angka batas ("1/1") di tempat ikon gembok. */
+    .slrsld-lock-badge.is-count { width: auto; min-width: 2.75rem; padding: 0 0.625rem; font-size: 0.875rem; font-weight: 800; letter-spacing: 0.01em; }
     .slrsld-lock-title { max-width: 18rem; margin: 0; font-size: 1.1875rem; font-weight: 800; line-height: 1.3; color: #111827; letter-spacing: -0.01em; text-wrap: balance; }
     .slrsld-lock-text { max-width: 19rem; margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.55; color: #5b6470; text-wrap: balance; }
     .slrsld-lock-list {
@@ -156,10 +158,15 @@ export function ensureSellerSlidersStyle() {
     .slrsld-note > i { flex: none; margin-top: 0.15rem; font-size: 0.8125rem; }
     .slrsld-summary { display: grid; gap: 0.75rem; }
 
-    /* Paket belum termasuk Slider Showroom */
-    .slrsld-locked { display: grid; gap: 0.75rem; }
-    .slrsld-locked p { margin: 0; font-size: 0.8125rem; line-height: 1.55; color: var(--slrs-muted); }
-    .slrsld-locked > button { justify-self: start; min-height: 2.5rem; }
+    /* Batas slider sudah terpakai */
+    .slrsld-limit {
+      display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.5rem 0.625rem;
+      margin-top: 0.75rem; padding: 0.75rem 1rem; border-radius: 1rem;
+      background: #fff7ed; color: #9a3412; font-size: 0.75rem; line-height: 1.5;
+    }
+    .slrsld-limit > i { margin-top: 0.15rem; font-size: 0.8125rem; }
+    .slrsld-limit p { margin: 0; font-weight: 600; }
+    .slrsld-limit > button { grid-column: 2; justify-self: start; min-height: 2.25rem; }
 
     /* Daftar slider */
     .slrsld-list { display: grid; margin: 0; padding: 0; list-style: none; }

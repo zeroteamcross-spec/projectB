@@ -589,16 +589,18 @@ class NotificationService
 
     /**
      * Dikirim dari ShowroomLimitEnforcer: tagihan paket lunas dengan batas
-     * listing/marketing yang lebih kecil, jadi kelebihannya dinonaktifkan.
+     * listing/marketing/slider yang lebih kecil, jadi kelebihannya
+     * dinonaktifkan.
      *
-     * @param array{listing_limit: ?int, marketing_limit: ?int, archived_car_ids: list<int>, deactivated_affiliate_ids: list<int>} $result
+     * @param array{listing_limit: ?int, marketing_limit: ?int, slider_limit?: ?int, archived_car_ids: list<int>, deactivated_affiliate_ids: list<int>, archived_slider_ids?: list<int>} $result
      */
     public function createSubscriptionLimitReducedNotification(array $showroom, array $result): ?array
     {
         $sellerUserId = (int) ($showroom['user_id'] ?? 0);
         $cars = count($result['archived_car_ids'] ?? []);
         $marketing = count($result['deactivated_affiliate_ids'] ?? []);
-        if ($sellerUserId <= 0 || ($cars === 0 && $marketing === 0)) {
+        $sliders = count($result['archived_slider_ids'] ?? []);
+        if ($sellerUserId <= 0 || ($cars === 0 && $marketing === 0 && $sliders === 0)) {
             return null;
         }
 
@@ -609,12 +611,18 @@ class NotificationService
         if ($marketing > 0) {
             $limits[] = sprintf('%d marketing aktif', (int) $result['marketing_limit']);
         }
+        if ($sliders > 0) {
+            $limits[] = sprintf('%d slider', (int) ($result['slider_limit'] ?? 0));
+        }
         $changes = [];
         if ($cars > 0) {
             $changes[] = sprintf('%d mobil diarsipkan', $cars);
         }
         if ($marketing > 0) {
             $changes[] = sprintf('%d marketing dinonaktifkan', $marketing);
+        }
+        if ($sliders > 0) {
+            $changes[] = sprintf('%d slider diarsipkan', $sliders);
         }
 
         return $this->create([
@@ -630,10 +638,12 @@ class NotificationService
             'data' => array_merge($this->showroomSubscriptionNotificationData($showroom), [
                 'archived_car_ids' => array_values($result['archived_car_ids'] ?? []),
                 'deactivated_affiliate_ids' => array_values($result['deactivated_affiliate_ids'] ?? []),
+                'archived_slider_ids' => array_values($result['archived_slider_ids'] ?? []),
                 'listing_limit' => $result['listing_limit'] ?? null,
                 'marketing_limit' => $result['marketing_limit'] ?? null,
+                'slider_limit' => $result['slider_limit'] ?? null,
             ]),
-            'link_url' => $cars > 0 ? '/seller/cars' : '/seller/affiliates',
+            'link_url' => $cars > 0 ? '/seller/cars' : ($marketing > 0 ? '/seller/affiliates' : '/seller/sliders'),
             'icon_key' => 'payment',
             'priority' => 'high',
         ]);

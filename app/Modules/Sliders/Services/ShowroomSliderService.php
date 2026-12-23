@@ -8,8 +8,10 @@ use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
+use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
-use App\Modules\Showrooms\Support\PlanCustomSlider;
+use App\Modules\Showrooms\Support\AddonCatalog;
+use App\Modules\Showrooms\Support\ShowroomSliderLimit;
 use App\Modules\Sliders\Mappers\SliderMapper;
 use App\Modules\Sliders\Repositories\SliderRepository;
 
@@ -20,9 +22,9 @@ use App\Modules\Sliders\Repositories\SliderRepository;
  * kodenya dibuat otomatis.
  *
  * - Hanya pemilik showroom (role seller), bukan staf.
- * - Paket tanpa Slider Showroom (PlanCustomSlider): slider hanya bisa dilihat
- *   dan diarsipkan; menambah, mengubah, mengaktifkan, memulihkan, mengurutkan,
- *   dan mengunggah gambar ditolak. Slider yang ada tidak tampil di Beranda.
+ * - Setiap showroom boleh punya 1 slider, ditambah Add-on Slider yang aktif
+ *   (ShowroomSliderLimit). Slider yang belum diarsipkan dihitung; menambah
+ *   dan memulihkan ditolak bila batasnya sudah terpakai.
  * - Slider showroom tidak terbaca lewat endpoint admin, dan slider admin
  *   tidak terbaca lewat endpoint ini (SliderRepository::findById()).
  */
@@ -34,27 +36,30 @@ class ShowroomSliderService
 
     private SliderService $base;
 
-    public function __construct(SliderRepository $sliders, ShowroomRepository $showrooms, SliderService $base)
+    private ShowroomAddonRepository $addons;
+
+    public function __construct(SliderRepository $sliders, ShowroomRepository $showrooms, SliderService $base, ShowroomAddonRepository $addons)
     {
         $this->sliders = $sliders;
         $this->showrooms = $showrooms;
         $this->base = $base;
+        $this->addons = $addons;
     }
 
     public function list(array $user, int $showroomId): array
     {
-        $showroom = $this->ownedShowroom($user, $showroomId);
+        $this->ownedShowroom($user, $showroomId);
 
         return [
             'sliders' => SliderMapper::many($this->sliders->listForShowroom($showroomId)),
-            'feature' => $this->feature($showroom),
+            'limit' => $this->limit($showroomId),
         ];
     }
 
     public function create(array $user, int $showroomId, array $data): array
     {
-        $showroom = $this->ownedShowroom($user, $showroomId);
-        $this->ensureFeature($showroom);
+        $this->ownedShowroom($user, $showroomId);
+        $this->ensureRoom($showroomId);
 
         $payload = $this->base->normalizeShowroomPayload($data);
         $now = date('Y-m-d H:i:s');
@@ -73,8 +78,7 @@ class ShowroomSliderService
 
     public function update(array $user, int $showroomId, int $sliderId, array $data): array
     {
-        $showroom = $this->ownedShowroom($user, $showroomId);
-        $this->ensureFeature($showroom);
+        $this->ownedShowroom($user, $showroomId);
         $current = $this->requireSlider($showroomId, $sliderId);
 
         // Kode, showroom, dan posisi tidak bisa diubah dari isian.
@@ -90,8 +94,7 @@ class ShowroomSliderService
 
     public function toggle(array $user, int $showroomId, int $sliderId): array
     {
-        $showroom = $this->ownedShowroom($user, $showroomId);
-        $this->ensureFeature($showroom);
+        $this->ownedShowroom($user, $showroomId);
         $current = $this->requireSlider($showroomId, $sliderId);
 
         if (! empty($current['archived_at'])) {
@@ -107,7 +110,7 @@ class ShowroomSliderService
         return SliderMapper::toArray($this->requireSlider($showroomId, $sliderId));
     }
 
-    /** Mengarsipkan selalu boleh, juga tanpa fitur paket. */
+    /** Mengarsipkan selalu boleh; slider arsip tidak dihitung ke batas. */
     public function archive(array $user, int $showroomId, int $sliderId): array
     {
         $this->ownedShowroom($user, $showroomId);
@@ -119,9 +122,12 @@ class ShowroomSliderService
 
     public function restore(array $user, int $showroomId, int $sliderId): array
     {
-        $showroom = $this->ownedShowroom($user, $showroomId);
-        $this->ensureFeature($showroom);
-        $this->requireSlider($showroomId, $sliderId);
+        $this->ownedShowroom($user, $showroomId);
+        $current = $this->requireSlider($showroomId, $sliderId);
+        if (empty($current['archived_at'])) {
+            return SliderMapper::toArray($current);
+        }
+        $this->ensureRoom($showroomId);
         $this->sliders->restore($sliderId, (int) $user['id']);
 
         return SliderMapper::toArray($this->requireSlider($showroomId, $sliderId));
@@ -132,8 +138,7 @@ class ShowroomSliderService
      */
     public function reorder(array $user, int $showroomId, array $items): array
     {
-        $showroom = $this->ownedShowroom($user, $showroomId);
-        $this->ensureFeature($showroom);
+        $this->ownedShowroom($user, $showroomId);
 
         if ($items === []) {
             throw new ValidationException(['items' => 'Urutan slider wajib diisi.']);
@@ -164,27 +169,36 @@ class ShowroomSliderService
 
     public function uploadImage(array $user, int $showroomId, array $payload): array
     {
-        $showroom = $this->ownedShowroom($user, $showroomId);
-        $this->ensureFeature($showroom);
+        $this->ownedShowroom($user, $showroomId);
 
         return $this->base->storeImage($payload, 'sliders/showrooms/' . $showroomId);
     }
 
-    /** @return array{allowed: bool, message: ?string} */
-    private function feature(array $showroom): array
+    /**
+     * Batas slider showroom ini dan yang sudah terpakai.
+     *
+     * @return array{max: int, used: int, free: int, addon_quantity: int, remaining: int}
+     */
+    private function limit(int $showroomId): array
     {
-        $allowed = PlanCustomSlider::showroomAllows($showroom);
+        $addonQuantity = $this->addons->activeQuantity($showroomId, AddonCatalog::TYPE_SLIDER);
+        $max = ShowroomSliderLimit::total($addonQuantity);
+        $used = $this->sliders->countForLimit($showroomId);
 
         return [
-            'allowed' => $allowed,
-            'message' => $allowed ? null : PlanCustomSlider::LOCKED_MESSAGE,
+            'max' => $max,
+            'used' => $used,
+            'free' => ShowroomSliderLimit::FREE,
+            'addon_quantity' => $addonQuantity,
+            'remaining' => max(0, $max - $used),
         ];
     }
 
-    private function ensureFeature(array $showroom): void
+    private function ensureRoom(int $showroomId): void
     {
-        if (! PlanCustomSlider::showroomAllows($showroom)) {
-            throw new ValidationException(['slider' => PlanCustomSlider::LOCKED_MESSAGE]);
+        $limit = $this->limit($showroomId);
+        if ($limit['remaining'] <= 0) {
+            throw new ValidationException(['slider' => ShowroomSliderLimit::reachedMessage($limit['max'])]);
         }
     }
 

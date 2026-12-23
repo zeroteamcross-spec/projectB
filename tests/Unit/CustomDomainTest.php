@@ -112,7 +112,7 @@ class CustomDomainTest extends TestCase
             custom_domain_requested_at TEXT NULL,
             custom_domain_verified_at TEXT NULL,
             custom_domain_activated_at TEXT NULL,
-            selected_plan_allows_custom_domain INTEGER NULL, selected_plan_allows_custom_slider INTEGER NULL,
+            selected_plan_allows_custom_domain INTEGER NULL,
             name TEXT NULL,
             deleted_at TEXT NULL
         )');
