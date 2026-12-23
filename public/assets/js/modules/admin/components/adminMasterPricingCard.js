@@ -133,7 +133,7 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null
       label.append(optionBadge(option.badge));
     }
     if (option.discount_first_payment_only) {
-      label.append(textNode("span", "rounded-full bg-[#fff4e5] px-1.5 py-0.5 text-[9px] font-black text-[#b45309]", "Promo perpanjangan"));
+      label.append(textNode("span", "rounded-full bg-[#fff4e5] px-1.5 py-0.5 text-[9px] font-black text-[#b45309]", "Perpanjangan khusus"));
     }
     if (option.status !== "active") {
       label.append(textNode("span", "rounded-full bg-gray-200 px-1.5 py-0.5 text-[9px] font-black text-gray-600", "Nonaktif"));

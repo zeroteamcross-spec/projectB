@@ -182,3 +182,33 @@ test("landing cards mention the other durations of a plan", () => {
   assert.match(markup, /3\.000\.000/);
   assert.doesNotMatch(single, /ck-harga__durasi/);
 });
+
+test("renewal price is a percent of the normal price or a nominal total", async () => {
+  const { planPriceView } = await import("../public/assets/js/utils/planPrice.js");
+  const special = {
+    name: "Khusus",
+    price: 500000,
+    billing_period: "/bulan",
+    additional_billing_options: [
+      { billing_period: "/tahun", price_mode: "percent", discount_percent: 20, discount_first_payment_only: true, renewal_price_mode: "nominal", renewal_nominal_price: 4500000 },
+      { billing_period: "/6 bulan", price_mode: "percent", discount_percent: 0, discount_first_payment_only: true, renewal_price_mode: "percent", renewal_discount_percent: 10 },
+      { billing_period: "/3 bulan", price_mode: "percent", discount_percent: 0, discount_first_payment_only: false, renewal_price_mode: "nominal", renewal_nominal_price: 1 },
+      { billing_period: "/2 bulan", price_mode: "percent", discount_percent: 0, discount_first_payment_only: true, renewal_price_mode: "nominal", renewal_nominal_price: 0, renewal_discount_percent: 50 },
+    ],
+  };
+  const [yearly, half, quarter, two] = planBillingOptions(special);
+
+  assert.equal(yearly.price, 4800000);
+  assert.equal(yearly.renewal_price, 4500000);
+  assert.equal(yearly.renewal_price_mode, "nominal");
+  assert.equal(yearly.renewal_discount_percent, 0);
+  assert.equal(yearly.renewal_base_price, 6000000);
+  assert.equal(half.renewal_price, 2700000);
+  assert.equal(quarter.renewal_price, 1500000, "Unticked renews at the normal price.");
+  assert.equal(quarter.renewal_nominal_price, null);
+  assert.equal(two.renewal_price, 500000, "A nominal without a price falls back to the percent.");
+
+  const view = planPriceView(planWithBillingOption(special, yearly));
+  assert.equal(view.renewalPrice, 4500000, "Price notes read the nominal renewal price.");
+  assert.equal(view.firstPaymentOnly, true);
+});

@@ -257,6 +257,15 @@ final class PricingPlanService
                     $errors[$field . '.status'] = "{$prefix}: status harus aktif atau nonaktif.";
                 }
 
+                $renewalMode = $option['renewal_price_mode'] ?? PlanBillingOptions::PRICE_MODE_PERCENT;
+                if (! in_array($renewalMode, [PlanBillingOptions::PRICE_MODE_NOMINAL, PlanBillingOptions::PRICE_MODE_PERCENT], true)) {
+                    $errors[$field . '.renewal_price_mode'] = "{$prefix}: cara harga perpanjangan harus nominal atau diskon %.";
+                } elseif ($renewalMode === PlanBillingOptions::PRICE_MODE_NOMINAL
+                    && (bool) ($option['discount_first_payment_only'] ?? false)
+                    && ! (is_numeric($option['renewal_nominal_price'] ?? null) && (float) $option['renewal_nominal_price'] >= 1)) {
+                    $errors[$field . '.renewal_nominal_price'] = "{$prefix}: harga perpanjangan harus lebih dari Rp 0.";
+                }
+
                 $mode = $option['price_mode'] ?? PlanBillingOptions::PRICE_MODE_NOMINAL;
                 if (! in_array($mode, [PlanBillingOptions::PRICE_MODE_NOMINAL, PlanBillingOptions::PRICE_MODE_PERCENT], true)) {
                     $errors[$field . '.price_mode'] = "{$prefix}: cara harga harus nominal atau diskon %.";

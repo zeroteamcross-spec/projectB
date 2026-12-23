@@ -12,12 +12,15 @@ import { billingCycleMonths, billingCycleText } from "./billingCycle.js";
  * Opsi harga ada di `additional_billing_options`, masing-masing dengan
  * `label`, `badge`, `status` (active|inactive), `price_mode` (`percent`
  * dengan `discount_percent`, atau `nominal`), harga coret (`original_price`;
- * kosong = harga normal x durasi), dan "Promo perpanjangan paket"
- * (`discount_first_payment_only` + `renewal_discount_percent`: diskon
- * perpanjangan, hanya selama dicentang). Harga opsi hanya untuk pembayaran
- * pertama; setiap tagihan setelahnya = harga normal x durasi
- * (`renewal_base_price`), dikurangi diskon perpanjangan kalau dicentang
- * (`renewal_price`), menurut Master Harga saat tagihan dibuat. Showroom yang memakai
+ * kosong = harga normal x durasi), dan harga perpanjangannya (bagian "Opsi
+ * harga perpanjangan" di Master Harga): `discount_first_payment_only`
+ * dicentang = harga perpanjangan khusus, berupa diskon %
+ * (`renewal_price_mode` `percent` + `renewal_discount_percent`) atau
+ * nominal total untuk durasinya (`nominal` + `renewal_nominal_price`).
+ * Harga opsi hanya untuk pembayaran pertama; setiap tagihan setelahnya =
+ * harga perpanjangan itu, atau harga normal x durasi (`renewal_base_price`)
+ * kalau tidak dicentang (`renewal_price`), menurut Master Harga saat
+ * tagihan dibuat. Showroom yang memakai
  * durasi harga normal tetap berjalan: harga normal ikut sebagai opsi
  * nonaktif selama tidak ada opsi dengan durasi yang sama.
  * `featured_billing_period` di paket = opsi utama, yang tampil di kartu paket.
@@ -94,6 +97,8 @@ export function planWithBillingOption(plan = {}, option = null) {
     discount_first_payment_only: option.discount_first_payment_only,
     renewal_discount_percent: option.renewal_discount_percent,
     renewal_base_price: option.renewal_base_price,
+    renewal_price_mode: option.renewal_price_mode,
+    renewal_price: option.renewal_price,
     billing_period: option.billing_period,
   };
 }
@@ -180,6 +185,9 @@ function normalizeMain(plan) {
     promo,
     renewal_base_price: regular > 0 ? regular : null,
     renewal_discount_percent: plan.renewal_discount_percent,
+    // Harga normal lama hanya mengenal diskon perpanjangan %.
+    renewal_price_mode: "percent",
+    renewal_nominal_price: null,
     billing_period: billingPeriod,
     months: billingCycleMonths(billingPeriod ?? ""),
     label: plan.billing_label,
@@ -212,9 +220,11 @@ function normalizeExtra(option, main) {
     price,
     original_price: originalPrice,
     promo,
-    // Perpanjangan = harga normal x durasi.
+    // Perpanjangan = harga normal x durasi, atau harga perpanjangan khusus.
     renewal_base_price: normal > 0 ? normal : null,
     renewal_discount_percent: option.renewal_discount_percent,
+    renewal_price_mode: option.renewal_price_mode,
+    renewal_nominal_price: option.renewal_nominal_price,
     billing_period: billingPeriod,
     months,
     label: option.label,
@@ -229,18 +239,23 @@ function normalizeExtra(option, main) {
 function finish(option) {
   const base = option.renewal_base_price;
   const promo = Boolean(option.promo) && base !== null;
-  const renewalDiscount = promo ? clampPercent(option.renewal_discount_percent) : 0;
+  // Harga perpanjangan nominal: total untuk durasinya, harus lebih dari Rp 0.
+  const nominal = promo && option.renewal_price_mode === "nominal" ? positiveRupiah(option.renewal_nominal_price) : null;
+  const renewalDiscount = promo && nominal === null ? clampPercent(option.renewal_discount_percent) : 0;
   return {
     price: option.price,
     original_price: option.original_price,
-    // "Promo perpanjangan paket" dicentang: diskon perpanjangan berlaku.
+    // Harga perpanjangan khusus dicentang (nama kolom lama: "Promo
+    // perpanjangan paket").
     discount_first_payment_only: promo,
+    renewal_price_mode: nominal !== null ? "nominal" : "percent",
     renewal_discount_percent: renewalDiscount,
-    // Harga normal perpanjangan (sebelum diskon perpanjangan); null hanya
-    // kalau harga normalnya Rp 0.
+    renewal_nominal_price: nominal,
+    // Harga normal perpanjangan (harga normal x durasi); null hanya kalau
+    // harga normalnya Rp 0.
     renewal_base_price: base,
     // Harga setiap tagihan setelah pembayaran pertama.
-    renewal_price: base !== null ? discountedPrice(base, renewalDiscount) : option.price,
+    renewal_price: nominal ?? (base !== null ? discountedPrice(base, renewalDiscount) : option.price),
     billing_period: option.billing_period,
     months: option.months,
     label: cleanText(option.label, MAX_BILLING_OPTION_LABEL_LENGTH),
@@ -255,6 +270,15 @@ function finish(option) {
 
 function mainRegularPrice(main) {
   return main.renewal_base_price !== null ? main.renewal_base_price : main.price;
+}
+
+/** Rupiah bulat lebih dari 0, atau null. */
+function positiveRupiah(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
 /** Harga coret isian hanya berlaku kalau lebih besar dari harga bayar. */

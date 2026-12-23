@@ -38,6 +38,8 @@ class PlanBillingOptionsTest extends TestCase
         $this->planNameAloneKeepsTheCurrentDuration();
         $this->changingOnlyTheDurationNeedsANewPayment();
         $this->firstPaymentPromoOfADurationRenewsAtTheNormalPrice();
+        $this->renewalPriceIsPercentOrNominal();
+        $this->nominalRenewalIsBilledAfterTheFirstPayment();
         $this->unknownDurationIsRejected();
         $this->durationNeedsAPlanName();
         $this->emailAvailabilityMatchesRegistration();
@@ -140,6 +142,52 @@ class PlanBillingOptionsTest extends TestCase
         $this->payAndConfirm($pdo, $service);
         $this->assertSame(6000000.0, (float) $this->column($pdo, 'selected_plan_price'), 'Yearly renewals are 12 x the normal monthly price.');
         $this->assertSame('/tahun', $this->column($pdo, 'selected_plan_billing_period'));
+    }
+
+    private function renewalPriceIsPercentOrNominal(): void
+    {
+        $options = PlanBillingOptions::all([
+            'price' => 500000,
+            'billing_period' => '/bulan',
+            'additional_billing_options' => [
+                // Harga perpanjangan khusus nominal: total untuk durasinya.
+                ['billing_period' => '/tahun', 'price_mode' => 'percent', 'discount_percent' => 20, 'discount_first_payment_only' => true, 'renewal_price_mode' => 'nominal', 'renewal_nominal_price' => 4500000],
+                // Diskon % dari harga normal x durasi.
+                ['billing_period' => '/6 bulan', 'price_mode' => 'percent', 'discount_percent' => 0, 'discount_first_payment_only' => true, 'renewal_price_mode' => 'percent', 'renewal_discount_percent' => 10],
+                // Tidak dicentang: harga normal x durasi, nominal diabaikan.
+                ['billing_period' => '/3 bulan', 'price_mode' => 'percent', 'discount_percent' => 0, 'discount_first_payment_only' => false, 'renewal_price_mode' => 'nominal', 'renewal_nominal_price' => 1],
+                // Nominal tanpa harga: kembali ke diskon %.
+                ['billing_period' => '/2 bulan', 'price_mode' => 'percent', 'discount_percent' => 0, 'discount_first_payment_only' => true, 'renewal_price_mode' => 'nominal', 'renewal_nominal_price' => 0, 'renewal_discount_percent' => 50],
+            ],
+        ]);
+        [$yearly, $half, $quarter, $two] = $options;
+
+        $this->assertSame(4800000.0, $yearly['price'], 'The first payment is the option price.');
+        $this->assertSame(4500000.0, $yearly['renewal_price']);
+        $this->assertSame('nominal', $yearly['renewal_price_mode']);
+        $this->assertSame(4500000.0, $yearly['renewal_nominal_price']);
+        $this->assertSame(0.0, $yearly['renewal_discount_percent']);
+        $this->assertSame(6000000.0, $yearly['renewal_base_price']);
+        $this->assertSame(2700000.0, $half['renewal_price'], '6 x 500.000 less 10%.');
+        $this->assertSame('percent', $half['renewal_price_mode']);
+        $this->assertSame(1500000.0, $quarter['renewal_price'], 'Unticked renews at the normal price.');
+        $this->assertSame(null, $quarter['renewal_nominal_price']);
+        $this->assertSame(500000.0, $two['renewal_price'], 'A nominal without a price falls back to the percent.');
+    }
+
+    private function nominalRenewalIsBilledAfterTheFirstPayment(): void
+    {
+        [$pdo, $service] = $this->fixture();
+
+        $chosen = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Khusus', 'selected_plan_billing_period' => '/tahun']);
+        $this->assertSame(4800000.0, $chosen['selected_plan_price'], 'The first yearly bill is the option price.');
+
+        $this->payAndConfirm($pdo, $service);
+        $this->assertSame(4500000.0, (float) $this->column($pdo, 'selected_plan_price'), 'Renewals bill the nominal renewal price.');
+
+        // Sudah pernah membayar: memilih durasi lain langsung harga perpanjangannya.
+        $switched = $service->upsertMine(self::OWNER, ['selected_plan_name' => 'Khusus', 'selected_plan_billing_period' => '/6 bulan']);
+        $this->assertSame(2700000.0, $switched['selected_plan_price']);
     }
 
     private function unknownDurationIsRejected(): void
@@ -266,6 +314,13 @@ class PlanBillingOptionsTest extends TestCase
                         'name' => 'Hemat', 'price' => 500000, 'billing_period' => '/bulan', 'status' => 'active',
                         'additional_billing_options' => [
                             ['price' => 3000000, 'original_price' => 5000000, 'discount_first_payment_only' => true, 'billing_period' => '/tahun'],
+                        ],
+                    ],
+                    [
+                        'name' => 'Khusus', 'price' => 500000, 'billing_period' => '/bulan', 'status' => 'active',
+                        'additional_billing_options' => [
+                            ['billing_period' => '/tahun', 'price_mode' => 'percent', 'discount_percent' => 20, 'discount_first_payment_only' => true, 'renewal_price_mode' => 'nominal', 'renewal_nominal_price' => 4500000],
+                            ['billing_period' => '/6 bulan', 'price_mode' => 'percent', 'discount_percent' => 0, 'discount_first_payment_only' => true, 'renewal_discount_percent' => 10],
                         ],
                     ],
                 ]]];

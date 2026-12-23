@@ -739,8 +739,8 @@ function normalizeDisplayOrder(value) {
 /**
  * Opsi harga satu paket (utils/planBillingOptions.js): durasi, label, badge,
  * status aktif/nonaktif, harga diskon % dari harga normal per bulan atau
- * nominal, harga coret (kosong = otomatis), dan promo perpanjangan paket
- * dengan diskon perpanjangannya. Durasi kosong, atau jumlah bulan yang sama
+ * nominal, harga coret (kosong = otomatis), dan harga perpanjangan khusus
+ * (diskon % atau nominal). Durasi kosong, atau jumlah bulan yang sama
  * dengan opsi di atasnya, dibuang; paling banyak MAX_PLAN_BILLING_OPTIONS
  * opsi (aturan yang sama dengan PlanBillingOptions.php). Harga opsi diskon %
  * ikut disimpan, dihitung dari harga normal, supaya pembaca lama tetap benar.
@@ -768,7 +768,9 @@ function normalizeAdditionalBillingOptions(options, main) {
       price: Math.max(0, Number(option?.price) || 0),
       original_price: option?.original_price ?? null,
       discount_first_payment_only: Boolean(option?.discount_first_payment_only),
+      renewal_price_mode: option?.renewal_price_mode === "nominal" ? "nominal" : "percent",
       renewal_discount_percent: option?.renewal_discount_percent ?? 0,
+      renewal_nominal_price: option?.renewal_nominal_price ?? null,
     };
   }).filter(Boolean).slice(0, MAX_PLAN_BILLING_OPTIONS);
 
@@ -783,8 +785,12 @@ function normalizeAdditionalBillingOptions(options, main) {
       price,
       // Hanya harga coret isian; harga coret otomatis dihitung saat tampil.
       original_price: normalizeOriginalPrice(extra.original_price, price),
+      // Harga perpanjangan khusus seperti saat ditagih: tidak dicentang =
+      // harga normal x durasi (diskon 0, tanpa nominal).
       discount_first_payment_only: Boolean(option?.discount_first_payment_only),
+      renewal_price_mode: option?.renewal_price_mode ?? "percent",
       renewal_discount_percent: option?.renewal_discount_percent ?? 0,
+      renewal_nominal_price: option?.renewal_nominal_price ?? null,
     };
   });
 }

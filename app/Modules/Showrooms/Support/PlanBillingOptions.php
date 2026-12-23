@@ -25,17 +25,20 @@ namespace App\Modules\Showrooms\Support;
  *   (`price` tetap untuk durasinya);
  * - `original_price`: harga coret manual; kosong = harga normal x durasi,
  *   kalau lebih mahal dari harga opsi;
- * - `discount_first_payment_only` ("Promo perpanjangan paket") dengan
- *   `renewal_discount_percent`: diskon perpanjangan, hanya berlaku selama
- *   dicentang.
+ * - harga perpanjangannya (bagian "Opsi harga perpanjangan" di Master
+ *   Harga): `discount_first_payment_only` dicentang = harga perpanjangan
+ *   khusus, berupa diskon % (`renewal_price_mode` `percent` +
+ *   `renewal_discount_percent`) atau nominal total untuk durasinya
+ *   (`nominal` + `renewal_nominal_price`, lebih dari Rp 0). Tidak
+ *   dicentang = harga normal x durasi.
  *
  * Harga opsi (yang sudah didiskon) hanya untuk pembayaran pertama showroom
  * yang belum pernah berlangganan. Setiap tagihan setelahnya (perpanjangan,
- * juga ganti paket oleh showroom yang sudah pernah membayar) = harga normal
- * x durasi (`renewal_base_price`), dikurangi diskon perpanjangan kalau opsi
- * itu sedang dicentang Promo (`renewal_price`). Keduanya dibaca dari Master
- * Harga saat tagihan dibuat (PromoRenewalPricing), jadi perubahan harga
- * normal atau centang Promo berlaku untuk tagihan berikutnya.
+ * juga ganti paket oleh showroom yang sudah pernah membayar) = harga
+ * perpanjangan opsi itu (`renewal_price`; tanpa harga khusus: harga normal
+ * x durasi, `renewal_base_price`). Keduanya dibaca dari Master Harga saat
+ * tagihan dibuat (PromoRenewalPricing), jadi perubahan harga normal atau
+ * harga perpanjangan berlaku untuk tagihan berikutnya.
  *
  * Showroom yang memakai durasi harga normal tetap berjalan setelah paketnya
  * diberi opsi harga: harga normal ikut sebagai opsi nonaktif selama tidak
@@ -73,7 +76,7 @@ final class PlanBillingOptions
      * harga normal untuk showroom yang sudah memakainya). is_main = baris
      * harga normal.
      *
-     * @return list<array{price: float, original_price: float|null, discount_first_payment_only: bool, renewal_discount_percent: float, renewal_base_price: float|null, renewal_price: float, billing_period: string|null, months: int, label: string|null, badge: string|null, status: string, price_mode: string, discount_percent: float, is_main: bool, is_featured: bool}>
+     * @return list<array{price: float, original_price: float|null, discount_first_payment_only: bool, renewal_price_mode: string, renewal_discount_percent: float, renewal_nominal_price: float|null, renewal_base_price: float|null, renewal_price: float, billing_period: string|null, months: int, label: string|null, badge: string|null, status: string, price_mode: string, discount_percent: float, is_main: bool, is_featured: bool}>
      */
     public static function all(array $plan, bool $includeInactive = false): array
     {
@@ -234,6 +237,9 @@ final class PlanBillingOptions
             'promo' => $promo,
             'renewal_base_price' => $regular > 0 ? $regular : null,
             'renewal_discount_percent' => $plan['renewal_discount_percent'] ?? 0,
+            // Harga normal lama hanya mengenal diskon perpanjangan %.
+            'renewal_price_mode' => self::PRICE_MODE_PERCENT,
+            'renewal_nominal_price' => null,
             'billing_period' => $billingPeriod,
             'months' => BillingCycle::months($billingPeriod),
             'label' => $plan['billing_label'] ?? null,
@@ -270,9 +276,11 @@ final class PlanBillingOptions
             'price' => $price,
             'original_price' => $originalPrice,
             'promo' => $promo,
-            // Perpanjangan = harga normal x durasi.
+            // Perpanjangan = harga normal x durasi, atau harga perpanjangan khusus.
             'renewal_base_price' => $normal > 0 ? $normal : null,
             'renewal_discount_percent' => $option['renewal_discount_percent'] ?? 0,
+            'renewal_price_mode' => $option['renewal_price_mode'] ?? null,
+            'renewal_nominal_price' => $option['renewal_nominal_price'] ?? null,
             'billing_period' => $billingPeriod,
             'months' => $months,
             'label' => $option['label'] ?? null,
@@ -288,19 +296,26 @@ final class PlanBillingOptions
     {
         $base = $option['renewal_base_price'];
         $promo = $option['promo'] && $base !== null;
-        $renewalDiscount = $promo ? self::percent($option['renewal_discount_percent']) : 0.0;
+        // Harga perpanjangan nominal: total untuk durasinya, lebih dari Rp 0.
+        $nominal = $promo && $option['renewal_price_mode'] === self::PRICE_MODE_NOMINAL
+            ? self::positiveRupiah($option['renewal_nominal_price'])
+            : null;
+        $renewalDiscount = $promo && $nominal === null ? self::percent($option['renewal_discount_percent']) : 0.0;
 
         return [
             'price' => $option['price'],
             'original_price' => $option['original_price'],
-            // "Promo perpanjangan paket" dicentang: diskon perpanjangan berlaku.
+            // Harga perpanjangan khusus dicentang (nama kolom lama: "Promo
+            // perpanjangan paket").
             'discount_first_payment_only' => $promo,
+            'renewal_price_mode' => $nominal !== null ? self::PRICE_MODE_NOMINAL : self::PRICE_MODE_PERCENT,
             'renewal_discount_percent' => $renewalDiscount,
-            // Harga normal perpanjangan (sebelum diskon perpanjangan); null
-            // hanya kalau harga normalnya Rp 0.
+            'renewal_nominal_price' => $nominal,
+            // Harga normal perpanjangan (harga normal x durasi); null hanya
+            // kalau harga normalnya Rp 0.
             'renewal_base_price' => $base,
             // Harga setiap tagihan setelah pembayaran pertama.
-            'renewal_price' => $base !== null ? self::discounted((float) $base, $renewalDiscount) : $option['price'],
+            'renewal_price' => $nominal ?? ($base !== null ? self::discounted((float) $base, $renewalDiscount) : $option['price']),
             'billing_period' => $option['billing_period'],
             'months' => $option['months'],
             'label' => self::text($option['label'], self::MAX_LABEL_LENGTH),
@@ -319,6 +334,18 @@ final class PlanBillingOptions
         return $main['renewal_base_price'] !== null
             ? (float) $main['renewal_base_price']
             : (float) $main['price'];
+    }
+
+    /** Rupiah bulat lebih dari 0, atau null. */
+    private static function positiveRupiah($value): ?float
+    {
+        if (! is_numeric($value)) {
+            return null;
+        }
+
+        $rupiah = (float) round((float) $value);
+
+        return $rupiah > 0 ? $rupiah : null;
     }
 
     /** Harga coret isian hanya berlaku kalau lebih besar dari harga bayar. */

@@ -7,10 +7,12 @@ import { discountedPrice } from "./planBillingOptions.js";
  * resolveSelectedPlan). `original_price` opsional: harga asli sebelum diskon,
  * ditampilkan dicoret di kartu harga. `price` hanya untuk pembayaran pertama
  * showroom yang belum pernah membayar paket apa pun; setiap tagihan
- * setelahnya `renewal_base_price` (harga normal x durasi; paket lama dengan
+ * setelahnya `renewal_price` dari opsi harganya (utils/planBillingOptions.js:
+ * harga perpanjangan khusus, atau harga normal x durasi), lihat
+ * ShowroomService::planPricesFor() dan PromoRenewalPricing. Tanpa
+ * `renewal_price` (paket lama): `renewal_base_price` (paket lama dengan
  * promo masa pertama: harga asli), dikurangi `renewal_discount_percent` kalau
- * `discount_first_payment_only` ("Promo perpanjangan paket") dicentang
- * (ShowroomService::planPricesFor(), PromoRenewalPricing). Paket tanpa
+ * `discount_first_payment_only` dicentang. Paket tanpa
  * `renewal_base_price` diperpanjang dengan `price`.
  */
 
@@ -37,7 +39,11 @@ export function planPriceView(plan = {}) {
   const renewalDiscountPercent = promo && renewalBasePrice !== null
     ? Math.max(0, Math.min(100, Number(plan?.renewal_discount_percent) || 0))
     : 0;
-  const renewalPrice = renewalBasePrice !== null ? discountedPrice(renewalBasePrice, renewalDiscountPercent) : price;
+  const given = plan?.renewal_price;
+  const hasGiven = given !== null && given !== undefined && given !== "" && Number.isFinite(Number(given));
+  const renewalPrice = hasGiven
+    ? Number(given)
+    : renewalBasePrice !== null ? discountedPrice(renewalBasePrice, renewalDiscountPercent) : price;
   return {
     price,
     originalPrice,

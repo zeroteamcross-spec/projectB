@@ -31,8 +31,8 @@ import {
   MAX_BILLING_OPTION_BADGE_LENGTH,
   MAX_BILLING_OPTION_LABEL_LENGTH,
   MAX_PLAN_BILLING_OPTIONS,
+  billingOptionLabel,
   defaultBillingOptionLabel,
-  mainMonthlyPrice,
   monthlyEquivalent,
   normalPriceFor,
   planBillingOptions,
@@ -247,7 +247,7 @@ export function AdminMasterPricingForm({
   column.className = "grid min-w-0 gap-4";
   column.append(
     bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(nameBox, status.wrap, displayOrderBox, recommendedWrap, badgeBox, recommendedLabelBox, descriptionWrap)),
-    bagian("admstpr_form_price_section", "money", "Harga normal & opsi harga", "Harga normal hanya acuan dasar dan tidak tampil. Yang tampil dan dipilih showroom adalah opsi harga.", durations.wrap),
+    bagian("admstpr_form_price_section", "money", "Harga paket & perpanjangan", "Harga normal per bulan menjadi acuan semua harga di paket ini dan tidak tampil.", durations.wrap),
     bagian("admstpr_form_partner_commission_section", "money", "Komisi Mitra Carlynk", "Dibayar sekali ke Mitra, dari pembayaran pertama showroom yang mendaftar lewat link Mitra. Add-on tidak dihitung.", commissionEditor.wrap),
     bagian("admstpr_form_limit_section", "gauge", "Batas paket", "", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain, addons),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
@@ -639,21 +639,26 @@ function billingPeriodField(period, {
 }
 
 /**
- * "Harga normal" dan "Opsi harga", seperti Master Paket appdigital.
+ * "Harga normal", "Opsi harga paket", dan "Opsi harga perpanjangan".
  *
- * Harga normal (kolom paket `price` + `billing_period`) hanya acuan dasar:
- * tidak tampil dan tidak dijual selama ada opsi harga aktif. Harga normal per
- * bulannya menjadi acuan diskon %, harga coret otomatis, dan harga
- * perpanjangan promo.
+ * Harga normal (kolom paket `price`, selalu `billing_period` "/bulan")
+ * hanya acuan: tidak tampil dan tidak dijual selama ada opsi harga aktif.
+ * Semua harga paket dihitung darinya: diskon %, harga coret otomatis, dan
+ * harga perpanjangan.
  *
- * Opsi harga (`additional_billing_options`) adalah yang dipilih showroom.
- * Tiap opsi punya durasi, label, harga (diskon % dari harga normal atau
- * nominal), harga coret (kosong = otomatis), badge, status aktif, satu opsi
- * "Utama" (tampil di kartu paket), dan "Promo perpanjangan paket" dengan
- * diskon perpanjangan (%). Harga opsi hanya untuk pembayaran pertama;
- * perpanjangannya harga normal x durasi, dikurangi diskon perpanjangan
- * selama Promo dicentang. Kolom Hasil memakai pembaca yang sama
- * dengan server (utils/planBillingOptions.js = PlanBillingOptions.php).
+ * Opsi harga paket (`additional_billing_options`) adalah yang dipilih dan
+ * dibayar showroom saat pertama berlangganan. Tiap opsi punya durasi, label,
+ * harga (diskon % dari harga normal atau nominal), harga coret (kosong =
+ * otomatis), badge, status aktif, dan satu opsi "Utama" (tampil di kartu
+ * paket).
+ *
+ * Opsi harga perpanjangan: satu kartu per opsi harga paket, untuk setiap
+ * tagihan setelah pembayaran pertama. Dicentang "Harga perpanjangan khusus"
+ * (`discount_first_payment_only`): diskon % dari harga normal x durasi
+ * (`renewal_discount_percent`) atau nominal total (`renewal_price_mode`
+ * "nominal" + `renewal_nominal_price`); tidak dicentang = harga normal x
+ * durasi. Kolom Hasil memakai pembaca yang sama dengan server
+ * (utils/planBillingOptions.js = PlanBillingOptions.php).
  *
  * Paket lama tanpa opsi harga dibuka dengan satu opsi berisi harga lamanya,
  * jadi menyimpannya tidak mengubah harga yang dibayar showroom.
@@ -668,28 +673,36 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
   wrap.id = "admstpr_plan_durations_section";
   wrap.className = "grid gap-3";
 
-  // Harga normal
+  // Harga normal: selalu per bulan.
   const normalCard = durationCard("admstpr_plan_normal_price_section");
   const normalTitle = durationHead("Harga normal");
   normalTitle.chips.append(chip("Acuan, tidak tampil", "bg-[#e7f3f8] text-[#16688f]"));
-  const normalPrice = inputField("admstpr_plan_price_input", "price", "Harga normal (Rp)", start.normalPrice || "", "Contoh: 500.000", "number");
+  const normalPrice = inputField("admstpr_plan_price_input", "price", "Harga normal per bulan (Rp)", start.normalPrice || "", "Contoh: 500.000", "number");
   enableThousandsSeparator(normalPrice.input);
   normalPrice.input.required = true;
-  const normalPeriod = billingPeriodField(start.normalPeriod, {
-    label: "Harga normal berlaku per",
-    describe: (months) => `Harga normal untuk ${billingCycleText(months)}.`,
-  });
   const normalNote = textNode("p", "rounded-xl border border-dashed border-[var(--pb-border)] bg-white px-3 py-2 text-[11px] font-medium leading-5 text-gray-600", "");
   normalNote.id = "admstpr_plan_normal_price_note";
   normalNote.setAttribute("aria-live", "polite");
-  normalCard.append(normalTitle.head, kisi(normalPrice.wrap, normalPeriod.wrap), normalNote);
+  // Paket lama dengan harga normal selain per bulan dibuka dalam harga per
+  // bulannya dan disimpan per bulan.
+  const legacyNote = start.legacyNormal
+    ? `Sebelumnya ${formatCurrency(start.legacyNormal.price)} ${start.legacyNormal.period}, disimpan sebagai harga per bulan.`
+    : "";
+  normalCard.append(normalTitle.head, kisi(normalPrice.wrap), normalNote);
 
-  // Opsi harga
+  // Opsi harga paket
   const list = document.createElement("div");
   list.id = "admstpr_plan_billing_options_list";
   list.className = "grid gap-3";
-  const empty = textNode("p", "rounded-xl border border-dashed border-[var(--pb-border)] bg-white px-3 py-2 text-[11px] font-medium leading-5 text-gray-500", "Belum ada opsi harga: showroom membayar harga normal per periode. Tambah opsi dengan tombol di bawah.");
+  const empty = textNode("p", "rounded-xl border border-dashed border-[var(--pb-border)] bg-white px-3 py-2 text-[11px] font-medium leading-5 text-gray-500", "Belum ada opsi harga: showroom membayar harga normal per bulan. Tambah opsi dengan tombol di bawah.");
   empty.id = "admstpr_plan_billing_options_empty_text";
+
+  // Opsi harga perpanjangan: satu kartu per opsi harga paket.
+  const renewalList = document.createElement("div");
+  renewalList.id = "admstpr_plan_renewal_options_list";
+  renewalList.className = "grid gap-3";
+  const renewalEmpty = textNode("p", "rounded-xl border border-dashed border-[var(--pb-border)] bg-white px-3 py-2 text-[11px] font-medium leading-5 text-gray-500", "Belum ada opsi harga paket: perpanjangan memakai harga normal per bulan.");
+  renewalEmpty.id = "admstpr_plan_renewal_options_empty_text";
   const rows = [];
   let nextRowNumber = 1;
 
@@ -732,6 +745,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     otherButton.disabled = full;
     limitNote.classList.toggle("hidden", !full);
     empty.classList.toggle("hidden", rows.length > 0);
+    renewalEmpty.classList.toggle("hidden", rows.length > 0);
     ensureFeatured();
   };
 
@@ -800,36 +814,27 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     toggles.className = "flex flex-wrap items-center gap-x-5 gap-y-2 md:col-span-2";
     toggles.append(active.wrap, featuredInput.wrap);
 
-    // Promo perpanjangan paket: centang + diskon perpanjangan (%).
-    const promoBox = document.createElement("div");
-    promoBox.id = `${idPrefix}_promo_field`;
-    promoBox.className = "grid gap-2 rounded-xl border border-[var(--pb-border)] bg-white p-3 md:col-span-2";
-    const promoLine = document.createElement("div");
-    promoLine.className = "flex flex-wrap items-center gap-x-3 gap-y-2";
-    const promo = checkField(`${idPrefix}_promo_input`, `${namePrefix}promo`, "Promo perpanjangan paket", Boolean(option.discount_first_payment_only));
-    const renewalWrap = document.createElement("label");
-    renewalWrap.className = "flex items-center gap-2 text-xs font-semibold text-gray-700";
-    const renewal = document.createElement("input");
-    renewal.id = `${idPrefix}_renewal_discount_input`;
-    renewal.name = `${namePrefix}renewal_discount_percent`;
-    renewal.value = Number(option.renewal_discount_percent) > 0 ? String(option.renewal_discount_percent) : "0";
-    enablePercentInput(renewal);
-    renewal.className = "min-h-9 w-24 rounded-xl border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-3 py-1.5 text-xs text-[var(--pb-text)] outline-none transition focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)] disabled:cursor-not-allowed disabled:opacity-60";
-    renewal.setAttribute("aria-label", `Diskon perpanjangan opsi harga ${number} (persen)`);
-    renewalWrap.append(document.createTextNode("Diskon perpanjangan"), renewal, document.createTextNode("%"));
-    promoLine.append(promo.wrap, renewalWrap);
-    const promoHint = textNode("span", "block text-[11px] font-medium leading-5 text-gray-500", "Harga paket ini dihitung dari menunya, jadi opsi memakai diskon % dari harga normal");
-    promoHint.id = `${idPrefix}_promo_hint`;
-    promo.input.setAttribute("aria-describedby", promoHint.id);
-    renewal.setAttribute("aria-describedby", promoHint.id);
-    promoBox.append(promoLine, promoHint);
-    const readRenewal = () => {
-      const n = percentInputValue(renewal);
-      return Math.round(Math.min(100, Math.max(0, n)) * 100) / 100;
-    };
-
     const result = resultBox(`${idPrefix}_result`);
-    card.append(head.head, kisi(period.wrap, label.wrap, mode.wrap, amount.wrap, percent.wrap, strike.wrap, badge.wrap, toggles, promoBox), result.box);
+    card.append(head.head, kisi(period.wrap, label.wrap, mode.wrap, amount.wrap, percent.wrap, strike.wrap, badge.wrap, toggles), result.box);
+
+    // Kartu perpanjangan durasi ini, di bagian "Opsi harga perpanjangan".
+    const renewalCard = durationCard(`${idPrefix}_renewal_section`);
+    const renewalHead = durationHead("");
+    const renewalStatusChip = chip("Opsi nonaktif", "hidden bg-gray-200 text-gray-600");
+    renewalHead.chips.append(renewalStatusChip);
+    const promo = checkField(`${idPrefix}_promo_input`, `${namePrefix}promo`, "Harga perpanjangan khusus", Boolean(option.discount_first_payment_only));
+    const renewalNominal = option.renewal_price_mode === "nominal";
+    const renewalMode = selectField(`${idPrefix}_renewal_price_mode_input`, `${namePrefix}renewal_price_mode`, "Harga perpanjangan", renewalNominal ? "nominal" : "percent", [
+      ["percent", "Diskon % dari harga normal"],
+      ["nominal", "Nominal (total untuk durasinya)"],
+    ]);
+    const renewalPercent = percentField(`${idPrefix}_renewal_discount_input`, `${namePrefix}renewal_discount_percent`, "Diskon perpanjangan (%)", option.renewal_discount_percent);
+    const renewalAmount = inputField(`${idPrefix}_renewal_price_input`, `${namePrefix}renewal_nominal_price`, "Harga perpanjangan total (Rp)", renewalNominal && Number(option.renewal_nominal_price) > 0 ? option.renewal_nominal_price : "", "Contoh: 1.200.000", "number");
+    enableThousandsSeparator(renewalAmount.input);
+    const renewalResult = renewalResultBox(`${idPrefix}_renewal_result`);
+    const renewalFields = kisi(renewalMode.wrap, renewalPercent.wrap, renewalAmount.wrap);
+    renewalFields.id = `${idPrefix}_renewal_fields`;
+    renewalCard.append(renewalHead.head, promo.wrap, renewalFields, renewalResult.box);
 
     const syncMode = () => {
       const percentMode = mode.select.value === "percent";
@@ -840,13 +845,25 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
       percent.input.disabled = !percentMode;
       percent.input.required = percentMode;
     };
-    const syncPromo = () => {
-      renewal.disabled = !promo.input.checked;
+    const syncRenewal = () => {
+      const on = promo.input.checked;
+      const nominal = renewalMode.select.value === "nominal";
+      // Tidak dicentang: hanya centang dan Hasil (harga normal x durasi).
+      renewalFields.classList.toggle("hidden", !on);
+      renewalMode.select.disabled = !on;
+      renewalPercent.wrap.classList.toggle("hidden", nominal);
+      renewalPercent.input.disabled = !on || nominal;
+      renewalAmount.wrap.classList.toggle("hidden", !nominal);
+      renewalAmount.input.disabled = !on || !nominal;
+      renewalAmount.input.required = on && nominal;
     };
+    const renewalInput = () => (renewalMode.select.value === "nominal" ? renewalAmount.input : renewalPercent.input);
     const syncActive = () => {
       const on = active.input.checked;
       statusChip.classList.toggle("hidden", on);
       card.classList.toggle("opacity-70", !on);
+      renewalStatusChip.classList.toggle("hidden", on);
+      renewalCard.classList.toggle("opacity-70", !on);
       featuredInput.input.disabled = !on;
       if (!on) {
         featuredInput.input.checked = false;
@@ -860,11 +877,15 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
       (mode.select.value === "percent" ? percent.input : amount.input).focus();
     });
     promo.input.addEventListener("change", () => {
-      syncPromo();
+      syncRenewal();
       if (promo.input.checked) {
-        renewal.focus();
-        renewal.select();
+        renewalInput().focus();
+        renewalInput().select();
       }
+    });
+    renewalMode.select.addEventListener("change", () => {
+      syncRenewal();
+      renewalInput().focus();
     });
     active.input.addEventListener("change", () => {
       syncActive();
@@ -872,7 +893,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     });
     featuredInput.input.addEventListener("change", () => rows.forEach((item) => item.syncFeatured()));
     syncMode();
-    syncPromo();
+    syncRenewal();
     syncActive();
 
     const row = {
@@ -885,6 +906,9 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
       value: () => {
         const percentMode = mode.select.value === "percent";
         const strikeRaw = numericInputValue(strike.input);
+        const renewalOn = promo.input.checked;
+        const renewalNominalMode = renewalOn && renewalMode.select.value === "nominal";
+        const renewalRaw = Math.round(Number(numericInputValue(renewalAmount.input)) || 0);
         return {
           billing_period: period.value(),
           label: label.input.value.trim(),
@@ -895,8 +919,11 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
           // Harga opsi diskon % dihitung saat disimpan (adminMasterService).
           price: percentMode ? 0 : Math.max(0, Number(numericInputValue(amount.input)) || 0),
           original_price: strikeRaw === "" ? null : Number(strikeRaw),
-          discount_first_payment_only: promo.input.checked,
-          renewal_discount_percent: promo.input.checked ? readRenewal() : 0,
+          // Opsi harga perpanjangan durasi ini.
+          discount_first_payment_only: renewalOn,
+          renewal_price_mode: renewalNominalMode ? "nominal" : "percent",
+          renewal_discount_percent: renewalOn && !renewalNominalMode ? renewalPercent.read() : 0,
+          renewal_nominal_price: renewalNominalMode && renewalRaw > 0 ? renewalRaw : null,
         };
       },
       /** true kalau badge otomatisnya baru saja diganti. */
@@ -920,6 +947,9 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
         label.input.placeholder = defaultBillingOptionLabel(months || initialMonths);
         const normal = months ? normalPriceFor(plan, months) : 0;
         strike.input.placeholder = normal > 0 ? `Otomatis: ${formatCurrency(normal)}` : "Otomatis";
+        renewalHead.title.textContent = billingOptionLabel({ label: label.input.value, months: months || initialMonths });
+        renewalAmount.input.placeholder = normal > 0 ? `Harga normal: ${formatCurrency(normal)}` : "Contoh: 1.200.000";
+        renewalResult.render(found ? { ...found, status: active.input.checked ? "active" : "inactive" } : null);
         const strikeRaw = numericInputValue(strike.input);
         strike.input.setCustomValidity(found && strikeRaw !== "" && Number(strikeRaw) <= found.price
           ? "Harga coret harus lebih tinggi dari harga opsi ini. Kosongkan untuk otomatis."
@@ -929,6 +959,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
     };
     rows.push(row);
     list.append(card);
+    renewalList.append(renewalCard);
     period.onChange(validate);
 
     remove.addEventListener("click", () => {
@@ -940,6 +971,7 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
       }
       rows.splice(rows.indexOf(row), 1);
       card.remove();
+      renewalCard.remove();
       validate();
     });
 
@@ -975,32 +1007,30 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
   });
   quick.append(textNode("span", "text-[11px] font-bold text-gray-600", "Tambah cepat:"), ...quickButtons.map(({ button }) => button), otherButton, limitNote);
 
-  const optionsHead = document.createElement("div");
-  optionsHead.className = "grid gap-1";
-  optionsHead.append(
-    textNode("p", "text-xs font-black text-gray-900", "Opsi harga"),
-    textNode("p", "text-[11px] font-medium leading-5 text-gray-500", "Harga coret kosong = harga normal untuk durasi itu. Batas listing, marketing, dan isi paket sama untuk semua opsi."),
-  );
+  const optionsHead = priceGroupHead("admstpr_plan_billing_options_head", "Opsi harga paket", "Pembayaran pertama", "Dipilih dan dibayar showroom saat pertama berlangganan. Harga coret kosong = harga normal × durasi. Batas listing, marketing, dan isi paket sama untuk semua opsi.");
+  const renewalOptionsHead = priceGroupHead("admstpr_plan_renewal_options_head", "Opsi harga perpanjangan", "Tagihan berikutnya", "Setiap tagihan setelah pembayaran pertama, per durasi opsi harga paket. Tidak dicentang = harga normal × durasi.");
+  renewalOptionsHead.classList.add("mt-2");
 
-  start.options.forEach((option, index) => addRow(option, { featured: index === start.featuredIndex }));
+  // Durasi harga normal lama (selain per bulan) yang masih dipakai showroom
+  // dan tidak tertampung opsi harga mana pun ikut sebagai opsi nonaktif
+  // dengan harga lamanya, supaya showroom itu tetap berjalan.
+  const startOptions = [...start.options];
+  const legacyMonths = start.legacyNormal ? billingCycleMonths(start.legacyNormal.period) : 0;
+  if (legacyMonths && (usedMonths.get(legacyMonths) || 0) > 0
+    && !startOptions.some((option) => billingCycleMonths(option?.billing_period) === legacyMonths)) {
+    startOptions.push({ billing_period: start.legacyNormal.period, price_mode: "nominal", price: start.legacyNormal.price, status: "inactive" });
+  }
+  startOptions.forEach((option, index) => addRow(option, { featured: index === start.featuredIndex }));
   validate();
 
-  // Durasi harga normal yang dipakai showroom dan tidak tertampung opsi
-  // harga mana pun: jumlah bulannya dikunci.
-  const normalMonths = billingCycleMonths(start.normalPeriod);
-  const normalUsed = usedMonths.get(normalMonths) || 0;
-  if (normalUsed > 0 && !presentMonths().has(normalMonths)) {
-    normalPeriod.lock(`Dipakai ${normalUsed} showroom dengan harga normal: durasinya tidak bisa diganti.`);
-  }
-
-  wrap.append(normalCard, optionsHead, empty, list, quick);
+  wrap.append(normalCard, optionsHead, empty, list, quick, renewalOptionsHead, renewalEmpty, renewalList);
 
   return {
     wrap,
     /** Kolom harga normal di paket; kolom lama harga normal dikosongkan. */
     main: () => ({
       price: Math.max(0, Number(numericInputValue(normalPrice.input)) || 0),
-      billing_period: normalPeriod.value(),
+      billing_period: "/bulan",
       original_price: null,
       discount_first_payment_only: false,
       renewal_discount_percent: 0,
@@ -1014,10 +1044,9 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
       return row ? row.period.value() : "";
     },
     refresh: (plan) => {
-      const perMonth = Math.round(mainMonthlyPrice(plan));
       const sold = planBillingOptions(plan).some((option) => option.is_main);
       normalNote.textContent = [
-        perMonth > 0 ? `≈ ${formatCurrency(perMonth)}/bulan.` : "",
+        legacyNote,
         sold ? "Belum ada opsi harga aktif, jadi showroom membayar harga normal ini." : "",
       ].filter(Boolean).join(" ");
       normalNote.classList.toggle("hidden", normalNote.textContent === "");
@@ -1034,32 +1063,39 @@ function durationsEditor(draft, { usedMonths = new Map(), isNew = false } = {}) 
 }
 
 /**
- * Isi awal Harga normal dan Opsi harga. Paket baru: satu opsi Bulanan
- * (diskon 0%). Paket lama tanpa opsi harga: harga lamanya menjadi satu opsi,
- * dan harga normalnya harga biasa paket itu (harga asli kalau promo
- * pembayaran pertama), supaya harga yang dibayar showroom tidak berubah.
+ * Isi awal Harga normal (per bulan) dan Opsi harga. Paket baru: satu opsi
+ * Bulanan (diskon 0%). Paket lama tanpa opsi harga: harga lamanya menjadi
+ * satu opsi, dan harga normalnya harga biasa paket itu (harga asli kalau
+ * promo pembayaran pertama), supaya harga yang dibayar showroom tidak
+ * berubah. Harga normal lama selain per bulan dibuka dalam harga per
+ * bulannya (`legacyNormal` = harga dan periode lamanya).
  */
 function startingPriceOptions(draft, isNew) {
   const extras = Array.isArray(draft.additional_billing_options) ? draft.additional_billing_options : [];
   const price = Math.max(0, Number(draft.price) || 0);
   const original = Number(draft.original_price) > price ? Number(draft.original_price) : null;
   const promo = original !== null && Boolean(draft.discount_first_payment_only);
-  const normalPrice = promo ? original : price;
+  const normalTotal = promo ? original : price;
   const normalPeriod = String(draft.billing_period ?? "").trim() || "/bulan";
+  const normalMonths = Math.max(1, billingCycleMonths(normalPeriod) || 1);
+  const normalPrice = normalMonths === 1 ? normalTotal : Math.round(normalTotal / normalMonths);
+  const legacyNormal = normalMonths === 1 || isNew ? null : { price: normalTotal, period: normalPeriod };
 
   if (extras.length) {
     const featuredPeriod = String(draft.featured_billing_period ?? "").trim();
     const featuredMonths = featuredPeriod ? billingCycleMonths(featuredPeriod) : null;
     const featuredIndex = extras.findIndex((option) => option?.status !== "inactive" && featuredMonths !== null && billingCycleMonths(option?.billing_period) === featuredMonths);
-    return { normalPrice, normalPeriod, options: extras, featuredIndex };
+    return { normalPrice, legacyNormal, options: extras, featuredIndex };
   }
   if (isNew) {
-    return { normalPrice: price, normalPeriod, options: [{ __new: true, billing_period: "/bulan", price_mode: "percent", discount_percent: 0, status: "active" }], featuredIndex: 0 };
+    return { normalPrice: price, legacyNormal: null, options: [{ __new: true, billing_period: "/bulan", price_mode: "percent", discount_percent: 0, status: "active" }], featuredIndex: 0 };
   }
-  const plain = !promo && original === null;
+  // Harga lama per bulan bisa dihitung dari harga normal (diskon 0%); periode
+  // lain disimpan sebagai nominal supaya harganya tetap sama persis.
+  const plain = !promo && original === null && normalMonths === 1;
   return {
     normalPrice,
-    normalPeriod,
+    legacyNormal,
     options: [plain
       ? { billing_period: normalPeriod, label: draft.billing_label ?? "", badge: draft.billing_badge ?? "", price_mode: "percent", discount_percent: 0, status: "active" }
       : {
@@ -1097,6 +1133,18 @@ function durationHead(text) {
   side.className = "ml-auto flex flex-wrap items-center gap-3";
   head.append(left, side);
   return { head, title, chips, side };
+}
+
+/** Judul bagian harga: "Opsi harga paket" dan "Opsi harga perpanjangan". */
+function priceGroupHead(id, title, tag, text) {
+  const head = document.createElement("div");
+  head.id = id;
+  head.className = "grid gap-1";
+  const line = document.createElement("p");
+  line.className = "flex flex-wrap items-center gap-1.5";
+  line.append(textNode("span", "text-xs font-black text-gray-900", title), chip(tag, "bg-[#e3f1f3] text-[#0b5c68]"));
+  head.append(line, textNode("p", "text-[11px] font-medium leading-5 text-gray-500", text));
+  return head;
 }
 
 function chip(text, className) {
@@ -1187,16 +1235,49 @@ function resultBox(id) {
         const hemat = Math.floor(((option.original_price - option.price) / option.original_price) * 100);
         lines.push(textNode("p", "", `Harga coret ${formatCurrency(option.original_price)}${hemat >= 1 ? ` (hemat ${hemat}%)` : ""}`));
       }
-      // Harga opsi hanya untuk pembayaran pertama; perpanjangan = harga
-      // normal x durasi, didiskon hanya selama Promo dicentang.
-      if (option.renewal_base_price !== null) {
-        const discount = option.discount_first_payment_only && option.renewal_discount_percent > 0
-          ? ` (harga normal ${formatCurrency(option.renewal_base_price)}, diskon ${percentText(option.renewal_discount_percent)}%)`
-          : " (harga normal)";
-        lines.push(textNode("p", "", `Perpanjangan ${formatCurrency(option.renewal_price)} ${option.billing_period ?? ""}${discount}`));
-      }
       if (option.status === "inactive") {
         lines.push(textNode("p", "font-semibold text-gray-500", "Nonaktif: tidak bisa dipilih showroom; yang sudah memakainya tetap berjalan."));
+      }
+      box.replaceChildren(...lines);
+    },
+  };
+}
+
+/** Kolom "Hasil" opsi harga perpanjangan: setiap tagihan setelah pembayaran pertama. */
+function renewalResultBox(id) {
+  const box = document.createElement("div");
+  box.id = id;
+  box.className = "grid gap-0.5 rounded-xl border border-dashed border-[var(--pb-border)] bg-white px-3 py-2 text-[11px] leading-5 text-gray-600";
+  box.setAttribute("aria-live", "polite");
+  return {
+    box,
+    render: (option) => {
+      if (!option) {
+        box.replaceChildren(textNode("span", "", "Lengkapi durasi dan harga normal untuk melihat hasilnya."));
+        return;
+      }
+      const first = document.createElement("p");
+      first.className = "flex flex-wrap items-baseline gap-x-1";
+      first.append(
+        textNode("span", "font-bold text-gray-500", "Hasil:"),
+        textNode("strong", "text-sm font-black text-gray-900", formatCurrency(option.renewal_price)),
+        textNode("span", "font-semibold text-gray-500", option.billing_period ?? ""),
+      );
+      const monthly = monthlyEquivalent({ months: option.months, price: option.renewal_price });
+      if (monthly !== null) {
+        first.append(textNode("span", "text-gray-500", `(≈ ${formatCurrency(monthly)}/bulan)`));
+      }
+      const lines = [first];
+      if (option.renewal_base_price !== null) {
+        const base = formatCurrency(option.renewal_base_price);
+        lines.push(textNode("p", "", !option.discount_first_payment_only
+          ? `Harga normal × durasi (${base}).`
+          : option.renewal_price_mode === "nominal"
+            ? `Nominal. Harga normal × durasi ${base}.`
+            : `Harga normal ${base}, diskon ${percentText(option.renewal_discount_percent)}%.`));
+      }
+      if (option.status === "inactive") {
+        lines.push(textNode("p", "font-semibold text-gray-500", "Opsi nonaktif: berlaku untuk showroom yang sudah memakainya."));
       }
       box.replaceChildren(...lines);
     },

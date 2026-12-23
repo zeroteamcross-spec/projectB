@@ -1775,7 +1775,7 @@ class ShowroomService
         $billingPeriod = is_string($billingPeriod) ? trim($billingPeriod) : '';
 
         if ($planName === '') {
-            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'renewal_discount_percent' => 0.0, 'renewal_base_price' => null, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null, 'allows_custom_domain' => null];
+            return ['name' => null, 'price' => null, 'original_price' => null, 'discount_first_payment_only' => false, 'renewal_discount_percent' => 0.0, 'renewal_base_price' => null, 'renewal_price' => null, 'billing_period' => null, 'listing_limit' => null, 'allows_multi_branch' => false, 'staff_limit' => 0, 'marketing_limit' => null, 'allows_custom_domain' => null];
         }
 
         $plans = [];
@@ -1808,6 +1808,8 @@ class ShowroomService
                     'discount_first_payment_only' => $option['discount_first_payment_only'],
                     'renewal_discount_percent' => $option['renewal_discount_percent'],
                     'renewal_base_price' => $option['renewal_base_price'],
+                    // Harga perpanjangan opsi ini (diskon % atau nominal).
+                    'renewal_price' => $option['renewal_price'],
                     'billing_period' => $option['billing_period'],
                     'listing_limit' => $listingLimit !== null && $listingLimit !== '' ? (int) $listingLimit : null,
                     'allows_multi_branch' => (bool) ($candidate['allows_multi_branch'] ?? false),
@@ -1903,7 +1905,9 @@ class ShowroomService
         if (! empty($showroom['subscription_confirmed_at'])
             || $this->showrooms->hasPaidSubscriptionPayment((int) $showroom['id'])) {
             return [
-                'price' => PlanBillingOptions::discounted($base, (float) ($plan['renewal_discount_percent'] ?? 0)),
+                'price' => is_numeric($plan['renewal_price'] ?? null)
+                    ? (float) $plan['renewal_price']
+                    : PlanBillingOptions::discounted($base, (float) ($plan['renewal_discount_percent'] ?? 0)),
                 'renewal_price' => null,
                 'renewal_base_price' => $base,
             ];

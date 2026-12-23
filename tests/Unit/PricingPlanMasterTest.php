@@ -398,6 +398,16 @@ class PricingPlanMasterTest extends TestCase
                 $plans[0]['additional_billing_options'][0]['discount_percent'] = 101;
                 return $plans;
             },
+            'plans.0.additional_billing_options.0.renewal_price_mode' => function (array $plans): array {
+                $plans[0]['additional_billing_options'][0]['renewal_price_mode'] = 'gratis';
+                return $plans;
+            },
+            'plans.0.additional_billing_options.0.renewal_nominal_price' => function (array $plans): array {
+                $plans[0]['additional_billing_options'][0]['discount_first_payment_only'] = true;
+                $plans[0]['additional_billing_options'][0]['renewal_price_mode'] = 'nominal';
+                $plans[0]['additional_billing_options'][0]['renewal_nominal_price'] = 0;
+                return $plans;
+            },
             'plans.0.additional_billing_options.1.status' => function (array $plans): array {
                 $plans[0]['additional_billing_options'][1]['status'] = 'hidden';
                 return $plans;

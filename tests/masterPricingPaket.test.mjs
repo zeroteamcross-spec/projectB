@@ -111,3 +111,19 @@ test("only one Hemat label when the option badge already says it", () => {
   const own = landingPricingCardsMarkup([{ ...plan, additional_billing_options: [{ ...plan.additional_billing_options[0], badge: "Promo" }] }], { daftar: "/daftar-showroom" });
   assert.match(own, /class="ck-harga__hemat">Hemat 20%</, "A badge without a saving keeps the built-in label.");
 });
+
+test("saving keeps the renewal price of every option", () => {
+  const [plan] = adminMasterService.normalizePlans([{
+    name: "Khusus", price: 500000, billing_period: "/bulan",
+    additional_billing_options: [
+      { billing_period: "/tahun", price_mode: "percent", discount_percent: 20, discount_first_payment_only: true, renewal_price_mode: "nominal", renewal_nominal_price: 4500000 },
+      { billing_period: "/6 bulan", price_mode: "percent", discount_percent: 0, discount_first_payment_only: true, renewal_discount_percent: 10 },
+      { billing_period: "/3 bulan", price_mode: "percent", discount_percent: 0, discount_first_payment_only: false, renewal_price_mode: "nominal", renewal_nominal_price: 900000 },
+    ],
+  }]);
+  const [yearly, half, quarter] = plan.additional_billing_options;
+
+  assert.deepEqual([yearly.discount_first_payment_only, yearly.renewal_price_mode, yearly.renewal_nominal_price, yearly.renewal_discount_percent], [true, "nominal", 4500000, 0]);
+  assert.deepEqual([half.renewal_price_mode, half.renewal_nominal_price, half.renewal_discount_percent], ["percent", null, 10]);
+  assert.deepEqual([quarter.discount_first_payment_only, quarter.renewal_price_mode, quarter.renewal_nominal_price], [false, "percent", null], "Unticked: normal price, nothing kept.");
+});
