@@ -24,8 +24,118 @@ export function ensureSellerSlidersStyle() {
     }
 
     .slrsld [hidden], .slrsld-modal [hidden] { display: none !important; }
-    /* Overlay hitam popup "belum termasuk paket" (menimpa --pb-overlay). */
+    /* Popup "belum termasuk paket": overlay hitam (menimpa --pb-overlay),
+       warna utama mengikuti warna header showroom. */
     .slrsld-lock-root { background: rgba(0, 0, 0, 0.82) !important; }
+    .slrsld-lock-panel {
+      max-width: 25rem !important;
+      border: 0 !important;
+      border-radius: 1.75rem !important;
+      background: #ffffff !important;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.45) !important;
+    }
+    .slrsld-lock-body { padding: 0 !important; }
+    .slrsld-lock {
+      --lk-c: var(--slr-header-start, #1e81b0);
+      --lk-fg: var(--slr-header-fg, #ffffff);
+      --lk-ink: color-mix(in srgb, var(--lk-c) 72%, #000000);
+      --lk-tint: color-mix(in srgb, var(--lk-c) 10%, #ffffff);
+      display: grid;
+      justify-items: center;
+      padding: 2rem 1.5rem 1.25rem;
+      text-align: center;
+      color: #1f2933;
+      background: linear-gradient(180deg, var(--lk-tint) 0, #ffffff 9rem);
+      outline: none;
+    }
+    .slrsld-lock-art { position: relative; width: 9.5rem; height: 5.75rem; margin-bottom: 1.625rem; }
+    .slrsld-lock-screen {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: 1.125rem;
+      background: linear-gradient(140deg, var(--lk-ink), var(--lk-c));
+      box-shadow: 0 16px 34px color-mix(in srgb, var(--lk-c) 34%, transparent);
+      transform: rotate(-4deg);
+    }
+    .slrsld-lock-line { position: absolute; left: 0.875rem; height: 0.4375rem; border-radius: 999px; background: rgba(255, 255, 255, 0.92); }
+    .slrsld-lock-line.is-1 { top: 1.25rem; width: 3.5rem; }
+    .slrsld-lock-line.is-2 { top: 2.125rem; width: 2.5rem; opacity: 0.55; }
+    .slrsld-lock-cta { position: absolute; left: 0.875rem; top: 3.25rem; width: 2.375rem; height: 0.875rem; border-radius: 999px; background: rgba(255, 255, 255, 0.3); }
+    .slrsld-lock-photo {
+      position: absolute;
+      top: 0.75rem;
+      right: 0.75rem;
+      bottom: 0.75rem;
+      width: 3rem;
+      display: grid;
+      place-items: center;
+      border-radius: 0.625rem;
+      background: rgba(255, 255, 255, 0.16);
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 1rem;
+    }
+    .slrsld-lock-badge {
+      position: absolute;
+      right: -0.875rem;
+      bottom: -0.875rem;
+      width: 2.75rem;
+      height: 2.75rem;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      background: #ffffff;
+      color: var(--lk-ink);
+      font-size: 1rem;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+    }
+    .slrsld-lock-title { max-width: 18rem; margin: 0; font-size: 1.1875rem; font-weight: 800; line-height: 1.3; color: #111827; letter-spacing: -0.01em; text-wrap: balance; }
+    .slrsld-lock-text { max-width: 19rem; margin: 0.5rem 0 0; font-size: 0.875rem; line-height: 1.55; color: #5b6470; text-wrap: balance; }
+    .slrsld-lock-list {
+      display: grid;
+      gap: 0.625rem;
+      width: 100%;
+      margin: 1.25rem 0 0;
+      padding: 0.875rem 1rem;
+      list-style: none;
+      text-align: left;
+      border: 1px solid #eeece8;
+      border-radius: 1rem;
+      background: #f8f7f5;
+    }
+    .slrsld-lock-list li { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: 0.625rem; align-items: start; font-size: 0.8125rem; line-height: 1.45; color: #374151; }
+    .slrsld-lock-list li i { margin-top: 0.1875rem; font-size: 0.875rem; color: var(--lk-c); }
+    .slrsld-lock-actions { display: grid; gap: 0.375rem; width: 100%; margin-top: 1.25rem; }
+    .slrsld-lock-primary,
+    .slrsld-lock-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      border: 0;
+      border-radius: 999px;
+      font: inherit;
+      cursor: pointer;
+      transition: filter 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+    }
+    .slrsld-lock-primary {
+      min-height: 3rem;
+      background: var(--lk-c);
+      color: var(--lk-fg);
+      font-size: 0.9375rem;
+      font-weight: 700;
+      box-shadow: 0 10px 24px color-mix(in srgb, var(--lk-c) 30%, transparent);
+    }
+    .slrsld-lock-primary:hover { filter: brightness(1.07); }
+    .slrsld-lock-primary:active { transform: translateY(1px); }
+    .slrsld-lock-primary i { font-size: 0.8125rem; }
+    .slrsld-lock-secondary { min-height: 2.75rem; background: transparent; color: #4b5563; font-size: 0.875rem; font-weight: 600; }
+    .slrsld-lock-secondary:hover { background: #f3f4f6; color: #111827; }
+    .slrsld-lock-primary:focus-visible,
+    .slrsld-lock-secondary:focus-visible { outline: 3px solid color-mix(in srgb, var(--lk-c) 45%, transparent); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      .slrsld-lock-primary, .slrsld-lock-secondary { transition: none; }
+    }
     .slrsld-up { transform: rotate(180deg); }
 
     /* Judul halaman dan tombol Tambah Slider */

@@ -6,7 +6,6 @@ import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { ModalHeaderFormActions } from "../../../ui/composites/modalHeaderFormActions.js";
 import { SLIDER_COMPACT_CLASS, SLIDER_PHONE_SCOPE_CLASS, SliderBanner } from "../../../ui/composites/sliderBanner.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
@@ -51,28 +50,19 @@ export function SellerSlidersPage() {
   let lockedPopupShown = false;
 
   // Paket tanpa Slider Showroom: popup dengan overlay hitam setiap halaman
-  // ini dibuka. Tidak bisa ditutup dengan klik di luar (aturan modal.js);
-  // pilihannya Buka Langganan atau Kembali ke Dashboard.
-  const showLockedPopup = async () => {
+  // ini dibuka. Tidak bisa ditutup dengan klik di luar atau Escape (aturan
+  // modal.js); pilihannya Langganan atau kembali ke Dashboard.
+  const showLockedPopup = () => {
     const payload = currentPayload();
     if (lockedPopupShown || !payload || payload.loadFailed || payload.feature?.allowed === true) {
       return;
     }
     lockedPopupShown = true;
-    const openBilling = await confirmDialog({
-      key: LOCKED_MODAL_KEY,
-      title: "Paket Anda belum termasuk Slider Showroom",
-      message: "Dengan Slider Showroom, Anda bisa memasang slider sendiri di Beranda pembeli showroom Anda.",
-      description: "Ganti ke paket yang termasuk Slider Showroom di halaman Langganan untuk memakainya.",
-      confirmLabel: "Buka Langganan",
-      cancelLabel: "Kembali ke Dashboard",
-      tone: "info",
-      rootClassName: "slrsld-lock-root",
-    });
-    if (!root?.isConnected) {
-      return;
-    }
-    currentContext?.router?.navigate(openBilling ? "/seller/billing" : "/seller");
+    const go = (path) => {
+      closeModal({ notify: false });
+      currentContext?.router?.navigate(path);
+    };
+    openLockedPopup({ onBilling: () => go("/seller/billing"), onDashboard: () => go("/seller") });
   };
 
   const rerender = () => {
@@ -437,6 +427,78 @@ function sliderStates(sliders, allowed) {
       : { key: "live", label: "Tayang", tone: "ok" });
   });
   return states;
+}
+
+function openLockedPopup({ onBilling, onDashboard }) {
+  const popup = node("section", "slrsld_locked_popup", "slrsld-lock");
+  popup.setAttribute("role", "dialog");
+  popup.setAttribute("aria-modal", "true");
+  popup.setAttribute("aria-labelledby", "slrsld_locked_popup_title");
+  popup.setAttribute("aria-describedby", "slrsld_locked_popup_text");
+  // Fokus awal di popup, bukan di tombol: pembaca layar membaca popupnya,
+  // dan di HP tidak muncul garis fokus di tombol.
+  popup.tabIndex = -1;
+
+  // Gambar kecil: slider Beranda yang masih terkunci.
+  const art = node("div", "", "slrsld-lock-art");
+  art.setAttribute("aria-hidden", "true");
+  const screen = node("div", "", "slrsld-lock-screen");
+  const photo = node("span", "", "slrsld-lock-photo");
+  photo.append(createIcon("image"));
+  screen.append(
+    node("span", "", "slrsld-lock-line is-1"),
+    node("span", "", "slrsld-lock-line is-2"),
+    node("span", "", "slrsld-lock-cta"),
+    photo,
+  );
+  const badge = node("span", "", "slrsld-lock-badge");
+  badge.append(createIcon("lock"));
+  art.append(screen, badge);
+
+  const title = textNode("h2", "slrsld-lock-title", "Slider Showroom belum ada di paket Anda");
+  title.id = "slrsld_locked_popup_title";
+  const text = textNode("p", "slrsld-lock-text", "Pasang slider promo Anda sendiri di Beranda pembeli showroom, menggantikan slider Carlynk.");
+  text.id = "slrsld_locked_popup_text";
+
+  const list = node("ul", "slrsld_locked_popup_list", "slrsld-lock-list");
+  [
+    "Gambar, judul, dan tombol promo sesuai keinginan Anda",
+    "Atur sendiri jadwal tayang dan urutannya",
+    "Lihat pratinjaunya persis seperti di HP pembeli",
+  ].forEach((item) => {
+    const row = document.createElement("li");
+    row.append(createIcon("circleCheck"), textNode("span", "", item));
+    list.append(row);
+  });
+
+  const actions = node("div", "", "slrsld-lock-actions");
+  const billing = document.createElement("button");
+  billing.type = "button";
+  billing.id = "slrsld_locked_billing_button";
+  billing.className = "slrsld-lock-primary";
+  billing.append(textNode("span", "", "Lihat Paket di Langganan"), createIcon("arrowRight"));
+  billing.addEventListener("click", onBilling);
+  const dashboard = document.createElement("button");
+  dashboard.type = "button";
+  dashboard.id = "slrsld_locked_dashboard_button";
+  dashboard.className = "slrsld-lock-secondary";
+  dashboard.textContent = "Kembali ke Dashboard";
+  dashboard.addEventListener("click", onDashboard);
+  actions.append(billing, dashboard);
+
+  popup.append(art, title, text, list, actions);
+  openModal(popup, {
+    key: LOCKED_MODAL_KEY,
+    title: "",
+    footer: null,
+    hideClose: true,
+    panelId: "slrsld_locked_popup_panel",
+    bodyId: "slrsld_locked_popup_body",
+    panelClassName: "slrsld-lock-panel",
+    rootClassName: "slrsld-lock-root",
+    bodyClassName: "slrsld-lock-body modal-scrollbar min-h-0 flex-1 overflow-y-auto",
+  });
+  setTimeout(() => popup.isConnected && popup.focus({ preventScroll: true }), 60);
 }
 
 function openPreview(slider) {

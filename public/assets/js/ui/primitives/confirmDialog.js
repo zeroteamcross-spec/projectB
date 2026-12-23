@@ -16,9 +16,6 @@ export function confirmDialog({
   cancelLabel = "Batal",
   tone = "danger",
   key = "shared-confirm-dialog",
-  // Kelas tambahan untuk lapisan di belakang popup, mis. overlay hitam pekat
-  // untuk halaman yang tidak boleh dipakai (seller/pages/slidersPage.js).
-  rootClassName = "",
 } = {}) {
   return new Promise((resolve) => {
     let settled = false;
@@ -111,7 +108,6 @@ export function confirmDialog({
       panelId: "pb_confirm_dialog_panel_section",
       bodyId: "pb_confirm_dialog_modal_body_section",
       panelClassName: "max-w-md border-white/90 bg-[linear-gradient(135deg,rgba(255,255,255,0.98),rgba(250,244,237,0.92),rgba(234,244,249,0.86))]",
-      rootClassName,
       onClose: () => settle(false),
     });
   });
