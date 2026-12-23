@@ -1,4 +1,5 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
+import { hostForRole } from "../../../core/roleHosts.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
@@ -30,6 +31,7 @@ import {
   ADMIN_PARTNER_PAYOUTS_PATH,
   adminPartnerService,
 } from "../services/adminPartnerService.js";
+import { partnerReferralLink } from "../../partner/services/partnerReferralCode.js";
 
 /**
  * Menu admin "Mitra Carlynk" (docs/RANCANGAN_MITRA_CARLYNK.md bagian 6): tiga
@@ -309,6 +311,8 @@ function openPartnerDetail(partner) {
 function partnerDetailSections(detail) {
   const facts = factGrid("admptr_detail_facts", [
     ["Nama lengkap", detail.full_name],
+    ["Kode Mitra", detail.referral_code || "-"],
+    ["Link Mitra", detail.referral_code ? partnerReferralLink(detail.referral_code, { host: hostForRole("default") }) : "-"],
     ["Email akun", detail.email || "-"],
     ["WhatsApp", waNumber(detail.phone_number)],
     ["Kota", detail.city_name || "-"],
