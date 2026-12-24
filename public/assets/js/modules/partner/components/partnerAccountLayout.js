@@ -34,7 +34,7 @@ export const PARTNER_CARD = "grid min-w-0 gap-3 rounded-[1.5rem] border border-[
  * Kerangkanya dibuat sekali per halaman; isinya diganti lewat
  * setContent(), supaya lonceng tidak dibuat ulang tiap kali data berubah.
  */
-export function createPartnerAccountLayout({ activePath = PARTNER_HOME_PATH, title = "", subtitle = "Mitra Carlynk", pageId = "partner_page" } = {}) {
+export function createPartnerAccountLayout({ activePath = PARTNER_HOME_PATH, title = "", subtitle = "", pageId = "partner_page" } = {}) {
   const page = document.createElement("section");
   page.id = pageId;
   page.className = "mx-auto grid min-w-0 w-full max-w-[520px] content-start gap-4 px-4 pb-32 pt-4 text-[var(--pb-text)]";
@@ -91,8 +91,7 @@ export function createPartnerAccountLayout({ activePath = PARTNER_HOME_PATH, tit
     brand.append(logo);
   } else {
     // Tanpa logo, nama akun menggantikannya. Di samping logo tulisan ini
-    // terpotong di kolom HP ("Mitra…"), dan judul halaman sudah menyebut
-    // "Mitra Carlynk".
+    // terpotong di kolom HP ("Mitra…"), jadi tidak ditampilkan bersama logo.
     const brandText = document.createElement("span");
     brandText.className = "grid min-w-0";
     brandText.append(
@@ -109,10 +108,11 @@ export function createPartnerAccountLayout({ activePath = PARTNER_HOME_PATH, tit
   const heading = document.createElement("div");
   heading.id = `${pageId}_heading`;
   heading.className = "grid min-w-0 gap-0.5 px-1";
-  heading.append(
-    text("p", "truncate text-xs font-bold text-[var(--pb-text-muted)]", subtitle),
-    text("h1", "text-xl font-black leading-tight text-[var(--pb-text-strong)]", title),
-  );
+  // Judul saja; label kecil di atasnya hanya bila halaman memberinya.
+  if (subtitle) {
+    heading.append(text("p", "truncate text-xs font-bold text-[var(--pb-text-muted)]", subtitle));
+  }
+  heading.append(text("h1", "text-xl font-black leading-tight text-[var(--pb-text-strong)]", title));
 
   const content = document.createElement("div");
   content.id = `${pageId}_content`;
