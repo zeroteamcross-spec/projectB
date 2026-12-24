@@ -6,6 +6,7 @@ import { billingOptionLabel } from "../../../utils/planBillingOptions.js";
 import { partnerButtonClass, partnerMessage, text } from "./partnerAccountLayout.js";
 import { sectionTitle } from "./partnerHomeCharts.js";
 import { softBox, toneCard } from "./partnerPageParts.js";
+import { planChoice } from "./partnerPlanPicker.js";
 import { settingsLink } from "./partnerPromoMaker.js";
 import { partnerRecommendationCard } from "./partnerRecommendation.js";
 import { PARTNER_MESSAGES, readableWhatsapp, whatsappTextUrl } from "../services/partnerToolsContent.js";
@@ -16,13 +17,17 @@ import { PARTNER_MESSAGES, readableWhatsapp, whatsappTextUrl } from "../services
  * paket, dan data promosi (sapaan serta nomor WhatsApp).
  */
 
-/** Pesan WhatsApp: setiap pesan dengan tombol Salin dan Kirim ke WA. */
-export function messagesCard({ data }) {
+/**
+ * Pesan WhatsApp: setiap pesan dengan tombol Salin dan Kirim ke WA. Dengan
+ * satu paket dipilih, pesan menyebut paket dan harganya dan memakai link
+ * paket itu.
+ */
+export function messagesCard({ data, plans = [], planId = "", starting = null, onPlan }) {
   const card = toneCard("partner_tools_messages", "green");
   const list = document.createElement("div");
   list.className = "grid min-w-0 gap-3";
   PARTNER_MESSAGES.forEach((message) => {
-    const body = message.text({ name: data.name, link: data.link, price: data.priceText });
+    const body = message.text({ name: data.name, link: data.link, price: data.priceText, plan: data.plan });
     const item = document.createElement("article");
     item.id = `partner_tools_message_${message.id}`;
     item.className = "grid min-w-0 gap-2.5 rounded-[1.15rem] border border-[rgba(47,42,38,0.08)] bg-white p-3.5";
@@ -68,6 +73,7 @@ export function messagesCard({ data }) {
 
   card.append(
     sectionTitle({ icon: "whatsapp", tone: "green", title: "Pesan WhatsApp", subtitle: "Link Mitra Anda sudah ada di setiap pesan" }),
+    ...planChoice({ id: "partner_tools_messages_plan", plans, value: planId, starting, onChange: onPlan }),
     list,
   );
   if (!data.priceText) {

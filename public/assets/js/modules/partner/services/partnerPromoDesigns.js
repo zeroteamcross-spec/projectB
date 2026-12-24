@@ -88,7 +88,7 @@ function fleet(ctx, { W, H, u, format, theme, data, assets, kit }) {
     chipGrid(ctx, kit, { x: (W - gridW) / 2, y: chipsY, w: gridW, u, theme, fill: "rgba(255,255,255,0.09)", stroke: "rgba(255,255,255,0.18)" });
   }
   if (priceY !== null) {
-    kit.priceBadge(ctx, { x: W / 2, y: priceY, h: priceH, u, theme, label: data.price, size: (post ? 32 : 38) * u, center: true, maxWidth: inner });
+    kit.priceBadge(ctx, { x: W / 2, y: priceY, h: priceH, u, theme, label: data.price, offer: data.offer, size: (post ? 32 : 38) * u, center: true, maxWidth: inner });
   }
   kit.contactCard(ctx, { x: f.pad, y: cardY, w: inner, h: f.cardH, u, data, greetingLines: f.lines });
 }
@@ -205,7 +205,7 @@ function problem(ctx, { W, H, u, format, theme, data, assets, kit }) {
   drawBeforeAfter(ctx, kit, { x: f.pad, y, w: inner, h: bottom - y, u, theme, assets });
   kit.drawHeadline(ctx, theme, { x: f.pad, y: answerY, maxWidth: inner, size: answerSize, lines: [theme.sub], accent: theme.badge });
   if (priceY !== null) {
-    kit.priceBadge(ctx, { x: f.pad, y: priceY, h: priceH, u, theme, label: data.price, size: (post ? 30 : 38) * u, maxWidth: inner });
+    kit.priceBadge(ctx, { x: f.pad, y: priceY, h: priceH, u, theme, label: data.price, offer: data.offer, size: (post ? 30 : 38) * u, maxWidth: inner });
   }
   kit.contactCard(ctx, { x: f.pad, y: cardY, w: inner, h: f.cardH, u, data, greetingLines: f.lines });
 }
@@ -478,7 +478,7 @@ function hand(ctx, { W, H, u, format, theme, data, assets, kit }) {
     kit.benefitList(ctx, { x: f.pad, y, h: listH, w: leftW, u, theme, rowH: 46 * u, size: 25 * u });
     y += listH + 18 * u;
     if (data.price && y + 62 * u <= cardY - 20 * u) {
-      kit.priceBadge(ctx, { x: f.pad, y, h: 62 * u, u, theme, label: data.price, size: 30 * u, maxWidth: leftW });
+      kit.priceBadge(ctx, { x: f.pad, y, h: 62 * u, u, theme, label: data.price, offer: data.offer, size: 30 * u, maxWidth: leftW });
     }
     kit.contactCard(ctx, { x: f.pad, y: cardY, w: inner, h: f.cardH, u, data, greetingLines: f.lines });
     return;
@@ -497,15 +497,27 @@ function hand(ctx, { W, H, u, format, theme, data, assets, kit }) {
   // Kolom kanan: fitur dan harga, ditengahkan di sisa ruang.
   const rx = f.pad + colW + 26 * u;
   const rw = inner - colW - 26 * u;
-  const listRowH = 64 * u;
-  const listH = 4 * listRowH;
-  const priceBlock = data.price ? priceStackHeight(u, 0.72) + 36 * u : 0;
   const room = cardY - 40 * u - rowTop;
+  // Harga paket bisa tinggi (nama paket, harga coret, angka besar, periode):
+  // baris fitur lalu angka harga diperkecil bertahap sampai keduanya muat.
+  const sizes = [[64, 0.72], [58, 0.66], [52, 0.6], [48, 0.54]];
+  let listRowH = 0;
+  let stack = null;
+  let priceBlock = 0;
+  for (const [rowSize, scale] of sizes) {
+    listRowH = rowSize * u;
+    stack = { label: data.price, offer: data.offer, x: rx, w: rw, u, theme, scale, amountColor: theme.accent, leadColor: theme.soft, periodColor: theme.ink };
+    priceBlock = data.price ? priceStack(ctx, kit, { ...stack, y: 0, dry: true }) + 36 * u : 0;
+    if (4 * listRowH + priceBlock <= room) {
+      break;
+    }
+  }
+  const listH = 4 * listRowH;
   let ry = rowTop + Math.max(0, (room - listH - priceBlock) / 2);
-  kit.benefitList(ctx, { x: rx, y: ry, h: listH, w: rw, u, theme, rowH: listRowH, size: 28 * u });
+  kit.benefitList(ctx, { x: rx, y: ry, h: listH, w: rw, u, theme, rowH: listRowH, size: Math.min(28 * u, listRowH * 0.44) });
   ry += listH + 36 * u;
   if (data.price) {
-    priceStack(ctx, kit, { label: data.price, x: rx, y: ry, w: rw, u, theme, scale: 0.72, amountColor: theme.accent, leadColor: theme.soft, periodColor: theme.ink });
+    priceStack(ctx, kit, { ...stack, y: ry });
   }
   kit.contactCard(ctx, { x: f.pad, y: cardY, w: inner, h: f.cardH, u, data, greetingLines: f.lines });
 }
@@ -543,7 +555,7 @@ function price(ctx, { W, H, u, format, theme, data, assets, kit }) {
     const leftW = inner * 0.58;
     y += 40 * u;
     y += data.price
-      ? priceStack(ctx, kit, { label: data.price, x: f.pad, y, w: leftW, u, theme, scale: 0.78 })
+      ? priceStack(ctx, kit, { label: data.price, offer: data.offer, x: f.pad, y, w: leftW, u, theme, scale: 0.78 })
       : kit.drawHeadline(ctx, theme, { x: f.pad, y, maxWidth: leftW, size: 64 * u });
     y += 26 * u;
     const listH = 4 * 46 * u;
@@ -558,7 +570,7 @@ function price(ctx, { W, H, u, format, theme, data, assets, kit }) {
 
   y += 76 * u;
   y += data.price
-    ? priceStack(ctx, kit, { label: data.price, x: f.pad, y, w: inner, u, theme, scale: 1 })
+    ? priceStack(ctx, kit, { label: data.price, offer: data.offer, x: f.pad, y, w: inner, u, theme, scale: 1 })
     : kit.drawHeadline(ctx, theme, { x: f.pad, y, maxWidth: inner, size: 92 * u });
   y += 26 * u;
   y += paragraph(ctx, kit, { value: theme.sub, x: f.pad, y, maxWidth: inner, size: 32 * u, color: theme.soft, lineH: 45 * u });
@@ -571,43 +583,84 @@ function price(ctx, { W, H, u, format, theme, data, assets, kit }) {
   kit.contactCard(ctx, { x: f.pad, y: cardY, w: inner, h: f.cardH, u, data, greetingLines: f.lines });
 }
 
-/** "Mulai" / "Rp499.000" (besar) / "per bulan"; mengembalikan tingginya. */
-function priceStack(ctx, kit, { label: value, x, y, w, u, theme, scale = 1, amountColor = theme.accent, leadColor = theme.soft, periodColor = theme.ink }) {
-  const parts = priceParts(value);
+/**
+ * Harga sebagai angka besar: "Mulai" atau nama paket, harga coret dengan
+ * "Hemat X%" (paket berdiskon), "Rp499.000" besar, lalu "per bulan" atau
+ * "untuk 18 bulan pertama". Mengembalikan tingginya; dry = hanya mengukur.
+ */
+function priceStack(ctx, kit, { label: value, offer = null, x, y, w, u, theme, scale = 1, amountColor = theme.accent, leadColor = theme.soft, periodColor = theme.ink, dry = false }) {
+  const parts = offer
+    ? { lead: offer.lead, amount: offer.amount, period: offer.periodWords, original: offer.original, saving: offer.saving, plan: Boolean(offer.title) }
+    : { ...priceParts(value), original: "", saving: 0, plan: false };
   const leadSize = 40 * u * scale;
   const periodSize = 46 * u * scale;
+  const measure = (t) => ctx.measureText(t).width;
+  const paint = (fn) => {
+    if (!dry) {
+      fn();
+    }
+  };
   ctx.save();
   ctx.textBaseline = "top";
   let top = y;
   if (parts.lead) {
-    ctx.font = kit.font(600, leadSize);
-    ctx.fillStyle = leadColor;
-    ctx.fillText(kit.fitLine((t) => ctx.measureText(t).width, parts.lead, w), x, top);
-    top += leadSize * 1.3;
+    // Nama paket boleh dua baris di kolom sempit, tidak dipotong.
+    ctx.font = kit.font(parts.plan ? 800 : 600, leadSize);
+    ctx.fillStyle = parts.plan ? periodColor : leadColor;
+    kit.wrapLines(measure, parts.lead, w, parts.plan ? 2 : 1).forEach((line) => {
+      paint(() => ctx.fillText(line, x, top));
+      top += leadSize * 1.3;
+    });
+  }
+  if (parts.original) {
+    const size = leadSize * 0.86;
+    ctx.font = kit.font(600, size);
+    const struckW = measure(parts.original);
+    paint(() => {
+      ctx.fillStyle = leadColor;
+      ctx.fillText(parts.original, x, top);
+      ctx.fillRect(x, top + size * 0.52, struckW, Math.max(1.5 * u, size * 0.08));
+    });
+    if (parts.saving >= 1) {
+      const chip = `Hemat ${parts.saving}%`;
+      ctx.font = kit.font(800, size * 0.78);
+      const chipW = measure(chip) + size * 0.9;
+      const chipH = size * 1.25;
+      const chipX = x + struckW + size * 0.55;
+      if (chipX + chipW <= x + w) {
+        paint(() => {
+          kit.roundRect(ctx, chipX, top - size * 0.12, chipW, chipH, chipH / 2);
+          ctx.fillStyle = theme.badge;
+          ctx.fill();
+          ctx.fillStyle = theme.badgeInk;
+          ctx.fillText(chip, chipX + size * 0.45, top + size * 0.13);
+        });
+      }
+    }
+    top += size * 1.45;
   }
   let amountSize = 200 * u * scale;
   ctx.font = kit.font(800, amountSize);
-  const amountW = ctx.measureText(parts.amount).width;
+  const amountW = measure(parts.amount);
   if (amountW > w) {
     amountSize *= w / amountW;
     ctx.font = kit.font(800, amountSize);
   }
-  ctx.fillStyle = amountColor;
-  ctx.fillText(parts.amount, x - amountSize * 0.04, top);
+  paint(() => {
+    ctx.fillStyle = amountColor;
+    ctx.fillText(parts.amount, x - amountSize * 0.04, top);
+  });
   top += amountSize * 1.02;
   if (parts.period) {
     ctx.font = kit.font(700, periodSize);
-    ctx.fillStyle = periodColor;
-    ctx.fillText(kit.fitLine((t) => ctx.measureText(t).width, parts.period, w), x, top);
+    paint(() => {
+      ctx.fillStyle = periodColor;
+      ctx.fillText(kit.fitLine(measure, parts.period, w), x, top);
+    });
     top += periodSize * 1.25;
   }
   ctx.restore();
   return top - y;
-}
-
-/** Perkiraan tinggi priceStack (angka besar dihitung dari batas atasnya). */
-function priceStackHeight(u, scale = 1) {
-  return 40 * u * scale * 1.3 + 200 * u * scale * 1.02 + 46 * u * scale * 1.25;
 }
 
 /** "Mulai Rp499.000/bulan" -> { lead: "Mulai", amount: "Rp499.000", period: "per bulan" }; tanpa "Rp" seluruhnya menjadi amount. */

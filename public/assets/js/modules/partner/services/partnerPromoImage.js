@@ -171,7 +171,7 @@ function layoutPortrait(ctx, { W, H, u, theme, data, assets, status }) {
   let rowBottom = cardY - 44 * u;
   if (data.price) {
     const badgeH = 80 * u;
-    priceBadge(ctx, { x: pad, y: rowBottom - badgeH, h: badgeH, u, theme, label: data.price });
+    priceBadge(ctx, { x: pad, y: rowBottom - badgeH, h: badgeH, u, theme, label: data.price, offer: data.offer, maxWidth: inner });
     rowBottom -= badgeH + 40 * u;
   }
 
@@ -195,7 +195,7 @@ function layoutSquare(ctx, { W, H, u, theme, data, assets }) {
   benefitList(ctx, { x: pad, y, h: listH, w: leftW, u, theme, rowH: 50 * u, size: 28 * u });
   y += listH + 22 * u;
   if (data.price) {
-    priceBadge(ctx, { x: pad, y, h: 70 * u, u, theme, label: data.price, size: 34 * u });
+    priceBadge(ctx, { x: pad, y, h: 70 * u, u, theme, label: data.price, offer: data.offer, size: 34 * u, maxWidth: leftW });
   }
 
   const cardH = 262 * u;
@@ -295,7 +295,10 @@ function benefitList(ctx, { x, y, h, w, u, theme, rowH = 56 * u, size = 30 * u }
 }
 
 /** Lencana harga. center: x adalah titik tengah. Hurufnya mengecil bila lebih lebar dari maxWidth. */
-function priceBadge(ctx, { x, y, h, u, theme, label, size = 38 * u, center = false, maxWidth = Infinity }) {
+function priceBadge(ctx, { x, y, h, u, theme, label, offer = null, size = 38 * u, center = false, maxWidth = Infinity }) {
+  if (offer?.title) {
+    return planBadge(ctx, { x, y, h, u, theme, offer, size, center, maxWidth });
+  }
   ctx.save();
   let fontSize = size;
   ctx.font = font(800, fontSize);
@@ -315,6 +318,114 @@ function priceBadge(ctx, { x, y, h, u, theme, label, size = 38 * u, center = fal
   ctx.fillText(label, left + 32 * u, y + h / 2 + 1 * u);
   ctx.restore();
   return w;
+}
+
+/**
+ * Lencana harga satu paket: nama paket, harga coret (bila ada), lalu harganya.
+ * Satu baris bila muat dengan huruf yang cukup besar, kalau tidak dua baris
+ * (nama paket di atas, harga di bawah) di dalam kapsul yang sama tingginya.
+ */
+function planBadge(ctx, { x, y, h, u, theme, offer, size, center, maxWidth }) {
+  const padX = 32 * u;
+  const room = maxWidth - padX * 2;
+  const price = `${offer.amount}${offer.period}`;
+  const head = (s) => [
+    { value: offer.title, weight: 700, size: s, alpha: 0.8 },
+    ...(offer.original ? [{ value: offer.original, weight: 600, size: s * 0.9, alpha: 0.58, strike: true }] : []),
+  ];
+  const widthOf = (pieces, gap) => pieces.reduce((sum, piece, index) => {
+    ctx.font = font(piece.weight, piece.size);
+    return sum + ctx.measureText(piece.value).width + (index ? gap : 0);
+  }, 0);
+  const drawPieces = (pieces, left, middle, gap) => {
+    let cursor = left;
+    pieces.forEach((piece) => {
+      ctx.font = font(piece.weight, piece.size);
+      ctx.globalAlpha = piece.alpha ?? 1;
+      ctx.fillText(piece.value, cursor, middle);
+      const width = ctx.measureText(piece.value).width;
+      if (piece.strike) {
+        ctx.fillRect(cursor, middle - piece.size * 0.04, width, Math.max(1.5 * u, piece.size * 0.08));
+      }
+      cursor += width + gap;
+    });
+    ctx.globalAlpha = 1;
+  };
+  const priceOnly = (s) => [{ value: price, weight: 800, size: s }];
+
+  ctx.save();
+  ctx.textBaseline = "middle";
+  // Satu baris: nama paket dan harga coret sedikit lebih kecil dari harganya.
+  const oneLine = (s) => [...head(s * 0.82), ...priceOnly(s)];
+  const scale = Math.min(1, room / widthOf(oneLine(size), size * 0.4));
+  let w;
+  if (scale >= 0.8) {
+    const s = size * scale;
+    w = widthOf(oneLine(s), s * 0.4) + padX * 2;
+    const left = center ? x - w / 2 : x;
+    roundRect(ctx, left, y, w, h, h / 2);
+    ctx.fillStyle = theme.badge;
+    ctx.fill();
+    ctx.fillStyle = theme.badgeInk;
+    drawPieces(oneLine(s), left + padX, y + h / 2 + 1 * u, s * 0.4);
+  } else {
+    let priceSize = Math.min(size, h * 0.45);
+    let headSize = priceSize * 0.7;
+    const fit = Math.min(1, room / widthOf(head(headSize), headSize * 0.4), room / widthOf(priceOnly(priceSize), 0));
+    priceSize *= fit;
+    headSize *= fit;
+    w = Math.max(widthOf(head(headSize), headSize * 0.4), widthOf(priceOnly(priceSize), 0)) + padX * 2;
+    const left = center ? x - w / 2 : x;
+    roundRect(ctx, left, y, w, h, Math.min(h / 2, 30 * u));
+    ctx.fillStyle = theme.badge;
+    ctx.fill();
+    ctx.fillStyle = theme.badgeInk;
+    const block = headSize * 1.15 + priceSize * 1.05;
+    const top = y + (h - block) / 2;
+    drawPieces(head(headSize), left + padX, top + headSize * 0.6, headSize * 0.4);
+    drawPieces(priceOnly(priceSize), left + padX, top + headSize * 1.15 + priceSize * 0.55, 0);
+  }
+  ctx.restore();
+  return w;
+}
+
+/**
+ * Link dipecah di "?" atau "&" bila tidak muat satu baris (paling banyak dua
+ * baris), supaya link panjang seperti link per paket tetap bisa diketik dari
+ * gambar.
+ */
+export function linkLines(measure, link, maxWidth) {
+  const value = String(link ?? "");
+  if (measure(value) <= maxWidth) {
+    return [value];
+  }
+  let best = null;
+  for (const match of value.matchAll(/[?&]/g)) {
+    const lines = [value.slice(0, match.index), value.slice(match.index)];
+    const widest = Math.max(...lines.map(measure));
+    if (!best || widest < best.widest) {
+      best = { lines, widest };
+    }
+  }
+  return best ? best.lines : [value];
+}
+
+/**
+ * Link dengan huruf terbesar (dari size turun ke min) yang membuatnya muat
+ * utuh; baris yang tetap terlalu panjang di ukuran min diberi titik-titik.
+ */
+function fittedLink(ctx, link, { weight, size, min, maxWidth }) {
+  const measure = (t) => ctx.measureText(t).width;
+  const step = Math.max(1, size * 0.04);
+  for (let current = size; current >= min; current -= step) {
+    ctx.font = font(weight, current);
+    const lines = linkLines(measure, link, maxWidth);
+    if (lines.every((line) => measure(line) <= maxWidth)) {
+      return { size: current, lines };
+    }
+  }
+  ctx.font = font(weight, min);
+  return { size: min, lines: linkLines(measure, link, maxWidth).map((line) => fitLine(measure, line, maxWidth)) };
 }
 
 /**
@@ -338,28 +449,39 @@ function contactCard(ctx, { x, y, w, h, u, data, greetingLines = 2 }) {
   const textX = x + gap + qrSide + 14 * u;
   const textW = x + w - 34 * u - textX;
   const measure = (t) => ctx.measureText(t).width;
-  const rows = [];
-  const add = (weight, size, color, value, lineH = size * 1.3) => rows.push({ weight, size, color, value, lineH });
-
-  ctx.font = font(700, 23 * u);
-  add(700, 23 * u, CARD_ACCENT, fitLine(measure, data.city ? `Mitra Carlynk · ${data.city}` : "Mitra Carlynk", textW));
-  ctx.font = font(800, 40 * u);
-  add(800, 40 * u, CARD_INK, fitLine(measure, data.name, textW), 40 * u * 1.22);
-  if (data.whatsapp) {
-    ctx.font = font(700, 30 * u);
-    add(700, 30 * u, CARD_INK, fitLine(measure, `WA ${data.whatsapp}`, textW));
+  const link = fittedLink(ctx, data.linkText, { weight: 800, size: 24 * u, min: 17 * u, maxWidth: textW });
+  const build = ({ withLabel, greetingRows }) => {
+    const list = [];
+    const add = (weight, size, color, value, lineH = size * 1.3) => list.push({ weight, size, color, value, lineH });
+    ctx.font = font(700, 23 * u);
+    add(700, 23 * u, CARD_ACCENT, fitLine(measure, data.city ? `Mitra Carlynk · ${data.city}` : "Mitra Carlynk", textW));
+    ctx.font = font(800, 40 * u);
+    add(800, 40 * u, CARD_INK, fitLine(measure, data.name, textW), 40 * u * 1.22);
+    if (data.whatsapp) {
+      ctx.font = font(700, 30 * u);
+      add(700, 30 * u, CARD_INK, fitLine(measure, `WA ${data.whatsapp}`, textW));
+    }
+    if (data.greeting && greetingRows > 0) {
+      ctx.font = font(500, 24 * u);
+      wrapLines(measure, `“${data.greeting}”`, textW, greetingRows).forEach((line) => add(500, 24 * u, CARD_MUTED, line, 24 * u * 1.35));
+    }
+    list.push({ space: 10 * u });
+    if (withLabel) {
+      ctx.font = font(600, 22 * u);
+      add(600, 22 * u, CARD_MUTED, fitLine(measure, "Pindai QR atau buka:", textW));
+    }
+    link.lines.forEach((line) => add(800, link.size, CARD_ACCENT, line));
+    return list;
+  };
+  const heightOf = (list) => list.reduce((sum, row) => sum + (row.space ?? row.lineH), 0);
+  // Link dua baris (link per paket) di kartu yang pendek: label "Pindai QR
+  // atau buka:" dilepas dulu, lalu baris sapaan satu per satu.
+  let rows = build({ withLabel: true, greetingRows: greetingLines });
+  for (let greetingRows = greetingLines; heightOf(rows) > h - gap * 2 && greetingRows >= 0; greetingRows -= 1) {
+    rows = build({ withLabel: false, greetingRows });
   }
-  if (data.greeting) {
-    ctx.font = font(500, 24 * u);
-    wrapLines(measure, `“${data.greeting}”`, textW, greetingLines).forEach((line) => add(500, 24 * u, CARD_MUTED, line, 24 * u * 1.35));
-  }
-  ctx.font = font(600, 22 * u);
-  rows.push({ space: 10 * u });
-  add(600, 22 * u, CARD_MUTED, fitLine(measure, "Pindai QR atau buka:", textW));
-  ctx.font = font(800, 24 * u);
-  add(800, 24 * u, CARD_ACCENT, fitLine(measure, data.linkText, textW));
 
-  const total = rows.reduce((sum, row) => sum + (row.space ?? row.lineH), 0);
+  const total = heightOf(rows);
   let rowY = y + Math.max(gap, (h - total) / 2);
   ctx.save();
   ctx.textBaseline = "top";
@@ -380,7 +502,7 @@ function contactCard(ctx, { x, y, w, h, u, data, greetingLines = 2 }) {
  * Kartu QR untuk dicetak (stiker, kartu nama, spanduk): logo, ajakan, QR
  * besar, nama Mitra, dan link yang bisa diketik.
  */
-export function renderQrCard(canvas, { link, linkText, name, assets = {} }) {
+export function renderQrCard(canvas, { link, linkText, name, offer = null, assets = {} }) {
   const W = 1200;
   const H = 1500;
   canvas.width = W;
@@ -404,20 +526,28 @@ export function renderQrCard(canvas, { link, linkText, name, assets = {} }) {
   ctx.font = font(800, 54);
   ctx.fillStyle = CARD_INK;
   ctx.fillText("Pindai untuk daftar showroom", W / 2, 206);
-  ctx.font = font(500, 34);
-  ctx.fillStyle = CARD_MUTED;
-  ctx.fillText("Katalog mobil online untuk showroom Anda", W / 2, 278);
+  const measure = (t) => ctx.measureText(t).width;
+  if (offer?.title) {
+    // Promosi per paket: nama paket dan harganya menggantikan keterangan.
+    ctx.font = font(800, 36);
+    ctx.fillStyle = CARD_ACCENT;
+    ctx.fillText(fitLine(measure, `${offer.title} · ${offer.amount}${offer.period}`, W - 160), W / 2, 276);
+  } else {
+    ctx.font = font(500, 34);
+    ctx.fillStyle = CARD_MUTED;
+    ctx.fillText("Katalog mobil online untuk showroom Anda", W / 2, 278);
+  }
 
   const side = 880;
   drawQr(ctx, link, (W - side) / 2, 348, side, { dark: CARD_INK });
 
-  const measure = (t) => ctx.measureText(t).width;
   ctx.font = font(800, 46);
   ctx.fillStyle = CARD_INK;
   ctx.fillText(fitLine(measure, name ? `Mitra: ${name}` : "Mitra Carlynk", W - 160), W / 2, 1258);
-  ctx.font = font(700, 36);
+  const shown = fittedLink(ctx, linkText, { weight: 700, size: 36, min: 26, maxWidth: W - 160 });
+  ctx.font = font(700, shown.size);
   ctx.fillStyle = CARD_ACCENT;
-  ctx.fillText(fitLine(measure, linkText, W - 160), W / 2, 1330);
+  shown.lines.forEach((line, index) => ctx.fillText(line, W / 2, 1326 + index * shown.size * 1.3));
   ctx.textAlign = "start";
 }
 

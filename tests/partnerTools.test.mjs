@@ -7,13 +7,16 @@ const {
   PARTNER_MESSAGES,
   PROMO_FORMATS,
   PROMO_THEMES,
+  planOffer,
   printableLink,
+  promoPlans,
   readableWhatsapp,
   startingPrice,
   whatsappTextUrl,
 } = await import("../public/assets/js/modules/partner/services/partnerToolsContent.js");
 const { qrMatrix } = await import("../public/assets/js/modules/partner/services/partnerQrCode.js");
-const { fitLine, headlineSegments, wrapLines } = await import("../public/assets/js/modules/partner/services/partnerPromoImage.js");
+const { fitLine, headlineSegments, linkLines, wrapLines } = await import("../public/assets/js/modules/partner/services/partnerPromoImage.js");
+const { partnerPlanLink } = await import("../public/assets/js/modules/partner/services/partnerReferralCode.js");
 const { fetchPartnerPromo, mountPartnerRecommendation } = await import("../public/assets/js/modules/partner/components/partnerRecommendation.js");
 const { DESIGN_LAYOUTS, priceParts } = await import("../public/assets/js/modules/partner/services/partnerPromoDesigns.js");
 
@@ -34,6 +37,67 @@ test("starting price is the cheapest shown price of the active plans", () => {
   assert.equal(startingPrice([{ name: "Tahunan", status: "active", price: 500000, billing_period: "/tahun" }]).text, "mulai Rp500.000/tahun");
   assert.equal(startingPrice([]), null);
   assert.equal(startingPrice(undefined), null);
+});
+
+// Bentuk data Master Harga produksi (2026-12-24): opsi utama 18 bulan dengan harga coret.
+const ISTIMEWA = {
+  name: "Paket Istimewa", slug: "paket-istimewa", status: "active", price: 50000, billing_period: "/bulan", original_price: null,
+  discount_first_payment_only: false, renewal_discount_percent: 0, featured_billing_period: "/18 bulan",
+  additional_billing_options: [
+    { billing_period: "/18 bulan", label: null, badge: null, status: "active", price_mode: "nominal", discount_percent: 0, price: 1300000, original_price: 1500000, discount_first_payment_only: false, renewal_discount_percent: 0 },
+    { billing_period: "/3 tahun", label: null, badge: null, status: "active", price_mode: "nominal", discount_percent: 0, price: 2700000, original_price: 3000000, discount_first_payment_only: false, renewal_discount_percent: 0 },
+  ],
+};
+
+test("promotion per plan uses the plan's main price, with its struck price, like the carlynk.id card", () => {
+  const offer = planOffer(ISTIMEWA);
+  assert.equal(offer.id, "paket-istimewa");
+  assert.equal(offer.title, "Paket Istimewa", "a name that already says Paket is not doubled");
+  assert.equal(offer.amount, "Rp1.300.000");
+  assert.equal(offer.original, "Rp1.500.000");
+  assert.equal(offer.saving, 13);
+  // Perpanjangannya Rp900.000 (harga normal x 18), jadi harga ini hanya untuk pembayaran pertama.
+  assert.equal(offer.period, "/18 bulan pertama");
+  assert.equal(offer.periodWords, "untuk 18 bulan pertama");
+  assert.equal(offer.label, "Paket Istimewa · Rp1.300.000/18 bulan pertama");
+  assert.equal(offer.text, "Paket Istimewa Rp1.300.000/18 bulan pertama (dari Rp1.500.000)");
+
+  const pro = planOffer({ name: "Pro", slug: "pro", status: "active", price: 1500000, billing_period: "/bulan" });
+  assert.equal(pro.title, "Paket Pro");
+  assert.equal(pro.label, "Paket Pro · Rp1.500.000/bulan");
+  assert.equal(pro.original, "");
+  assert.equal(pro.periodWords, "per bulan");
+  assert.equal(planOffer({ name: "Tiga", status: "active", price: 2700000, billing_period: "/3 tahun" }).period, "/3 tahun");
+  assert.equal(planOffer({ name: "Gratis", status: "active", price: 0, billing_period: "/bulan" }), null);
+
+  const list = promoPlans([{ name: "Pro", slug: "pro", status: "active", price: 1500000, billing_period: "/bulan" }, ISTIMEWA, { name: "Lama", status: "inactive", price: 10000, billing_period: "/bulan" }]);
+  assert.deepEqual(list.map((item) => item.id), ["paket-istimewa", "pro"], "active plans only, cheapest card first");
+});
+
+test("the plan link opens Daftar Showroom with the plan chosen and keeps the Mitra code", () => {
+  const link = partnerPlanLink("Andi-JualMobil", "Promo Akhir Tahun", { host: "carlynk.id" });
+  assert.equal(link, "https://carlynk.id/daftar-showroom?sub=andi-jualmobil&paket=Promo+Akhir+Tahun");
+  const query = new URL(link).searchParams;
+  assert.equal(query.get("sub"), "andi-jualmobil");
+  assert.equal(query.get("paket"), "Promo Akhir Tahun");
+  // Link panjang di gambar dipecah di ? atau &, tidak dipotong.
+  const measure = (text) => text.length;
+  assert.deepEqual(linkLines(measure, "carlynk.id/?sub=andi", 40), ["carlynk.id/?sub=andi"]);
+  assert.deepEqual(linkLines(measure, printableLink(link), 40), ["carlynk.id/daftar-showroom", "?sub=andi-jualmobil&paket=Promo+Akhir+Tahun"]);
+});
+
+test("with one plan chosen every message names the plan and uses the plan link", () => {
+  const plan = planOffer(ISTIMEWA);
+  const link = partnerPlanLink("andi", plan.name, { host: "carlynk.id" });
+  for (const message of PARTNER_MESSAGES) {
+    const body = message.text({ name: "Andi", link, price: "mulai Rp50.000/bulan", plan });
+    assert.ok(body.includes(link), message.id);
+    assert.ok(body.includes("Paket Istimewa"), `${message.id} names the plan`);
+    assert.ok(!/mulai Rp/.test(body), `${message.id} has no starting price`);
+    assert.ok(!body.includes("undefined") && !body.includes("((") && !body.includes("))"), message.id);
+  }
+  const price = PARTNER_MESSAGES.find((message) => message.id === "harga").text({ name: "Andi", link, plan });
+  assert.match(price, /^Paket Istimewa Carlynk untuk showroom mobil: Rp1\.300\.000\/18 bulan pertama \(dari Rp1\.500\.000\)\./);
 });
 
 test("every message carries the Mitra link, and the price only when known", () => {

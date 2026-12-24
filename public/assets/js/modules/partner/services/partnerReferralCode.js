@@ -38,3 +38,16 @@ export function partnerReferralLink(code, { protocol = "https:", host = "" } = {
   const target = String(host || "").trim() || "carlynk.id";
   return `${protocol}//${target}/?sub=${encodeURIComponent(normalizePartnerCode(code))}`;
 }
+
+/**
+ * Link Mitra untuk satu paket (promosi per paket, 2026-12-24): Daftar Showroom
+ * dengan paket itu sudah terpilih (?paket= nama paket, seperti tombol "Pilih
+ * Paket" di carlynk.id). Spasi ditulis "+" supaya link yang dicetak bisa
+ * diketik. Kodenya tercatat seperti link Mitra biasa (capturePartnerReferral
+ * berjalan di halaman mana pun).
+ */
+export function partnerPlanLink(code, planName, { protocol = "https:", host = "" } = {}) {
+  const target = String(host || "").trim() || "carlynk.id";
+  const query = new URLSearchParams({ sub: normalizePartnerCode(code), paket: String(planName ?? "").trim() });
+  return `${protocol}//${target}/daftar-showroom?${query}`;
+}

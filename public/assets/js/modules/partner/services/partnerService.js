@@ -1,7 +1,14 @@
 import { apiClient } from "../../../core/apiClient.js";
 import { hostForRole } from "../../../core/roleHosts.js";
 import { googleAuthResource } from "../../../resources/googleAuthResource.js";
-import { partnerReferralLink } from "./partnerReferralCode.js";
+import { partnerPlanLink, partnerReferralLink } from "./partnerReferralCode.js";
+
+/** Host utama Carlynk (carlynk.id) dengan protokol halaman ini. */
+function mainHost() {
+  const protocol = typeof window === "undefined" ? "https:" : window.location.protocol;
+  const host = hostForRole("default") || (typeof window === "undefined" ? "" : window.location.host);
+  return { protocol, host };
+}
 
 export const PARTNER_ROLE = "partner";
 export const PARTNER_HOME_PATH = "/mitra";
@@ -114,9 +121,12 @@ export const partnerService = {
 
   /** Link Mitra di host utama Carlynk (carlynk.id/?sub={kode}). */
   referralLink(code) {
-    const protocol = typeof window === "undefined" ? "https:" : window.location.protocol;
-    const host = hostForRole("default") || (typeof window === "undefined" ? "" : window.location.host);
-    return partnerReferralLink(code, { protocol, host });
+    return partnerReferralLink(code, mainHost());
+  },
+
+  /** Link Mitra untuk satu paket: Daftar Showroom di host utama dengan paket itu terpilih. */
+  planLink(code, planName) {
+    return partnerPlanLink(code, planName, mainHost());
   },
 
   /** Pesan bagikan link Mitra, tanpa link-nya (link ditambahkan oleh tiap cara bagikan). */

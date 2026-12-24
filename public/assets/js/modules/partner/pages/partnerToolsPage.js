@@ -11,7 +11,7 @@ import { closePhotoViewer } from "../../public/components/publicPhotoViewer.js";
 import { commissionCard, landingCard, messagesCard, settingsCard } from "../components/partnerToolsPanels.js";
 import { createToolSheet } from "../components/partnerToolSheet.js";
 import { PARTNER_PROFILE_PATH, PARTNER_TOOLS_PATH, partnerService } from "../services/partnerService.js";
-import { printableLink, readableWhatsapp, startingPrice } from "../services/partnerToolsContent.js";
+import { printableLink, promoPlans, readableWhatsapp, startingPrice } from "../services/partnerToolsContent.js";
 
 /**
  * Tools Mitra (/mitra/tools): alat pendukung promosi untuk Mitra Carlynk.
@@ -21,7 +21,13 @@ import { printableLink, readableWhatsapp, startingPrice } from "../services/part
  * docs/RANCANGAN_MITRA_CARLYNK.md bagian 11.
  *
  * Ubin membuka alatnya di popup layar penuh (keputusan pemilik produk
- * 2026-12-24); hanya tombol X yang menutupnya. ?alat=<id> langsung membuka
+ * 2026-12-24); hanya tombol X yang menutupnya.
+ *
+ * Promosi per paket (2026-12-24): Pesan WhatsApp, Gambar promosi, dan QR Code
+ * punya pilihan paket yang sama. "Semua paket" = harga mulai dan link
+ * carlynk.id; satu paket = harga opsi utama paket itu dari Master Harga
+ * (dimuat setiap halaman dibuka) dan link Daftar Showroom dengan paket itu
+ * terpilih. ?alat=<id> langsung membuka
  * popup alat itu (dipakai kartu Tools di Beranda, dan muat ulang).
  */
 export const PARTNER_TOOLS = Object.freeze([
@@ -58,6 +64,9 @@ export function PartnerToolsPage() {
       loading: true,
       partner: null,
       price: null,
+      // Paket yang bisa dipromosikan (promoPlans) dan yang dipilih; "" = semua paket.
+      plans: [],
+      planId: "",
       error: "",
       // Alat yang popupnya terbuka, "" bila tidak ada.
       tool: "",
@@ -111,7 +120,7 @@ export function PartnerToolsPage() {
       heroTop("Alat promosi Mitra", state.partner.referral_code),
       text("p", "text-[1.35rem] font-black leading-tight text-white", "Promosikan Carlynk dengan nama Anda"),
       text("p", "-mt-2 text-xs leading-relaxed text-white/75", "Setiap pesan, gambar, dan QR di sini memuat link Mitra Anda. Showroom yang mendaftar lewat link itu tercatat sebagai showroom Anda."),
-      glassNote("link", data().linkText, "partner_tools_hero_link"),
+      glassNote("link", data({ general: true }).linkText, "partner_tools_hero_link"),
     );
     return card;
   }
@@ -157,12 +166,23 @@ export function PartnerToolsPage() {
     }
     const partner = state.partner;
     const info = data();
+    // Pilihan paket, sama untuk Pesan, Gambar, dan QR.
+    const plan = {
+      plans: state.plans,
+      planId: info.plan?.id ?? "",
+      starting: state.price,
+      onPlan: (id) => {
+        state.planId = id;
+        paintPanel();
+      },
+    };
     let node = null;
     if (state.tool === "pesan") {
-      node = messagesCard({ data: info });
+      node = messagesCard({ data: info, ...plan });
     } else if (state.tool === "gambar") {
       node = promoMakerCard({
         data: info,
+        ...plan,
         choice: state.choice,
         phoneHidden: !partner.is_phone_public,
         onChoice: (choice) => {
@@ -172,9 +192,9 @@ export function PartnerToolsPage() {
         onOpenSettings: () => openTool("data"),
       });
     } else if (state.tool === "qr") {
-      node = qrCard({ data: info });
+      node = qrCard({ data: info, ...plan });
     } else if (state.tool === "halaman") {
-      node = landingCard({ data: info, partner, onOpenSettings: () => openTool("data"), onCopyLink: copyLink });
+      node = landingCard({ data: data({ general: true }), partner, onOpenSettings: () => openTool("data"), onCopyLink: copyLink });
     } else if (state.tool === "komisi") {
       // Dimuat saat alat ini pertama kali dibuka.
       if (state.rates.list === null && !state.rates.loading && !state.rates.error) {
@@ -224,25 +244,37 @@ export function PartnerToolsPage() {
     toolsHost?.querySelector(`#partner_tools_tile_${id}`)?.focus({ preventScroll: true });
   }
 
-  /** Data Mitra untuk pesan, gambar, dan QR. */
-  function data() {
+  /**
+   * Data Mitra untuk pesan, gambar, dan QR, untuk paket yang dipilih.
+   * general: link carlynk.id dan harga mulai, apa pun paket yang dipilih
+   * (kartu atas, Halaman promosi, salin link).
+   */
+  function data({ general = false } = {}) {
     const partner = state.partner ?? {};
-    const link = partnerService.referralLink(partner.referral_code ?? "");
+    const code = partner.referral_code ?? "";
+    const plan = general ? null : state.plans.find((item) => item.id === state.planId) ?? null;
+    const link = plan ? partnerService.planLink(code, plan.name) : partnerService.referralLink(code);
+    const offer = plan ?? state.price;
     return {
-      code: partner.referral_code ?? "",
+      code,
       name: String(partner.full_name ?? "").trim(),
       city: String(partner.city_name ?? "").trim(),
       whatsapp: partner.is_phone_public ? readableWhatsapp(partner.phone_number) : "",
       greeting: String(partner.promo_greeting ?? "").trim(),
       link,
       linkText: printableLink(link),
-      price: state.price?.label ?? "",
+      // Lencana harga di gambar; priceText untuk kalimat "mulai ..." di pesan.
+      price: offer?.label ?? "",
       priceText: state.price?.text ?? "",
+      // Bagian harga untuk gambar (nama paket, harga coret, angka besar).
+      offer: offer ?? null,
+      // Paket yang dipromosikan (planOffer), null = semua paket.
+      plan,
     };
   }
 
   async function copyLink() {
-    const copied = await copyTextToClipboard(data().link);
+    const copied = await copyTextToClipboard(data({ general: true }).link);
     showToast(copied ? "Link Mitra disalin." : "Link belum bisa disalin. Tekan lama link di atas untuk menyalin.", { type: copied ? "success" : "error" });
   }
 
@@ -320,8 +352,14 @@ export function PartnerToolsPage() {
     }
     state.partner = partner.status === "fulfilled" ? partner.value : null;
     state.error = partner.status === "rejected" ? partner.reason?.message || "" : "";
-    // Harga gagal dimuat: pesan dan gambar dibuat tanpa kalimat harga.
-    state.price = pricing.status === "fulfilled" ? startingPrice(pricing.value?.data?.plans) : null;
+    // Harga gagal dimuat: pesan dan gambar dibuat tanpa kalimat harga, tanpa pilihan paket.
+    const plans = pricing.status === "fulfilled" ? pricing.value?.data?.plans : [];
+    state.price = startingPrice(plans);
+    state.plans = promoPlans(plans);
+    // Paket yang dipilih tidak aktif lagi (dimuat ulang): kembali ke semua paket.
+    if (!state.plans.some((item) => item.id === state.planId)) {
+      state.planId = "";
+    }
     resetDraft();
     state.loading = false;
     render();

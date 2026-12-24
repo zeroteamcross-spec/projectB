@@ -4,6 +4,7 @@ import { openPhotoViewer } from "../../public/components/publicPhotoViewer.js";
 import { partnerButtonClass, text } from "./partnerAccountLayout.js";
 import { sectionTitle } from "./partnerHomeCharts.js";
 import { filterPills, softBox, toneCard } from "./partnerPageParts.js";
+import { planChoice } from "./partnerPlanPicker.js";
 import { canvasToPngFile, ensurePromoFonts, loadPromoAssets, renderPromoImage, renderQrCard } from "../services/partnerPromoImage.js";
 import { PROMO_FORMATS, PROMO_THEMES } from "../services/partnerToolsContent.js";
 
@@ -24,10 +25,11 @@ function prepareAssets() {
 
 /**
  * Kartu pembuat gambar. data: { name, city, whatsapp, greeting, link,
- * linkText, price }. choice: { format, theme } yang dipilih terakhir, supaya
- * pilihan tidak kembali ke awal saat halaman digambar ulang.
+ * linkText, price, offer, plan }. choice: { format, theme } yang dipilih
+ * terakhir, supaya pilihan tidak kembali ke awal saat halaman digambar ulang.
+ * plans/planId/starting/onPlan: pilihan paket (promosi per paket).
  */
-export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHidden }) {
+export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHidden, plans = [], planId = "", starting = null, onPlan }) {
   const card = toneCard("partner_tools_maker", "orange");
   const format = PROMO_FORMATS.find((item) => item.id === choice.format) ?? PROMO_FORMATS[0];
   const theme = PROMO_THEMES.find((item) => item.id === choice.theme) ?? PROMO_THEMES[0];
@@ -54,7 +56,7 @@ export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHi
   waiting.setAttribute("role", "status");
 
   // Pratinjau bisa diketuk: gambar tampil layar penuh, tepinya hitam.
-  const fileName = `carlynk-${slugPart(data.code)}-${format.id}-${theme.id}.png`;
+  const fileName = `carlynk-${slugPart(data.code)}${data.plan ? `-${slugPart(data.plan.id)}` : ""}-${format.id}-${theme.id}.png`;
   const open = document.createElement("button");
   open.type = "button";
   open.id = "partner_tools_maker_open";
@@ -117,6 +119,7 @@ export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHi
 
   card.append(
     sectionTitle({ icon: "image", tone: "orange", title: "Gambar promosi", subtitle: "Status WA, postingan, dan flyer" }),
+    ...planChoice({ id: "partner_tools_maker_plan", plans, value: planId, starting, onChange: onPlan }),
     label("Ukuran"),
     formatPills,
     label("Desain"),
@@ -190,7 +193,7 @@ function designPicker({ format, value, data, onChange }) {
 }
 
 /** Kartu QR: QR besar dengan ajakan dan link, untuk dicetak. */
-export function qrCard({ data }) {
+export function qrCard({ data, plans = [], planId = "", starting = null, onPlan }) {
   const card = toneCard("partner_tools_qr", "navy");
   const frame = document.createElement("div");
   frame.className = "grid min-h-[12rem] min-w-0 place-items-center rounded-[1.25rem] bg-[#eef2f5] p-4";
@@ -198,7 +201,7 @@ export function qrCard({ data }) {
   canvas.id = "partner_tools_qr_canvas";
   canvas.className = "hidden h-auto w-full max-w-[15rem] rounded-[0.9rem] shadow-[0_14px_30px_rgba(13,63,88,0.18)]";
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", "QR code link Mitra Anda");
+  canvas.setAttribute("aria-label", data.plan ? `QR code link Mitra Anda untuk ${data.plan.title}` : "QR code link Mitra Anda");
   const waiting = text("p", "text-xs font-semibold text-[var(--pb-text-muted)]", "Menyiapkan QR...");
   waiting.setAttribute("role", "status");
   frame.append(waiting, canvas);
@@ -206,17 +209,21 @@ export function qrCard({ data }) {
   const download = button("partner_tools_qr_download", true, "download", "Unduh QR");
   download.disabled = true;
   prepareAssets().then((assets) => {
-    renderQrCard(canvas, { link: data.link, linkText: data.linkText, name: data.name, assets });
+    if (!card.isConnected) {
+      return;
+    }
+    renderQrCard(canvas, { link: data.link, linkText: data.linkText, name: data.name, offer: data.plan, assets });
     canvas.classList.remove("hidden");
     waiting.remove();
     download.disabled = false;
   }).catch(() => {
     waiting.textContent = "QR belum bisa dibuat. Muat ulang halaman ini.";
   });
-  download.addEventListener("click", () => saveCanvas(canvas, `carlynk-qr-${slugPart(data.code)}.png`, download));
+  download.addEventListener("click", () => saveCanvas(canvas, `carlynk-qr-${slugPart(data.code)}${data.plan ? `-${slugPart(data.plan.id)}` : ""}.png`, download));
 
   card.append(
     sectionTitle({ icon: "link", tone: "navy", title: "QR Code", subtitle: "Pindai untuk membuka link Mitra Anda" }),
+    ...planChoice({ id: "partner_tools_qr_plan", plans, value: planId, starting, onChange: onPlan }),
     frame,
     download,
     text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Cetak di stiker, kartu nama, atau spanduk. Siapa pun yang memindainya membuka link Mitra Anda, jadi showroom yang mendaftar tercatat sebagai showroom Anda."),
