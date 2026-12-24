@@ -304,9 +304,8 @@ function accountCard(partner) {
     rows.append(row);
   });
 
-  const note = text("p", "text-[11px] leading-relaxed text-white/65", "Email dan kode Mitra tidak bisa diubah, karena link yang sudah Anda bagikan memakai kode itu.");
-  staggerItems([top, who, rows, note]);
-  card.append(top, who, rows, note);
+  staggerItems([top, who, rows]);
+  card.append(top, who, rows);
   return card;
 }
 
