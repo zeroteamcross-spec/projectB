@@ -40,7 +40,10 @@ export async function fetchPartnerPromo(code, { get = (path) => apiClient.get(pa
 
 /**
  * Memasang tombol di halaman. Mengembalikan fungsi pelepas (dipanggil saat
- * halaman ditinggal).
+ * halaman ditinggal). onActiveChange(true) begitu ada kode Mitra (sebelum
+ * datanya dimuat, supaya WA Admin tidak sempat tampil lalu hilang), lalu
+ * onActiveChange(false) bila tombol ternyata tidak tampil (kode tidak
+ * dikenal, Mitra tanpa nomor, gangguan jaringan) dan saat dilepas.
  */
 export function mountPartnerRecommendation({
   locationRef = globalThis.window?.location,
@@ -48,6 +51,7 @@ export function mountPartnerRecommendation({
   session = safeSession(),
   fetchPromo = fetchPartnerPromo,
   host = globalThis.document?.body,
+  onActiveChange = null,
 } = {}) {
   // local kosong: localStorage browser ini (nilai bawaan storedPartnerCode).
   const code = partnerCodeFromSearch(locationRef?.search) || (local === undefined ? storedPartnerCode() : storedPartnerCode(local));
@@ -57,9 +61,21 @@ export function mountPartnerRecommendation({
 
   let disposed = false;
   let node = null;
+  const setActive = (active) => {
+    try {
+      onActiveChange?.(active);
+    } catch {
+      // Penanda halaman gagal: tombol Mitra tetap jalan.
+    }
+  };
+  setActive(true);
   Promise.resolve(fetchPromo(code)).then((promo) => {
+    if (disposed) {
+      return;
+    }
     // Tanpa nomor WhatsApp tidak ada chat yang bisa dibuka: tombol tidak tampil.
-    if (disposed || !promo || !whatsappNumber(promo)) {
+    if (!promo || !whatsappNumber(promo)) {
+      setActive(false);
       return;
     }
     host.querySelector?.(`#${PARTNER_CARD_ID}`)?.remove();
@@ -69,12 +85,17 @@ export function mountPartnerRecommendation({
     });
     host.append(node);
     reveal(node);
-  }).catch(() => {});
+  }).catch(() => {
+    if (!disposed) {
+      setActive(false);
+    }
+  });
 
   return () => {
     disposed = true;
     node?.remove();
     node = null;
+    setActive(false);
   };
 }
 

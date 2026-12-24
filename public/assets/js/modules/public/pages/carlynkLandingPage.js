@@ -1,6 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { bangunRute } from "./carlynkLanding/content.js";
-import { tautanLoginShowroom, tautanWhatsapp } from "./carlynkLanding/tautan.js";
+import { tandaiKunjunganMitra, tautanLoginShowroom, tautanWhatsapp } from "./carlynkLanding/tautan.js";
 import { landingMarkup } from "./carlynkLanding/markup.js";
 import { pasangInteraksi } from "./carlynkLanding/interactions.js";
 import { pasangGaya, lepasGaya } from "./carlynkLanding/styles.js";
@@ -43,8 +43,10 @@ export function CarlynkLandingPage() {
       }
 
       lepasInteraksi = pasangInteraksi(root);
-      // Pengunjung dari link Mitra Carlynk: tombol WhatsApp "Butuh info lebih lanjut?".
-      lepasKotakMitra ??= mountPartnerRecommendation();
+      // Pengunjung dari link Mitra Carlynk: tombol WhatsApp "Butuh info lebih
+      // lanjut?", dan tombol WA Admin disembunyikan selama tombol itu aktif.
+      const akar = root;
+      lepasKotakMitra ??= mountPartnerRecommendation({ onActiveChange: (aktif) => tandaiKunjunganMitra(akar, aktif) });
     },
 
     unmount() {

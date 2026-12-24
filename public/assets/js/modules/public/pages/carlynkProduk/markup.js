@@ -228,7 +228,7 @@ function penutup({ daftar, konsultasi }) {
       <p>${teks(p.deskripsi)}</p>
       <div class="pd-penutup__aksi">
         <a class="ck-tombol ck-tombol--emas" href="${daftar}">${teks(p.tombolUtama)}</a>
-        ${konsultasi && konsultasi !== "#" ? `<a class="ck-tombol ck-tombol--abu" href="${konsultasi}" rel="noopener">${ikonSosial("whatsapp")}${teks(p.tombolKedua)}</a>` : ""}
+        ${konsultasi && konsultasi !== "#" ? `<a class="ck-tombol ck-tombol--abu" href="${konsultasi}" rel="noopener" data-wa-admin>${ikonSosial("whatsapp")}${teks(p.tombolKedua)}</a>` : ""}
       </div>
     </div>
   </div>

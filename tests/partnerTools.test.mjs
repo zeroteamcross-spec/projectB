@@ -14,7 +14,7 @@ const {
 } = await import("../public/assets/js/modules/partner/services/partnerToolsContent.js");
 const { qrMatrix } = await import("../public/assets/js/modules/partner/services/partnerQrCode.js");
 const { fitLine, headlineSegments, wrapLines } = await import("../public/assets/js/modules/partner/services/partnerPromoImage.js");
-const { fetchPartnerPromo } = await import("../public/assets/js/modules/partner/components/partnerRecommendation.js");
+const { fetchPartnerPromo, mountPartnerRecommendation } = await import("../public/assets/js/modules/partner/components/partnerRecommendation.js");
 
 const LINK = "https://carlynk.id/?sub=andi-jualmobil";
 
@@ -107,4 +107,38 @@ test("the carlynk.id box asks for the Mitra by code and stays away on errors", a
   assert.equal(promo.full_name, "Andi");
   assert.equal(await fetchPartnerPromo("x", { get: async () => { throw Object.assign(new Error("Tidak ada"), { status: 404 }); } }), null);
   assert.equal(await fetchPartnerPromo("x", { get: async () => ({ data: { partner: { full_name: "" } } }) }), null);
+});
+
+test("admin WhatsApp stays hidden only while the Mitra button can show", async () => {
+  const memory = () => {
+    const data = new Map();
+    return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), removeItem: (key) => data.delete(key) };
+  };
+  const visit = (search, fetchPromo) => {
+    const calls = [];
+    const dispose = mountPartnerRecommendation({ locationRef: { search }, local: memory(), session: memory(), host: {}, fetchPromo, onActiveChange: (active) => calls.push(active) });
+    return { calls, dispose };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  // Bukan dari link Mitra: tidak ada penanda sama sekali.
+  const plain = visit("", async () => ({ full_name: "Andi", whatsapp_number: "6281234500000" }));
+  await settle();
+  assert.deepEqual(plain.calls, []);
+
+  // Kode tidak dikenal, Mitra tanpa nomor, gangguan jaringan: WA Admin kembali.
+  for (const fetchPromo of [async () => null, async () => ({ full_name: "Andi", whatsapp_number: null }), async () => { throw new Error("offline"); }]) {
+    const run = visit("?sub=andi-jualmobil", fetchPromo);
+    assert.deepEqual(run.calls, [true]);
+    await settle();
+    assert.deepEqual(run.calls, [true, false]);
+  }
+
+  // Halaman ditinggal sebelum data Mitra datang: penanda dilepas sekali.
+  let answer;
+  const pending = visit("?sub=andi-jualmobil", () => new Promise((resolve) => { answer = resolve; }));
+  pending.dispose();
+  answer({ full_name: "Andi", whatsapp_number: "6281234500000" });
+  await settle();
+  assert.deepEqual(pending.calls, [true, false]);
 });

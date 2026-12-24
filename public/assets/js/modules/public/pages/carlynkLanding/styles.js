@@ -527,6 +527,8 @@ ${gayaKartuHarga("#carlynk_landing_root")}
 #carlynk_landing_root .ck-penutup h2{max-width:13em;margin:0 auto}
 #carlynk_landing_root .ck-penutup p{margin:18px auto 0;max-width:34em;font-size:clamp(15px,1.2vw,17.5px)}
 #carlynk_landing_root .ck-penutup__aksi{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:30px}
+/* Pengunjung dari link Mitra: tombol WA Admin disembunyikan, chat lewat tombol Mitra. */
+#carlynk_landing_root[data-kunjungan-mitra] [data-wa-admin]{display:none!important}
 
 /* --- Footer ----------------------------------------------------------- */
 #carlynk_landing_root .ck-footer{

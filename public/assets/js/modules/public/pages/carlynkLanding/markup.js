@@ -265,7 +265,7 @@ function penutup({ daftar, konsultasi }) {
     <p data-reveal>${teks(p.deskripsi)}</p>
     <div class="ck-penutup__aksi" data-reveal>
       <a class="ck-tombol ck-tombol--emas" href="${daftar}">${teks(p.tombolUtama)}</a>
-      <a class="ck-tombol ck-tombol--teal" href="${konsultasi}">${ikonSosial("whatsapp")}${teks(p.tombolKedua)}</a>
+      <a class="ck-tombol ck-tombol--teal" href="${konsultasi}" data-wa-admin>${ikonSosial("whatsapp")}${teks(p.tombolKedua)}</a>
     </div>
   </div>
 </section>`;
@@ -302,7 +302,7 @@ function footer(rute) {
     <div>
       <div class="ck-footer__sosial">
         ${f.sosial.map((s) => rute[s.kunci]
-          ? `<a href="${rute[s.kunci]}" aria-label="${teks(s.label)}" rel="noopener">${ikonSosial(s.ikon)}</a>`
+          ? `<a href="${rute[s.kunci]}" aria-label="${teks(s.label)}" rel="noopener"${s.kunci === "konsultasi" ? " data-wa-admin" : ""}>${ikonSosial(s.ikon)}</a>`
           : `<button type="button" disabled aria-label="${teks(s.label)} — segera hadir" title="Segera hadir">${ikonSosial(s.ikon)}</button>`).join("")}
       </div>
       <div class="ck-footer__hak">${teks(f.hakCipta)}</div>

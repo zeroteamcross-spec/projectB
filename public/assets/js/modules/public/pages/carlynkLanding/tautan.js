@@ -11,6 +11,16 @@ export function tautanLoginShowroom() {
   return host && host !== currentHost() ? `${window.location.protocol}//${host}/login/seller` : "";
 }
 
+/**
+ * Pengunjung dari link Mitra Carlynk yang melihat tombol WhatsApp Mitra:
+ * tombol WA Admin (data-wa-admin) di landing dan Fitur Lengkap disembunyikan
+ * lewat CSS, supaya calon pemilik showroom chat ke Mitranya (keputusan
+ * pemilik produk 2026-12-24). Mitra tanpa nomor: WA Admin tetap tampil.
+ */
+export function tandaiKunjunganMitra(root, aktif) {
+  root?.toggleAttribute?.("data-kunjungan-mitra", Boolean(aktif));
+}
+
 /** Nomor WhatsApp aplikasi dari Konfigurasi WEB, sebagai tautan wa.me. */
 export function tautanWhatsapp() {
   const nomor = String(brandConfig.contact?.whatsapp ?? "").replace(/\D/g, "").replace(/^0/, "62");
