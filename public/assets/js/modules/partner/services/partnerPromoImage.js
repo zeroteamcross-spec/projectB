@@ -143,7 +143,7 @@ function layoutPortrait(ctx, { W, H, u, theme, data, assets, status }) {
   const top = (status ? 150 : 96) * u;
   const bottom = (status ? 230 : 96) * u;
 
-  const barBottom = topBar(ctx, { x: pad, y: top, w: inner, u, theme, assets });
+  const barBottom = topBar(ctx, { x: pad, y: top, theme, assets, logoH: 56 * u });
   let y = barBottom + 72 * u;
   y += drawHeadline(ctx, theme, { x: pad, y, maxWidth: inner, size: 92 * u });
   y += 30 * u;
@@ -173,7 +173,7 @@ function layoutPortrait(ctx, { W, H, u, theme, data, assets, status }) {
 function layoutSquare(ctx, { W, H, u, theme, data, assets }) {
   const pad = 64 * u;
   const inner = W - pad * 2;
-  const barBottom = topBar(ctx, { x: pad, y: pad, w: inner, u, theme, assets, logoH: 50 * u });
+  const barBottom = topBar(ctx, { x: pad, y: pad, theme, assets, logoH: 50 * u });
   const leftW = 580 * u;
   let y = barBottom + 56 * u;
   y += drawHeadline(ctx, theme, { x: pad, y, maxWidth: leftW, size: 70 * u });
@@ -208,8 +208,8 @@ function paintBackground(ctx, W, H, u, theme) {
   ctx.restore();
 }
 
-/** Logo Carlynk di kiri dan label "Mitra Carlynk" di kanan; mengembalikan tepi bawahnya. */
-function topBar(ctx, { x, y, w, u, theme, assets, logoH = 56 * u }) {
+/** Logo Carlynk di kiri atas; mengembalikan tepi bawahnya. */
+function topBar(ctx, { x, y, theme, assets, logoH }) {
   const logo = theme.logo === "teal" ? assets.logoTeal : assets.logoPutih;
   if (logo?.naturalWidth) {
     ctx.drawImage(logo, x, y, (logo.naturalWidth / logo.naturalHeight) * logoH, logoH);
@@ -218,24 +218,6 @@ function topBar(ctx, { x, y, w, u, theme, assets, logoH = 56 * u }) {
     ctx.fillStyle = theme.ink;
     ctx.fillText("Carlynk", x, y);
   }
-
-  ctx.font = font(700, 25 * u);
-  const label = "Mitra Carlynk";
-  const pillW = ctx.measureText(label).width + 44 * u;
-  const pillH = 52 * u;
-  const pillX = x + w - pillW;
-  const pillY = y + (logoH - pillH) / 2;
-  ctx.save();
-  roundRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
-  ctx.fillStyle = theme.logo === "teal" ? "rgba(0,96,105,0.07)" : "rgba(255,255,255,0.08)";
-  ctx.fill();
-  ctx.lineWidth = 2 * u;
-  ctx.strokeStyle = theme.accent;
-  ctx.stroke();
-  ctx.fillStyle = theme.ink;
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, pillX + 22 * u, pillY + pillH / 2 + 1 * u);
-  ctx.restore();
   return y + logoH;
 }
 
