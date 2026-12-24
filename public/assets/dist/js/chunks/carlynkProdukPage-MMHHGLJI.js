@@ -1,4 +1,4 @@
-import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l as j,m as z,n as o,o as S,p as f,q as A,r as C,s as P,t as M,u as R}from"./chunk-U6RYSE37.js";import{a as i}from"./chunk-D7BEABLX.js";import{i as B}from"./chunk-DDTYV3PV.js";import"./chunk-KJZXFH56.js";import"./chunk-ZQPKB4PK.js";import"./chunk-GOIFOI7T.js";import"./chunk-CF5KP4AO.js";import"./chunk-FMMC2ARC.js";import"./chunk-H37KZGH4.js";import"./chunk-M7TCUIPB.js";import"./chunk-UEGNDU4E.js";import"./chunk-PR5E42OI.js";import"./chunk-FGYPVJAJ.js";import"./chunk-XX6NXZGY.js";import{a as b}from"./chunk-J5MJBUOU.js";import"./chunk-S3RRST75.js";function L({rute:e}){return[y(e,{tautan:{label:n.nav.beranda,href:"/"}}),U(e),G(),K(),...n.bab.map(T),D(),O(),Y(e),w([],e,{loading:!0}),q(),F(e),j(e)].join("")}function U({daftar:e,demo:p}){let t=n.hero;return`
+import{a as k,b as h,c as v,d as $,e as x,f as l,g as u,h as _,i as y,k as w,l as j,m as z,n as S,o,p as A,q as f,r as C,s as P,t as M,u as R,v as B}from"./chunk-DDRLZ2TO.js";import{a as i}from"./chunk-D7BEABLX.js";import{i as L}from"./chunk-KK5HYFPC.js";import"./chunk-KJZXFH56.js";import"./chunk-ZQPKB4PK.js";import"./chunk-GOIFOI7T.js";import"./chunk-CF5KP4AO.js";import"./chunk-FMMC2ARC.js";import"./chunk-H37KZGH4.js";import"./chunk-M7TCUIPB.js";import"./chunk-UEGNDU4E.js";import"./chunk-PR5E42OI.js";import"./chunk-FGYPVJAJ.js";import"./chunk-XX6NXZGY.js";import{a as b}from"./chunk-J5MJBUOU.js";import"./chunk-S3RRST75.js";function E({rute:e}){return[w(e,{tautan:{label:l.nav.beranda,href:"/"}}),U(e),G(),T(),...l.bab.map(W),O(),Y(),q(e),j([],e,{loading:!0}),F(),J(e),z(e)].join("")}function U({daftar:e,demo:p}){let t=l.hero;return`
 <section class="pd-hero">
   <div class="ck-lajur pd-hero__kisi">
     <div class="pd-hero__teks">
@@ -10,20 +10,20 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
         <a class="ck-tombol ck-tombol--abu" href="${p}">${i(t.tombolKedua)}</a>
       </div>
       <ul class="pd-jaminan" data-reveal>
-        ${t.jaminan.map(r=>`<li>${u("centangBulat")}${i(r)}</li>`).join("")}
+        ${t.jaminan.map(n=>`<li>${u("centangBulat")}${i(n)}</li>`).join("")}
       </ul>
     </div>
-    <div class="pd-hero__visual" data-reveal>${$(t.melayang)}</div>
+    <div class="pd-hero__visual" data-reveal>${_(t.melayang)}</div>
   </div>
-</section>`}function G(){let e=n.lompat,p=[...n.bab.map(t=>[`bab-${t.id}`,t.lompat]),...e.tambahan];return`
+</section>`}function G(){let e=l.lompat,p=[...l.bab.map(t=>[`bab-${t.id}`,t.lompat]),...e.tambahan];return`
 <nav class="pd-lompat" aria-label="${i(e.label)}">
   <div class="ck-lajur pd-lompat__isi">
     <span class="pd-lompat__label">${i(e.label)}</span>
-    ${p.map(([t,r])=>`<a href="#${t}" data-lompat="${t}" aria-current="false">${i(r)}</a>`).join("")}
+    ${p.map(([t,n])=>`<a href="#${t}" data-lompat="${t}" aria-current="false">${i(n)}</a>`).join("")}
   </div>
-</nav>`}function K(){let e=n.ringkas,p=0,t=n.bab.flatMap(r=>r.fitur.map(s=>(p+=1,`<a class="pd-ubin" href="#fitur-${s.id}" data-reveal>
+</nav>`}function T(){let e=l.ringkas,p=0,t=l.bab.flatMap(n=>n.fitur.map(s=>(p+=1,`<a class="pd-ubin" href="#fitur-${s.id}" data-reveal>
       <em>${String(p).padStart(2,"0")}</em>
-      <span class="pd-ubin__ikon" style="background:${x[r.id]}">${u(s.ikon)}</span>
+      <span class="pd-ubin__ikon" style="background:${x[n.id]}">${u(s.ikon)}</span>
       <b>${i(s.ringkas)}</b>
       <span>${i(s.satuKalimat)}</span>
     </a>`)));return`
@@ -36,7 +36,7 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
     </div>
     <div class="pd-ringkas__kisi">${t.join("")}</div>
   </div>
-</section>`}function T(e,p){return`
+</section>`}function W(e,p){return`
 <section class="pd-bab" id="bab-${e.id}" data-bab="bab-${e.id}" aria-labelledby="bab_${e.id}_judul">
   <div class="ck-lajur">
     <header class="pd-bab__kepala" data-reveal>
@@ -47,24 +47,24 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
         <p>${i(e.deskripsi)}</p>
       </div>
     </header>
-    ${e.fitur.map((t,r)=>W(t,r%2===1)).join("")}
+    ${e.fitur.map((t,n)=>D(t,n%2===1)).join("")}
   </div>
-</section>`}function W(e,p){let t=_[e.pratinjau];return`
+</section>`}function D(e,p){let t=y[e.pratinjau];return`
 <article class="pd-fitur${p?" pd-fitur--balik":""}" id="fitur-${e.id}">
   <div class="pd-fitur__teks" data-reveal>
     <span class="pd-fitur__label">${u(e.ikon)}${i(e.label)}</span>
     <h3>${o(e.judul)}</h3>
     <p>${i(e.deskripsi)}</p>
     <ul class="pd-poin">
-      ${e.poin.map(r=>`<li>${u("centangBulat")}<span>${J(r)}</span></li>`).join("")}
+      ${e.poin.map(n=>`<li>${u("centangBulat")}<span>${Q(n)}</span></li>`).join("")}
     </ul>
-    ${e.contoh?`<p class="pd-contoh"><b>${i(n.labelContoh)}</b>${i(e.contoh)}</p>`:""}
+    ${e.contoh?`<p class="pd-contoh"><b>${i(l.labelContoh)}</b>${i(e.contoh)}</p>`:""}
   </div>
   <figure class="pd-fitur__pratinjau" data-reveal>
     ${t?t():""}
-    <figcaption class="pd-keterangan">${i(e.keterangan??n.keteranganPratinjau)}</figcaption>
+    <figcaption class="pd-keterangan">${i(e.keterangan??l.keteranganPratinjau)}</figcaption>
   </figure>
-</article>`}function D(){let e=n.sehari;return`
+</article>`}function O(){let e=l.sehari;return`
 <section class="pd-sehari">
   <div class="ck-lajur">
     <div class="pd-kepala">
@@ -80,7 +80,7 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
       </li>`).join("")}
     </ol>
   </div>
-</section>`}function O(){let e=n.banding;return`
+</section>`}function Y(){let e=l.banding;return`
 <section class="pd-banding">
   <div class="ck-lajur">
     <div class="pd-kepala">
@@ -94,14 +94,14 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
         <span class="pd-banding__lama" role="columnheader">${i(e.kolomLama)}</span>
         <span class="pd-banding__baru" role="columnheader">${i(e.kolomBaru)}</span>
       </div>
-      ${e.baris.map(([p,t,r])=>`<div class="pd-banding__baris" role="row" data-reveal>
+      ${e.baris.map(([p,t,n])=>`<div class="pd-banding__baris" role="row" data-reveal>
         <span class="pd-banding__topik" role="cell">${i(p)}</span>
         <span class="pd-banding__lama" role="cell">${i(t)}</span>
-        <span class="pd-banding__baru" role="cell">${i(r)}</span>
+        <span class="pd-banding__baru" role="cell">${i(n)}</span>
       </div>`).join("")}
     </div>
   </div>
-</section>`}function Y({daftar:e,demo:p}){let t=n.mulai;return`
+</section>`}function q({daftar:e,demo:p}){let t=l.mulai;return`
 <section class="pd-mulai" id="cara-mulai" data-bab="cara-mulai">
   <div class="ck-lajur">
     <div class="pd-kepala">
@@ -110,14 +110,14 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
       <p data-reveal>${i(t.deskripsi)}</p>
     </div>
     <ol class="pd-mulai__langkah">
-      ${t.langkah.map(r=>`<li data-reveal><b>${i(r.judul)}</b><span>${i(r.teks)}</span></li>`).join("")}
+      ${t.langkah.map(n=>`<li data-reveal><b>${i(n.judul)}</b><span>${i(n.teks)}</span></li>`).join("")}
     </ol>
     <div class="pd-mulai__aksi" data-reveal>
       <a class="ck-tombol ck-tombol--emas" href="${e}">${i(t.tombolUtama)}</a>
       <a class="ck-tombol ck-tombol--teal" href="${p}">${i(t.tombolKedua)}</a>
     </div>
   </div>
-</section>`}function q(){let e=n.tanya;return`
+</section>`}function F(){let e=l.tanya;return`
 <section class="pd-tanya" id="tanya-jawab" data-bab="tanya-jawab">
   <div class="ck-lajur">
     <div class="pd-kepala">
@@ -131,7 +131,7 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
       </details>`).join("")}
     </div>
   </div>
-</section>`}function F({daftar:e,konsultasi:p}){let t=n.penutup;return`
+</section>`}function J({daftar:e,konsultasi:p}){let t=l.penutup;return`
 <section class="pd-penutup">
   <div class="ck-lajur">
     <div class="pd-penutup__kotak" data-reveal>
@@ -139,11 +139,11 @@ import{a as k,b as h,c as v,d as x,e as n,f as u,g as $,h as _,j as y,k as w,l a
       <p>${i(t.deskripsi)}</p>
       <div class="pd-penutup__aksi">
         <a class="ck-tombol ck-tombol--emas" href="${e}">${i(t.tombolUtama)}</a>
-        ${p&&p!=="#"?`<a class="ck-tombol ck-tombol--abu" href="${p}" rel="noopener">${z("whatsapp")}${i(t.tombolKedua)}</a>`:""}
+        ${p&&p!=="#"?`<a class="ck-tombol ck-tombol--abu" href="${p}" rel="noopener" data-wa-admin>${S("whatsapp")}${i(t.tombolKedua)}</a>`:""}
       </div>
     </div>
   </div>
-</section>`}function J(e){return i(e).replace(/\*\*([^*]+)\*\*/g,(p,t)=>`<b>${t}</b>`)}var E="carlynk_produk_style",a="#carlynk_landing_root.ck-produk",Q=`
+</section>`}function Q(e){return i(e).replace(/\*\*([^*]+)\*\*/g,(p,t)=>`<b>${t}</b>`)}var H="carlynk_produk_style",a="#carlynk_landing_root.ck-produk",V=`
 ${a}{
   --pd-sky:#f3fafc;
   --pd-sky-2:#e7f3f7;
@@ -350,4 +350,4 @@ ${a} .pd-penutup__aksi{display:flex;flex-wrap:wrap;justify-content:center;gap:12
 @media (prefers-reduced-motion:reduce){
   ${a} .pd-melayang{animation:none}
 }
-`;function H(){if(document.getElementById(E)){f();return}let e=document.createElement("style");e.id=E,e.textContent=Q,document.head.append(e),f()}var I="Fitur Lengkap Carlynk \u2014 Aplikasi Showroom Mobil";function xa(){let e=null,p=null,t=null,r=null,s="",m={};return b({mount(){e=document.createElement("div"),e.id="carlynk_landing_root",e.className="relative w-full ck-produk";let l={...k(v(),h()),fitur:"#semua-fitur"};e.innerHTML=L({rute:l}),A(),H(),P(m),s=document.title,document.title=I;let d=e;return R(d,l,()=>e===d),e},bindEvents(){!e||p||(p=S(e),t=V(e),r??(r=B()))},unmount(){p?.(),p=null,t?.(),t=null,r?.(),r=null},dispose(){p?.(),p=null,t?.(),t=null,r?.(),r=null,C(),M(m,e),document.title===I&&(document.title=s),e=null}})}function V(e){let p=new Map(Array.from(e.querySelectorAll("[data-lompat]")).map(l=>[l.dataset.lompat,l])),t=Array.from(e.querySelectorAll("[data-bab]"));if(!p.size||!t.length||typeof IntersectionObserver!="function")return()=>{};let r="",s=l=>{if(l===r)return;r=l,p.forEach((g,N)=>g.setAttribute("aria-current",N===l?"true":"false"));let d=p.get(l),c=d?.parentElement;d&&c&&c.scrollWidth>c.clientWidth&&c.scrollTo({left:d.offsetLeft-(c.clientWidth-d.offsetWidth)/2,behavior:"smooth"})},m=new IntersectionObserver(l=>{let d=l.filter(c=>c.isIntersecting).sort((c,g)=>c.boundingClientRect.top-g.boundingClientRect.top);d[0]&&s(d[0].target.dataset.bab)},{rootMargin:"-45% 0px -50% 0px"});return t.forEach(l=>m.observe(l)),()=>m.disconnect()}export{xa as CarlynkProdukPage};
+`;function I(){if(document.getElementById(H)){f();return}let e=document.createElement("style");e.id=H,e.textContent=V,document.head.append(e),f()}var K="Fitur Lengkap Carlynk \u2014 Aplikasi Showroom Mobil";function fa(){let e=null,p=null,t=null,n=null,s="",m={};return b({mount(){e=document.createElement("div"),e.id="carlynk_landing_root",e.className="relative w-full ck-produk";let r={...k($(),h()),fitur:"#semua-fitur"};e.innerHTML=E({rute:r}),C(),I(),M(m),s=document.title,document.title=K;let d=e;return B(d,r,()=>e===d),e},bindEvents(){if(!e||p)return;p=A(e),t=X(e);let r=e;n??(n=L({onActiveChange:d=>v(r,d)}))},unmount(){p?.(),p=null,t?.(),t=null,n?.(),n=null},dispose(){p?.(),p=null,t?.(),t=null,n?.(),n=null,P(),R(m,e),document.title===K&&(document.title=s),e=null}})}function X(e){let p=new Map(Array.from(e.querySelectorAll("[data-lompat]")).map(r=>[r.dataset.lompat,r])),t=Array.from(e.querySelectorAll("[data-bab]"));if(!p.size||!t.length||typeof IntersectionObserver!="function")return()=>{};let n="",s=r=>{if(r===n)return;n=r,p.forEach((g,N)=>g.setAttribute("aria-current",N===r?"true":"false"));let d=p.get(r),c=d?.parentElement;d&&c&&c.scrollWidth>c.clientWidth&&c.scrollTo({left:d.offsetLeft-(c.clientWidth-d.offsetWidth)/2,behavior:"smooth"})},m=new IntersectionObserver(r=>{let d=r.filter(c=>c.isIntersecting).sort((c,g)=>c.boundingClientRect.top-g.boundingClientRect.top);d[0]&&s(d[0].target.dataset.bab)},{rootMargin:"-45% 0px -50% 0px"});return t.forEach(r=>m.observe(r)),()=>m.disconnect()}export{fa as CarlynkProdukPage};
