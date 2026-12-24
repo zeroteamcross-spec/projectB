@@ -462,7 +462,7 @@ function shortcutsCard(partner) {
     });
     grid.append(link);
   });
-  card.append(sectionTitle({ icon: "bolt", tone: "blue", title: "Menu cepat", subtitle: "Buka halaman lain dengan satu sentuhan" }), grid);
+  card.append(sectionTitle({ icon: "bolt", tone: "blue", title: "Menu cepat" }), grid);
   return card;
 }
 
