@@ -23,6 +23,7 @@ import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { BuyerFlatPage, FlatChips, FlatEmpty } from "../../buyer/components/buyerFlatPage.js";
 import { createPartnerAccountLayout } from "../../partner/components/partnerAccountLayout.js";
 import { PARTNER_NOTIFICATIONS_PATH } from "../../partner/services/partnerService.js";
+import { ensurePartnerNotificationsStyle, partnerNotificationsSummary } from "../../partner/components/partnerNotificationsParts.js";
 
 const PAGE_SIZE = 20;
 
@@ -320,20 +321,26 @@ function updateAffiliateNotifications(root, context, state, actions, viewState) 
 
 /*
  * Mitra Carlynk (/mitra/notifikasi): daftar yang sama dengan Marketing, di
- * dalam kerangka akun Mitra (kolom HP, menu bawah Mitra).
+ * dalam kerangka akun Mitra (kolom HP, menu bawah Mitra), dengan kartu
+ * ringkasan biru di atasnya dan gaya Mitra (partnerNotificationsParts.js).
  */
 function updatePartnerNotifications(root, state, actions, viewState) {
   const { working, items, isLoadingInitial, unreadCount } = viewState;
   const shell = ensureNotificationsShell(root, "partner", () => {
+    ensurePartnerNotificationsStyle();
+    const summaryHost = hostSection("partner_notifications_summary_host", "grid min-w-0");
     const filterHost = hostSection("partner_notifications_filter_host");
     const listHost = hostSection("partner_notifications_list_region", "relative grid min-h-[240px] min-w-0 content-start gap-3");
     const moreHost = hostSection("partner_notifications_load_more_region", "grid min-w-0");
     const layout = createPartnerAccountLayout({ activePath: PARTNER_NOTIFICATIONS_PATH, title: "Notifikasi", pageId: "partner_notifications_page" });
-    layout.setContent(filterHost, listHost, moreHost);
+    layout.setContent(summaryHost, filterHost, listHost, moreHost);
     layout.root.dispose = layout.dispose;
-    return { page: layout.root, filterHost, listHost, moreHost };
+    return { page: layout.root, summaryHost, filterHost, listHost, moreHost };
   });
 
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
+  replaceHost(shell.summaryHost, partnerNotificationsSummary({ unreadCount, animate: !shell.summaryShown && !reduced }));
+  shell.summaryShown = true;
   replaceHost(shell.filterHost, AffiliateNotificationsToolbar({
     filter: state.filter,
     unreadCount,
@@ -348,7 +355,14 @@ function updatePartnerNotifications(root, state, actions, viewState) {
     emptyNode: AffiliateNotificationsEmpty({ filter: state.filter }),
     errorNode: AffiliateNotificationsError({ onRetry: actions.retry }),
     loadingNode: AffiliateNotificationsSkeleton(),
-    listNode: () => AffiliateNotificationsList({ items, markingIds: working.markingIds, onOpen: actions.open }),
+    listNode: () => {
+      const list = AffiliateNotificationsList({ items, markingIds: working.markingIds, onOpen: actions.open });
+      if (!shell.introPlayed) {
+        list.classList.add("afl-intro");
+        shell.introPlayed = true;
+      }
+      return list;
+    },
   }));
   replaceHost(shell.moreHost, working.nextCursor && items.length
     ? AffiliateNotificationsMore({ loading: Boolean(state.loadingMore || working.isLoading), onMore: actions.loadMore })
