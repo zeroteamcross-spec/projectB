@@ -12,7 +12,7 @@ import { PARTNER_MESSAGES, readableWhatsapp, whatsappTextUrl } from "../services
 
 /**
  * Bagian Tools Mitra selain pembuat gambar: pesan WhatsApp siap kirim,
- * pratinjau kotak "Direkomendasikan oleh" di carlynk.id, hitung komisi per
+ * pratinjau kotak "Butuh Informasi Lebih lanjut?" di carlynk.id, hitung komisi per
  * paket, dan data promosi (sapaan serta nomor WhatsApp).
  */
 

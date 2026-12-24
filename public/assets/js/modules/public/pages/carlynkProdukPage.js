@@ -56,7 +56,7 @@ export function CarlynkProdukPage() {
       }
       lepasInteraksi = pasangInteraksi(root);
       lepasPenandaBab = pasangPenandaBab(root);
-      // Pengunjung dari link Mitra Carlynk: kotak "Direkomendasikan oleh".
+      // Pengunjung dari link Mitra Carlynk: kotak "Butuh Informasi Lebih lanjut?".
       lepasKotakMitra ??= mountPartnerRecommendation();
     },
 
