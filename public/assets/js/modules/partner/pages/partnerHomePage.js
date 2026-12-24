@@ -43,6 +43,7 @@ import {
   PARTNER_NOTIFICATIONS_PATH,
   PARTNER_PROFILE_PATH,
   PARTNER_SHOWROOMS_PATH,
+  PARTNER_TOOLS_PATH,
   partnerService,
 } from "../services/partnerService.js";
 
@@ -85,6 +86,7 @@ export function PartnerHomePage() {
       heroCard(partner, summary, stats, animate),
       ...notices(partner),
       linkCard(partner),
+      toolsCard(),
       summary ? statsGrid(summary, stats, animate) : null,
       shortcutsCard(partner),
       summary ? null : partnerMessage(state.summaryError || "Ringkasan Anda belum bisa dimuat.", "partner_home_summary_error", "error"),
@@ -419,6 +421,46 @@ function statsGrid(summary, stats, animate) {
 }
 
 /* ---------- Menu cepat ---------- */
+
+/** Tools Mitra: tiga alat yang paling sering dipakai, langsung terbuka di alatnya. */
+function toolsCard() {
+  const card = document.createElement("section");
+  card.id = "partner_home_tools";
+  card.className = cardClass();
+  tintCard(card, "orange");
+  const all = document.createElement("a");
+  all.id = "partner_home_tools_all";
+  all.href = PARTNER_TOOLS_PATH;
+  all.className = "inline-flex shrink-0 items-center gap-1 text-xs font-black text-[var(--pb-text-strong)] no-underline hover:underline";
+  all.append(text("span", "", "Semua"), createIcon("chevronRight", { className: "h-3 w-3" }));
+  all.addEventListener("click", (event) => {
+    event.preventDefault();
+    navigateTo(PARTNER_TOOLS_PATH);
+  });
+  const grid = document.createElement("div");
+  grid.className = "grid min-w-0 grid-cols-3 gap-2";
+  [
+    { key: "pesan", icon: "whatsapp", tone: "green", title: "Pesan WA" },
+    { key: "gambar", icon: "image", tone: "orange", title: "Status WA" },
+    { key: "halaman", icon: "globe", tone: "blue", title: "Halaman promosi" },
+  ].forEach((item, index) => {
+    const path = `${PARTNER_TOOLS_PATH}?alat=${item.key}`;
+    const link = document.createElement("a");
+    link.id = `partner_home_tools_${item.key}`;
+    link.href = path;
+    link.style.setProperty("--pmh-i", String(index));
+    link.className = "pmh-item grid min-w-0 justify-items-center gap-2 rounded-[1.05rem] border border-[rgba(47,42,38,0.06)] px-2 py-3 text-center no-underline hover:shadow-[0_8px_20px_rgba(47,42,38,0.08)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+    link.style.background = `linear-gradient(160deg, ${(PMH_TONES[item.tone] ?? PMH_TONES.blue).soft}, #ffffff 85%)`;
+    link.append(toneChip(item.icon, item.tone), text("span", "min-w-0 text-[11px] font-black leading-tight text-[var(--pb-text-strong)]", item.title));
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      navigateTo(path);
+    });
+    grid.append(link);
+  });
+  card.append(sectionTitle({ icon: "tools", tone: "orange", title: "Tools Mitra", subtitle: "Bahan promosi siap pakai", aside: all }), grid);
+  return card;
+}
 
 function shortcutsCard(partner) {
   const card = document.createElement("section");

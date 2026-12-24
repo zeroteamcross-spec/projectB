@@ -5,6 +5,7 @@ import { PartnerLoginPage } from "./pages/partnerLoginPage.js";
 import { PartnerProfilePage } from "./pages/partnerProfilePage.js";
 import { PartnerShowroomsPage } from "./pages/partnerShowroomsPage.js";
 import { PartnerSignupPage } from "./pages/partnerSignupPage.js";
+import { PartnerToolsPage } from "./pages/partnerToolsPage.js";
 import { PARTNER_ROLE } from "./services/partnerService.js";
 
 /**
@@ -57,6 +58,15 @@ export const partnerRoutes = [
     shell: "public",
     role: PARTNER_ROLE,
     page: PartnerCommissionsPage,
+    workingStateKey: null,
+  },
+  {
+    // Tools Mitra: pesan WA, gambar promosi, QR, halaman promosi, komisi per paket.
+    name: "partner.tools",
+    path: "/mitra/tools",
+    shell: "public",
+    role: PARTNER_ROLE,
+    page: PartnerToolsPage,
     workingStateKey: null,
   },
   {

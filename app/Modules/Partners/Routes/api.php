@@ -7,6 +7,7 @@ use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
 use App\Modules\Partners\Controllers\PartnerAdminController;
 use App\Modules\Partners\Controllers\PartnerCommissionController;
 use App\Modules\Partners\Controllers\PartnerController;
+use App\Modules\Partners\Controllers\PartnerToolsController;
 
 return static function (Router $router): void {
     // Akun Mitra Carlynk (users.role = 'partner'; peran dicek di service).
@@ -18,11 +19,19 @@ return static function (Router $router): void {
         $router->get('/stats', [PartnerController::class, 'stats']);
         $router->get('/showrooms', [PartnerController::class, 'showrooms']);
         $router->get('/commissions', [PartnerController::class, 'commissions']);
+        // Tools Mitra: pengaturan materi promosi dan komisi per paket.
+        $router->patch('/promo', [PartnerToolsController::class, 'updatePromo']);
+        $router->get('/commission-rates', [PartnerToolsController::class, 'commissionRates']);
     }, [AuthenticatedUserMiddleware::class]);
 
     // Publik: link Mitra (carlynk.id/?sub={kode}) dibuka. Kode yang tidak
     // dikenal atau milik Mitra nonaktif dijawab 404 dan tidak dicatat.
     $router->post('/api/partner/clicks', [PartnerController::class, 'recordClick']);
+
+    // Publik: kotak "Direkomendasikan oleh" di carlynk.id untuk pengunjung
+    // yang datang dari link Mitra. Hanya Mitra aktif; nomor WhatsApp hanya
+    // bila Mitra memilih menampilkannya. Dibatasi per alamat IP.
+    $router->get('/api/partner/promo/{referral_code}', [PartnerToolsController::class, 'publicPromo']);
 
     // Admin: komisi Mitra per pilihan harga, dari halaman Master Harga.
     // Peran admin dicek di service.

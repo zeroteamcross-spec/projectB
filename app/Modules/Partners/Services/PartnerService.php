@@ -33,6 +33,9 @@ class PartnerService
     /** Pencairan setiap Senin, minimal Rp50.000; kurang dari itu ikut minggu berikutnya (D1). */
     public const PAYOUT_MINIMUM = 50000;
 
+    /** Sapaan promosi Tools Mitra paling banyak 80 karakter (partners.promo_greeting). */
+    public const GREETING_MAX_LENGTH = 80;
+
     /** Batas baris daftar showroom dan komisi di halaman akun Mitra. */
     private const ACCOUNT_LIST_LIMIT = 500;
 
@@ -335,8 +338,119 @@ class PartnerService
             'has_bank_account' => $hasBank,
             'status' => (string) $partner['status'],
             'total_clicks' => (int) $partner['total_clicks'],
+            // Tools Mitra: sapaan di materi promosi dan pilihan menampilkan
+            // nomor WhatsApp (scripts/sql/20261224_partner_promo_settings.sql).
+            'promo_greeting' => self::greetingValue($partner['promo_greeting'] ?? null),
+            'is_phone_public' => self::phoneIsPublic($partner),
             'created_at' => $partner['created_at'] ?? null,
         ];
+    }
+
+    /**
+     * Tools Mitra: menyimpan sapaan promosi dan pilihan menampilkan nomor
+     * WhatsApp. Isian yang tidak dikirim tidak berubah.
+     */
+    public function updatePromo(array $user, array $data): array
+    {
+        $partner = $this->requirePartner($user);
+        $errors = [];
+
+        $greeting = self::greetingValue($partner['promo_greeting'] ?? null);
+        if (array_key_exists('promo_greeting', $data)) {
+            [$greeting, $greetingError] = self::checkGreeting($data['promo_greeting']);
+            if ($greetingError !== null) {
+                $errors['promo_greeting'] = $greetingError;
+            }
+        }
+
+        $isPhonePublic = self::phoneIsPublic($partner);
+        if (array_key_exists('is_phone_public', $data)) {
+            $choice = is_bool($data['is_phone_public'])
+                ? $data['is_phone_public']
+                : filter_var($data['is_phone_public'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($choice === null) {
+                $errors['is_phone_public'] = 'Pilihan tampilkan nomor WhatsApp tidak dikenal.';
+            } else {
+                $isPhonePublic = $choice;
+            }
+        }
+
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+
+        $this->partners->updatePromo((int) $partner['id'], $greeting, $isPhonePublic, date('Y-m-d H:i:s'));
+
+        return $this->me($user);
+    }
+
+    /**
+     * Publik: data Mitra untuk kotak "Direkomendasikan oleh" di carlynk.id.
+     * Hanya Mitra aktif; nomor WhatsApp hanya bila Mitra memilih
+     * menampilkannya. Tanpa email, rekening, dan angka komisi.
+     *
+     * @return array{referral_code: string, full_name: string, city_name: string, promo_greeting: ?string, whatsapp_number: ?string}
+     */
+    public function publicPromo($code): array
+    {
+        $referralCode = PartnerReferralCode::normalize(is_string($code) ? $code : '');
+        $partner = PartnerReferralCode::error($referralCode) === null
+            ? $this->partners->findActivePromoByReferralCode($referralCode)
+            : null;
+
+        if ($partner === null) {
+            throw new NotFoundException('Mitra tidak ditemukan.');
+        }
+
+        $phone = (string) ($partner['phone_number'] ?? '');
+
+        return [
+            'referral_code' => (string) $partner['referral_code'],
+            'full_name' => (string) $partner['full_name'],
+            'city_name' => (string) $partner['city_name'],
+            'promo_greeting' => self::greetingValue($partner['promo_greeting'] ?? null),
+            'whatsapp_number' => self::phoneIsPublic($partner) && $phone !== '' ? $phone : null,
+        ];
+    }
+
+    /**
+     * Sapaan satu baris, tanpa alamat situs: link Mitra sudah ikut di setiap
+     * materi, dan alamat lain di halaman carlynk.id bisa menyesatkan
+     * pembeli. Kosong = tanpa sapaan.
+     *
+     * @return array{0: ?string, 1: ?string} nilai yang disimpan, pesan galat
+     */
+    private static function checkGreeting($value): array
+    {
+        if ($value !== null && ! is_string($value)) {
+            return [null, 'Sapaan harus berupa teks.'];
+        }
+
+        $greeting = trim((string) preg_replace('/[\p{Cc}\p{Cf}\s]+/u', ' ', (string) $value));
+        if ($greeting === '') {
+            return [null, null];
+        }
+        if (mb_strlen($greeting) > self::GREETING_MAX_LENGTH) {
+            return [null, sprintf('Sapaan maksimal %d karakter.', self::GREETING_MAX_LENGTH)];
+        }
+        if (preg_match('~(https?:|www\.|[a-z0-9-]\.(com|id|net|org|co|io|xyz|info|biz|me|site|online|store|link|ly)\b)~iu', $greeting) === 1) {
+            return [null, 'Sapaan tidak boleh berisi alamat situs. Link Mitra Anda sudah ikut otomatis.'];
+        }
+
+        return [$greeting, null];
+    }
+
+    private static function greetingValue($value): ?string
+    {
+        $greeting = trim((string) $value);
+
+        return $greeting === '' ? null : $greeting;
+    }
+
+    /** Sebelum kolomnya ada (data lama), nomor dianggap boleh tampil: nilai bawaan kolomnya. */
+    private static function phoneIsPublic(array $partner): bool
+    {
+        return ! array_key_exists('is_phone_public', $partner) || (int) $partner['is_phone_public'] === 1;
     }
 
     /** Halaman Profil: data diri dan rekening. Kode Mitra tidak bisa diubah. */

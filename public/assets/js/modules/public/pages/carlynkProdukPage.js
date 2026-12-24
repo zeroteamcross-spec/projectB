@@ -5,6 +5,7 @@ import { pasangInteraksi } from "./carlynkLanding/interactions.js";
 import { pasangGaya, lepasGaya } from "./carlynkLanding/styles.js";
 import { kembalikanHeaderShell, sembunyikanHeaderShell } from "./carlynkLanding/shellHeader.js";
 import { muatHargaPaket } from "./carlynkLanding/pricingLoader.js";
+import { mountPartnerRecommendation } from "../../partner/components/partnerRecommendation.js";
 import { produkMarkup } from "./carlynkProduk/markup.js";
 import { pasangGayaProduk } from "./carlynkProduk/styles.js";
 
@@ -22,6 +23,7 @@ export function CarlynkProdukPage() {
   let root = null;
   let lepasInteraksi = null;
   let lepasPenandaBab = null;
+  let lepasKotakMitra = null;
   let judulSebelumnya = "";
   const pemilikHeader = {};
 
@@ -54,6 +56,8 @@ export function CarlynkProdukPage() {
       }
       lepasInteraksi = pasangInteraksi(root);
       lepasPenandaBab = pasangPenandaBab(root);
+      // Pengunjung dari link Mitra Carlynk: kotak "Direkomendasikan oleh".
+      lepasKotakMitra ??= mountPartnerRecommendation();
     },
 
     unmount() {
@@ -61,6 +65,8 @@ export function CarlynkProdukPage() {
       lepasInteraksi = null;
       lepasPenandaBab?.();
       lepasPenandaBab = null;
+      lepasKotakMitra?.();
+      lepasKotakMitra = null;
     },
 
     dispose() {
@@ -68,6 +74,8 @@ export function CarlynkProdukPage() {
       lepasInteraksi = null;
       lepasPenandaBab?.();
       lepasPenandaBab = null;
+      lepasKotakMitra?.();
+      lepasKotakMitra = null;
       lepasGaya();
       kembalikanHeaderShell(pemilikHeader, root);
       if (document.title === JUDUL_HALAMAN) {

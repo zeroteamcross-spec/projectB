@@ -6,6 +6,7 @@ import { pasangInteraksi } from "./carlynkLanding/interactions.js";
 import { pasangGaya, lepasGaya } from "./carlynkLanding/styles.js";
 import { kembalikanHeaderShell, sembunyikanHeaderShell } from "./carlynkLanding/shellHeader.js";
 import { muatHargaPaket } from "./carlynkLanding/pricingLoader.js";
+import { mountPartnerRecommendation } from "../../partner/components/partnerRecommendation.js";
 
 /**
  * Landing Carlynk, mengikuti berkas desain "Landing page Carlynk.cdr".
@@ -17,6 +18,7 @@ import { muatHargaPaket } from "./carlynkLanding/pricingLoader.js";
 export function CarlynkLandingPage() {
   let root = null;
   let lepasInteraksi = null;
+  let lepasKotakMitra = null;
   const pemilikHeader = {};
 
   return createPageLifecycle({
@@ -41,16 +43,22 @@ export function CarlynkLandingPage() {
       }
 
       lepasInteraksi = pasangInteraksi(root);
+      // Pengunjung dari link Mitra Carlynk: kotak "Direkomendasikan oleh".
+      lepasKotakMitra ??= mountPartnerRecommendation();
     },
 
     unmount() {
       lepasInteraksi?.();
       lepasInteraksi = null;
+      lepasKotakMitra?.();
+      lepasKotakMitra = null;
     },
 
     dispose() {
       lepasInteraksi?.();
       lepasInteraksi = null;
+      lepasKotakMitra?.();
+      lepasKotakMitra = null;
       lepasGaya();
       kembalikanHeaderShell(pemilikHeader, root);
       root = null;

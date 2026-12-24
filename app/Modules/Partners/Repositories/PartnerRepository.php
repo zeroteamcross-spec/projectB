@@ -171,6 +171,45 @@ class PartnerRepository
         ]);
     }
 
+    /** Tools Mitra: sapaan promosi dan pilihan menampilkan nomor WhatsApp. */
+    public function updatePromo(int $partnerId, ?string $greeting, bool $isPhonePublic, string $now): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE partners
+             SET promo_greeting = :promo_greeting,
+                 is_phone_public = :is_phone_public,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            'id' => $partnerId,
+            'promo_greeting' => $greeting,
+            'is_phone_public' => $isPhonePublic ? 1 : 0,
+            'updated_at' => $now,
+        ]);
+    }
+
+    /**
+     * Data promosi Mitra aktif untuk kotak "Direkomendasikan oleh" di
+     * carlynk.id. Mitra nonaktif atau terhapus dianggap tidak ada (K6).
+     */
+    public function findActivePromoByReferralCode(string $referralCode): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT referral_code, full_name, city_name, phone_number, promo_greeting, is_phone_public
+             FROM partners
+             WHERE referral_code = :referral_code
+             AND status = 'active'
+             AND deleted_at IS NULL
+             LIMIT 1"
+        );
+        $stmt->execute(['referral_code' => $referralCode]);
+        $partner = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $partner ?: null;
+    }
+
     /**
      * Showroom bawaan Mitra untuk halaman akunnya, terbaru dulu. Hanya yang
      * boleh dilihat Mitra (keputusan K7): nama, kota, tanggal daftar, kapan

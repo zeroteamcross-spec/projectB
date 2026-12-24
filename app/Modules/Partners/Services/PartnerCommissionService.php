@@ -63,6 +63,66 @@ class PartnerCommissionService
     }
 
     /**
+     * Tools Mitra, "Hitung komisi": komisi yang didapat Mitra dari setiap
+     * pilihan harga paket aktif, bila showroom bawaannya membayar pilihan itu
+     * sebagai pembayaran pertama. Dasarnya harga pembayaran pertama pilihan
+     * itu (selected_plan_price showroom baru), dihitung dengan rumus yang
+     * sama seperti saat komisi dicatat (amount()). Pilihan tanpa aturan
+     * dijawab tanpa komisi (K4). Urutan paket sama dengan kartu harga di
+     * carlynk.id: "Urutan tampil", lalu harga opsi utama termurah.
+     *
+     * @return list<array{plan_id: string, plan_name: string, is_recommended: bool, options: list<array<string, mixed>>}>
+     */
+    public function ratesForPartner(?array $actor): array
+    {
+        AuthPolicy::requireRole($actor, ['partner']);
+
+        $rules = [];
+        foreach ($this->commissions->allRules() as $rule) {
+            $rules[(string) $rule['plan_id'] . '|' . (int) $rule['billing_months']] = $rule;
+        }
+
+        $plans = array_values(array_filter($this->plans(), static function (array $plan): bool {
+            return ($plan['status'] ?? 'active') === 'active' && trim((string) ($plan['id'] ?? '')) !== '';
+        }));
+        $featuredPrice = static function (array $plan): float {
+            return (float) PlanBillingOptions::featured($plan)['price'];
+        };
+        usort($plans, static function (array $left, array $right) use ($featuredPrice): int {
+            return ((int) ($left['display_order'] ?? 0) <=> (int) ($right['display_order'] ?? 0))
+                ?: ($featuredPrice($left) <=> $featuredPrice($right));
+        });
+
+        return array_map(function (array $plan) use ($rules): array {
+            $planId = (string) $plan['id'];
+
+            return [
+                'plan_id' => $planId,
+                'plan_name' => (string) ($plan['name'] ?? ''),
+                'is_recommended' => ! empty($plan['is_recommended']),
+                'options' => array_map(static function (array $option) use ($planId, $rules): array {
+                    $rule = $rules[$planId . '|' . $option['months']] ?? null;
+                    $price = (float) $option['price'];
+                    $type = $rule !== null ? (string) $rule['commission_type'] : null;
+                    $value = $rule !== null ? (float) $rule['commission_value'] : null;
+                    $amount = $rule !== null ? self::amount((string) $type, (float) $value, $price) : 0.0;
+
+                    return [
+                        'months' => $option['months'],
+                        'billing_period' => $option['billing_period'],
+                        'label' => $option['label'],
+                        'is_featured' => $option['is_featured'],
+                        'price' => $price,
+                        'commission_type' => $amount > 0 ? $type : null,
+                        'commission_value' => $amount > 0 ? $value : null,
+                        'commission_amount' => $amount > 0 ? $amount : null,
+                    ];
+                }, PlanBillingOptions::all($plan)),
+            ];
+        }, $plans);
+    }
+
+    /**
      * Menyimpan komisi semua pilihan harga satu paket, bersama "Simpan Paket"
      * di Master Harga. Setiap baris: billing_months, commission_type
      * (percent|flat), commission_value. Tipe atau nilai kosong (atau 0)

@@ -13,14 +13,19 @@ import {
   PARTNER_NOTIFICATIONS_PATH,
   PARTNER_PROFILE_PATH,
   PARTNER_SHOWROOMS_PATH,
+  PARTNER_TOOLS_PATH,
 } from "../services/partnerService.js";
 
-/** Menu bawah akun Mitra Carlynk. */
+/**
+ * Menu bawah akun Mitra Carlynk. Sejak 2026-12-24 "Tools" menggantikan
+ * "Notifikasi": notifikasi tetap dibuka dari lonceng di kepala halaman dan
+ * dari Menu cepat di Beranda.
+ */
 export const PARTNER_NAV_ITEMS = [
   { id: "home", label: "Beranda", icon: "home", path: PARTNER_HOME_PATH },
   { id: "showrooms", label: "Showroom", icon: "showroom", path: PARTNER_SHOWROOMS_PATH },
   { id: "commissions", label: "Komisi", icon: "wallet", path: PARTNER_COMMISSIONS_PATH },
-  { id: "notifications", label: "Notifikasi", icon: "bell", path: PARTNER_NOTIFICATIONS_PATH },
+  { id: "tools", label: "Tools", icon: "tools", path: PARTNER_TOOLS_PATH },
   { id: "profile", label: "Profil", icon: "user", path: PARTNER_PROFILE_PATH },
 ];
 

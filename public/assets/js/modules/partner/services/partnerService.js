@@ -11,6 +11,7 @@ export const PARTNER_SHOWROOMS_PATH = "/mitra/showroom";
 export const PARTNER_COMMISSIONS_PATH = "/mitra/komisi";
 export const PARTNER_PROFILE_PATH = "/mitra/profil";
 export const PARTNER_NOTIFICATIONS_PATH = "/mitra/notifikasi";
+export const PARTNER_TOOLS_PATH = "/mitra/tools";
 
 /**
  * Data dan aksi akun Mitra Carlynk. Mitra hanya masuk dengan Google; peran
@@ -89,6 +90,26 @@ export const partnerService = {
       // Transfer komisi dari admin, terbaru dulu, dengan alamat buktinya.
       payouts: Array.isArray(response.data?.payouts) ? response.data.payouts : [],
     };
+  },
+
+  /**
+   * Tools Mitra: sapaan promosi ({ promo_greeting }) dan/atau pilihan
+   * menampilkan nomor WhatsApp ({ is_phone_public }). Menjawab data Mitra.
+   */
+  async updatePromo(payload, options = {}) {
+    const response = await apiClient.patch("/partner/me/promo", payload, options);
+    return response.data?.partner ?? null;
+  },
+
+  /**
+   * Tools Mitra, "Hitung komisi": paket aktif dengan pilihan harganya,
+   * [{ plan_id, plan_name, is_recommended, options: [{ months, billing_period,
+   * label, is_featured, price, commission_type, commission_value,
+   * commission_amount }] }]. commission_amount null = tanpa komisi.
+   */
+  async commissionRates(options = {}) {
+    const response = await apiClient.get("/partner/me/commission-rates", options);
+    return Array.isArray(response.data?.plans) ? response.data.plans : [];
   },
 
   /** Link Mitra di host utama Carlynk (carlynk.id/?sub={kode}). */
