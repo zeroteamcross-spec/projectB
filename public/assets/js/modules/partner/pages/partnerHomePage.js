@@ -21,6 +21,7 @@ import {
   cardClass,
   clicksChartCard,
   commissionChartCard,
+  compactRupiah,
   countUp,
   ensurePartnerHomeStyle,
   formatCount,
@@ -343,12 +344,7 @@ function linkCard(partner) {
   linkBox.style.setProperty("--pmh-i", "0");
   actions.classList.add("pmh-item");
   actions.style.setProperty("--pmh-i", "1");
-  card.append(
-    head,
-    linkBox,
-    actions,
-    text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Showroom yang membuka link ini lalu mendaftar dari perangkat yang sama tercatat sebagai showroom bawaan Anda."),
-  );
+  card.append(head, linkBox, actions);
   return card;
 }
 
@@ -371,36 +367,53 @@ function statsGrid(summary, stats, animate) {
     let sum = 0;
     return daily.map((row) => (sum += Number(row[key]) || 0));
   };
+  const lastMonthName = lastMonth ? monthLong(lastMonth.month).split(" ")[0].slice(0, 3) : "";
   const tiles = [
-    { key: "clicks", icon: "link", tone: "blue", label: "Klik link", value: summary.total_clicks, format: formatCount, note: stats ? `+${formatCount(last30("clicks"))} dalam 30 hari` : "", trend: daily.length ? running("clicks") : null, color: PMH_TREND.clicks },
-    { key: "registered", icon: "showroom", tone: "orange", label: "Showroom mendaftar", value: summary.showrooms_registered, format: formatCount, note: stats ? `+${formatCount(last30("registered"))} dalam 30 hari` : "", trend: daily.length ? running("registered") : null, color: PMH_TREND.registered },
-    { key: "paid", icon: "circleCheck", tone: "green", label: "Sudah bayar", value: summary.showrooms_paid, format: formatCount, note: stats ? `+${formatCount(last30("paid"))} dalam 30 hari` : "", trend: daily.length ? running("paid") : null, color: PMH_TREND.paid },
+    { key: "clicks", icon: "link", tone: "blue", label: "Klik link", value: summary.total_clicks, format: formatCount, delta: stats ? last30("clicks") : null, trend: daily.length ? running("clicks") : null, color: PMH_TREND.clicks },
+    { key: "registered", icon: "showroom", tone: "orange", label: "Showroom mendaftar", value: summary.showrooms_registered, format: formatCount, delta: stats ? last30("registered") : null, trend: daily.length ? running("registered") : null, color: PMH_TREND.registered },
+    { key: "paid", icon: "circleCheck", tone: "green", label: "Sudah bayar", value: summary.showrooms_paid, format: formatCount, delta: stats ? last30("paid") : null, trend: daily.length ? running("paid") : null, color: PMH_TREND.paid },
     thisMonth
-      ? { key: "month", icon: "wallet", tone: "gold", label: `Komisi ${monthLong(thisMonth.month).split(" ")[0]}`, value: monthTotal(thisMonth), format: (n) => formatCurrency(n), note: lastMonth ? `${monthLong(lastMonth.month).split(" ")[0]}: ${formatCurrency(monthTotal(lastMonth))}` : "", small: true, trend: monthly.map(monthTotal), color: PMH_TREND.month }
-      : { key: "count", icon: "wallet", tone: "gold", label: "Jumlah komisi", value: summary.commission?.count, format: formatCount, note: "" },
+      ? { key: "month", icon: "wallet", tone: "gold", label: `Komisi ${monthLong(thisMonth.month).split(" ")[0]}`, value: monthTotal(thisMonth), format: (n) => formatCurrency(n), delta: lastMonth ? monthTotal(thisMonth) - monthTotal(lastMonth) : null, deltaFormat: (n) => `Rp ${compactRupiah(n)}`, deltaNote: lastMonth ? `dari ${lastMonthName}` : "", small: true, trend: monthly.map(monthTotal), color: PMH_TREND.month }
+      : { key: "count", icon: "wallet", tone: "gold", label: "Jumlah komisi", value: summary.commission?.count, format: formatCount, delta: null },
   ];
-  tiles.forEach((tile, index) => {
+  tiles.forEach((tile) => {
+    const tone = PMH_TONES[tile.tone] ?? PMH_TONES.blue;
     const box = document.createElement("div");
     box.id = `partner_home_stat_${tile.key}`;
-    box.className = "pmh-rise pmh-card grid min-w-0 content-start gap-1.5 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[0_10px_24px_rgba(47,42,38,0.07)]";
-    box.style.setProperty("--pmh-tint", (PMH_TONES[tile.tone] ?? PMH_TONES.blue).tint);
-    const value = text("strong", `block min-w-0 truncate font-black leading-none text-[var(--pb-text-strong)] ${tile.small ? "text-lg" : "text-2xl"}`, "");
+    box.className = "pmh-rise pmh-card grid min-w-0 content-start gap-2 rounded-[1.25rem] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[0_10px_24px_rgba(47,42,38,0.07)]";
+    box.style.setProperty("--pmh-tint", tone.tint);
+    box.style.background = `linear-gradient(180deg, #ffffff 40%, ${tone.soft} 140%)`;
+
+    // Urutan tulisan: angka dulu (pembaca layar), tampilan: ikon dan label di atas.
+    const value = text("strong", `block min-w-0 truncate font-black leading-none tracking-[-0.01em] text-[var(--pb-text-strong)] ${tile.small ? "text-xl" : "text-[1.85rem]"}`, "");
     countUp(value, tile.value, tile.format, { animate, delay: 60 });
-    const label = text("span", "min-w-0 text-xs font-bold leading-tight text-[var(--pb-text)]", tile.label);
-    box.append(value, label);
-    if (tile.note) {
-      box.append(text("span", "min-w-0 truncate text-[11px] font-semibold text-[var(--pb-text-muted)]", tile.note));
+    const head = document.createElement("div");
+    head.className = "order-first flex min-w-0 items-center gap-2";
+    head.append(toneChip(tile.icon, tile.tone, "sm"), text("span", "min-w-0 text-xs font-bold leading-tight text-[var(--pb-text)]", tile.label));
+    box.append(value, head);
+
+    if (tile.delta !== null && tile.delta !== undefined) {
+      const change = document.createElement("div");
+      change.className = "flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1";
+      const up = tile.delta > 0;
+      const down = tile.delta < 0;
+      const pill = document.createElement("span");
+      pill.className = "inline-flex shrink-0 items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-black";
+      pill.style.background = up || down ? tone.soft : "#f1ece5";
+      pill.style.color = up || down ? tone.ink : "#6f665e";
+      if (up || down) {
+        pill.append(createIcon("arrowRight", { className: `h-3 w-3 ${up ? "-rotate-45" : "rotate-45"}` }));
+      }
+      const amount = (tile.deltaFormat ?? formatCount)(Math.abs(tile.delta));
+      pill.append(text("span", "", `${up ? "+" : down ? "−" : ""}${amount}`));
+      change.append(pill, text("span", "whitespace-nowrap text-[11px] font-semibold text-[var(--pb-text-muted)]", tile.deltaNote ?? "30 hari"));
+      box.append(change);
     }
     if (tile.trend && tile.trend.length > 1) {
-      const spark = sparkline(tile.trend, tile.color, { animate, delay: 160, height: 34, label: `Tren ${tile.label.toLowerCase()}` });
-      spark.classList.add("-mx-1", "mt-1");
+      const spark = sparkline(tile.trend, tile.color, { animate, delay: 160, height: 44, bleed: true, label: `Tren ${tile.label.toLowerCase()}` });
+      spark.classList.add("-mx-4", "-mb-4", "mt-1");
       box.append(spark);
     }
-    // Ikon tampil di atas angka, tetapi ditulis setelahnya, supaya teks
-    // kotak (dan pembaca layar) dimulai dengan angkanya.
-    const iconWrap = toneChip(tile.icon, tile.tone, "sm");
-    iconWrap.classList.add("order-first", "mb-1.5");
-    box.append(iconWrap);
     section.append(box);
   });
   return section;

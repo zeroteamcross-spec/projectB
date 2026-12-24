@@ -40,12 +40,12 @@ export const PMH_TREND = { clicks: "#257de0", registered: "#f47230", paid: "#00b
 
 /** Nada hiasan kartu: latar ikon (gradasi) dan cahaya lembut di pojok kartu. */
 export const PMH_TONES = {
-  blue: { chip: "linear-gradient(135deg,#43a3e8,#17698f)", tint: "rgba(37,125,224,.16)", glow: "rgba(23,105,143,.45)", soft: "#eaf3fd" },
-  orange: { chip: "linear-gradient(135deg,#f9a06d,#d2541a)", tint: "rgba(244,114,48,.15)", glow: "rgba(210,84,26,.4)", soft: "#fef0e7" },
-  green: { chip: "linear-gradient(135deg,#34c9a2,#00866b)", tint: "rgba(0,184,148,.16)", glow: "rgba(0,134,107,.4)", soft: "#e6f7f2" },
-  gold: { chip: "linear-gradient(135deg,#f7c552,#cf8a04)", tint: "rgba(242,166,0,.17)", glow: "rgba(207,138,4,.4)", soft: "#fdf4dc" },
-  navy: { chip: "linear-gradient(135deg,#1e81b0,#0d3f58)", tint: "rgba(13,63,88,.13)", glow: "rgba(13,63,88,.45)", soft: "#e8eff4" },
-  sand: { chip: "linear-gradient(135deg,#eec08a,#c0843d)", tint: "rgba(234,182,118,.24)", glow: "rgba(192,132,61,.4)", soft: "#fbf1e4" },
+  blue: { chip: "linear-gradient(135deg,#43a3e8,#17698f)", tint: "rgba(37,125,224,.16)", glow: "rgba(23,105,143,.45)", soft: "#eaf3fd", ink: "#17598f" },
+  orange: { chip: "linear-gradient(135deg,#f9a06d,#d2541a)", tint: "rgba(244,114,48,.15)", glow: "rgba(210,84,26,.4)", soft: "#fef0e7", ink: "#9a3d0b" },
+  green: { chip: "linear-gradient(135deg,#34c9a2,#00866b)", tint: "rgba(0,184,148,.16)", glow: "rgba(0,134,107,.4)", soft: "#e6f7f2", ink: "#00664f" },
+  gold: { chip: "linear-gradient(135deg,#f7c552,#cf8a04)", tint: "rgba(242,166,0,.17)", glow: "rgba(207,138,4,.4)", soft: "#fdf4dc", ink: "#7a4f00" },
+  navy: { chip: "linear-gradient(135deg,#1e81b0,#0d3f58)", tint: "rgba(13,63,88,.13)", glow: "rgba(13,63,88,.45)", soft: "#e8eff4", ink: "#0d3f58" },
+  sand: { chip: "linear-gradient(135deg,#eec08a,#c0843d)", tint: "rgba(234,182,118,.24)", glow: "rgba(192,132,61,.4)", soft: "#fbf1e4", ink: "#7d5220" },
 };
 
 const STYLE_ID = "pmh-style";
@@ -880,25 +880,40 @@ function svgNode(tag, attrs = {}) {
 /* ---------- Garis tren kecil, cincin, hari ramai, status showroom ---------- */
 
 /** Garis tren kecil untuk kotak angka: garis 2px, cahaya tipis, titik akhir. */
-export function sparkline(values = [], color = PMH_COLOR.clicks, { animate = false, label = "", delay = 150, height = 40 } = {}) {
-  const wrap = responsiveChart((width) => drawSpark(values, color, width, height, animate, delay), label);
+export function sparkline(values = [], color = PMH_COLOR.clicks, { animate = false, label = "", delay = 150, height = 40, bleed = false } = {}) {
+  const wrap = responsiveChart((width) => drawSpark(values, color, width, height, animate, delay, bleed), label);
   wrap.classList.add("pointer-events-none");
   return wrap;
 }
 
-function drawSpark(values, color, width, height, animate, delay) {
+function drawSpark(values, color, width, height, animate, delay, bleed = false) {
   const nums = (Array.isArray(values) ? values : []).map((value) => Number(value) || 0);
   const max = Math.max(0, ...nums);
-  const padX = 5;
-  const padY = 6;
-  const bottom = height - 2;
-  const x = (index) => padX + (nums.length <= 1 ? 0 : (index * (width - padX * 2)) / (nums.length - 1));
+  // bleed: garis menempel ke tepi kiri dan bawah kartu, isinya gradasi.
+  const padLeft = bleed ? 0 : 5;
+  const padRight = bleed ? 8 : 5;
+  const padY = bleed ? 8 : 6;
+  const bottom = bleed ? height - 6 : height - 2;
+  const floor = bleed ? height : bottom;
+  const x = (index) => padLeft + (nums.length <= 1 ? 0 : (index * (width - padLeft - padRight)) / (nums.length - 1));
   const y = (value) => (max > 0 ? padY + (bottom - padY) * (1 - value / max) : bottom - 1);
   const points = nums.map((value, index) => [x(index), y(value)]);
   const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img" });
+  let fill = color;
+  let fillOpacity = 0.12;
+  if (bleed) {
+    const id = `pmh_spark_${Math.random().toString(36).slice(2, 8)}`;
+    const defs = svgNode("defs");
+    const gradient = svgNode("linearGradient", { id, x1: 0, x2: 0, y1: 0, y2: 1 });
+    gradient.append(svgNode("stop", { offset: "0%", "stop-color": color, "stop-opacity": 0.28 }), svgNode("stop", { offset: "100%", "stop-color": color, "stop-opacity": 0.02 }));
+    defs.append(gradient);
+    svg.append(defs);
+    fill = `url(#${id})`;
+    fillOpacity = 1;
+  }
   if (points.length > 1) {
     const line = smoothPath(points);
-    const area = svgNode("path", { d: `${line} L${x(nums.length - 1).toFixed(1)},${bottom} L${x(0).toFixed(1)},${bottom} Z`, fill: color, "fill-opacity": 0.12, class: "pmh-area" });
+    const area = svgNode("path", { d: `${line} L${x(nums.length - 1).toFixed(1)},${floor} L${x(0).toFixed(1)},${floor} Z`, fill, "fill-opacity": fillOpacity, class: "pmh-area" });
     const stroke = svgNode("path", { d: line, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", pathLength: 1, class: "pmh-line" });
     const end = points[points.length - 1];
     const dot = svgNode("circle", { cx: end[0], cy: end[1], r: 4, fill: color, stroke: "#fff", "stroke-width": 2, class: "pmh-dot" });
