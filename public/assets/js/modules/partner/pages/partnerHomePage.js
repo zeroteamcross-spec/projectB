@@ -305,8 +305,7 @@ function linkCard(partner) {
   card.className = cardClass();
   tintCard(card, "sand");
 
-  const code = text("span", "inline-flex max-w-[45%] shrink-0 truncate rounded-full bg-[var(--pb-surface-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--pb-text-muted)] ring-1 ring-[var(--pb-border)]", partner.referral_code);
-  const head = sectionTitle({ icon: "link", tone: "sand", title: "Link Mitra Anda", subtitle: "Bagikan ke pemilik showroom", aside: code });
+  const head = sectionTitle({ icon: "link", tone: "sand", title: "Link Mitra Anda" });
 
   const linkBox = document.createElement("div");
   linkBox.className = "flex min-w-0 items-center gap-2.5 rounded-[1rem] border border-dashed border-[#e2c9a6] bg-[var(--pb-surface-muted)] px-3.5 py-3";
