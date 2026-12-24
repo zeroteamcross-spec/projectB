@@ -533,8 +533,8 @@ export function funnelCard(summary = {}, { animate = false } = {}) {
   rings.id = "partner_home_funnel_rings";
   rings.className = "grid min-w-0 grid-cols-2 gap-2.5";
   [
-    { key: "click_to_signup", label: "Klik jadi daftar", ratio: clicks > 0 ? registered / clicks : 0, note: `${formatCount(registered)} dari ${formatCount(clicks)} klik`, color: FUNNEL_COLORS[1] },
-    { key: "signup_to_paid", label: "Daftar jadi bayar", ratio: registered > 0 ? steps[2].value / registered : 0, note: `${formatCount(steps[2].value)} dari ${formatCount(registered)} showroom`, color: FUNNEL_COLORS[2] },
+    { key: "click_to_signup", label: "Showroom mendaftar", ratio: clicks > 0 ? registered / clicks : 0, note: `${formatCount(registered)} dari ${formatCount(clicks)} klik`, color: FUNNEL_COLORS[1] },
+    { key: "signup_to_paid", label: "Transaksi Sukses", ratio: registered > 0 ? steps[2].value / registered : 0, note: `${formatCount(steps[2].value)} dari ${formatCount(registered)} showroom`, color: FUNNEL_COLORS[2] },
   ].forEach((item, index) => {
     const box = document.createElement("div");
     box.id = `partner_home_funnel_ring_${item.key}`;
