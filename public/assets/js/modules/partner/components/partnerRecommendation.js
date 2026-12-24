@@ -9,13 +9,19 @@ import { whatsappTextUrl } from "../services/partnerToolsContent.js";
  * di pojok kanan bawah dengan teks melayang "Butuh info lebih lanjut?".
  * Ikon dan teksnya langsung membuka chat WhatsApp ke Mitra (keputusan
  * pemilik produk 2026-12-24). Mitra yang menyembunyikan nomornya: tombol
- * tidak tampil. Tools Mitra memakai tombol yang sama sebagai pratinjau. docs/RANCANGAN_MITRA_CARLYNK.md bagian 11 (keputusan 5a: link
- * Mitra tetap, tidak ada alamat halaman baru).
+ * tidak tampil. Tools Mitra memakai tombol yang sama sebagai pratinjau.
+ * docs/RANCANGAN_MITRA_CARLYNK.md bagian 11 (keputusan 5a: link Mitra
+ * tetap, tidak ada alamat halaman baru).
+ *
+ * × tidak menghilangkannya: tombol bergeser ke tepi kanan layar dan hanya
+ * tab hijau kecil (ikon WhatsApp dan panah) yang menonjol; ketuk tab itu
+ * untuk memunculkannya utuh lagi. Keadaan tersembunyi diingat untuk kode
+ * itu selama tab browser dibuka (sessionStorage), tab baru mulai utuh.
  *
  * Kodenya dari ?sub= di alamat, atau kode tersimpan dari link yang dibuka
  * sebelumnya (link terakhir yang berlaku, A2). Kode yang tidak dikenal,
  * Mitra nonaktif, atau gangguan jaringan: tombol tidak tampil, halaman tetap
- * jalan. Ditutup (×): tidak tampil lagi untuk kode itu selama tab dibuka.
+ * jalan.
  */
 const CLOSED_KEY = "carlynk:partner-promo-closed";
 
@@ -45,7 +51,7 @@ export function mountPartnerRecommendation({
 } = {}) {
   // local kosong: localStorage browser ini (nilai bawaan storedPartnerCode).
   const code = partnerCodeFromSearch(locationRef?.search) || (local === undefined ? storedPartnerCode() : storedPartnerCode(local));
-  if (!code || !host || readClosed(session) === code) {
+  if (!code || !host) {
     return () => {};
   }
 
@@ -58,11 +64,8 @@ export function mountPartnerRecommendation({
     }
     host.querySelector?.(`#${PARTNER_CARD_ID}`)?.remove();
     node = partnerRecommendationCard(promo, {
-      onClose: () => {
-        rememberClosed(session, code);
-        node?.remove();
-        node = null;
-      },
+      collapsed: readClosed(session) === code,
+      onToggle: (collapsed) => (collapsed ? rememberClosed(session, code) : forgetClosed(session)),
     });
     host.append(node);
     reveal(node);
@@ -77,11 +80,13 @@ export function mountPartnerRecommendation({
 
 /**
  * Tombol melayang: teks "Butuh info lebih lanjut?" dan ikon WhatsApp, satu
- * link ke chat Mitra; × kecil di pojok teks untuk menutupnya. preview: tampil
- * di dalam halaman (Tools Mitra), bukan melayang, dan tidak membuka WhatsApp;
- * tanpa nomor, pratinjaunya pudar (di carlynk.id tombolnya tidak tampil).
+ * link ke chat Mitra, dengan × kecil di pojok teks; plus tab di tepi kanan
+ * untuk keadaan tersembunyi. collapsed: mulai tersembunyi. onToggle(true |
+ * false) dipanggil saat disembunyikan / dimunculkan lagi. preview: tampil di
+ * dalam halaman (Tools Mitra), bukan melayang, tanpa tab, dan tidak membuka
+ * WhatsApp; tanpa nomor, pratinjaunya pudar (di carlynk.id tidak tampil).
  */
-export function partnerRecommendationCard(promo, { onClose = null, preview = false } = {}) {
+export function partnerRecommendationCard(promo, { collapsed = false, onToggle = null, preview = false } = {}) {
   const name = String(promo?.full_name ?? "").trim();
   const number = whatsappNumber(promo);
 
@@ -90,7 +95,13 @@ export function partnerRecommendationCard(promo, { onClose = null, preview = fal
   card.setAttribute("aria-label", "Butuh info lebih lanjut?");
   card.className = preview
     ? `relative inline-flex max-w-full${number ? "" : " opacity-45"}`
-    : "fixed bottom-4 right-4 z-[70] flex max-w-[calc(100vw-2rem)] sm:bottom-6 sm:right-6";
+    : "fixed bottom-4 right-0 z-[70] flex sm:bottom-6";
+
+  // Tombol utuh: teks + ikon (satu link) dan ×.
+  const panel = document.createElement("div");
+  panel.className = preview
+    ? "relative flex min-w-0"
+    : "relative mr-4 flex min-w-0 max-w-[calc(100vw-2rem)] transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none sm:mr-6";
 
   const link = document.createElement(number ? "a" : "div");
   link.className = "group flex min-w-0 items-center gap-2.5 no-underline focus:outline-none";
@@ -128,16 +139,57 @@ export function partnerRecommendationCard(promo, { onClose = null, preview = fal
   close.type = "button";
   close.id = preview ? `${PARTNER_CARD_ID}_preview_close` : `${PARTNER_CARD_ID}_close`;
   close.className = "absolute -left-2 -top-2 grid h-7 w-7 place-items-center rounded-full bg-white text-base leading-none text-[#5b6d6d] shadow-[0_4px_12px_rgba(4,30,34,0.2)] ring-1 ring-[rgba(11,47,51,0.1)] transition hover:text-[#0b2f33] focus:outline-none focus:ring-2 focus:ring-[#00737c]";
-  close.setAttribute("aria-label", "Tutup");
+  close.setAttribute("aria-label", "Sembunyikan ke tepi");
   close.textContent = "×";
+  panel.append(link, close);
+  card.append(panel);
+
   if (preview) {
     close.disabled = true;
-  } else if (onClose) {
-    close.addEventListener("click", onClose);
+    return card;
   }
 
-  card.append(link, close);
+  // Tab di tepi kanan: tampil saat tombol disembunyikan.
+  const tab = document.createElement("button");
+  tab.type = "button";
+  tab.id = `${PARTNER_CARD_ID}_tab`;
+  tab.className = "absolute right-0 top-1/2 -mt-[1.375rem] flex h-11 items-center gap-1 rounded-l-full bg-[linear-gradient(145deg,#2fe07c,#1fa855)] py-0 pl-2.5 pr-2 text-white shadow-[0_8px_20px_-6px_rgba(31,157,85,0.75)] ring-2 ring-white/80 transition-[transform,opacity] duration-300 ease-out focus:outline-none focus-visible:ring-[#0b2f33] motion-reduce:transition-none";
+  tab.setAttribute("aria-label", "Tampilkan tombol WhatsApp Mitra");
+  tab.append(line("span", "text-lg font-black leading-none", "‹"), createIcon("whatsapp", { className: "text-lg leading-none" }));
+  card.append(tab);
+
+  const hiddenPanel = ["translate-x-[calc(100%+2rem)]", "opacity-0", "pointer-events-none"];
+  const hiddenTab = ["translate-x-full", "opacity-0", "pointer-events-none"];
+  const paint = (isCollapsed, { focus = false } = {}) => {
+    hiddenPanel.forEach((name) => panel.classList.toggle(name, isCollapsed));
+    hiddenTab.forEach((name) => tab.classList.toggle(name, !isCollapsed));
+    setHidden(panel, isCollapsed);
+    setHidden(tab, !isCollapsed);
+    card.dataset.state = isCollapsed ? "collapsed" : "open";
+    if (focus) {
+      (isCollapsed ? tab : link).focus?.({ preventScroll: true });
+    }
+  };
+  close.addEventListener("click", () => {
+    paint(true, { focus: true });
+    onToggle?.(true);
+  });
+  tab.addEventListener("click", () => {
+    paint(false, { focus: true });
+    onToggle?.(false);
+  });
+  paint(Boolean(collapsed));
   return card;
+}
+
+/** Bagian yang sedang disembunyikan tidak bisa dijangkau Tab maupun pembaca layar. */
+function setHidden(node, hidden) {
+  node.inert = hidden;
+  if (hidden) {
+    node.setAttribute("aria-hidden", "true");
+  } else {
+    node.removeAttribute("aria-hidden");
+  }
 }
 
 /** Nomor WhatsApp Mitra (angka saja), kosong bila disembunyikan. */
@@ -189,6 +241,14 @@ function rememberClosed(storage, code) {
   try {
     storage?.setItem(CLOSED_KEY, code);
   } catch {
-    // Browser yang menolak penyimpanan: kotak cukup hilang di halaman ini.
+    // Browser yang menolak penyimpanan: tombol cukup tersembunyi di halaman ini.
+  }
+}
+
+function forgetClosed(storage) {
+  try {
+    storage?.removeItem(CLOSED_KEY);
+  } catch {
+    // Tidak bisa dihapus: halaman berikutnya mulai tersembunyi, tab tetap bisa diketuk.
   }
 }
