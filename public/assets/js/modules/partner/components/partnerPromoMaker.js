@@ -39,22 +39,7 @@ export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHi
     options: PROMO_FORMATS.map((item) => ({ value: item.id, label: item.label })),
     onChange: (value) => onChoice({ ...choice, format: value }),
   });
-  const themePills = filterPills({
-    id: "partner_tools_maker_theme",
-    label: "Desain gambar",
-    value: theme.id,
-    options: PROMO_THEMES.map((item) => ({ value: item.id, label: item.label })),
-    onChange: (value) => onChoice({ ...choice, theme: value }),
-  });
-  // Titik warna di depan nama desain.
-  PROMO_THEMES.forEach((item) => {
-    const tab = themePills.querySelector(`#partner_tools_maker_theme_${item.id}`);
-    const dot = document.createElement("span");
-    dot.className = "h-3 w-3 shrink-0 rounded-full ring-1 ring-black/10";
-    dot.style.background = `linear-gradient(135deg, ${item.bg[0]}, ${item.bg[1]})`;
-    dot.setAttribute("aria-hidden", "true");
-    tab?.prepend(dot);
-  });
+  const themePicker = designPicker({ format, value: theme.id, data, onChange: (value) => onChoice({ ...choice, theme: value }) });
 
   const frame = document.createElement("div");
   frame.id = "partner_tools_maker_preview";
@@ -102,6 +87,7 @@ export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHi
       return;
     }
     renderPromoImage(canvas, { format, theme, data, assets });
+    themePicker.paint(assets);
     canvas.classList.remove("hidden");
     zoomHint.classList.replace("hidden", "grid");
     open.disabled = false;
@@ -134,12 +120,73 @@ export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHi
     label("Ukuran"),
     formatPills,
     label("Desain"),
-    themePills,
+    themePicker.node,
     frame,
     actions,
     ...notes,
   );
   return card;
+}
+
+/** Ukuran gambar kecil pilihan desain (piksel layar), sesuai bentuk ukuran gambar. */
+const THUMB_WIDTH = Object.freeze({ status: 62, post: 84, print: 74 });
+
+/**
+ * Pilihan desain: gambar kecil setiap desain di ukuran yang sedang dipilih,
+ * berjajar dan bisa digeser ke samping. paint(assets) menggambarnya setelah
+ * huruf dan gambar landing termuat.
+ */
+function designPicker({ format, value, data, onChange }) {
+  const row = document.createElement("div");
+  row.id = "partner_tools_maker_theme";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Desain gambar");
+  row.className = "-mx-5 flex min-w-0 snap-x gap-2.5 overflow-x-auto px-5 pb-1.5 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+  const width = THUMB_WIDTH[format.id] ?? THUMB_WIDTH.status;
+  const height = Math.round((width * format.height) / format.width);
+  let selectedOption = null;
+  const options = PROMO_THEMES.map((item) => {
+    const selected = item.id === value;
+    const option = document.createElement("button");
+    option.type = "button";
+    option.id = `partner_tools_maker_theme_${item.id}`;
+    option.setAttribute("aria-pressed", selected ? "true" : "false");
+    option.setAttribute("aria-label", `Desain ${item.label}`);
+    option.className = `grid shrink-0 snap-start justify-items-center gap-1.5 rounded-[1rem] p-1.5 text-[11px] font-bold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)] ${selected ? "bg-[#fff1e6] text-[#b4541d] ring-2 ring-[#e07b39]" : "bg-white/60 text-[var(--pb-text-muted)] ring-1 ring-[rgba(47,42,38,0.08)] hover:bg-white"}`;
+    const thumb = document.createElement("canvas");
+    thumb.className = "block rounded-[0.55rem] shadow-[0_6px_14px_rgba(47,42,38,0.16)]";
+    thumb.style.width = `${width}px`;
+    thumb.style.height = `${height}px`;
+    // Sebelum gambar kecilnya siap: warna latar desain.
+    thumb.style.background = `linear-gradient(160deg, ${item.bg[0]}, ${item.bg[1]})`;
+    thumb.setAttribute("aria-hidden", "true");
+    option.append(thumb, text("span", "block leading-none", item.label));
+    option.addEventListener("click", () => {
+      if (!selected) {
+        onChange(item.id);
+      }
+    });
+    if (selected) {
+      selectedOption = option;
+    }
+    row.append(option);
+    return { item, thumb };
+  });
+
+  return {
+    node: row,
+    paint(assets) {
+      const ratio = Math.min(2, Math.max(1, globalThis.devicePixelRatio || 1));
+      const thumbFormat = { id: format.id, width: Math.round(width * ratio), height: Math.round(height * ratio) };
+      options.forEach(({ item, thumb }) => {
+        renderPromoImage(thumb, { format: thumbFormat, theme: item, data, assets });
+      });
+      // Desain terpilih tetap terlihat di deretan (kartu digambar ulang tiap pilihan berganti).
+      if (selectedOption && row.scrollWidth > row.clientWidth) {
+        row.scrollLeft = Math.max(0, selectedOption.offsetLeft - (row.clientWidth - selectedOption.offsetWidth) / 2);
+      }
+    },
+  };
 }
 
 /** Kartu QR: QR besar dengan ajakan dan link, untuk dicetak. */

@@ -1,3 +1,4 @@
+import { drawDesign } from "./partnerPromoDesigns.js";
 import { drawQr } from "./partnerQrCode.js";
 import { PROMO_BENEFITS } from "./partnerToolsContent.js";
 
@@ -23,6 +24,14 @@ export const PROMO_IMAGE_FILES = Object.freeze({
   logoPutih: `${IMAGE_BASE}logo-carlynk-putih.webp`,
   logoTeal: `${IMAGE_BASE}logo-carlynk-teal.webp`,
   hero: `${IMAGE_BASE}hero-showroom-digital.webp`,
+  // Desain tambahan (partnerPromoDesigns.js).
+  showroom: `${IMAGE_BASE}bg-showroom-teal.jpg`,
+  suv: `${IMAGE_BASE}hero-mobil-suv.webp`,
+  sedan: `${IMAGE_BASE}hero-mobil-sedan.webp`,
+  hatchback: `${IMAGE_BASE}hero-mobil-hatchback.webp`,
+  phone: `${IMAGE_BASE}hero-ponsel.webp`,
+  personConfused: `${IMAGE_BASE}masalah-bingung-cari-stok.webp`,
+  personPhone: `${IMAGE_BASE}kenapa-carlynk-orang.webp`,
 });
 
 const FONT_FAMILY = '"Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -125,6 +134,10 @@ export function renderPromoImage(canvas, { format, theme, data, assets = {} }) {
   ctx.textBaseline = "top";
 
   paintBackground(ctx, W, H, u, theme);
+  if (theme.layout && theme.layout !== "classic") {
+    drawDesign(ctx, { W, H, u, format, theme, data, assets, kit: PROMO_KIT });
+    return;
+  }
   if (format.id === "post") {
     layoutSquare(ctx, { W, H, u, theme, data, assets });
   } else {
@@ -221,9 +234,13 @@ function topBar(ctx, { x, y, theme, assets, logoH }) {
   return y + logoH;
 }
 
-/** Judul tiga baris; *...* berwarna sorotan. Mengecil sendiri bila barisnya terlalu lebar. */
-function drawHeadline(ctx, theme, { x, y, maxWidth, size }) {
-  const lines = theme.headline.map(headlineSegments);
+/**
+ * Judul tiga baris; *...* berwarna sorotan. Mengecil sendiri bila barisnya
+ * terlalu lebar. align "center": x adalah titik tengah. lines: baris lain
+ * selain theme.headline.
+ */
+function drawHeadline(ctx, theme, { x, y, maxWidth, size, align = "left", lines: custom = null, ink = theme.ink, accent = theme.accent, lineHeight = 1.1 }) {
+  const lines = (custom ?? theme.headline).map(headlineSegments);
   const widthAt = (fontSize) => {
     ctx.font = font(800, fontSize);
     return Math.max(...lines.map((parts) => parts.reduce((sum, part) => sum + ctx.measureText(part.text).width, 0)));
@@ -234,11 +251,12 @@ function drawHeadline(ctx, theme, { x, y, maxWidth, size }) {
     fontSize = Math.max(size * 0.6, size * (maxWidth / widest));
   }
   ctx.font = font(800, fontSize);
-  const lineH = fontSize * 1.1;
+  const lineH = fontSize * lineHeight;
   lines.forEach((parts, row) => {
-    let left = x;
+    const lineW = parts.reduce((sum, part) => sum + ctx.measureText(part.text).width, 0);
+    let left = align === "center" ? x - lineW / 2 : x;
     parts.forEach((part) => {
-      ctx.fillStyle = part.hot ? theme.accent : theme.ink;
+      ctx.fillStyle = part.hot ? accent : ink;
       ctx.fillText(part.text, left, y + row * lineH);
       left += ctx.measureText(part.text).width;
     });
@@ -276,17 +294,27 @@ function benefitList(ctx, { x, y, h, w, u, theme, rowH = 56 * u, size = 30 * u }
   ctx.restore();
 }
 
-function priceBadge(ctx, { x, y, h, u, theme, label, size = 38 * u }) {
+/** Lencana harga. center: x adalah titik tengah. Hurufnya mengecil bila lebih lebar dari maxWidth. */
+function priceBadge(ctx, { x, y, h, u, theme, label, size = 38 * u, center = false, maxWidth = Infinity }) {
   ctx.save();
-  ctx.font = font(800, size);
+  let fontSize = size;
+  ctx.font = font(800, fontSize);
+  const room = maxWidth - 64 * u;
+  const textW = ctx.measureText(label).width;
+  if (textW > room) {
+    fontSize = Math.max(size * 0.6, size * (room / textW));
+    ctx.font = font(800, fontSize);
+  }
   const w = ctx.measureText(label).width + 64 * u;
-  roundRect(ctx, x, y, w, h, h / 2);
+  const left = center ? x - w / 2 : x;
+  roundRect(ctx, left, y, w, h, h / 2);
   ctx.fillStyle = theme.badge;
   ctx.fill();
   ctx.fillStyle = theme.badgeInk;
   ctx.textBaseline = "middle";
-  ctx.fillText(label, x + 32 * u, y + h / 2 + 1 * u);
+  ctx.fillText(label, left + 32 * u, y + h / 2 + 1 * u);
   ctx.restore();
+  return w;
 }
 
 /**
@@ -438,6 +466,23 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, radius);
   ctx.closePath();
 }
+
+/** Alat gambar bersama untuk desain tambahan (diberikan ke partnerPromoDesigns.js). */
+const PROMO_KIT = Object.freeze({
+  font,
+  fitLine,
+  wrapLines,
+  headlineSegments,
+  circle,
+  roundRect,
+  topBar,
+  drawHeadline,
+  benefitList,
+  priceBadge,
+  contactCard,
+  drawContain,
+  benefits: PROMO_BENEFITS,
+});
 
 /** Isi kanvas sebagai berkas PNG. */
 export function canvasToPngFile(canvas, fileName) {

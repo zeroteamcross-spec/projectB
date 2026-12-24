@@ -15,6 +15,7 @@ const {
 const { qrMatrix } = await import("../public/assets/js/modules/partner/services/partnerQrCode.js");
 const { fitLine, headlineSegments, wrapLines } = await import("../public/assets/js/modules/partner/services/partnerPromoImage.js");
 const { fetchPartnerPromo, mountPartnerRecommendation } = await import("../public/assets/js/modules/partner/components/partnerRecommendation.js");
+const { DESIGN_LAYOUTS, priceParts } = await import("../public/assets/js/modules/partner/services/partnerPromoDesigns.js");
 
 const LINK = "https://carlynk.id/?sub=andi-jualmobil";
 
@@ -93,6 +94,19 @@ test("designs and sizes are complete", () => {
     ["post", 1080, 1080],
     ["print", 1748, 2480],
   ]);
+});
+
+test("every extra design has its own layout, and the big price splits into its parts", () => {
+  const layouts = PROMO_THEMES.map((theme) => theme.layout ?? "classic");
+  assert.ok(layouts.filter((layout) => layout === "classic").length >= 3, "the first designs stay");
+  for (const layout of layouts.filter((value) => value !== "classic")) {
+    assert.ok(DESIGN_LAYOUTS.includes(layout), layout);
+  }
+  assert.equal(new Set(PROMO_THEMES.map((theme) => theme.id)).size, PROMO_THEMES.length);
+  assert.deepEqual(priceParts("Mulai Rp499.000/bulan"), { lead: "Mulai", amount: "Rp499.000", period: "per bulan" });
+  assert.deepEqual(priceParts("Rp1.250.000/tahun"), { lead: "", amount: "Rp1.250.000", period: "per tahun" });
+  assert.deepEqual(priceParts("Mulai Rp 75.000 / bulan"), { lead: "Mulai", amount: "Rp75.000", period: "per bulan" });
+  assert.deepEqual(priceParts("Gratis"), { lead: "", amount: "Gratis", period: "" });
 });
 
 test("the carlynk.id box asks for the Mitra by code and stays away on errors", async () => {
