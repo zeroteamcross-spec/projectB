@@ -7,6 +7,7 @@ import { createPartnerAccountLayout, partnerMessage, partnerRetry, text } from "
 import { PMH_TONES, ensurePartnerHomeStyle, prefersReducedMotion, revealOnView, toneChip } from "../components/partnerHomeCharts.js";
 import { glassNote, heroCard, heroTop, pageSkeleton } from "../components/partnerPageParts.js";
 import { promoMakerCard, qrCard } from "../components/partnerPromoMaker.js";
+import { closePhotoViewer } from "../../public/components/publicPhotoViewer.js";
 import { commissionCard, landingCard, messagesCard, settingsCard } from "../components/partnerToolsPanels.js";
 import { PARTNER_PROFILE_PATH, PARTNER_TOOLS_PATH, partnerService } from "../services/partnerService.js";
 import { printableLink, readableWhatsapp, startingPrice } from "../services/partnerToolsContent.js";
@@ -355,6 +356,8 @@ export function PartnerToolsPage() {
     },
     dispose() {
       disposed = true;
+      // Gambar layar penuh dipasang di <body>; ikut ditutup saat halaman ditinggal.
+      closePhotoViewer();
       stopReveal?.();
       stopReveal = null;
       stopPanelReveal?.();

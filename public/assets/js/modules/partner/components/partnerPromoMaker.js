@@ -1,5 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { showToast } from "../../../ui/primitives/toast.js";
+import { openPhotoViewer } from "../../public/components/publicPhotoViewer.js";
 import { partnerButtonClass, text } from "./partnerAccountLayout.js";
 import { sectionTitle } from "./partnerHomeCharts.js";
 import { filterPills, softBox, toneCard } from "./partnerPageParts.js";
@@ -9,7 +10,8 @@ import { PROMO_FORMATS, PROMO_THEMES } from "../services/partnerToolsContent.js"
 /**
  * Tools Mitra: pembuat gambar promosi (Status WA, postingan, flyer A5) dan
  * kartu QR. Gambar dibuat di HP Mitra lalu diunduh atau dibagikan; tidak
- * ada yang diunggah ke server.
+ * ada yang diunggah ke server. Ketuk pratinjau gambar promosi untuk
+ * melihatnya layar penuh berlatar hitam (penampil foto pembeli).
  */
 
 let preparing = null;
@@ -65,9 +67,29 @@ export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHi
   canvas.setAttribute("aria-label", `Pratinjau gambar ${format.label}, desain ${theme.label}`);
   const waiting = text("p", "text-xs font-semibold text-[var(--pb-text-muted)]", "Menyiapkan gambar...");
   waiting.setAttribute("role", "status");
-  frame.append(waiting, canvas);
 
+  // Pratinjau bisa diketuk: gambar tampil layar penuh, tepinya hitam.
   const fileName = `carlynk-${slugPart(data.code)}-${format.id}-${theme.id}.png`;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.id = "partner_tools_maker_open";
+  open.className = "grid w-full min-w-0 cursor-zoom-in place-items-center rounded-[0.9rem] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)] disabled:cursor-default";
+  open.setAttribute("aria-label", "Lihat gambar layar penuh");
+  open.disabled = true;
+  const holder = document.createElement("span");
+  holder.className = "relative block w-full";
+  holder.style.maxWidth = canvas.style.maxWidth;
+  const zoomHint = document.createElement("span");
+  zoomHint.className = "pointer-events-none absolute bottom-2.5 right-2.5 hidden h-8 w-8 place-items-center rounded-full bg-black/55 text-xs text-white shadow-[0_4px_10px_rgba(0,0,0,0.25)]";
+  zoomHint.setAttribute("aria-hidden", "true");
+  const zoomGlyph = document.createElement("i");
+  zoomGlyph.className = "fa-solid fa-expand";
+  zoomHint.append(zoomGlyph);
+  holder.append(canvas, zoomHint);
+  open.append(holder);
+  open.addEventListener("click", () => showFullScreen(canvas, fileName, open));
+  frame.append(waiting, open);
+
   const download = button("partner_tools_maker_download", true, "download", "Unduh gambar");
   const share = button("partner_tools_maker_share", false, "whatsapp", "Bagikan");
   share.hidden = true;
@@ -81,6 +103,8 @@ export function promoMakerCard({ data, choice, onChoice, onOpenSettings, phoneHi
     }
     renderPromoImage(canvas, { format, theme, data, assets });
     canvas.classList.remove("hidden");
+    zoomHint.classList.replace("hidden", "grid");
+    open.disabled = false;
     waiting.remove();
     download.disabled = false;
     share.disabled = false;
@@ -151,6 +175,25 @@ export function qrCard({ data }) {
     text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Cetak di stiker, kartu nama, atau spanduk. Siapa pun yang memindainya membuka link Mitra Anda, jadi showroom yang mendaftar tercatat sebagai showroom Anda."),
   );
   return card;
+}
+
+/** Gambar di kanvas tampil layar penuh (latar hitam, X untuk menutup, bisa diperbesar). */
+async function showFullScreen(canvas, fileName, trigger) {
+  if (trigger.disabled) {
+    return;
+  }
+  trigger.disabled = true;
+  try {
+    const url = URL.createObjectURL(await canvasToPngFile(canvas, fileName));
+    const viewer = openPhotoViewer({ urls: [url], alt: canvas.getAttribute("aria-label") || "Gambar promosi", onClose: () => URL.revokeObjectURL(url) });
+    if (!viewer) {
+      URL.revokeObjectURL(url);
+    }
+  } catch (error) {
+    showToast(error?.message || "Gambar belum bisa dibuka. Coba lagi.", { type: "error" });
+  } finally {
+    trigger.disabled = false;
+  }
 }
 
 async function saveCanvas(canvas, fileName, trigger) {
