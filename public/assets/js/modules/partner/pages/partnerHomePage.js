@@ -330,23 +330,69 @@ function linkCard(partner) {
     }
   });
 
-  const share = document.createElement("a");
-  share.id = "partner_home_share_whatsapp_link";
-  share.href = partnerService.whatsappShareUrl(link);
-  share.target = "_blank";
-  share.rel = "noopener noreferrer";
-  share.className = partnerButtonClass(false);
-  share.append(createIcon("whatsapp", { className: "h-4 w-4" }), text("span", "", "WhatsApp"));
+  copy.classList.add("w-full");
 
-  const actions = document.createElement("div");
-  actions.className = "grid min-w-0 grid-cols-2 gap-2";
-  actions.append(copy, share);
-  linkBox.classList.add("pmh-item");
-  linkBox.style.setProperty("--pmh-i", "0");
-  actions.classList.add("pmh-item");
-  actions.style.setProperty("--pmh-i", "1");
-  card.append(head, linkBox, actions);
+  const shareRow = document.createElement("div");
+  shareRow.id = "partner_home_share_row";
+  shareRow.className = "grid min-w-0 grid-cols-4 gap-2";
+  shareRow.setAttribute("role", "group");
+  shareRow.setAttribute("aria-label", "Bagikan link Mitra");
+  shareRow.append(
+    shareTile({ id: "partner_home_share_whatsapp_link", label: "WhatsApp", icon: "whatsapp", tone: "bg-[#25d366]", href: partnerService.whatsappShareUrl(link) }),
+    shareTile({ id: "partner_home_share_instagram_button", label: "Instagram", icon: "instagram", tone: "bg-[linear-gradient(45deg,#f9a33b,#e1306c_55%,#833ab4)]", onClick: () => shareWithSheet("Instagram", link) }),
+    shareTile({ id: "partner_home_share_tiktok_button", label: "TikTok", icon: "tiktok", tone: "bg-[#111111]", onClick: () => shareWithSheet("TikTok", link) }),
+    shareTile({ id: "partner_home_share_facebook_link", label: "Facebook", icon: "facebook", tone: "bg-[#1877f2]", href: partnerService.facebookShareUrl(link) }),
+  );
+
+  [linkBox, copy, shareRow].forEach((node, index) => {
+    node.classList.add("pmh-item");
+    node.style.setProperty("--pmh-i", String(index));
+  });
+  card.append(head, linkBox, copy, shareRow);
   return card;
+}
+
+/** Tombol bagikan: lingkaran warna aplikasinya + nama aplikasi. href: link biasa; onClick: tombol. */
+function shareTile({ id, label, icon, tone, href = "", onClick = null }) {
+  const tile = document.createElement(href ? "a" : "button");
+  tile.id = id;
+  if (href) {
+    tile.href = href;
+    tile.target = "_blank";
+    tile.rel = "noopener noreferrer";
+  } else {
+    tile.type = "button";
+    tile.addEventListener("click", onClick);
+  }
+  tile.className = "group flex min-w-0 flex-col items-center gap-1.5 rounded-[1rem] bg-white px-1 pb-2 pt-2.5 text-[11px] font-bold leading-tight text-[var(--pb-text)] no-underline ring-1 ring-[var(--pb-border)] transition hover:bg-[var(--pb-surface-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+  const circle = document.createElement("span");
+  circle.className = `grid h-10 w-10 place-items-center rounded-full text-white shadow-[0_6px_14px_-6px_rgba(15,23,42,0.55)] transition group-hover:scale-105 group-active:scale-95 ${tone}`;
+  circle.setAttribute("aria-hidden", "true");
+  circle.append(createIcon(icon, { className: "text-lg leading-none" }));
+  tile.append(circle, text("span", "block max-w-full truncate", label));
+  return tile;
+}
+
+/**
+ * Instagram dan TikTok tidak menerima link dari situs web: buka menu bagikan
+ * bawaan HP, Mitra memilih aplikasinya sendiri (keputusan pemilik produk
+ * 2026-12-24). Tanpa menu itu (umumnya laptop): link disalin saja.
+ */
+async function shareWithSheet(app, link) {
+  const data = { title: "Carlynk", text: partnerService.shareMessage(), url: link };
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function" && (typeof navigator.canShare !== "function" || navigator.canShare(data));
+  if (canShare) {
+    try {
+      await navigator.share(data);
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        return;
+      }
+    }
+  }
+  const copied = await copyTextToClipboard(link);
+  showToast(copied ? `Link Mitra disalin. Tempel di ${app}.` : "Link belum bisa disalin. Tekan lama link di atas untuk menyalin.", { type: copied ? "success" : "error" });
 }
 
 /* ---------- Angka ringkas ---------- */

@@ -119,8 +119,17 @@ export const partnerService = {
     return partnerReferralLink(code, { protocol, host });
   },
 
+  /** Pesan bagikan link Mitra, tanpa link-nya (link ditambahkan oleh tiap cara bagikan). */
+  shareMessage() {
+    return "Halo! Kelola showroom mobil Anda dengan Carlynk: katalog online, booking, dan tim marketing dalam satu aplikasi. Daftar lewat link ini:";
+  },
+
   whatsappShareUrl(link) {
-    const text = `Halo! Kelola showroom mobil Anda dengan Carlynk: katalog online, booking, dan tim marketing dalam satu aplikasi. Daftar lewat link ini: ${link}`;
-    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+    return `https://wa.me/?text=${encodeURIComponent(`${this.shareMessage()} ${link}`)}`;
+  },
+
+  /** Jendela bagikan Facebook: hanya menerima link, pesannya ditulis Mitra sendiri. */
+  facebookShareUrl(link) {
+    return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`;
   },
 };

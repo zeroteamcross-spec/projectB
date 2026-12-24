@@ -86,6 +86,9 @@ const ICONS = {
   gauge: "fa-solid fa-gauge-simple-high",
   listCard: "fa-solid fa-rectangle-list",
   whatsapp: "fa-brands fa-whatsapp",
+  facebook: "fa-brands fa-facebook-f",
+  instagram: "fa-brands fa-instagram",
+  tiktok: "fa-brands fa-tiktok",
 };
 
 export const iconRegistry = Object.freeze(Object.keys(ICONS));
