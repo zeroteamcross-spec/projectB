@@ -9,6 +9,7 @@ import { glassNote, heroCard, heroTop, pageSkeleton } from "../components/partne
 import { promoMakerCard, qrCard } from "../components/partnerPromoMaker.js";
 import { closePhotoViewer } from "../../public/components/publicPhotoViewer.js";
 import { commissionCard, landingCard, messagesCard, settingsCard } from "../components/partnerToolsPanels.js";
+import { createToolSheet } from "../components/partnerToolSheet.js";
 import { PARTNER_PROFILE_PATH, PARTNER_TOOLS_PATH, partnerService } from "../services/partnerService.js";
 import { printableLink, readableWhatsapp, startingPrice } from "../services/partnerToolsContent.js";
 
@@ -19,8 +20,9 @@ import { printableLink, readableWhatsapp, startingPrice } from "../services/part
  * komisi per paket, dan data promosi (sapaan serta nomor WhatsApp).
  * docs/RANCANGAN_MITRA_CARLYNK.md bagian 11.
  *
- * Satu alat tampil sekaligus; ubin di atas memilih alatnya. ?alat=<id>
- * membuka alat tertentu (dipakai kartu Tools di Beranda).
+ * Ubin membuka alatnya di popup layar penuh (keputusan pemilik produk
+ * 2026-12-24); hanya tombol X yang menutupnya. ?alat=<id> langsung membuka
+ * popup alat itu (dipakai kartu Tools di Beranda, dan muat ulang).
  */
 export const PARTNER_TOOLS = Object.freeze([
   { id: "pesan", icon: "whatsapp", tone: "green", title: "Pesan WhatsApp", info: "Teks siap kirim" },
@@ -33,13 +35,13 @@ export const PARTNER_TOOLS = Object.freeze([
 
 const GREETING_MAX_LENGTH = 80;
 
-/** Alat dari ?alat=, atau alat pertama. */
+/** Alat dari ?alat=, atau "" (tanpa popup) bila tidak ada atau tidak dikenal. */
 export function toolFromSearch(search = "") {
   try {
     const wanted = new URLSearchParams(String(search ?? "")).get("alat");
-    return PARTNER_TOOLS.some((tool) => tool.id === wanted) ? wanted : PARTNER_TOOLS[0].id;
+    return PARTNER_TOOLS.some((tool) => tool.id === wanted) ? wanted : "";
   } catch {
-    return PARTNER_TOOLS[0].id;
+    return "";
   }
 }
 
@@ -47,10 +49,8 @@ export function PartnerToolsPage() {
   let layout = null;
   let disposed = false;
   let stopReveal = null;
-  let stopPanelReveal = null;
-  let animateCards = false;
   let toolsHost = null;
-  let panelHost = null;
+  let sheet = null;
   const state = freshState();
 
   function freshState() {
@@ -59,7 +59,8 @@ export function PartnerToolsPage() {
       partner: null,
       price: null,
       error: "",
-      tool: PARTNER_TOOLS[0].id,
+      // Alat yang popupnya terbuka, "" bila tidak ada.
+      tool: "",
       choice: { format: "status", theme: "teal" },
       rates: { list: null, loading: false, error: "" },
       draft: { promo_greeting: "", is_phone_public: true },
@@ -75,8 +76,6 @@ export function PartnerToolsPage() {
     }
     stopReveal?.();
     stopReveal = null;
-    stopPanelReveal?.();
-    stopPanelReveal = null;
     if (state.loading) {
       layout.setContent(pageSkeleton("partner_tools_loading", "Memuat Tools Mitra...", ["h-40 rounded-[1.75rem]", "h-56", "h-72"]));
       return;
@@ -89,22 +88,20 @@ export function PartnerToolsPage() {
       return;
     }
     const animate = !prefersReducedMotion();
-    animateCards = animate;
     const root = document.createElement("div");
     root.id = "partner_tools_view";
     root.className = `grid min-w-0 gap-4${animate ? " pmh-anim" : ""}`;
     toolsHost = document.createElement("section");
     toolsHost.id = "partner_tools_menu";
     toolsHost.setAttribute("aria-label", "Pilih alat");
-    panelHost = document.createElement("div");
-    panelHost.id = "partner_tools_panel";
-    panelHost.className = "grid min-w-0 gap-4 scroll-mt-4";
-    root.append(hero(), toolsHost, panelHost);
+    root.append(hero(), toolsHost);
     layout.setContent(root);
-    paintTools({ first: true });
-    paintPanel("first");
+    paintTools();
     if (animate) {
       stopReveal = revealOnView(root);
+    }
+    if (state.tool) {
+      openTool(state.tool);
     }
   }
 
@@ -119,29 +116,22 @@ export function PartnerToolsPage() {
     return card;
   }
 
-  function paintTools({ first = false } = {}) {
+  function paintTools() {
     if (!toolsHost) {
       return;
     }
     const grid = document.createElement("div");
     grid.className = "grid min-w-0 grid-cols-2 gap-2.5";
     PARTNER_TOOLS.forEach((tool, index) => {
-      const active = tool.id === state.tool;
       const colors = PMH_TONES[tool.tone] ?? PMH_TONES.blue;
       const tile = document.createElement("button");
       tile.type = "button";
       tile.id = `partner_tools_tile_${tool.id}`;
-      tile.setAttribute("aria-pressed", active ? "true" : "false");
+      tile.setAttribute("aria-haspopup", "dialog");
       tile.style.setProperty("--pmh-i", String(index));
-      tile.className = `pmh-item grid min-h-[5.75rem] min-w-0 content-between gap-2.5 rounded-[1.15rem] border p-3.5 text-left transition hover:shadow-[0_8px_20px_rgba(47,42,38,0.08)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)] ${active ? "border-transparent shadow-[0_10px_24px_rgba(47,42,38,0.12)]" : "border-[rgba(47,42,38,0.06)]"}`;
+      tile.className = "pmh-item grid min-h-[5.75rem] min-w-0 content-between gap-2.5 rounded-[1.15rem] border border-[rgba(47,42,38,0.06)] p-3.5 text-left transition hover:shadow-[0_8px_20px_rgba(47,42,38,0.08)] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-form-focus)]";
       tile.style.background = `linear-gradient(160deg, ${colors.soft}, #ffffff 85%)`;
-      if (active) {
-        tile.style.boxShadow = `inset 0 0 0 2px ${colors.ink}, 0 10px 24px rgba(47,42,38,0.12)`;
-      }
-      const chip = toneChip(tool.icon === "qr" ? "image" : tool.icon, tool.tone, "md");
-      if (tool.icon === "qr") {
-        chip.replaceChildren(qrGlyph());
-      }
+      const chip = toolChip(tool);
       const words = document.createElement("span");
       words.className = "grid min-w-0 gap-0.5";
       words.append(
@@ -149,25 +139,20 @@ export function PartnerToolsPage() {
         text("span", "truncate text-[11px] font-semibold text-[var(--pb-text-muted)]", tool.info),
       );
       tile.append(chip, words);
-      tile.addEventListener("click", () => openTool(tool.id, { scroll: true }));
+      tile.addEventListener("click", () => openTool(tool.id));
       grid.append(tile);
     });
     toolsHost.replaceChildren(grid);
-    if (!first) {
-      // Ubin hanya berganti tanda aktif: tanpa animasi masuk lagi.
-      settle(toolsHost);
-    }
   }
 
   /**
-   * mode: "first" (ikut animasi halaman), "reveal" (alat baru dibuka:
-   * kartunya muncul saat terlihat), atau "settle" (isi kartu yang sama
-   * berganti, mis. ukuran gambar: langsung tampil tanpa animasi ulang).
-   * Kartu (.pmh-rise) di halaman beranimasi diam tersembunyi sampai
-   * diamati revealOnView(), jadi kartu yang diganti harus diurus di sini.
+   * Isi popup untuk alat yang terbuka. Popup ada di luar akar halaman yang
+   * beranimasi (.pmh-anim), jadi kartunya langsung tampil tanpa menunggu
+   * revealOnView().
    */
-  function paintPanel(mode = "settle") {
-    if (!panelHost) {
+  function paintPanel() {
+    const panelHost = sheet?.isOpen ? sheet.body : null;
+    if (!panelHost || !state.tool) {
       return;
     }
     const partner = state.partner;
@@ -182,14 +167,14 @@ export function PartnerToolsPage() {
         phoneHidden: !partner.is_phone_public,
         onChoice: (choice) => {
           state.choice = choice;
-          paintPanel("settle");
+          paintPanel();
         },
-        onOpenSettings: () => openTool("data", { scroll: true }),
+        onOpenSettings: () => openTool("data"),
       });
     } else if (state.tool === "qr") {
       node = qrCard({ data: info });
     } else if (state.tool === "halaman") {
-      node = landingCard({ data: info, partner, onOpenSettings: () => openTool("data", { scroll: true }), onCopyLink: copyLink });
+      node = landingCard({ data: info, partner, onOpenSettings: () => openTool("data"), onCopyLink: copyLink });
     } else if (state.tool === "komisi") {
       // Dimuat saat alat ini pertama kali dibuka.
       if (state.rates.list === null && !state.rates.loading && !state.rates.error) {
@@ -210,30 +195,33 @@ export function PartnerToolsPage() {
         onOpenProfile: () => navigateTo(PARTNER_PROFILE_PATH),
       });
     }
+    // Nama alat sudah ada di kepala popup: judul kartu dilepas, keterangannya
+    // pindah ke kepala supaya tidak tertulis dua kali.
+    const tool = PARTNER_TOOLS.find((item) => item.id === state.tool);
+    sheet.setInfo(liftTitle(node, tool?.title) || tool?.info || "");
     panelHost.replaceChildren(node);
-    stopPanelReveal?.();
-    stopPanelReveal = null;
-    if (mode === "first" || !animateCards) {
-      return;
-    }
-    if (mode === "reveal") {
-      stopPanelReveal = revealOnView(panelHost);
-    } else {
-      settle(panelHost);
-    }
   }
 
-  function openTool(id, { scroll = false } = {}) {
-    if (!PARTNER_TOOLS.some((tool) => tool.id === id)) {
+  /** Buka popup alat id; popup yang sudah terbuka berganti isi (mis. ke Data promosi). */
+  function openTool(id) {
+    const tool = PARTNER_TOOLS.find((item) => item.id === id);
+    if (!tool || !layout || disposed) {
       return;
     }
     state.tool = id;
-    paintTools();
-    paintPanel("reveal");
+    sheet ??= createToolSheet({ background: layout.root, onClose: closeTool });
+    sheet.setTool(tool, toolChip(tool));
+    sheet.open();
+    paintPanel();
     rememberTool(id);
-    if (scroll && panelHost) {
-      panelHost.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-    }
+  }
+
+  function closeTool() {
+    const id = state.tool;
+    state.tool = "";
+    sheet?.close();
+    rememberTool("");
+    toolsHost?.querySelector(`#partner_tools_tile_${id}`)?.focus({ preventScroll: true });
   }
 
   /** Data Mitra untuk pesan, gambar, dan QR. */
@@ -307,7 +295,7 @@ export function PartnerToolsPage() {
     }
     paintPanel();
     if (state.errors.promo_greeting) {
-      panelHost?.querySelector("#partner_tools_settings_greeting")?.focus();
+      sheet?.body.querySelector("#partner_tools_settings_greeting")?.focus();
     }
   }
 
@@ -360,29 +348,50 @@ export function PartnerToolsPage() {
       closePhotoViewer();
       stopReveal?.();
       stopReveal = null;
-      stopPanelReveal?.();
-      stopPanelReveal = null;
+      sheet?.close();
+      sheet = null;
       toolsHost = null;
-      panelHost = null;
       layout?.dispose();
       layout = null;
     },
   });
 }
 
-/** Kartu dan isinya langsung tampil, tanpa animasi masuk. */
-function settle(host) {
-  host.querySelectorAll(".pmh-rise, .pmh-item").forEach((node) => {
-    node.style.animation = "none";
-    node.classList.add("pmh-in");
-  });
+/**
+ * Lepas judul kartu (sectionTitle, anak langsung kartu) yang sama dengan
+ * nama alat; kembalikan keterangannya, atau "" bila tidak ada.
+ */
+function liftTitle(card, title) {
+  const head = [...card.children].find((child) => child.querySelector(":scope > div > h2")?.textContent === title);
+  if (!head) {
+    return "";
+  }
+  const subtitle = head.querySelector(":scope > div > p")?.textContent ?? "";
+  head.remove();
+  return subtitle;
 }
 
-/** ?alat= mengikuti alat yang dibuka, supaya muat ulang dan tombol kembali membuka alat yang sama. */
+/** Ikon alat: chip warna alat; QR memakai gambar QR kecil. */
+function toolChip(tool) {
+  const chip = toneChip(tool.icon === "qr" ? "image" : tool.icon, tool.tone, "md");
+  if (tool.icon === "qr") {
+    chip.replaceChildren(qrGlyph());
+  }
+  return chip;
+}
+
+/**
+ * ?alat= mengikuti popup yang terbuka (dihapus saat ditutup), supaya muat
+ * ulang dan tombol kembali membuka alat yang sama.
+ */
 function rememberTool(id) {
   try {
     const url = new URL(globalThis.window.location.href);
-    url.searchParams.set("alat", id);
+    if (id) {
+      url.searchParams.set("alat", id);
+    } else {
+      url.searchParams.delete("alat");
+    }
     globalThis.window.history.replaceState(globalThis.window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
   } catch {
     // Alamat tidak bisa diubah: alatnya tetap terbuka di halaman ini.
