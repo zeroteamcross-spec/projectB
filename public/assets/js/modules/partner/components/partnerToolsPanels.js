@@ -12,7 +12,7 @@ import { PARTNER_MESSAGES, readableWhatsapp, whatsappTextUrl } from "../services
 
 /**
  * Bagian Tools Mitra selain pembuat gambar: pesan WhatsApp siap kirim,
- * pratinjau kotak "Butuh Informasi Lebih lanjut?" di carlynk.id, hitung komisi per
+ * pratinjau tombol WhatsApp "Butuh info lebih lanjut?" di carlynk.id, hitung komisi per
  * paket, dan data promosi (sapaan serta nomor WhatsApp).
  */
 
@@ -76,19 +76,21 @@ export function messagesCard({ data }) {
   return card;
 }
 
-/** Halaman promosi: pratinjau kotak yang tampil di carlynk.id saat link Mitra dibuka. */
+/** Halaman promosi: pratinjau tombol WhatsApp yang tampil di carlynk.id saat link Mitra dibuka. */
 export function landingCard({ data, partner, onOpenSettings, onCopyLink }) {
   const card = toneCard("partner_tools_landing", "blue");
   const frame = document.createElement("div");
-  frame.className = "grid min-w-0 justify-items-center gap-2 rounded-[1.25rem] bg-[linear-gradient(160deg,#00363c,#006a73)] px-3 py-5";
-  frame.append(
-    text("p", "text-[11px] font-semibold text-white/75", "Tampil di pojok bawah carlynk.id"),
-    partnerRecommendationCard({
+  frame.className = "grid min-w-0 justify-items-center gap-3 rounded-[1.25rem] bg-[linear-gradient(160deg,#00363c,#006a73)] px-4 py-5";
+  const preview = partnerRecommendationCard({
       full_name: partner.full_name,
       city_name: partner.city_name,
       promo_greeting: partner.promo_greeting,
       whatsapp_number: partner.is_phone_public ? partner.phone_number : null,
-    }, { preview: true }),
+  }, { preview: true });
+  preview.classList.add("justify-self-end");
+  frame.append(
+    text("p", "text-[11px] font-semibold text-white/75", partner.is_phone_public ? "Tampil di pojok kanan bawah carlynk.id" : "Tidak tampil di carlynk.id"),
+    preview,
   );
 
   const copy = document.createElement("button");
@@ -105,7 +107,7 @@ export function landingCard({ data, partner, onOpenSettings, onCopyLink }) {
 
   card.append(
     sectionTitle({ icon: "globe", tone: "blue", title: "Halaman promosi", subtitle: "Link Anda membuka carlynk.id dengan nama Anda" }),
-    text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Saat calon pemilik showroom membuka link Mitra Anda, halaman depan carlynk.id dan halaman Fitur Lengkap menampilkan kotak ini. Kotaknya tetap tampil saat ia kembali lagi nanti dari browser yang sama."),
+    text("p", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Saat calon pemilik showroom membuka link Mitra Anda, halaman depan carlynk.id dan halaman Fitur Lengkap menampilkan tombol ini. Sekali ketuk, chat WhatsApp ke Anda terbuka. Tombolnya tetap tampil saat ia kembali lagi nanti dari browser yang sama."),
     frame,
     softBox({ id: "partner_tools_landing_note", icon: "info", tone: "blue", children: [note] }),
     text("p", "break-all rounded-[0.9rem] bg-[var(--pb-surface-muted)] px-3 py-2.5 text-xs font-bold text-[var(--pb-text-strong)]", data.link),
@@ -228,7 +230,7 @@ export function settingsCard({ partner, draft, errors, saving, error, maxLength,
   toggleText.className = "grid min-w-0 gap-0.5";
   toggleText.append(
     text("span", "text-sm font-black text-[var(--pb-text-strong)]", "Tampilkan nomor WhatsApp saya"),
-    text("span", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Di gambar promosi dan di kotak carlynk.id, supaya calon pemilik showroom bisa langsung chat Anda."),
+    text("span", "text-xs leading-relaxed text-[var(--pb-text-muted)]", "Di gambar promosi dan tombol WhatsApp di carlynk.id, supaya calon pemilik showroom bisa langsung chat Anda."),
   );
   toggle.append(box, toggleText);
 
@@ -253,7 +255,7 @@ export function settingsCard({ partner, draft, errors, saving, error, maxLength,
   });
   const help = document.createElement("div");
   help.className = "flex min-w-0 items-start justify-between gap-3";
-  const helpText = text("span", "min-w-0 text-[11px] leading-relaxed text-[var(--pb-text-muted)]", "Tampil di gambar promosi dan kotak carlynk.id. Tanpa alamat situs; link Mitra Anda sudah ikut otomatis.");
+  const helpText = text("span", "min-w-0 text-[11px] leading-relaxed text-[var(--pb-text-muted)]", "Tampil di gambar promosi. Tanpa alamat situs; link Mitra Anda sudah ikut otomatis.");
   help.append(helpText, counter);
   field.append(fieldLabel, input, help);
   if (errors.promo_greeting) {
@@ -277,6 +279,6 @@ export function settingsCard({ partner, draft, errors, saving, error, maxLength,
     form.append(partnerMessage(error, "partner_tools_settings_error", "error"));
   }
   form.append(save);
-  card.append(sectionTitle({ icon: "settings", tone: "sand", title: "Data promosi", subtitle: "Dipakai di gambar dan kotak carlynk.id" }), form);
+  card.append(sectionTitle({ icon: "settings", tone: "sand", title: "Data promosi", subtitle: "Dipakai di gambar dan tombol carlynk.id" }), form);
   return card;
 }

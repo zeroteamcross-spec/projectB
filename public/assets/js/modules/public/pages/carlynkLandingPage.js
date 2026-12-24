@@ -43,7 +43,7 @@ export function CarlynkLandingPage() {
       }
 
       lepasInteraksi = pasangInteraksi(root);
-      // Pengunjung dari link Mitra Carlynk: kotak "Butuh Informasi Lebih lanjut?".
+      // Pengunjung dari link Mitra Carlynk: tombol WhatsApp "Butuh info lebih lanjut?".
       lepasKotakMitra ??= mountPartnerRecommendation();
     },
 

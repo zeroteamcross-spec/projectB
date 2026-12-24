@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 // Tools Mitra (2026-12-24): isi pesan, harga "mulai", QR, tata letak teks
-// gambar promosi, dan kotak "Butuh Informasi Lebih lanjut?" di carlynk.id.
+// gambar promosi, dan tombol WhatsApp "Butuh info lebih lanjut?" di carlynk.id.
 const {
   PARTNER_MESSAGES,
   PROMO_FORMATS,

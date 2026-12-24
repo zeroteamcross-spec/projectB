@@ -15,7 +15,7 @@ import { printableLink, readableWhatsapp, startingPrice } from "../services/part
 /**
  * Tools Mitra (/mitra/tools): alat pendukung promosi untuk Mitra Carlynk.
  * Pesan WhatsApp siap kirim, gambar promosi (Status WA, postingan, flyer),
- * QR code, pratinjau kotak "Butuh Informasi Lebih lanjut?" di carlynk.id, hitung
+ * QR code, pratinjau tombol WhatsApp "Butuh info lebih lanjut?" di carlynk.id, hitung
  * komisi per paket, dan data promosi (sapaan serta nomor WhatsApp).
  * docs/RANCANGAN_MITRA_CARLYNK.md bagian 11.
  *
