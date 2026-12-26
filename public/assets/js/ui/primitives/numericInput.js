@@ -62,6 +62,102 @@ export function NumericInput({
 }
 
 /**
+ * Kolom angka pecahan berkoma ("50,8"), mis. kapasitas baterai. Koma adalah
+ * desimal seperti penulisan angka Indonesia; titik yang diketik dianggap koma.
+ * Bagian bulat paling banyak `maxDigits` angka, desimal paling banyak
+ * `decimals`. Input tersembunyi `name` berisi angka bertitik ("50.8") untuk
+ * FormData, atau kosong.
+ */
+export function DecimalInput({
+  id = "",
+  name,
+  label = "",
+  value = "",
+  placeholder = "",
+  helper = "",
+  decimals = 1,
+  maxDigits = 4,
+} = {}) {
+  const wrap = document.createElement("label");
+  wrap.className = tw.form.label;
+  if (label) {
+    const labelNode = document.createElement("span");
+    labelNode.textContent = label;
+    wrap.append(labelNode);
+  }
+
+  const text = (raw) => decimalText(raw, decimals, maxDigits);
+  const visible = document.createElement("input");
+  visible.type = "text";
+  visible.inputMode = "decimal";
+  visible.autocomplete = "off";
+  visible.className = tw.form.control;
+  visible.maxLength = maxDigits + (decimals > 0 ? decimals + 1 : 0);
+  visible.placeholder = placeholder;
+  visible.value = text(value === null || value === undefined ? "" : String(value));
+  visible.dataset.numericFormatted = "decimal";
+  ensureControlId(visible, id);
+
+  const hidden = document.createElement("input");
+  hidden.type = "hidden";
+  hidden.name = name ?? "";
+  hidden.value = decimalRawValue(visible.value);
+  hidden.id = `${visible.id}_raw`;
+  hidden.dataset.numericVisibleId = visible.id;
+  ensureControlId(hidden, hidden.id);
+
+  visible.addEventListener("input", () => {
+    const caret = visible.selectionStart ?? visible.value.length;
+    const before = text(visible.value.slice(0, caret));
+    visible.value = text(visible.value);
+    if (document.activeElement === visible) {
+      const nextCaret = Math.min(before.length, visible.value.length);
+      visible.setSelectionRange(nextCaret, nextCaret);
+    }
+    hidden.value = decimalRawValue(visible.value);
+  });
+
+  visible.addEventListener("blur", () => {
+    hidden.value = decimalRawValue(visible.value);
+    visible.value = text(hidden.value);
+  });
+
+  wrap.append(visible, hidden);
+
+  if (helper) {
+    const helperNode = document.createElement("span");
+    helperNode.className = "text-[10px] font-semibold text-gray-500";
+    helperNode.textContent = helper;
+    wrap.append(helperNode);
+  }
+
+  return wrap;
+}
+
+/**
+ * Teks berkoma untuk DecimalInput: hanya angka dan satu koma ("050.80" -> "50,8"
+ * bila decimals = 1). Nilai dari server (50.8) juga diterima.
+ */
+export function decimalText(value, decimals = 1, maxDigits = 4) {
+  const [whole, ...rest] = String(value ?? "").replace(/\./g, ",").replace(/[^\d,]/g, "").split(",");
+  const digits = whole.replace(/^0+(?=\d)/, "").slice(0, maxDigits);
+  if (rest.length === 0 || decimals <= 0) {
+    return digits;
+  }
+  return `${digits || "0"},${rest.join("").slice(0, decimals)}`;
+}
+
+/** Angka bertitik dari teks DecimalInput ("50,8" -> "50.8", "50," -> "50", "" -> ""). */
+export function decimalRawValue(value) {
+  const [whole = "", fraction = ""] = String(value ?? "").replace(/\./g, ",").replace(/[^\d,]/g, "").split(",");
+  if (whole === "" && fraction === "") {
+    return "";
+  }
+  const number = Number(`${whole || "0"}.${fraction || "0"}`);
+  return Number.isFinite(number) ? String(number) : "";
+}
+
+/**
  * Pasang pemisah ribuan titik ("1.500.000") pada kolom <input> yang sudah ada,
  * untuk form yang membangun kolomnya sendiri. Titik muncul saat mengetik.
  *

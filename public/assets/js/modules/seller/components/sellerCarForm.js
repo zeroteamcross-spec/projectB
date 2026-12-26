@@ -1,6 +1,6 @@
 import { Button } from "../../../ui/primitives/button.js";
 import { Input } from "../../../ui/primitives/input.js";
-import { NumericInput } from "../../../ui/primitives/numericInput.js";
+import { DecimalInput, NumericInput } from "../../../ui/primitives/numericInput.js";
 import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
 import { Select } from "../../../ui/primitives/select.js";
 import { Textarea } from "../../../ui/primitives/textarea.js";
@@ -140,16 +140,25 @@ export function SellerCarForm({
   const registrationYearInput = registrationYearField.querySelector("input");
   registrationYearInput.inputMode = "numeric";
   registrationYearInput.maxLength = 4;
+  const fuelField = Select({ id: "slrc_fuel_type_input", name: "fuel_type", label: "Bahan bakar", value: values.fuel_type ?? "", options: FUEL_TYPE_OPTIONS });
+  const transmissionField = Select({ id: "slrc_transmission_input", name: "transmission", label: "Transmisi", value: values.transmission ?? "", options: TRANSMISSION_OPTIONS });
+  const engineField = NumericInput({ id: "slrc_engine_capacity_cc_input", name: "engine_capacity_cc", label: "Kapasitas mesin (cc)", value: values.engine_capacity_cc ?? "", placeholder: "1500" });
+  const batteryField = DecimalInput({ id: "slrc_battery_capacity_kwh_input", name: "battery_capacity_kwh", label: "Kapasitas baterai (kWh)", value: values.battery_capacity_kwh ?? "", placeholder: "50,8" });
+  const rangeField = NumericInput({ id: "slrc_electric_range_km_input", name: "electric_range_km", label: "Jarak sekali isi daya (km)", value: values.electric_range_km ?? "", placeholder: "400" });
+  bindElectricSpecs({ fuelField, transmissionField, engineField, electricFields: [batteryField, rangeField] });
+  // Bahan bakar diisi lebih dulu: kolom mesin di bawahnya mengikuti pilihannya.
   technical.body.append(
     registrationYearField,
-    NumericInput({ id: "slrc_engine_capacity_cc_input", name: "engine_capacity_cc", label: "Kapasitas mesin (cc)", value: values.engine_capacity_cc ?? "", placeholder: "1500" }),
+    fuelField,
+    engineField,
+    batteryField,
+    rangeField,
     NumericInput({ id: "slrc_mileage_km_input", name: "mileage_km", label: "Jarak tempuh (km)", value: values.mileage_km ?? "", placeholder: "15000" }),
     Select({ id: "slrc_seat_count_input", name: "seat_count", label: "Jumlah kursi", value: seatCountValue(values.seat_count), options: SEAT_OPTIONS }),
     NumericInput({ id: "slrc_previous_owner_count_input", name: "previous_owner_count", label: "Jumlah pemilik sebelum", value: values.previous_owner_count ?? "", placeholder: "1" }),
     Select({ id: "slrc_has_service_book_input", name: "has_service_book", label: "Buku servis", value: serviceBookValue(values.has_service_book), options: SERVICE_BOOK_OPTIONS }),
     NumericInput({ id: "slrc_key_count_input", name: "key_count", label: "Jumlah kunci", value: values.key_count ?? "", placeholder: "2" }),
-    Select({ id: "slrc_transmission_input", name: "transmission", label: "Transmisi", value: values.transmission ?? "", options: TRANSMISSION_OPTIONS }),
-    Select({ id: "slrc_fuel_type_input", name: "fuel_type", label: "Bahan bakar", value: values.fuel_type ?? "", options: FUEL_TYPE_OPTIONS }),
+    transmissionField,
     // Master Lokasi bisa memuat ratusan kota, jadi ini satu-satunya kolom di
     // form yang perlu dicari, bukan digulir.
     SearchableSelect({
@@ -217,6 +226,29 @@ export function SellerCarForm({
   });
 
   return form;
+}
+
+/**
+ * Mobil listrik tidak punya kapasitas mesin: saat Bahan bakar = Listrik kolom
+ * cc disembunyikan, diganti kapasitas baterai dan jarak sekali isi daya.
+ * Transmisi yang masih kosong langsung terisi Otomatis; pilihan seller tidak
+ * ditimpa. Nilai kolom yang tersembunyi tidak ikut disimpan (normalizeCarPayload).
+ */
+function bindElectricSpecs({ fuelField, transmissionField, engineField, electricFields }) {
+  const fuel = fuelField.querySelector("select");
+  const transmission = transmissionField.querySelector("select");
+  const sync = () => {
+    const electric = fuel.value === "listrik";
+    setElementVisibility(engineField, !electric);
+    electricFields.forEach((field) => setElementVisibility(field, electric));
+  };
+  sync();
+  fuel.addEventListener("change", () => {
+    sync();
+    if (fuel.value === "listrik" && transmission && !transmission.value) {
+      transmission.value = "automatic";
+    }
+  });
 }
 
 function formHeader(car) {
@@ -605,6 +637,7 @@ function fieldGroup(id, title, iconName) {
 }
 
 function normalizeCarPayload(formData, originalRegistrationDate = null) {
+  const electric = textValue(formData, "fuel_type") === "listrik";
   return {
     brand_name: textValue(formData, "brand_name"),
     model_name: textValue(formData, "model_name"),
@@ -617,7 +650,9 @@ function normalizeCarPayload(formData, originalRegistrationDate = null) {
     registration_date: registrationDateForYear(formData.get("registration_date"), originalRegistrationDate),
     engine_number: nullableText(formData, "engine_number"),
     chassis_number: nullableText(formData, "chassis_number"),
-    engine_capacity_cc: numberValue(formData, "engine_capacity_cc"),
+    engine_capacity_cc: electric ? null : numberValue(formData, "engine_capacity_cc"),
+    battery_capacity_kwh: electric ? numberValue(formData, "battery_capacity_kwh") : null,
+    electric_range_km: electric ? numberValue(formData, "electric_range_km") : null,
     mileage_km: numberValue(formData, "mileage_km"),
     seat_count: numberValue(formData, "seat_count"),
     previous_owner_count: numberValue(formData, "previous_owner_count"),

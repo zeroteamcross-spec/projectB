@@ -459,8 +459,15 @@ class CarService
         ];
     }
 
+    /**
+     * Mobil listrik tidak punya kapasitas mesin, dan hanya mobil listrik yang
+     * punya kapasitas baterai dan jarak sekali isi daya: kolom yang tidak
+     * sesuai bahan bakarnya selalu disimpan kosong.
+     */
     private function normalizePayload(array $data): array
     {
+        $electric = ($data['fuel_type'] ?? null) === 'listrik';
+
         return [
             'stock' => (int) ($data['stock'] ?? 1),
             'license_plate_number' => $data['license_plate_number'] ?? null,
@@ -477,7 +484,9 @@ class CarService
             'engine_number' => $data['engine_number'] ?? null,
             'chassis_number' => $data['chassis_number'] ?? null,
             'location_name' => $data['location_name'] ?? null,
-            'engine_capacity_cc' => isset($data['engine_capacity_cc']) ? (int) $data['engine_capacity_cc'] : null,
+            'engine_capacity_cc' => ! $electric && isset($data['engine_capacity_cc']) ? (int) $data['engine_capacity_cc'] : null,
+            'battery_capacity_kwh' => $electric && isset($data['battery_capacity_kwh']) && $data['battery_capacity_kwh'] !== '' ? round((float) $data['battery_capacity_kwh'], 1) : null,
+            'electric_range_km' => $electric && isset($data['electric_range_km']) && $data['electric_range_km'] !== '' ? (int) $data['electric_range_km'] : null,
             'mileage_km' => isset($data['mileage_km']) ? (int) $data['mileage_km'] : null,
             'seat_count' => isset($data['seat_count']) ? (int) $data['seat_count'] : null,
             'previous_owner_count' => isset($data['previous_owner_count']) ? (int) $data['previous_owner_count'] : null,

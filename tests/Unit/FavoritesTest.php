@@ -250,6 +250,8 @@ class FavoritesTest extends TestCase
             chassis_number TEXT NULL,
             location_name TEXT NULL,
             engine_capacity_cc INTEGER NULL,
+            battery_capacity_kwh REAL NULL,
+            electric_range_km INTEGER NULL,
             mileage_km INTEGER NULL,
             seat_count INTEGER NULL,
             previous_owner_count INTEGER NULL,

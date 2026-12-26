@@ -1,3 +1,5 @@
+import { batteryCapacityText, electricRangeText, engineCapacityText, isElectricCar } from "../../../utils/electricCarSpecs.js";
+
 export function PublicSpecSummary({ car } = {}) {
   const section = document.createElement("section");
   section.className = "grid gap-4";
@@ -22,7 +24,9 @@ export function PublicSpecSummary({ car } = {}) {
     specItem("Kursi", car?.seat_count ? `${car.seat_count} kursi` : "-"),
     specItem("Dokumen", normalize(car?.document_type)),
     specItem("Warna", normalize(car?.primary_color)),
-    specItem("Kapasitas mesin", car?.engine_capacity_cc ? `${Number(car.engine_capacity_cc).toLocaleString("id-ID")} cc` : "-"),
+    ...(isElectricCar(car)
+      ? [specItem("Kapasitas baterai", batteryCapacityText(car) || "-"), specItem("Jarak sekali isi", electricRangeText(car) || "-")]
+      : [specItem("Kapasitas mesin", engineCapacityText(car) || "-")]),
     specItem("Service book", car?.has_service_book ? "Ada" : "Tidak ada")
   );
 

@@ -1,6 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { transmissionLabel } from "../../../utils/transmissionLabel.js";
 import { carBodyTypeLabel } from "../../../core/carBodyTypes.js";
+import { batteryCapacityText, electricRangeText, engineCapacityText, isElectricCar } from "../../../utils/electricCarSpecs.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
 import { CAR_PHOTO_LARGE, CAR_PHOTO_SMALL, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
@@ -194,7 +195,9 @@ function specGrid(car) {
     ["Tahun", /^\d{4}$/.test(year) ? year : ""],
     ["Transmisi", transmissionLabel(car?.transmission)],
     ["Kilometer", Number(car?.mileage_km) > 0 ? `${formatNumber(car.mileage_km)} km` : ""],
-    ["Kapasitas Mesin", Number(car?.engine_capacity_cc) > 0 ? `${formatNumber(car.engine_capacity_cc)} cc` : ""],
+    ...(isElectricCar(car)
+      ? [["Kapasitas Baterai", batteryCapacityText(car)], ["Jarak Sekali Isi", electricRangeText(car)]]
+      : [["Kapasitas Mesin", engineCapacityText(car)]]),
     ["Tipe", carBodyTypeLabel(String(car?.body_type ?? ""))],
     ["Kursi", Number(car?.seat_count) > 0 ? `${car.seat_count} Kursi` : ""],
     ["Warna", String(car?.primary_color ?? "").trim()],
@@ -371,6 +374,8 @@ function ensureStyles() {
       display: grid; gap: 2px; min-width: 0;
       background: #f0f0f0; border-radius: 10px; padding: 10px 12px;
     }
+    /* Jumlah kotak ganjil (mobil listrik): kotak terakhir selebar dua kolom. */
+    .pcdm-spec:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .pcdm-spec span { font-size: 12px; color: #8a8a8a; }
     .pcdm-spec strong { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
     .pcdm-inspection {

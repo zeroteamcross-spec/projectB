@@ -36,6 +36,10 @@ trait CarPayloadRules
             'chassis_number' => 'nullable|string|max:100',
             'location_name' => 'nullable|string|max:225',
             'engine_capacity_cc' => 'nullable|integer|min_value:0',
+            // Khusus mobil listrik; untuk bahan bakar lain disimpan kosong
+            // (CarService::normalizePayload()). Batas atas = DECIMAL(5,1).
+            'battery_capacity_kwh' => 'nullable|numeric|min_value:0|max_value:9999.9',
+            'electric_range_km' => 'nullable|integer|min_value:0',
             'mileage_km' => 'nullable|integer|min_value:0',
             'seat_count' => 'nullable|integer|min_value:0',
             'previous_owner_count' => 'nullable|integer|min_value:0',
@@ -76,7 +80,7 @@ trait CarPayloadRules
             $errors['license_plate_number'] = 'Format nomor polisi belum sesuai. Contoh: B 1234 ABC.';
         }
 
-        foreach (['stock', 'engine_capacity_cc', 'mileage_km', 'seat_count', 'previous_owner_count', 'key_count'] as $field) {
+        foreach (['stock', 'engine_capacity_cc', 'electric_range_km', 'mileage_km', 'seat_count', 'previous_owner_count', 'key_count'] as $field) {
             if (isset($data[$field]) && (int) $data[$field] < 0) {
                 $errors[$field] = FieldLabel::for($field) . ' tidak boleh negatif.';
             }

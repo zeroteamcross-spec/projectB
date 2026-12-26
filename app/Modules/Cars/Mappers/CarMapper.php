@@ -40,6 +40,8 @@ class CarMapper
             'chassis_number' => $car['chassis_number'],
             'location_name' => $car['location_name'],
             'engine_capacity_cc' => self::nullableInt($car['engine_capacity_cc']),
+            'battery_capacity_kwh' => isset($car['battery_capacity_kwh']) ? (float) $car['battery_capacity_kwh'] : null,
+            'electric_range_km' => self::nullableInt($car['electric_range_km'] ?? null),
             'mileage_km' => self::nullableInt($car['mileage_km']),
             'seat_count' => self::nullableInt($car['seat_count']),
             'previous_owner_count' => self::nullableInt($car['previous_owner_count']),

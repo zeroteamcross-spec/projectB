@@ -283,7 +283,9 @@ Field:
 - `engine_number` varchar(100) null
 - `chassis_number` varchar(100) null
 - `location_name` varchar(225) null
-- `engine_capacity_cc` int null
+- `engine_capacity_cc` int null -- selalu null untuk mobil listrik
+- `battery_capacity_kwh` decimal(5,1) null -- kapasitas baterai, hanya mobil listrik (migrasi `scripts/sql/20261226_car_battery_specs.sql`)
+- `electric_range_km` int null -- jarak sekali isi daya, hanya mobil listrik
 - `mileage_km` int null
 - `seat_count` int null
 - `previous_owner_count` int null
