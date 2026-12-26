@@ -1,7 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
-import { BUYER_FAVORITES_SECTION_ID } from "./buyerCapsuleFooterNav.js";
+import { BUYER_FAVORITES_SECTION_ID, setCapsuleNavAccent } from "./buyerCapsuleFooterNav.js";
 import { desktopRules } from "../../../layout/mobileFrame.js";
 import { attachProfileMenu } from "../../../layout/profileMenu.js";
 import { authStore } from "../../../state/authStore.js";
@@ -314,8 +314,10 @@ function header({ user, showroom, actions, nav = null, brandLabel = "" }) {
     node.setAttribute("aria-busy", "true");
     return node;
   }
-  // Warna header pilihan showroom (kosong = hijau tua bawaan).
+  // Warna header pilihan showroom (kosong = hijau tua bawaan). Menu bawah
+  // ikut warna yang sama.
   const headerColor = normalizeHeaderColor(showroom?.headerColor);
+  setCapsuleNavAccent(headerColor);
   if (headerColor) {
     node.style.setProperty("--byrm-header-bg", headerColorGradient(headerColor));
     node.style.setProperty("--byrm-header-fg", headerColorText(headerColor));

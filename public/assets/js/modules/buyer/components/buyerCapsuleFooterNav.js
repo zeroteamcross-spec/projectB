@@ -7,12 +7,33 @@ import { customerContactsResource } from "../../../resources/customerContactsRes
 import { isBuyerPreviewFrame, showBuyerPreviewNotice } from "../../../core/buyerPreviewFrame.js";
 import { BUYER_MOBILE_CAPSULE_ITEMS } from "./buyerCapsuleNavItems.js";
 import { desktopRules } from "../../../layout/mobileFrame.js";
+import { headerColorTone, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 export { BUYER_MOBILE_CAPSULE_ITEMS };
 
 const STYLE_ID = "pb-buyer-capsule-footer-style";
 
 export const BUYER_FAVORITES_SECTION_ID = "byr_favorites_section";
+
+/**
+ * Ikon menu aktif di menu bawah memakai warna header pilihan showroom yang
+ * sedang tampil (header() di buyerMobileHome.js: pembeli, katalog showroom,
+ * akun marketing). Kosong = hijau tua bawaan. Warna terang diganti gelap
+ * supaya ikonnya tetap terlihat di kapsul putih, seperti tombol detail mobil
+ * (publicShowroomColorService.js). Ikon Favorit yang aktif tetap merah.
+ */
+export function setCapsuleNavAccent(value) {
+  const root = globalThis.document?.documentElement;
+  if (!root) {
+    return;
+  }
+  const color = normalizeHeaderColor(value);
+  if (!color) {
+    root.style.removeProperty("--byr-nav-accent");
+    return;
+  }
+  root.style.setProperty("--byr-nav-accent", headerColorTone(color) === "light" ? "#1f1f1f" : color);
+}
 
 /**
  * `catalogActive`: halaman ini katalog showroom. Pengunjung yang belum login
@@ -460,7 +481,7 @@ function ensureCapsuleStyles() {
     }
 
     .byr-capsule-nav__item:focus-visible {
-      outline: 2px solid #1f5b60;
+      outline: 2px solid var(--byr-nav-accent, #1f5b60);
       outline-offset: -6px;
       border-radius: 999px;
     }
@@ -477,7 +498,7 @@ function ensureCapsuleStyles() {
     }
 
     .byr-capsule-nav__item--active .byr-capsule-nav__icon {
-      color: #1f5b60;
+      color: var(--byr-nav-accent, #1f5b60);
     }
 
     /* Favorit yang sedang dibuka: hanya ikon hati yang merah. */
