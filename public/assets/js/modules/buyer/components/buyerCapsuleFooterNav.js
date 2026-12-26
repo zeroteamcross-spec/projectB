@@ -14,10 +14,15 @@ const STYLE_ID = "pb-buyer-capsule-footer-style";
 
 export const BUYER_FAVORITES_SECTION_ID = "byr_favorites_section";
 
-export function BuyerCapsuleFooterNav({ activePath = "/buyer", onNavigate = null, resolveCatalogTarget = () => "/" } = {}) {
+/**
+ * `catalogActive`: halaman ini katalog showroom. Pengunjung yang belum login
+ * tidak punya showroom tersimpan, jadi Katalog ditandai aktif dari halamannya,
+ * sama seperti yang dilihat buyer yang login.
+ */
+export function BuyerCapsuleFooterNav({ activePath = "/buyer", onNavigate = null, resolveCatalogTarget = () => "/", catalogActive = false } = {}) {
   return CapsuleFooterNav({
     items: BUYER_MOBILE_CAPSULE_ITEMS,
-    isActive: (item) => isActiveCapsuleItem(item, activePath, resolveCatalogTarget),
+    isActive: (item) => (catalogActive && item.id === "catalog") || isActiveCapsuleItem(item, activePath, resolveCatalogTarget),
     resolveTarget: (item) => buyerItemTarget(item, resolveCatalogTarget),
     onNavigate,
   });

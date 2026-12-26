@@ -272,6 +272,9 @@ export class PublicShell {
         const activePath = window.location.pathname || "/";
         const footer = BuyerMobileFooterNav({
           activePath,
+          // Katalog showroom: ikon Katalog berwarna juga untuk pengunjung yang
+          // belum login (tanpa showroom tersimpan, menu tidak mengenalinya).
+          catalogActive: isShowroomCatalogPath(currentPath),
           // Di katalog contoh, menu Katalog menandai halaman ini sendiri,
           // seperti di katalog showroom.
           ...(isExampleCatalogPage ? { resolveCatalogTarget: () => EXAMPLE_CATALOG_PATH } : {}),

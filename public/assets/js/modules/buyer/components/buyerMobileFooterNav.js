@@ -15,6 +15,6 @@ export const BUYER_MOBILE_FOOTER_ITEMS = [
  * pemanggil masih mengirimnya sebagai items, tapi menu bawah tidak memakainya.
  * Akun marketing memakai desain yang sama lewat CapsuleFooterNav.
  */
-export function BuyerMobileFooterNav({ activePath = "/buyer", onNavigate = null, resolveCatalogTarget = getBuyerShowroomCatalogUrl } = {}) {
-  return BuyerCapsuleFooterNav({ activePath, onNavigate, resolveCatalogTarget });
+export function BuyerMobileFooterNav({ activePath = "/buyer", onNavigate = null, resolveCatalogTarget = getBuyerShowroomCatalogUrl, catalogActive = false } = {}) {
+  return BuyerCapsuleFooterNav({ activePath, onNavigate, resolveCatalogTarget, catalogActive });
 }
