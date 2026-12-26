@@ -218,7 +218,6 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
       root.replaceChildren(PublicMobileCarDetail({
         car,
         images,
-        inspection,
         onBack: inFrame ? previewOnlyNotice : () => context.router.navigate(previewBasePath),
         onBook: previewOnlyNotice,
         onInfo: previewOnlyNotice,
@@ -236,7 +235,6 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
     root.replaceChildren(PublicMobileCarDetail({
       car,
       images,
-      inspection,
       onBack: () => context.router.navigate(publicContextService.catalogPath()),
       onBook: (selectedCar) => startTransactionEntry(context, selectedCar),
       onInfo: (selectedCar) => publicContactService.openWhatsAppConsultation(selectedCar),

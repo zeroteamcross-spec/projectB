@@ -29,7 +29,6 @@ export function SellerCarLivePreviewPage() {
     root.replaceChildren(PublicMobileCarDetail({
       car: latest.car,
       images: Array.isArray(latest.images) ? latest.images : [],
-      inspection: latest.inspection ?? null,
       onBack: previewOnlyNotice,
       onBook: previewOnlyNotice,
       onInfo: previewOnlyNotice,

@@ -15,7 +15,7 @@ const STYLE_ID = "pb-public-mobile-car-detail-style";
  * Sekarang + Informasi (WhatsApp). Desktop tetap memakai tata letak lama.
  * Menu bawah dan header shell disembunyikan selama halaman ini tampil.
  */
-export function PublicMobileCarDetail({ car, images = [], inspection = null, onBack = null, onBook = null, onInfo = null } = {}) {
+export function PublicMobileCarDetail({ car, images = [], onBack = null, onBook = null, onInfo = null } = {}) {
   ensureStyles();
   const root = document.createElement("main");
   root.id = "pcdm_page";
@@ -33,10 +33,11 @@ export function PublicMobileCarDetail({ car, images = [], inspection = null, onB
   topBar.className = "pcdm-topbar";
   const heading = document.createElement("p");
   heading.className = "pcdm-topbar__title";
-  heading.textContent = "Deskripsi";
+  heading.textContent = "Detail";
   topBar.append(back, heading);
 
-  root.append(topBar, gallery(car, images), titleBlock(car), specGrid(car), inspectionCard(inspection), actionBar(car, onBook, onInfo));
+  const description = descriptionCard(car);
+  root.append(topBar, gallery(car, images), titleBlock(car), specGrid(car), ...(description ? [description] : []), actionBar(car, onBook, onInfo));
   return root;
 }
 
@@ -64,7 +65,7 @@ export function PublicMobileCarDetailSkeleton({ onBack = null } = {}) {
   topBar.className = "pcdm-topbar";
   const heading = document.createElement("p");
   heading.className = "pcdm-topbar__title";
-  heading.textContent = "Deskripsi";
+  heading.textContent = "Detail";
   topBar.append(back, heading);
 
   const bone = (className) => {
@@ -85,15 +86,15 @@ export function PublicMobileCarDetailSkeleton({ onBack = null } = {}) {
     specs.append(box);
   }
 
-  const inspection = document.createElement("section");
-  inspection.className = "pcdm-inspection pcdm-inspection--loading";
-  inspection.append(bone("pcdm-bone--heading"), bone("pcdm-bone--line"));
+  const description = document.createElement("section");
+  description.className = "pcdm-description pcdm-description--loading";
+  description.append(bone("pcdm-bone--heading"), bone("pcdm-bone--line"));
 
   const bar = document.createElement("div");
   bar.className = "pcdm-actions pcdm-actions--loading";
   bar.append(bone("pcdm-bone--button"), bone("pcdm-bone--button"));
 
-  root.append(topBar, bone("pcdm-bone--photo"), title, specs, inspection, bar);
+  root.append(topBar, bone("pcdm-bone--photo"), title, specs, description, bar);
   return root;
 }
 
@@ -219,40 +220,24 @@ function fuelTypeLabel(value) {
   return { bensin: "Bensin", solar: "Solar", hybrid: "Hybrid", listrik: "Listrik" }[String(value ?? "").toLowerCase()] ?? "";
 }
 
-function inspectionCard(inspection) {
-  const card = document.createElement("section");
-  card.id = "pcdm_inspection";
-  card.className = "pcdm-inspection";
-  const title = document.createElement("h2");
-  title.textContent = "Laporan Inspeksi";
-  card.append(title);
-
-  const items = Array.isArray(inspection?.items) ? inspection.items : [];
-  const published = Boolean(inspection?.id)
-    && ["published", "completed"].includes(String(inspection?.report_status ?? "").toLowerCase());
-
-  if (!published || items.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "pcdm-inspection__empty";
-    empty.textContent = "Laporan inspeksi belum tersedia untuk mobil ini.";
-    card.append(empty);
-    return card;
+/**
+ * Deskripsi yang ditulis seller di form mobil (langkah 3), apa adanya dengan
+ * baris barunya. Laporan inspeksi tidak tampil di halaman ini (keputusan
+ * pemilik produk 2026-12-26). Deskripsi kosong: kotaknya tidak tampil.
+ */
+function descriptionCard(car) {
+  const text = String(car?.description ?? "").trim();
+  if (!text) {
+    return null;
   }
-
-  const list = document.createElement("ul");
-  items.forEach((item) => {
-    const row = document.createElement("li");
-    const name = document.createElement("span");
-    name.className = "pcdm-inspection__name";
-    name.textContent = item?.item_name_snapshot || item?.template?.item_name || "Item inspeksi";
-    const meta = statusMeta(item?.result_status);
-    const pill = document.createElement("span");
-    pill.className = `pcdm-pill pcdm-pill--${meta.tone}`;
-    pill.textContent = meta.label;
-    row.append(name, pill);
-    list.append(row);
-  });
-  card.append(list);
+  const card = document.createElement("section");
+  card.id = "pcdm_description";
+  card.className = "pcdm-description";
+  const title = document.createElement("h2");
+  title.textContent = "Deskripsi";
+  const body = document.createElement("p");
+  body.textContent = text;
+  card.append(title, body);
   return card;
 }
 
@@ -281,15 +266,6 @@ function actionBar(car, onBook, onInfo) {
 
   bar.append(book, info);
   return bar;
-}
-
-function statusMeta(value) {
-  const status = String(value ?? "").trim().toLowerCase();
-  if (status === "good") return { label: "Baik", tone: "good" };
-  if (status === "fair") return { label: "Kurang baik", tone: "fair" };
-  if (status === "bad") return { label: "Tidak baik", tone: "bad" };
-  if (status === "not_available") return { label: "Tidak ada", tone: "bad" };
-  return { label: "Belum dicek", tone: "none" };
 }
 
 function carName(car) {
@@ -378,26 +354,14 @@ function ensureStyles() {
     .pcdm-spec:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .pcdm-spec span { font-size: 12px; color: #8a8a8a; }
     .pcdm-spec strong { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
-    .pcdm-inspection {
-      border: 1px solid #bdbdbd; border-radius: 12px; padding: 12px 14px 4px;
+    .pcdm-description {
+      border: 1px solid #bdbdbd; border-radius: 12px; padding: 12px 14px 14px;
     }
-    .pcdm-inspection h2 { margin: 0 0 2px; font-size: 15px; font-weight: 800; }
-    .pcdm-inspection ul { list-style: none; margin: 0; padding: 0; }
-    .pcdm-inspection li {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 10px 0; border-bottom: 1px solid #dadada;
+    .pcdm-description h2 { margin: 0; font-size: 15px; font-weight: 800; }
+    .pcdm-description p {
+      margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: #4a4a4a;
+      white-space: pre-line; overflow-wrap: anywhere;
     }
-    .pcdm-inspection li:last-child { border-bottom: 0; }
-    .pcdm-inspection__name { font-size: 13px; min-width: 0; }
-    .pcdm-inspection__empty { margin: 6px 0 10px; font-size: 13px; color: #8a8a8a; }
-    .pcdm-pill {
-      flex: 0 0 auto; min-width: 84px; text-align: center;
-      border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 500;
-    }
-    .pcdm-pill--good { background: #d3f3d3; color: #179a17; }
-    .pcdm-pill--fair { background: #fbe5c2; color: #c37a10; }
-    .pcdm-pill--bad { background: #f6d3d6; color: #d01a2c; }
-    .pcdm-pill--none { background: #ececec; color: #6b6b6b; }
     .pcdm-actions {
       position: fixed; z-index: 30;
       left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
@@ -429,7 +393,7 @@ function ensureStyles() {
     .pcdm-bone--price { width: 38%; height: 16px; }
     .pcdm-bone--label { width: 46%; height: 10px; margin: 3px 0; }
     .pcdm-bone--value { width: 64%; height: 14px; }
-    .pcdm-inspection--loading { display: grid; gap: 10px; padding: 14px 14px 16px; }
+    .pcdm-description--loading { display: grid; gap: 10px; padding: 14px 14px 16px; }
     .pcdm-bone--heading { width: 44%; height: 16px; }
     .pcdm-bone--line { width: 82%; height: 12px; }
     .pcdm-actions--loading .pcdm-bone--button { height: 40px; border-radius: 999px; }
