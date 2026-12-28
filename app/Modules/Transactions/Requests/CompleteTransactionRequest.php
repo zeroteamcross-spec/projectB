@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Transactions\Requests;
 
 use App\Core\Validation\FormRequest;
+use App\Modules\Transactions\Services\TransactionService;
 
 class CompleteTransactionRequest extends FormRequest
 {
@@ -17,13 +18,9 @@ class CompleteTransactionRequest extends FormRequest
 
     protected function after(array $data, array &$errors): void
     {
-        if (! in_array((string) ($data['payment_method'] ?? ''), self::supportedPaymentMethods(), true)) {
-            $errors['payment_method'] = 'Metode pembayaran belum didukung.';
+        // Pelunasan hanya lewat Virtual Account bank (lihat TransactionService).
+        if (! in_array((string) ($data['payment_method'] ?? ''), TransactionService::COMPLETION_VA_METHODS, true)) {
+            $errors['payment_method'] = 'Pelunasan lewat aplikasi memakai Virtual Account BCA, BNI, BRI, atau Mandiri.';
         }
-    }
-
-    private static function supportedPaymentMethods(): array
-    {
-        return ['bca_va', 'bni_va', 'bri_va', 'mandiri_va', 'gopay', 'qris', 'shopeepay'];
     }
 }

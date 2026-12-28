@@ -30,6 +30,18 @@ use Throwable;
 
 class TransactionService
 {
+    /**
+     * Pelunasan lewat Midtrans hanya Virtual Account bank: QRIS dan e-wallet
+     * punya batas nominal kecil, tidak cukup untuk sisa harga mobil.
+     */
+    public const COMPLETION_VA_METHODS = ['bca_va', 'bni_va', 'bri_va', 'mandiri_va'];
+
+    /** Masa berlaku tagihan pelunasan (sama dengan custom_expiry adapter Midtrans: 24 jam). */
+    private const COMPLETION_SESSION_SECONDS = 86400;
+
+    /** Status Midtrans yang memastikan order tidak (lagi) bisa dibayar. */
+    private const PROVIDER_UNPAID_TERMINAL = ['cancel', 'expire', 'deny', 'failure', 'failed'];
+
     private PDO $pdo;
 
     private TransactionRepository $transactions;
@@ -1309,9 +1321,14 @@ class TransactionService
                 throw new NotFoundException('Transaksi tidak ditemukan.');
             }
             if ($operationType === 'completion_session') {
-                throw new ValidationException([
-                    'transaction_status' => 'Sesi pelunasan in-app tidak tersedia. Pembayaran Booking Fee mengakhiri alur pembayaran dalam aplikasi.',
-                ]);
+                // Diperiksa ulang di bawah kunci baris: status bisa berubah
+                // sejak permintaan dibaca (mis. showroom baru mencatat pelunasan).
+                $this->assertCompletionPayable($current);
+                if ($this->hasPendingCompletionTransfer($current)) {
+                    throw new ValidationException([
+                        'payment_method' => 'Bukti transfer pelunasan sedang dicek showroom. Tunggu hasilnya dulu.',
+                    ]);
+                }
             }
             if ($this->paymentOperations->hasActiveOfflineGate($transactionId, $now)) {
                 throw new HttpException('Pembayaran sedang dialihkan ke proses offline. Coba kembali sebentar lagi.', 409);
@@ -1349,10 +1366,18 @@ class TransactionService
                     $status = 'unknown';
                 }
 
+                // Tagihan pelunasan (24 jam) yang sudah lewat waktunya tidak
+                // bisa dibayar lagi, jadi pembeli boleh membuat tagihan baru.
+                $completionExpired = $operationType === 'completion_session'
+                    && $status === 'completed'
+                    && $this->completionSessionExpired($latest);
                 if ($status === 'completed'
-                    && ! in_array($providerStatus, ['cancel', 'expire', 'deny', 'failure', 'failed'], true)) {
+                    && ! $completionExpired
+                    && ! in_array($providerStatus, self::PROVIDER_UNPAID_TERMINAL, true)) {
                     if ($storedMethod !== $paymentMethod) {
-                        throw new ValidationException(['payment_method' => 'Sesi pembayaran sebelumnya masih aktif; gunakan metode yang sama atau tunggu sampai sesi berakhir.']);
+                        throw new ValidationException(['payment_method' => $operationType === 'completion_session'
+                            ? 'Tagihan pelunasan sebelumnya masih aktif. Batalkan dulu untuk memilih bank lain.'
+                            : 'Sesi pembayaran sebelumnya masih aktif; gunakan metode yang sama atau tunggu sampai sesi berakhir.']);
                     }
                     $session = $this->decodeOperationJson($latest['response_payload_json'] ?? null);
                     if ($session === []) {
@@ -1490,9 +1515,7 @@ class TransactionService
             $this->pdo->beginTransaction();
             $current = $this->transactions->lockById($transactionId);
             $storedOperation = $this->paymentOperations->findById((int) $operation['id'], true);
-            if ($current === null
-                || ($current['transaction_status'] ?? null) !== 'pending_payment'
-                || ($current['payment_method'] ?? null) === 'offline_payment'
+            if (! $this->sessionTransactionStateMatches($current, $initial)
                 || $storedOperation === null
                 || ! $this->sessionOperationLeaseMatches($storedOperation, $operation, $initial)) {
                 throw new HttpException('Hasil Midtrans tidak dapat diterapkan karena operasi telah berubah.', 409);
@@ -1568,9 +1591,7 @@ class TransactionService
             $this->pdo->beginTransaction();
             $current = $this->transactions->lockById($transactionId);
             $storedOperation = $this->paymentOperations->findById((int) ($operation['id'] ?? 0), true);
-            if ($current === null
-                || ($current['transaction_status'] ?? null) !== 'pending_payment'
-                || ($current['payment_method'] ?? null) === 'offline_payment'
+            if (! $this->sessionTransactionStateMatches($current, $initial)
                 || $storedOperation === null
                 || ! $this->sessionOperationLeaseMatches($storedOperation, $operation, $initial)) {
                 $this->pdo->rollBack();
@@ -1610,6 +1631,25 @@ class TransactionService
             }
             // The operation remains durably in-flight and is fenced by its lease.
         }
+    }
+
+    /**
+     * Sesi Booking Fee hanya berlaku selama transaksi menunggu pembayaran
+     * online; sesi pelunasan hanya selama Booking Fee sudah dibayar dan
+     * pelunasan belum tercatat (Booking Fee offline pun boleh dilunasi di sini).
+     */
+    private function sessionTransactionStateMatches(?array $current, bool $initial): bool
+    {
+        if ($current === null) {
+            return false;
+        }
+
+        if ($initial) {
+            return ($current['transaction_status'] ?? null) === 'pending_payment'
+                && ($current['payment_method'] ?? null) !== 'offline_payment';
+        }
+
+        return ($current['transaction_status'] ?? null) === 'dp_paid';
     }
 
     private function sessionOperationLeaseMatches(array $storedOperation, array $operation, bool $initial): bool
@@ -2006,7 +2046,7 @@ class TransactionService
         $transaction = $this->requireTransaction($transactionId);
         TransactionPolicy::ensureCanView($user, $transaction);
 
-        return $this->mapTransaction($transaction, $this->paymentLogs->latestByTransaction($transactionId));
+        return $this->mapTransaction($transaction, $this->paymentLogs->latestByTransaction($transactionId), null, true);
     }
 
     public function status(array $user, int $transactionId): array
@@ -2021,6 +2061,23 @@ class TransactionService
     {
         $transaction = $this->requireTransaction($transactionId);
         TransactionPolicy::ensureCanView($user, $transaction);
+
+        // Menunggu pelunasan: periksa tagihan VA pelunasan yang masih aktif.
+        if (($transaction['transaction_status'] ?? null) === 'dp_paid') {
+            $session = $this->activeCompletionSession($transactionId);
+            $orderId = trim((string) ($session['provider_order_id'] ?? ''));
+            if ($session !== null && $orderId !== ''
+                && in_array($session['operation_status'] ?? null, ['completed', 'unknown'], true)) {
+                try {
+                    $this->checkAndApplyCompletionOrder($transactionId, $orderId);
+                } catch (HttpException | PaymentProviderException $exception) {
+                    // Pemeriksaan lain sedang berjalan atau Midtrans belum bisa
+                    // dihubungi; hasilnya terbaca di pemeriksaan berikutnya.
+                }
+            }
+
+            return $this->detail($user, $transactionId);
+        }
 
         if (($transaction['transaction_status'] ?? null) !== 'pending_payment') {
             return $this->detail($user, $transactionId);
@@ -2270,6 +2327,16 @@ class TransactionService
         $amount = (int) $data['completion_amount'];
         $note = trim((string) ($data['completion_note'] ?? ''));
 
+        // Tagihan VA pelunasan pembeli yang masih aktif dibatalkan dulu agar
+        // pembeli tidak membayar dua kali. Bila ternyata sudah dibayar,
+        // pelunasannya sudah tercatat otomatis dari Midtrans.
+        if (($transaction['transaction_status'] ?? null) === 'dp_paid'
+            && $this->cancelActiveCompletionOrder($transactionId) === 'paid') {
+            throw new ValidationException([
+                'transaction_status' => 'Pembeli sudah melunasi lewat Virtual Account. Pelunasan sudah tercatat otomatis.',
+            ]);
+        }
+
         try {
             $this->pdo->beginTransaction();
 
@@ -2295,6 +2362,9 @@ class TransactionService
                 'completion_paid_at' => $paidAt,
                 'completion_note' => $note !== '' ? $note : null,
                 'completion_recorded_by' => (int) ($user['id'] ?? 0) ?: null,
+                'completion_channel' => 'showroom',
+                'completion_payment_method' => null,
+                'completion_reference' => null,
                 'updated_at' => $now,
             ]);
             $this->paymentLogs->record($transactionId, [
@@ -2597,28 +2667,30 @@ class TransactionService
         return $this->detail($user, $transactionId);
     }
 
+    /**
+     * Pembeli membayar sisa harga (pelunasan Cash) lewat Virtual Account
+     * Midtrans setelah Booking Fee dibayar. Tagihan berlaku 24 jam; selama
+     * masih aktif, pembeli hanya bisa memakai bank yang sama atau
+     * membatalkannya dulu (cancelCompletionPayment).
+     */
     public function completePayment(array $user, int $transactionId, array $data): array
     {
         $transaction = $this->requireTransaction($transactionId);
         TransactionPolicy::ensureCanCompletePayment($user, $transaction);
+        $this->assertCompletionPayable($transaction);
 
-        if (($transaction['payment_type'] ?? null) !== 'dp') {
-            throw new ValidationException(['payment_type' => 'Pelunasan hanya untuk transaksi Booking Fee.']);
+        $paymentMethod = (string) ($data['payment_method'] ?? '');
+        if (! in_array($paymentMethod, self::COMPLETION_VA_METHODS, true)) {
+            throw new ValidationException([
+                'payment_method' => 'Pelunasan lewat aplikasi memakai Virtual Account BCA, BNI, BRI, atau Mandiri.',
+            ]);
         }
+        $this->assertPaymentMethodAllowedByMaster($paymentMethod);
 
-        if (in_array(($transaction['transaction_status'] ?? null), ['paid', 'completed'], true)) {
-            throw new ValidationException(['transaction_status' => 'Transaksi sudah lunas.']);
-        }
-
-        // Pelunasan lewat aplikasi (Midtrans/transfer manual) menyusul di
-        // tahap berikutnya; sementara pelunasan dicatat oleh showroom.
-        if (($transaction['transaction_status'] ?? null) === 'dp_paid') {
-            throw new ValidationException(['transaction_status' => 'Pelunasan dicatat oleh showroom setelah pembayaran diterima.']);
-        }
-
-        $remainingAmount = (int) ($transaction['remaining_amount'] ?? 0);
-        if ($remainingAmount <= 0) {
-            throw new ValidationException(['remaining_amount' => 'Transaction has no remaining amount.']);
+        if ($this->hasPendingCompletionTransfer($transaction)) {
+            throw new ValidationException([
+                'payment_method' => 'Bukti transfer pelunasan sedang dicek showroom. Tunggu hasilnya dulu.',
+            ]);
         }
 
         $operation = $this->prepareSessionOperation(
@@ -2630,7 +2702,7 @@ class TransactionService
                 'email' => $user['email'] ?? null,
                 'phone_number' => $user['phone_number'] ?? null,
             ],
-            (string) ($data['payment_method'] ?? '')
+            $paymentMethod
         );
         $session = $this->executeSessionOperation($transactionId, $operation, false);
 
@@ -2649,6 +2721,497 @@ class TransactionService
         ];
 
         return $result;
+    }
+
+    /**
+     * Pembeli membatalkan tagihan VA pelunasan yang masih aktif (mis. ingin
+     * ganti bank atau transfer manual). Bila ternyata sudah dibayar,
+     * pelunasannya langsung tercatat dan tidak ada yang dibatalkan.
+     */
+    public function cancelCompletionPayment(array $user, int $transactionId): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanCompletePayment($user, $transaction);
+
+        if (($transaction['transaction_status'] ?? null) !== 'dp_paid'
+            || $this->cancelActiveCompletionOrder($transactionId) === 'none') {
+            throw new ValidationException([
+                'payment_method' => 'Tidak ada tagihan pelunasan yang aktif.',
+            ]);
+        }
+
+        return $this->detail($user, $transactionId);
+    }
+
+    /**
+     * Pembeli mengunggah bukti transfer pelunasan ke rekening showroom.
+     * Bukti ini terpisah dari bukti Booking Fee; showroom yang mengonfirmasi.
+     */
+    public function submitCompletionTransferProof(array $user, int $transactionId, array $data): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanSubmitManualTransferProof($user, $transaction);
+        $this->assertCompletionPayable($transaction);
+        $this->assertPaymentMethodAllowedByMaster('manual_transfer');
+        $this->assertCompletionTransferCanBeSubmitted($transaction);
+
+        // Bukti transfer berupa gambar disimpan sebagai .webp tanpa mengaburkan tulisannya (lihat WebpUpload).
+        $proof = WebpUpload::convert($data['proof'], null, WebpUpload::PROOF)['file'];
+        $stored = $this->storage->storeUploadedFile($proof, 'transactions/' . $transactionId . '/completion-transfer');
+        $note = trim((string) ($data['note'] ?? ''));
+
+        try {
+            $this->pdo->beginTransaction();
+            $current = $this->transactions->lockById($transactionId);
+            if ($current === null) {
+                throw new NotFoundException('Transaksi tidak ditemukan.');
+            }
+            $this->assertCompletionPayable($current);
+            $this->assertCompletionTransferCanBeSubmitted($current);
+            $now = date('Y-m-d H:i:s');
+            $this->transactions->updateCompletionTransferSubmission($transactionId, [
+                'completion_transfer_proof_path' => $stored['file_path'],
+                'completion_transfer_note' => $note !== '' ? $note : null,
+                'completion_transfer_submitted_at' => $now,
+                'updated_at' => $now,
+            ]);
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            $this->storage->delete($stored['file_path']);
+            throw $exception;
+        }
+
+        if ($this->notificationService !== null) {
+            $this->notificationService->createCompletionTransferSubmittedNotification(
+                $this->requireTransaction($transactionId)
+            );
+        }
+
+        return $this->detail($user, $transactionId);
+    }
+
+    /**
+     * Showroom mengonfirmasi transfer pelunasan sudah masuk rekening:
+     * pelunasan Cash sebesar sisa harga tercatat, transaksi menjadi Lunas.
+     */
+    public function confirmCompletionTransfer(array $user, int $transactionId): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanConfirmManualTransfer($user, $transaction);
+
+        try {
+            $this->pdo->beginTransaction();
+            $current = $this->transactions->lockById($transactionId);
+            if ($current === null) {
+                throw new NotFoundException('Transaksi tidak ditemukan.');
+            }
+            TransactionPolicy::ensureCanConfirmManualTransfer($user, $current);
+            $this->assertCompletionTransferReviewable($current);
+
+            $amount = (int) ($current['remaining_amount'] ?? 0);
+            $now = date('Y-m-d H:i:s');
+            $this->transactions->updateCompletion($transactionId, [
+                'completion_method' => 'cash',
+                'completion_amount' => $amount,
+                'completion_paid_at' => $now,
+                'completion_note' => null,
+                'completion_recorded_by' => (int) ($user['id'] ?? 0) ?: null,
+                'completion_channel' => 'manual_transfer',
+                'completion_payment_method' => 'manual_transfer',
+                'completion_reference' => null,
+                'updated_at' => $now,
+            ]);
+            $this->paymentLogs->record($transactionId, [
+                'provider_name' => 'showroom',
+                'provider_order_id' => $current['transaction_code'] ?? null,
+                'payment_method' => 'completion_manual_transfer',
+                'transaction_status' => 'completion_recorded',
+                'gross_amount' => $amount,
+                'payload_request' => [
+                    'proof_submitted_at' => $current['completion_transfer_submitted_at'] ?? null,
+                    'confirmed_by_user_id' => (int) ($user['id'] ?? 0),
+                ],
+            ]);
+            $this->applyStatus($this->requireTransaction($transactionId), 'paid');
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $exception;
+        }
+
+        return $this->detail($user, $transactionId);
+    }
+
+    /**
+     * Showroom menolak bukti transfer pelunasan (nominal tidak cocok, bukti
+     * tidak jelas, ...). Transaksi tetap menunggu pelunasan; bukti lama
+     * dihapus supaya pembeli mengunggah yang baru.
+     */
+    public function rejectCompletionTransfer(array $user, int $transactionId, array $data): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanConfirmManualTransfer($user, $transaction);
+        $this->assertCompletionTransferReviewable($transaction);
+
+        $reason = trim((string) ($data['reason'] ?? ''));
+        if ($reason === '') {
+            throw new ValidationException(['reason' => 'Alasan penolakan wajib diisi.']);
+        }
+
+        $proofPath = (string) $transaction['completion_transfer_proof_path'];
+        $this->transactions->updateCompletionTransferRejection($transactionId, [
+            'completion_transfer_rejected_at' => date('Y-m-d H:i:s'),
+            'completion_transfer_rejected_reason' => $reason,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        $this->storage->delete($proofPath);
+
+        if ($this->notificationService !== null) {
+            $this->notificationService->createCompletionTransferRejectedNotification(
+                $this->requireTransaction($transactionId)
+            );
+        }
+
+        return $this->detail($user, $transactionId);
+    }
+
+    public function completionTransferProof(array $user, int $transactionId): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanView($user, $transaction);
+
+        return TransferProofFile::read(
+            $this->storage,
+            $transaction['completion_transfer_proof_path'] ?? null,
+            'bukti-pelunasan-' . $transactionId,
+            'Bukti transfer pelunasan tidak ditemukan.'
+        );
+    }
+
+    /** Pelunasan lewat aplikasi hanya untuk transaksi Booking Fee yang sudah dibayar dan belum lunas. */
+    private function assertCompletionPayable(array $transaction): void
+    {
+        if (($transaction['payment_type'] ?? null) !== 'dp') {
+            throw new ValidationException(['payment_type' => 'Pelunasan hanya untuk transaksi Booking Fee.']);
+        }
+
+        $status = (string) ($transaction['transaction_status'] ?? '');
+        if (in_array($status, ['paid', 'completed'], true)) {
+            throw new ValidationException(['transaction_status' => 'Transaksi sudah lunas.']);
+        }
+        if ($status !== 'dp_paid') {
+            throw new ValidationException(['transaction_status' => 'Pelunasan bisa dibayar setelah Booking Fee dibayar.']);
+        }
+
+        if ((int) ($transaction['remaining_amount'] ?? 0) <= 0) {
+            throw new ValidationException(['remaining_amount' => 'Transaksi ini tidak punya sisa pelunasan.']);
+        }
+    }
+
+    /** Bukti transfer pelunasan sudah diunggah dan belum diperiksa showroom. */
+    private function hasPendingCompletionTransfer(array $transaction): bool
+    {
+        return trim((string) ($transaction['completion_transfer_proof_path'] ?? '')) !== '';
+    }
+
+    private function assertCompletionTransferCanBeSubmitted(array $transaction): void
+    {
+        if ($this->hasPendingCompletionTransfer($transaction)) {
+            throw new ValidationException([
+                'proof' => 'Bukti transfer pelunasan sudah dikirim. Tunggu showroom memeriksanya.',
+            ]);
+        }
+
+        if ($this->activeCompletionSession((int) $transaction['id']) !== null) {
+            throw new ValidationException([
+                'payment_method' => 'Masih ada tagihan Virtual Account pelunasan yang aktif. Batalkan dulu tagihan itu.',
+            ]);
+        }
+    }
+
+    private function assertCompletionTransferReviewable(array $transaction): void
+    {
+        if (($transaction['transaction_status'] ?? null) !== 'dp_paid') {
+            throw new ValidationException([
+                'transaction_status' => 'Transaksi ini sudah tidak menunggu pelunasan.',
+            ]);
+        }
+
+        if (! $this->hasPendingCompletionTransfer($transaction)) {
+            throw new ValidationException([
+                'completion_transfer_proof_path' => 'Pembeli belum mengunggah bukti transfer pelunasan.',
+            ]);
+        }
+    }
+
+    /**
+     * Tagihan VA pelunasan yang mungkin masih bisa dibayar: belum batal,
+     * belum kedaluwarsa, dan belum lunas tercatat. null bila tidak ada.
+     */
+    private function activeCompletionSession(int $transactionId): ?array
+    {
+        $session = $this->paymentOperations->latestSession($transactionId, 'completion_session');
+        if ($session === null) {
+            return null;
+        }
+
+        $operationStatus = (string) ($session['operation_status'] ?? '');
+        if (! in_array($operationStatus, ['prepared', 'in_flight', 'completed', 'unknown'], true)) {
+            return null;
+        }
+
+        $providerStatus = strtolower(trim((string) ($session['provider_status'] ?? '')));
+        if (in_array($providerStatus, self::PROVIDER_UNPAID_TERMINAL, true)) {
+            return null;
+        }
+
+        return $this->completionSessionExpired($session) ? null : $session;
+    }
+
+    /** Batas bayar tagihan pelunasan sudah lewat (24 jam sejak dibuat). */
+    private function completionSessionExpired(array $session): bool
+    {
+        $response = $this->decodeOperationJson($session['response_payload_json'] ?? null);
+        $expiresAt = is_string($response['expires_at'] ?? null) ? strtotime($response['expires_at']) : false;
+        if ($expiresAt === false) {
+            $started = strtotime((string) ($session['first_attempt_at'] ?? $session['created_at'] ?? ''));
+            if ($started === false) {
+                return false;
+            }
+            $expiresAt = $started + self::COMPLETION_SESSION_SECONDS;
+        }
+
+        return $expiresAt < time();
+    }
+
+    /**
+     * Batalkan tagihan VA pelunasan yang masih aktif di Midtrans.
+     * 'none' = tidak ada tagihan aktif, 'cancelled' = tagihan sudah berakhir,
+     * 'paid' = ternyata sudah dibayar (pelunasan langsung tercatat).
+     * Gagal dipastikan = exception, supaya tidak terjadi pembayaran ganda.
+     */
+    private function cancelActiveCompletionOrder(int $transactionId): string
+    {
+        try {
+            return $this->cancelActiveCompletionOrderOnce($transactionId);
+        } catch (ValidationException $exception) {
+            throw $exception;
+        } catch (HttpException | PaymentProviderException $exception) {
+            throw new ValidationException([
+                'payment_method' => 'Status tagihan VA pelunasan pembeli belum bisa dipastikan. Coba lagi sebentar lagi.',
+            ]);
+        }
+    }
+
+    private function cancelActiveCompletionOrderOnce(int $transactionId): string
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        if (($transaction['transaction_status'] ?? null) !== 'dp_paid') {
+            return 'none';
+        }
+
+        $session = $this->activeCompletionSession($transactionId);
+        if ($session === null) {
+            return 'none';
+        }
+
+        $orderId = trim((string) ($session['provider_order_id'] ?? ''));
+        if ($orderId === '' || in_array($session['operation_status'] ?? null, ['prepared', 'in_flight'], true)) {
+            throw new HttpException('Tagihan pelunasan pembeli sedang dibuat. Coba lagi sebentar lagi.', 409);
+        }
+
+        $status = $this->checkAndApplyCompletionOrder($transactionId, $orderId);
+        if ($status === 'paid') {
+            return 'paid';
+        }
+        if (in_array($status, self::PROVIDER_UNPAID_TERMINAL, true)) {
+            return 'cancelled';
+        }
+
+        try {
+            $this->runUnparentedCancel($transactionId, $orderId);
+        } catch (Throwable $exception) {
+            // Hasil pembatalan dipastikan lewat cek status di bawah.
+        }
+
+        $status = $this->checkAndApplyCompletionOrder($transactionId, $orderId);
+        if ($status === 'paid') {
+            return 'paid';
+        }
+        if (in_array($status, self::PROVIDER_UNPAID_TERMINAL, true)) {
+            return 'cancelled';
+        }
+
+        throw new ValidationException([
+            'payment_method' => 'Midtrans belum mengonfirmasi pembatalan tagihan pelunasan. Coba lagi sebentar lagi.',
+        ]);
+    }
+
+    /**
+     * Cek status order pelunasan di Midtrans dan terapkan hasilnya.
+     * Mengembalikan 'paid' bila pelunasan dari order ini sudah tercatat,
+     * selain itu status Midtrans apa adanya (pending, cancel, expire, ...).
+     */
+    private function checkAndApplyCompletionOrder(int $transactionId, string $orderId): string
+    {
+        $sessions = $this->paymentOperations->sessionsForOrder($transactionId, $orderId);
+        $sessionOperation = $sessions === [] ? null : $sessions[count($sessions) - 1];
+        $result = $this->runUnparentedProviderOperation($transactionId, $orderId, $sessionOperation, true);
+        if ($result === null) {
+            throw new HttpException('Status tagihan pelunasan sedang diperiksa. Coba lagi sebentar lagi.', 409);
+        }
+
+        $this->processProviderStatus(
+            $this->requireTransaction($transactionId),
+            $orderId,
+            $result['provider_payload'],
+            'response',
+            false,
+            $result
+        );
+
+        $transaction = $this->requireTransaction($transactionId);
+        if (in_array($transaction['transaction_status'] ?? null, ['paid', 'completed'], true)
+            && (string) ($transaction['completion_reference'] ?? '') === $orderId) {
+            return 'paid';
+        }
+
+        return strtolower(trim((string) ($result['provider_payload']['transaction_status'] ?? '')));
+    }
+
+    /** Minta Midtrans membatalkan order yang belum dibayar, dicatat di jurnal operasi. */
+    private function runUnparentedCancel(int $transactionId, string $orderId): array
+    {
+        $this->assertPaymentOperationStorageAvailable();
+        $leaseToken = $this->newOperationToken();
+        $idempotencyKey = $this->newOperationToken();
+        $now = date('Y-m-d H:i:s');
+
+        $this->pdo->beginTransaction();
+        try {
+            if ($this->transactions->lockById($transactionId) === null) {
+                throw new NotFoundException('Transaksi tidak ditemukan.');
+            }
+            $fence = $this->paymentOperations->nextFence($transactionId);
+            $operationId = $this->paymentOperations->create([
+                'transaction_id' => $transactionId,
+                'operation_key' => $this->newOperationToken(),
+                'operation_type' => 'cancel',
+                'provider_order_id' => $orderId,
+                'idempotency_key' => $idempotencyKey,
+                'operation_status' => 'in_flight',
+                'fence' => $fence,
+                'lease_token' => $leaseToken,
+                'lease_expires_at' => date('Y-m-d H:i:s', time() + 90),
+                'first_attempt_at' => $now,
+                'request_payload' => ['action' => 'cancel_completion', 'order_id' => $orderId],
+                'created_at' => $now,
+            ]);
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
+
+        try {
+            $response = $this->paymentProvider->cancelPending($orderId, $idempotencyKey);
+            $this->verifiedProviderStatus($orderId, $response);
+        } catch (Throwable $exception) {
+            try {
+                $this->finishProviderOperation($transactionId, $operationId, $leaseToken, $fence, 'cancel', false, 'unknown', null, [
+                    'exception' => get_class($exception),
+                    'message' => $exception->getMessage(),
+                ]);
+            } catch (Throwable $journalException) {
+                // Pertahankan kegagalan aslinya.
+            }
+            throw $exception;
+        }
+
+        $this->finishProviderOperation($transactionId, $operationId, $leaseToken, $fence, 'cancel', false, 'completed', $response, null);
+
+        return $response;
+    }
+
+    /** Order Midtrans untuk pelunasan (bukan Booking Fee/pembayaran awal). */
+    private function isCompletionOrder(array $transaction, string $providerOrderId): bool
+    {
+        if (strncmp($providerOrderId, 'PELUNASAN-', 10) === 0) {
+            return true;
+        }
+
+        foreach ($this->paymentOperations->sessionsForOrder((int) ($transaction['id'] ?? 0), $providerOrderId) as $session) {
+            if (($session['operation_type'] ?? null) === 'completion_session') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Hasil Midtrans untuk order pelunasan. Lunas dengan nominal yang cocok
+     * saat transaksi masih menunggu pelunasan = pelunasan Cash tercatat.
+     * Pending/batal/kedaluwarsa tidak mengubah transaksi (Booking Fee tetap).
+     * Lunas setelah transaksi lunas dari jalur lain = pembayaran ganda,
+     * dicatat untuk ditinjau refund-nya.
+     */
+    private function applyCompletionProviderResult(
+        array $current,
+        string $providerOrderId,
+        string $providerStatus,
+        array $providerPayload,
+        ?int $expectedGrossAmount,
+        bool $successValidated
+    ): ?string {
+        $status = (string) ($current['transaction_status'] ?? '');
+        if (! $successValidated || $expectedGrossAmount === null) {
+            return $status;
+        }
+
+        if ($status === 'dp_paid') {
+            $sessions = $this->paymentOperations->sessionsForOrder((int) $current['id'], $providerOrderId);
+            $session = $sessions === [] ? null : $sessions[count($sessions) - 1];
+            $now = date('Y-m-d H:i:s');
+            $this->transactions->updateCompletion((int) $current['id'], [
+                'completion_method' => 'cash',
+                'completion_amount' => $expectedGrossAmount,
+                'completion_paid_at' => $now,
+                'completion_note' => null,
+                'completion_recorded_by' => null,
+                'completion_channel' => 'midtrans',
+                'completion_payment_method' => $session['payment_method'] ?? null,
+                'completion_reference' => $providerOrderId,
+                'updated_at' => $now,
+            ]);
+            $this->applyStatus($this->requireTransaction((int) $current['id']), 'paid');
+
+            return 'paid';
+        }
+
+        if (in_array($status, ['paid', 'completed'], true)
+            && (string) ($current['completion_reference'] ?? '') === $providerOrderId) {
+            return $status;
+        }
+
+        $this->recordLateTerminalPaymentRefundReview(
+            $current,
+            $providerOrderId,
+            $providerStatus,
+            $providerPayload,
+            $expectedGrossAmount
+        );
+
+        return $status;
     }
 
     public function cancel(array $user, int $transactionId, array $data): array
@@ -2987,6 +3550,7 @@ class TransactionService
             }
 
             $providerStatusNormalized = strtolower(trim((string) $providerStatus));
+            $isCompletionOrder = $this->isCompletionOrder($current, $providerOrderId);
             $expectedGrossAmount = $this->expectedProviderOrderAmount($current, $providerOrderId);
             $providerSuccessValidated = $this->providerSuccessIsValidated(
                 $providerStatusNormalized,
@@ -2998,7 +3562,10 @@ class TransactionService
                 $providerPayload,
                 $expectedGrossAmount
             );
-            $lateSuccess = ($current['payment_method'] ?? null) === 'offline_payment'
+            // Booking Fee offline + order Booking Fee lama yang lunas = late
+            // success. Order pelunasan dari Booking Fee offline itu sah.
+            $lateSuccess = ! $isCompletionOrder
+                && ($current['payment_method'] ?? null) === 'offline_payment'
                 && $providerSuccessValidated;
             if ($lateSuccess && is_array($logData['payload_callback'] ?? null)) {
                 $logData['payload_callback']['_carlynk_late_success_after_offline_conversion'] = true;
@@ -3011,6 +3578,19 @@ class TransactionService
                 $lateSuccess,
                 $providerSuccessValidated
             );
+            if ($isCompletionOrder) {
+                $nextStatus = $this->applyCompletionProviderResult(
+                    $current,
+                    $providerOrderId,
+                    $providerStatusNormalized,
+                    $providerPayload,
+                    $expectedGrossAmount,
+                    $providerSuccessValidated
+                );
+                $this->pdo->commit();
+
+                return ['log' => $log, 'next_status' => $nextStatus];
+            }
             if ($callbackAuditPayload !== null
                 && $providerSuccessValidated
                 && in_array(($current['transaction_status'] ?? null), ['cancelled', 'expired', 'returned'], true)) {
@@ -3627,12 +4207,26 @@ class TransactionService
      * @param list<array<string, mixed>>|null $storedChecklistItems isi kelengkapan
      *        yang sudah diambil (daftar transaksi); null = ambil sendiri.
      */
-    private function mapTransaction(array $transaction, array $paymentLogs = [], ?array $storedChecklistItems = null): array
+    private function mapTransaction(
+        array $transaction,
+        array $paymentLogs = [],
+        ?array $storedChecklistItems = null,
+        bool $withCompletionSession = false
+    ): array
     {
+        // Tagihan pelunasan hanya relevan selama menunggu pelunasan; daftar
+        // transaksi tidak memuatnya agar tetap satu query.
+        $completionSession = $withCompletionSession
+            && ($transaction['payment_type'] ?? null) === 'dp'
+            && ($transaction['transaction_status'] ?? null) === 'dp_paid'
+                ? $this->paymentOperations->latestSession((int) $transaction['id'], 'completion_session')
+                : null;
+
         return TransactionMapper::transaction(
             $transaction,
             $paymentLogs,
-            $this->fulfillmentChecklist($transaction, $storedChecklistItems)
+            $this->fulfillmentChecklist($transaction, $storedChecklistItems),
+            $completionSession
         );
     }
 

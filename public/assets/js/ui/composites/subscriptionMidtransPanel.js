@@ -90,6 +90,12 @@ export function subscriptionPollDelay(elapsedMs) {
  * mengganti "Proses transaksi", `vaMinutes`/`qrisMinutes` batas waktunya,
  * dan `showStatusCheck: false` menyembunyikan "Cek status" di checkout.
  *
+ * `purpose` "completion" untuk pelunasan pembeli setelah Booking Fee
+ * (modules/transactions/completionPaymentView.js): hanya Virtual Account
+ * (`showQris: false`), dan VA yang masih aktif dibatalkan lewat
+ * `onCancelPayment()` sebelum memilih bank lain (server menolak dua tagihan
+ * pelunasan sekaligus). `onCancelPayment` mengembalikan true bila batal.
+ *
  * Mandiri dibayar dengan kode perusahaan + kode pembayaran (Mandiri Bill
  * Payment, data `bill_key`/`biller_code`), bukan nomor VA.
  */
@@ -107,6 +113,8 @@ export function SubscriptionMidtransPanel({
   qrisMinutes = QRIS_MINUTES,
   allowMethodChange = true,
   showStatusCheck = true,
+  showQris = true,
+  onCancelPayment = null,
 } = {}) {
   ensureStyle();
 
@@ -170,6 +178,13 @@ export function SubscriptionMidtransPanel({
 
   /** Teks hasil pembayaran: add-on, pendaftaran, perpanjangan, atau paket biasa. */
   function outcome(showroom) {
+    if (purpose === "completion") {
+      return {
+        short: "pelunasan langsung tercatat",
+        title: "Pelunasan tercatat",
+        text: "Begitu pembayaran masuk, halaman ini berubah dan mobil lunas. Tinggal serah terima unit dengan showroom.",
+      };
+    }
     if (purpose === "booking") {
       return {
         short: "booking langsung terkonfirmasi",
@@ -215,7 +230,9 @@ export function SubscriptionMidtransPanel({
     title.textContent = "Pilih metode pembayaran";
     const sub = document.createElement("p");
     sub.className = "pbva-sub";
-    sub.textContent = `Virtual account dan QRIS terkonfirmasi otomatis: ${outcome(showroom).short}.`;
+    sub.textContent = showQris
+      ? `Virtual account dan QRIS terkonfirmasi otomatis: ${outcome(showroom).short}.`
+      : `Virtual account terkonfirmasi otomatis: ${outcome(showroom).short}.`;
     card.append(title, sub);
 
     if (vaState === "expired") {
@@ -249,10 +266,10 @@ export function SubscriptionMidtransPanel({
       card.append(total);
     }
 
-    card.append(
-      methodGroup("Virtual Account", "sub_midtrans_bank_row", BANKS.map((bank) => methodButton(bank.value, bank.label, "m-banking / ATM"))),
-      methodGroup("QRIS", "sub_midtrans_qris_row", [methodButton(QRIS, "QRIS", "E-wallet atau m-banking")]),
-    );
+    card.append(methodGroup("Virtual Account", "sub_midtrans_bank_row", BANKS.map((bank) => methodButton(bank.value, bank.label, "m-banking / ATM"))));
+    if (showQris) {
+      card.append(methodGroup("QRIS", "sub_midtrans_qris_row", [methodButton(QRIS, "QRIS", "E-wallet atau m-banking")]));
+    }
 
     appendError(card);
 
@@ -391,7 +408,7 @@ export function SubscriptionMidtransPanel({
 
     const result = outcome(showroom);
     const clickStep = `Klik ${processLabel}`;
-    const vaValidity = vaMinutes > 0 ? ` dan berlaku ${vaMinutes} menit` : "";
+    const vaValidity = vaMinutes > 0 ? ` dan berlaku ${durationText(vaMinutes)}` : "";
     const steps = isQris
       ? [
         [clickStep, `Kode QRIS muncul di halaman ini dan berlaku ${qrisMinutes} menit.`],
@@ -543,7 +560,9 @@ export function SubscriptionMidtransPanel({
     const headText = document.createElement("p");
     headText.className = "pbva-head-text";
     const renewal = showroom.subscription_payment_status === "paid" && Boolean(showroom.subscription_is_due);
-    headText.textContent = purpose === "booking"
+    headText.textContent = purpose === "completion"
+      ? "Menunggu pelunasan Anda. Mobil lunas setelah pembayaran diterima."
+      : purpose === "booking"
       ? "Menunggu pembayaran Anda. Mobil dipesan untuk Anda setelah pembayaran diterima."
       : purpose === "addon"
       ? "Menunggu pembayaran Anda. Add-on aktif setelah pembayaran diterima."
@@ -575,6 +594,9 @@ export function SubscriptionMidtransPanel({
   }
 
   function changeMethodLink() {
+    if (onCancelPayment) {
+      return cancelPaymentLink();
+    }
     const retry = document.createElement("button");
     retry.type = "button";
     retry.id = "sub_midtrans_retry_button";
@@ -589,6 +611,41 @@ export function SubscriptionMidtransPanel({
       render();
     });
     return retry;
+  }
+
+  /**
+   * "Batalkan tagihan ini": tagihan lama dibatalkan di Midtrans (lewat
+   * halaman pemakai panel), lalu daftar bank muncul lagi dari data barunya.
+   */
+  function cancelPaymentLink() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "sub_midtrans_cancel_payment_button";
+    button.className = "pbva-link";
+    button.disabled = isCharging;
+    button.textContent = isCharging ? "Membatalkan tagihan..." : "Batalkan tagihan ini & pilih bank lain";
+    button.addEventListener("click", async () => {
+      if (isCharging) {
+        return;
+      }
+      isCharging = true;
+      error = "";
+      render();
+      try {
+        const cancelled = await onCancelPayment();
+        if (cancelled) {
+          pickedMethod = null;
+        }
+      } catch (cancelError) {
+        error = cancelError?.message || "Tagihan belum bisa dibatalkan. Coba lagi sebentar lagi.";
+      } finally {
+        isCharging = false;
+        if (!disposed) {
+          render();
+        }
+      }
+    });
+    return button;
   }
 
   function vaSessionCard(showroom) {
@@ -632,6 +689,7 @@ export function SubscriptionMidtransPanel({
     if (allowMethodChange) {
       card.append(changeMethodLink());
     }
+    appendError(card);
 
     return card;
   }
@@ -947,6 +1005,12 @@ export function SubscriptionMidtransPanel({
     }
     return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(date);
   }
+}
+
+/** 5 -> "5 menit", 1440 -> "24 jam". */
+export function durationText(minutes) {
+  const value = Number(minutes) || 0;
+  return value >= 60 && value % 60 === 0 ? `${value / 60} jam` : `${value} menit`;
 }
 
 /** Bagian data yang menentukan tampilan pembayaran; berubah = perlu render ulang. */

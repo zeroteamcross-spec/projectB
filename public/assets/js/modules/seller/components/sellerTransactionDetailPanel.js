@@ -29,6 +29,9 @@ export function SellerTransactionDetailPanel({
   isConfirmingManualTransfer = false,
   onConfirmManualTransfer = null,
   onRejectManualTransfer = null,
+  isConfirmingCompletionTransfer = false,
+  onConfirmCompletionTransfer = null,
+  onRejectCompletionTransfer = null,
   offlinePaymentOpen = false,
   offlinePaymentDraft = {},
   offlinePaymentSaving = false,
@@ -52,6 +55,11 @@ export function SellerTransactionDetailPanel({
   layout.append(
     statusCard(transaction, statusMeta, { isCancelling, onCancel, isReturning, onReturn }),
     SellerTransactionFlowCard({ transaction, isRecordingCompletion, onRecordCompletion, isMarkingDelivered, onMarkDelivered }),
+    completionTransferConfirmationCard(transaction, {
+      isConfirming: isConfirmingCompletionTransfer,
+      onConfirm: onConfirmCompletionTransfer,
+      onReject: onRejectCompletionTransfer,
+    }),
     manualTransferConfirmationCard(transaction, { isConfirmingManualTransfer, onConfirmManualTransfer, onRejectManualTransfer }),
     SellerOfflinePaymentForm({
       transaction,
@@ -360,6 +368,60 @@ function manualTransferConfirmationCard(transaction, { isConfirmingManualTransfe
   reject.classList.add("w-full", "sm:w-fit");
 
   actions.append(confirm, reject);
+  card.append(actions);
+
+  return card;
+}
+
+/**
+ * Bukti transfer pelunasan dari pembeli (ke rekening showroom) yang menunggu
+ * diperiksa, selama transaksi menunggu pelunasan. Konfirmasi = lunas.
+ */
+function completionTransferConfirmationCard(transaction, { isConfirming = false, onConfirm = null, onReject = null } = {}) {
+  const transfer = transaction?.completion_payment?.transfer ?? {};
+  const waiting = String(transaction?.transaction_status ?? "").toLowerCase() === "dp_paid";
+  if (!waiting || !transfer.proof_path || (!onConfirm && !onReject)) {
+    return document.createDocumentFragment();
+  }
+
+  const card = Card();
+  card.id = "slrtx_completion_transfer_card";
+  card.classList.add("grid", "gap-4");
+
+  const title = document.createElement("h2");
+  title.className = "text-base font-bold tracking-normal text-gray-950";
+  title.textContent = "Bukti Transfer Pelunasan";
+  const body = document.createElement("p");
+  body.className = "text-xs leading-6 text-gray-600";
+  body.textContent = `Pembeli mentransfer ${formatCurrency(sellerTransactionService.completionRemaining(transaction))} ke rekening showroom. Cek mutasi rekening sebelum mengonfirmasi.`;
+  card.append(title, body);
+
+  const proofLink = document.createElement("a");
+  proofLink.id = "slrtx_completion_transfer_proof_link";
+  proofLink.href = transfer.proof_path;
+  proofLink.target = "_blank";
+  proofLink.rel = "noopener noreferrer";
+  proofLink.className = "inline-flex w-fit items-center rounded-full border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] px-4 py-2 text-xs font-black text-[var(--pb-brand-secondary)] underline";
+  proofLink.textContent = "Lihat Bukti Transfer";
+  card.append(proofLink);
+
+  if (transfer.note) {
+    const note = document.createElement("p");
+    note.id = "slrtx_completion_transfer_note";
+    note.className = "text-xs leading-6 text-gray-600";
+    note.textContent = `Catatan pembeli: ${transfer.note}`;
+    card.append(note);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "grid grid-cols-2 gap-2 sm:flex sm:justify-end";
+  const reject = Button({ label: "Tolak", variant: "tidak", disabled: isConfirming, onClick: onReject });
+  reject.id = "slrtx_completion_transfer_reject_button";
+  reject.classList.add("w-full", "min-h-11", "rounded-full", "sm:w-fit");
+  const confirm = Button({ label: isConfirming ? "Memproses..." : "Konfirmasi", variant: "ya", disabled: isConfirming, onClick: onConfirm });
+  confirm.id = "slrtx_completion_transfer_confirm_button";
+  confirm.classList.add("w-full", "min-h-11", "rounded-full", "sm:w-fit");
+  actions.append(reject, confirm);
   card.append(actions);
 
   return card;

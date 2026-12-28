@@ -3,7 +3,7 @@ import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate, formatDateOnly } from "../../../utils/formatDate.js";
-import { COMPLETION_METHOD_LABELS } from "../../transactions/transactionFlow.js";
+import { COMPLETION_METHOD_LABELS, completionChannelText } from "../../transactions/transactionFlow.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminTransactionMonitoringService } from "../services/adminTransactionMonitoringService.js";
 import { AdminTransactionStatusBadge } from "./adminTransactionStatusBadge.js";
@@ -155,7 +155,7 @@ function slugify(text) {
     .replace(/^_+|_+$/g, "") || "panel";
 }
 
-/** "28 Des 2026 · Kredit · Rp 100.000.000", atau "-" bila belum lunas. */
+/** "28 Des 2026 · Kredit · Rp 100.000.000" (+ jalur bila lewat aplikasi), atau "-" bila belum lunas. */
 function completionText(completion) {
   if (!completion?.paid_at) {
     return "-";
@@ -164,5 +164,6 @@ function completionText(completion) {
     formatDateOnly(completion.paid_at),
     COMPLETION_METHOD_LABELS[completion.method] ?? "",
     completion.amount ? formatCurrency(completion.amount) : "",
+    completionChannelText(completion),
   ].filter(Boolean).join(" · ");
 }

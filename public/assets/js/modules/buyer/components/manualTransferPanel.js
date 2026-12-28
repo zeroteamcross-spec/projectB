@@ -5,6 +5,11 @@ import { proofFileError } from "../../../utils/proofFile.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { bankDisplayName } from "../../../utils/bankDisplayName.js";
 
+/**
+ * Transfer ke rekening showroom lalu unggah bukti. Dipakai untuk Booking Fee
+ * (bawaan) dan pelunasan: `state` = data bukti ({ proof_path, note,
+ * rejected_reason }), `amount` = nominal, `idPrefix` = awalan id elemen.
+ */
 export function ManualTransferPanel({
   transaction,
   isSubmitting = false,
@@ -12,11 +17,16 @@ export function ManualTransferPanel({
   onSubmit = null,
   existingForm = null,
   banks = [],
+  idPrefix = "byrpay_manual_transfer",
+  title: titleText = "Transfer Booking Fee ke Rekening Showroom",
+  amount = null,
+  state = null,
 } = {}) {
-  const manualTransfer = transaction?.manual_transfer ?? {};
-  const bank = manualTransfer.bank ?? {};
+  const manualTransfer = state ?? transaction?.manual_transfer ?? {};
+  const bank = transaction?.manual_transfer?.bank ?? {};
+  const nominal = amount ?? Number(transaction?.dp_amount ?? 0);
   const section = document.createElement("section");
-  section.id = "byrpay_manual_transfer_panel";
+  section.id = `${idPrefix}_panel`;
   section.className = `grid gap-4 ${tw.surface.raisedCard} p-5 sm:p-6`;
 
   // Keterangan kecil "TRANSFER MANUAL" dihapus (gaya rata Detail Transaksi);
@@ -25,30 +35,30 @@ export function ManualTransferPanel({
   header.className = "grid gap-2";
   const title = document.createElement("h2");
   title.className = "text-sm font-extrabold tracking-normal text-gray-950";
-  title.textContent = "Transfer Booking Fee ke Rekening Showroom";
+  title.textContent = titleText;
   header.append(title);
-  section.append(header, bankDetailBlock(bank, transaction, Boolean(manualTransfer.proof_path), banks));
+  section.append(header, bankDetailBlock(bank, nominal, Boolean(manualTransfer.proof_path), banks, idPrefix));
 
   if (manualTransfer.rejected_reason) {
-    section.append(rejectionNotice(manualTransfer.rejected_reason));
+    section.append(rejectionNotice(manualTransfer.rejected_reason, idPrefix));
   }
 
   if (manualTransfer.proof_path && !manualTransfer.rejected_reason) {
-    section.append(waitingConfirmationNotice(manualTransfer));
+    section.append(waitingConfirmationNotice(manualTransfer, idPrefix));
   } else {
     const form = existingForm?.dataset.transactionId === String(transaction?.id)
       ? existingForm
-      : uploadForm({ transactionId: transaction?.id, onSubmit });
-    updateUploadForm(form, { isSubmitting, error });
+      : uploadForm({ transactionId: transaction?.id, onSubmit, idPrefix });
+    updateUploadForm(form, { isSubmitting, error, idPrefix });
     section.append(form);
   }
 
   return section;
 }
 
-function bankDetailBlock(bank, transaction, hasProof, banks = []) {
+function bankDetailBlock(bank, amount, hasProof, banks = [], idPrefix = "byrpay_manual_transfer") {
   const box = document.createElement("div");
-  box.id = "byrpay_manual_transfer_bank_block";
+  box.id = `${idPrefix}_bank_block`;
   box.className = "grid gap-2 rounded-2xl border border-[color-mix(in_srgb,var(--pb-brand-primary)_24%,white)] bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] px-4 py-3 text-xs";
 
   const nominal = document.createElement("p");
@@ -56,7 +66,8 @@ function bankDetailBlock(bank, transaction, hasProof, banks = []) {
   nominal.textContent = "Nominal transfer";
   const nominalValue = document.createElement("strong");
   nominalValue.className = "block text-xl font-black leading-tight text-[var(--pb-text)]";
-  nominalValue.textContent = formatCurrency(Number(transaction?.dp_amount ?? 0));
+  nominalValue.id = `${idPrefix}_amount_value`;
+  nominalValue.textContent = formatCurrency(Number(amount ?? 0));
 
   const rows = [
     ["Bank", bankDisplayName(bank.bank_type, banks) || "-"],
@@ -88,17 +99,17 @@ function bankDetailBlock(bank, transaction, hasProof, banks = []) {
   return box;
 }
 
-function rejectionNotice(reason) {
+function rejectionNotice(reason, idPrefix) {
   const box = document.createElement("div");
-  box.id = "byrpay_manual_transfer_rejected_notice";
+  box.id = `${idPrefix}_rejected_notice`;
   box.className = tw.alert.error;
   box.textContent = `Bukti transfer sebelumnya ditolak: ${reason}. Silakan unggah ulang bukti yang benar.`;
   return box;
 }
 
-function waitingConfirmationNotice(manualTransfer) {
+function waitingConfirmationNotice(manualTransfer, idPrefix) {
   const box = document.createElement("div");
-  box.id = "byrpay_manual_transfer_waiting_notice";
+  box.id = `${idPrefix}_waiting_notice`;
   box.className = `${tw.surface.inset} grid gap-2 text-xs leading-6 text-gray-600`;
 
   const title = document.createElement("p");
@@ -119,9 +130,9 @@ function waitingConfirmationNotice(manualTransfer) {
   return box;
 }
 
-function uploadForm({ transactionId, onSubmit }) {
+function uploadForm({ transactionId, onSubmit, idPrefix }) {
   const form = document.createElement("form");
-  form.id = "byrpay_manual_transfer_upload_form";
+  form.id = `${idPrefix}_upload_form`;
   form.dataset.transactionId = String(transactionId ?? "");
   form.className = "grid gap-3";
 
@@ -131,10 +142,10 @@ function uploadForm({ transactionId, onSubmit }) {
   // Pesan berkas yang ditolak tetap tampil bila pembeli lalu menekan kirim.
   let pickError = "";
   const fileLabel = ProofFilePicker({
-    id: "byrpay_manual_transfer_proof_input",
+    id: `${idPrefix}_proof_input`,
     onFile: (_file, error) => {
       pickError = error;
-      updateUploadForm(form, { isSubmitting: false, error });
+      updateUploadForm(form, { isSubmitting: false, error, idPrefix });
     },
   });
   const fileInput = fileLabel.querySelector("input[type=file]");
@@ -143,7 +154,7 @@ function uploadForm({ transactionId, onSubmit }) {
   noteLabel.className = "grid gap-1 text-xs font-bold text-gray-800";
   noteLabel.textContent = "Catatan (opsional)";
   const noteInput = document.createElement("textarea");
-  noteInput.id = "byrpay_manual_transfer_note_input";
+  noteInput.id = `${idPrefix}_note_input`;
   noteInput.name = "note";
   noteInput.rows = 2;
   noteInput.placeholder = "Contoh: transfer dari BCA a.n. Budi";
@@ -156,7 +167,7 @@ function uploadForm({ transactionId, onSubmit }) {
     label: "Unggah Bukti Transfer",
     variant: "primary",
   });
-  submit.id = "byrpay_manual_transfer_submit_button";
+  submit.id = `${idPrefix}_submit_button`;
   submit.type = "submit";
   submit.classList.add("w-full");
   form.append(submit);
@@ -166,7 +177,7 @@ function uploadForm({ transactionId, onSubmit }) {
     const file = fileInput.files?.[0] ?? null;
     const fileError = proofFileError(file);
     if (fileError) {
-      updateUploadForm(form, { isSubmitting: false, error: (!file && pickError) || fileError });
+      updateUploadForm(form, { isSubmitting: false, error: (!file && pickError) || fileError, idPrefix });
       return;
     }
     onSubmit?.(file, noteInput.value.trim());
@@ -175,18 +186,18 @@ function uploadForm({ transactionId, onSubmit }) {
   return form;
 }
 
-function updateUploadForm(form, { isSubmitting, error }) {
-  const submit = form.querySelector("#byrpay_manual_transfer_submit_button");
+function updateUploadForm(form, { isSubmitting, error, idPrefix = "byrpay_manual_transfer" }) {
+  const submit = form.querySelector(`#${idPrefix}_submit_button`);
   submit.disabled = isSubmitting;
   submit.textContent = isSubmitting ? "Mengunggah..." : "Unggah Bukti Transfer";
-  let message = form.querySelector("#byrpay_manual_transfer_upload_error");
+  let message = form.querySelector(`#${idPrefix}_upload_error`);
   if (!error) {
     message?.remove();
     return;
   }
   if (!message) {
     message = document.createElement("p");
-    message.id = "byrpay_manual_transfer_upload_error";
+    message.id = `${idPrefix}_upload_error`;
     message.className = tw.alert.error;
     form.insertBefore(message, submit);
   }

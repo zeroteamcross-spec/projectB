@@ -57,6 +57,34 @@ export const transactionsResource = {
     return response.data?.transaction ?? null;
   },
 
+  /** Pembeli membatalkan tagihan VA pelunasan yang masih aktif. */
+  async cancelCompletionPayment(id, options = {}) {
+    const response = await apiClient.post(`/transactions/${encodeURIComponent(id)}/complete-payment/cancel`, {}, options);
+    return response.data?.transaction ?? null;
+  },
+
+  /** Pembeli mengirim bukti transfer pelunasan ke rekening showroom. */
+  async submitCompletionTransferProof(id, file, note = "", options = {}) {
+    const formData = new FormData();
+    formData.append("proof", file);
+    if (note) {
+      formData.append("note", note);
+    }
+
+    const response = await apiClient.post(`/transactions/${encodeURIComponent(id)}/completion-transfer/proof`, formData, options);
+    return response.data?.transaction ?? null;
+  },
+
+  async confirmCompletionTransfer(id, options = {}) {
+    const response = await apiClient.post(`/transactions/${encodeURIComponent(id)}/completion-transfer/confirm`, {}, options);
+    return response.data?.transaction ?? null;
+  },
+
+  async rejectCompletionTransfer(id, reason, options = {}) {
+    const response = await apiClient.post(`/transactions/${encodeURIComponent(id)}/completion-transfer/reject`, { reason }, options);
+    return response.data?.transaction ?? null;
+  },
+
   async cancel(id, payload = {}, options = {}) {
     const response = await apiClient.post(`/transactions/${encodeURIComponent(id)}/cancel`, payload, options);
     return response.data?.transaction ?? null;

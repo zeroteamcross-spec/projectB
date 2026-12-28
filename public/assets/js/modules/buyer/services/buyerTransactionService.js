@@ -36,4 +36,12 @@ export const buyerTransactionService = {
   submitManualTransferProof(transactionId, file, note = "", options = {}) {
     return transactionsResource.submitManualTransferProof(transactionId, file, note, options);
   },
+
+  cancelCompletionPayment(transactionId, options = {}) {
+    return transactionsResource.cancelCompletionPayment(transactionId, options);
+  },
+
+  submitCompletionTransferProof(transactionId, file, note = "", options = {}) {
+    return transactionsResource.submitCompletionTransferProof(transactionId, file, note, options);
+  },
 };

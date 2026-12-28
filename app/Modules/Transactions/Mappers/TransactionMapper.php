@@ -6,7 +6,7 @@ namespace App\Modules\Transactions\Mappers;
 
 class TransactionMapper
 {
-    public static function transaction(array $transaction, array $paymentLogs = [], array $fulfillmentChecklist = []): array
+    public static function transaction(array $transaction, array $paymentLogs = [], array $fulfillmentChecklist = [], ?array $completionSession = null): array
     {
         return [
             'id' => (int) $transaction['id'],
@@ -33,6 +33,7 @@ class TransactionMapper
             'created_at' => $transaction['created_at'],
             'updated_at' => $transaction['updated_at'],
             'completion' => self::completion($transaction),
+            'completion_payment' => self::completionPayment($transaction, $completionSession),
             'delivery' => self::delivery($transaction),
             'manual_transfer' => self::manualTransfer($transaction),
             'buyer' => isset($transaction['buyer_name'])
@@ -102,7 +103,92 @@ class TransactionMapper
             'recorded_by' => isset($transaction['completion_recorded_by']) && $transaction['completion_recorded_by'] !== null
                 ? (int) $transaction['completion_recorded_by']
                 : null,
+            // showroom = dicatat showroom, manual_transfer = bukti transfer
+            // pembeli dikonfirmasi, midtrans = VA lunas. Data lama: showroom.
+            'channel' => $transaction['completion_channel'] ?? 'showroom',
+            'payment_method' => $transaction['completion_payment_method'] ?? null,
         ];
+    }
+
+    /**
+     * Pelunasan yang dibayar pembeli di aplikasi (transaksi Booking Fee):
+     * bukti transfer manual ke rekening showroom dan tagihan VA Midtrans
+     * terakhir ($completionSession = baris jurnal sesi pelunasan terakhir).
+     * null untuk pembayaran penuh.
+     */
+    public static function completionPayment(array $transaction, ?array $completionSession = null): ?array
+    {
+        if (($transaction['payment_type'] ?? null) !== 'dp') {
+            return null;
+        }
+
+        $hasProof = trim((string) ($transaction['completion_transfer_proof_path'] ?? '')) !== '';
+
+        return [
+            'transfer' => [
+                // Bukan alamat berkasnya: bukti hanya dibuka lewat endpoint yang memeriksa akses.
+                'proof_path' => $hasProof ? '/api/transactions/' . (int) $transaction['id'] . '/completion-transfer/proof' : null,
+                'note' => $transaction['completion_transfer_note'] ?? null,
+                'submitted_at' => $transaction['completion_transfer_submitted_at'] ?? null,
+                'rejected_at' => $transaction['completion_transfer_rejected_at'] ?? null,
+                'rejected_reason' => $transaction['completion_transfer_rejected_reason'] ?? null,
+            ],
+            'session' => self::completionSession($completionSession),
+        ];
+    }
+
+    /**
+     * Tagihan VA pelunasan terakhir, dari jurnal sesinya (bukan dari log yang
+     * bisa tergeser pemeriksaan status). status: processing (sedang dibuat
+     * atau hasilnya belum pasti) | pending | paid | ended (batal/kedaluwarsa).
+     */
+    private static function completionSession(?array $operation): ?array
+    {
+        if ($operation === null) {
+            return null;
+        }
+
+        $operationStatus = (string) ($operation['operation_status'] ?? '');
+        if ($operationStatus === 'failed') {
+            return null;
+        }
+
+        $session = json_decode((string) ($operation['response_payload_json'] ?? ''), true);
+        $session = is_array($session) ? $session : [];
+        $paymentData = is_array($session['payment_data'] ?? null) ? $session['payment_data'] : [];
+        $providerStatus = strtolower(trim((string) ($operation['provider_status'] ?? '')));
+        $expiresAt = is_string($session['expires_at'] ?? null) ? $session['expires_at'] : null;
+
+        if ($operationStatus !== 'completed') {
+            $status = 'processing';
+        } elseif (in_array($providerStatus, ['settlement', 'capture', 'paid'], true)) {
+            $status = 'paid';
+        } elseif (in_array($providerStatus, ['cancel', 'expire', 'deny', 'failure', 'failed'], true)
+            || ($expiresAt !== null && strtotime($expiresAt) !== false && strtotime($expiresAt) < time())) {
+            $status = 'ended';
+        } else {
+            $status = 'pending';
+        }
+
+        return [
+            'provider_order_id' => $operation['provider_order_id'] ?? null,
+            'payment_method' => $operation['payment_method'] ?? ($session['payment_method'] ?? null),
+            'status' => $status,
+            'gross_amount' => isset($operation['gross_amount']) ? (int) $operation['gross_amount'] : null,
+            'payment_data' => [
+                'bank' => $paymentData['bank'] ?? null,
+                'va_number' => $paymentData['va_number'] ?? null,
+                'bill_key' => $paymentData['bill_key'] ?? null,
+                'biller_code' => $paymentData['biller_code'] ?? null,
+            ],
+            'expires_at' => $expiresAt,
+            'created_at' => $operation['created_at'] ?? null,
+        ];
+    }
+
+    private static function isCompletionOrderId($orderId): bool
+    {
+        return is_string($orderId) && strncmp($orderId, 'PELUNASAN-', 10) === 0;
     }
 
     /** Serah terima unit; null bila unit belum diserahkan. */
@@ -216,6 +302,10 @@ class TransactionMapper
         }
 
         foreach (self::paymentLogs($logs) as $log) {
+            // Tagihan pelunasan punya bagiannya sendiri (completion_payment).
+            if (self::isCompletionOrderId($log['provider_order_id'] ?? null)) {
+                continue;
+            }
             $paymentData = is_array($log['payment_data'] ?? null) ? $log['payment_data'] : [];
             $payloadResponse = is_array($log['payload_response'] ?? null) ? $log['payload_response'] : [];
             $hasActions = is_array($paymentData['actions'] ?? null) && $paymentData['actions'] !== [];

@@ -6,6 +6,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { SELLER_TRANSACTION_DIALOG_KEY } from "./sellerTransactionDialogs.js";
+import { hasActiveCompletionVa, hasPendingCompletionTransfer } from "../../transactions/completionPaymentView.js";
 
 /**
  * Popup alur pelunasan di /seller/transactions dan /seller/transactions/{id}:
@@ -96,6 +97,19 @@ export function sellerCompletionDialog(transaction, { submit }) {
   const minDate = String(transaction?.paid_at ?? "").slice(0, 10);
 
   const form = baseForm("slrtx_completion_form");
+  // Pembeli sedang melunasi di aplikasi: showroom tetap boleh mencatat.
+  const inAppWarning = hasPendingCompletionTransfer(transaction)
+    ? "Pembeli sudah mengirim bukti transfer pelunasan. Periksa buktinya dulu, lalu pilih Konfirmasi bila sesuai."
+    : hasActiveCompletionVa(transaction)
+    ? "Pembeli sedang membayar lewat Virtual Account. Tagihannya dibatalkan otomatis saat pelunasan ini disimpan."
+    : "";
+  if (inAppWarning) {
+    const box = document.createElement("p");
+    box.id = "slrtx_completion_in_app_warning";
+    box.className = "flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-5 text-amber-900";
+    box.append(createIcon("triangleWarning", { className: "mt-0.5 h-3.5 w-3.5 shrink-0" }), document.createTextNode(inAppWarning));
+    form.append(box);
+  }
   form.append(summaryRows([
     ["Harga mobil", formatCurrency(carPrice)],
     ["Booking Fee", formatCurrency(bookingFee)],

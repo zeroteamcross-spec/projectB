@@ -485,6 +485,14 @@ Field:
 - `completion_paid_at` datetime null
 - `completion_note` varchar(500) null
 - `completion_recorded_by` bigint unsigned null
+- `completion_channel` enum(`showroom`, `manual_transfer`, `midtrans`) null
+- `completion_payment_method` varchar(30) null
+- `completion_reference` varchar(100) null
+- `completion_transfer_proof_path` varchar(255) null
+- `completion_transfer_note` varchar(500) null
+- `completion_transfer_submitted_at` datetime null
+- `completion_transfer_rejected_at` datetime null
+- `completion_transfer_rejected_reason` varchar(500) null
 - `delivered_at` datetime null
 - `delivery_note` varchar(500) null
 - `delivery_photo_path` varchar(255) null
@@ -512,6 +520,12 @@ Catatan penting:
 - `payment_method = 'offline_payment'` menandai Booking Fee yang dicatat langsung oleh owner showroom setelah menerima pembayaran offline. Nilai ini tidak memulai sesi Midtrans dan `expires_at` harus `NULL`; transaksi menjadi `dp_paid` setelah nominal yang dicatat sama persis dengan `dp_amount`
 - `remaining_amount` = harga mobil dikurangi Booking Fee selama `dp_paid`, dan `0` setelah lunas
 - `completion_*` diisi saat showroom (pemilik, staf cabang, atau admin) mencatat pelunasan yang diterima di luar aplikasi: `cash` = tunai/transfer penuh, `credit` = kredit (DP pembeli + pencairan leasing). `completion_paid_at` = tanggal pelunasan (jam 00:00 WIB), tidak boleh setelah hari ini atau sebelum Booking Fee dibayar; dipakai sebagai tanggal deal di laporan dan dasar batas cair komisi. Setiap pencatatan juga ditulis ke `transaction_payment_logs`
+- pelunasan dibayar pembeli di aplikasi (sejak 2026-12-28, migrasi `20261228_transaction_completion_payment.sql`), hanya Cash sebesar `remaining_amount`, selama `dp_paid` (termasuk Booking Fee `offline_payment`):
+  - Midtrans: hanya Virtual Account (`bca_va`, `bni_va`, `bri_va`, `mandiri_va`), lewat `POST /api/transactions/{id}/complete-payment` (payment_method). Sesi `completion_session` dengan order `PELUNASAN-...`, berlaku 24 jam; selama aktif hanya bank yang sama yang dipakai ulang, bank lain harus membatalkan dulu lewat `POST /api/transactions/{id}/complete-payment/cancel`. Settlement dengan nominal sama persis mengisi `completion_*` (`cash`, `completion_channel = midtrans`, `completion_payment_method` = metode VA, `completion_reference` = order) lalu transaksi `paid`. Pending/batal/kedaluwarsa tidak mengubah transaksi. Uangnya masuk ke akun Midtrans Carlynk dan diteruskan ke showroom di luar aplikasi
+  - transfer manual ke rekening showroom (`showrooms.bank_*`): pembeli mengunggah bukti lewat `POST /api/transactions/{id}/completion-transfer/proof` (proof, note) ke `completion_transfer_*` (WebP privat di `transactions/{id}/completion-transfer`, dibuka lewat `GET .../completion-transfer/proof`). Showroom (pemilik, staf cabang, admin) `POST .../completion-transfer/confirm` = pelunasan `cash` dengan `completion_channel = manual_transfer`, atau `POST .../completion-transfer/reject` (reason) = bukti dilepas, pembeli unggah ulang. Bukti tidak bisa dikirim selama tagihan VA aktif, dan tagihan VA tidak bisa dibuat selama bukti menunggu diperiksa
+  - showroom tetap boleh mencatat pelunasan sendiri (`completion_channel = showroom`); tagihan VA yang aktif dibatalkan dulu di Midtrans. Bila ternyata sudah dibayar, pencatatan ditolak karena pelunasan sudah tercatat dari Midtrans. Bila pembatalan belum pasti, pencatatan ditolak agar tidak terjadi pembayaran ganda
+  - VA pelunasan yang lunas setelah transaksi lunas dari jalur lain (atau berakhir) dicatat sebagai `late_payment_refund_review` untuk ditinjau refund-nya
+- `completion_channel` NULL pada data sebelum tahap ini berarti dicatat showroom
 - `delivered_at`, `delivery_note`, `delivery_photo_path`, `delivered_by` diisi saat showroom menandai unit sudah diserahkan. Foto opsional, disimpan sebagai WebP privat di `transactions/{id}/delivery` dan hanya dibuka lewat `GET /api/transactions/{id}/delivery/photo` oleh pihak transaksi
 - `completed` hanya dicapai dari `paid` lewat "Unit sudah diserahkan" oleh showroom; pembeli tidak lagi menyelesaikan transaksi sendiri
 - data lama: transaksi `dp_paid`/`paid` sebelum alur pelunasan dijadikan `completed` oleh migrasi `20261228_transaction_completion_flow.sql`, dengan `completion_paid_at` = `delivered_at` = tanggal bayar lamanya
@@ -588,7 +602,8 @@ Catatan:
 - sesi, callback, dan konversi offline diserialisasi melalui lock singkat pada baris transaksi serta lease/fence operasi; response dari lease/fence lama tidak boleh mengubah transaksi
 - konversi offline memblokir sesi aktif, memeriksa semua order lama maupun baru, dan baru berhasil bila seluruhnya terminal unpaid, nominal sama persis dengan Booking Fee, tidak ada bukti transfer, dan belum ada pembayaran sukses
 - migrasi mengimpor order dari log/kolom transaksi lama. Status lama yang tidak dapat dipastikan tetap `unknown` dan wajib direkonsiliasi sebelum konversi offline
-- callback sukses setelah konversi offline tetap dicatat; operasi terkait diberi `late_success_at` dan payload log diberi penanda audit, tanpa mengubah status `offline_payment`/`dp_paid`
+- callback sukses setelah konversi offline tetap dicatat; operasi terkait diberi `late_success_at` dan payload log diberi penanda audit, tanpa mengubah status `offline_payment`/`dp_paid`. Ini hanya untuk order Booking Fee; order pelunasan (`completion_session`) dari transaksi Booking Fee offline diproses normal
+- `completion_session` (pelunasan oleh pembeli) hanya dibuat dan diterapkan selama transaksi `dp_paid`; `response_payload_json` menyimpan sesi termasuk `expires_at` (24 jam). Pembatalan oleh pembeli atau oleh pencatatan showroom memakai operasi `cancel` lalu `status_check`
 
 ---
 

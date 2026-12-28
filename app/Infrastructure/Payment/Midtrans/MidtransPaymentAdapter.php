@@ -12,6 +12,12 @@ use Throwable;
 
 class MidtransPaymentAdapter implements PaymentProviderInterface
 {
+    /** Tagihan Booking Fee (menit). */
+    public const INITIAL_EXPIRY_MINUTES = 5;
+
+    /** Tagihan pelunasan (menit): 24 jam. */
+    public const COMPLETION_EXPIRY_MINUTES = 1440;
+
     private MidtransConfig $config;
 
     private MidtransHttpClient $http;
@@ -71,7 +77,9 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
         }
 
         $orderId = $providerOrderId ?: $this->orderId('PELUNASAN', $transaction);
-        $payload = $this->basePayload($transaction, $customer, $orderId, $amount, 'completion_payment');
+        // Pelunasan bisa ratusan juta: pembeli butuh waktu (internet banking,
+        // teller), jadi tagihannya berlaku 24 jam, bukan 5 menit.
+        $payload = $this->basePayload($transaction, $customer, $orderId, $amount, 'completion_payment', self::COMPLETION_EXPIRY_MINUTES);
         $payload['item_details'] = [[
             'id' => 'PELUNASAN-' . (int) $transaction['id'],
             'price' => $amount,
@@ -79,14 +87,15 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
             'name' => 'Pelunasan Mobil',
         ]];
 
-        $this->applyPaymentMethod($payload, $paymentMethod);
+        $this->applyPaymentMethod($payload, $paymentMethod, 'Pelunasan mobil');
 
         return $this->formatSession(
             $transaction,
             $paymentMethod,
             $amount,
             $payload,
-            $this->charge($payload, $paymentMethod, $amount, $idempotencyKey)
+            $this->charge($payload, $paymentMethod, $amount, $idempotencyKey),
+            self::COMPLETION_EXPIRY_MINUTES
         );
     }
 
@@ -127,8 +136,14 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
         }
     }
 
-    private function basePayload(array $transaction, array $customer, string $orderId, int $amount, string $purpose): array
-    {
+    private function basePayload(
+        array $transaction,
+        array $customer,
+        string $orderId,
+        int $amount,
+        string $purpose,
+        int $expiryMinutes = self::INITIAL_EXPIRY_MINUTES
+    ): array {
         return [
             'transaction_details' => [
                 'order_id' => $orderId,
@@ -140,7 +155,7 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
                 'phone' => $customer['phone_number'] ?? null,
             ],
             'custom_expiry' => [
-                'expiry_duration' => 5,
+                'expiry_duration' => $expiryMinutes,
                 'unit' => 'minute',
             ],
             'metadata' => [
@@ -153,7 +168,7 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
         ];
     }
 
-    private function applyPaymentMethod(array &$payload, string $paymentMethod): void
+    private function applyPaymentMethod(array &$payload, string $paymentMethod, string $billInfo = 'Booking Fee mobil'): void
     {
         // Untuk "bank" => "mandiri" Midtrans membuat VA Permata. Mandiri Bill
         // Payment (echannel) memberi kode perusahaan (biller_code) dan kode
@@ -163,7 +178,7 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
             // bill_info1 paling panjang 10 huruf, bill_info2 30 huruf.
             $payload['echannel'] = [
                 'bill_info1' => 'Pembayaran',
-                'bill_info2' => 'Booking Fee mobil',
+                'bill_info2' => $billInfo,
             ];
             return;
         }
@@ -203,8 +218,14 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
         ]);
     }
 
-    private function formatSession(array $transaction, string $paymentMethod, int $amount, array $requestPayload, array $responsePayload): array
-    {
+    private function formatSession(
+        array $transaction,
+        string $paymentMethod,
+        int $amount,
+        array $requestPayload,
+        array $responsePayload,
+        int $expiryMinutes = self::INITIAL_EXPIRY_MINUTES
+    ): array {
         return [
             'provider_name' => 'midtrans',
             'provider_order_id' => $responsePayload['order_id'] ?? null,
@@ -218,7 +239,7 @@ class MidtransPaymentAdapter implements PaymentProviderInterface
             'gross_amount' => $responsePayload['gross_amount'] ?? null,
             'midtrans_token' => $responsePayload['token'] ?? null,
             'midtrans_redirect_url' => $responsePayload['redirect_url'] ?? $this->redirectUrl($responsePayload),
-            'expires_at' => date('Y-m-d H:i:s', strtotime('+5 minutes')),
+            'expires_at' => date('Y-m-d H:i:s', time() + $expiryMinutes * 60),
             'payment_data' => $this->paymentData($responsePayload),
             'payload_request' => $requestPayload,
             'payload_response' => $responsePayload,

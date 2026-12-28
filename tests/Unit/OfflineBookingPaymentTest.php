@@ -234,11 +234,13 @@ class OfflineBookingPaymentTest extends TestCase
             'note' => 'Pembayaran Booking Fee diterima langsung.',
         ]);
 
+        // Booking Fee offline boleh dilunasi di aplikasi, tetapi hanya lewat
+        // Virtual Account bank: GoPay ditolak sebelum Midtrans dipanggil.
         $this->expectException(ValidationException::class, static function () use ($service): void {
             $service->completePayment(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1, 'name' => 'Buyer Existing'], 1, [
                 'payment_method' => 'gopay',
             ]);
-        }, 'transaction_status');
+        }, 'payment_method');
 
         $this->assertSame(0, $provider->completionCalls);
         $this->assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM transaction_payment_operations WHERE operation_type = 'completion_session'")->fetchColumn());
@@ -2115,10 +2117,12 @@ class OfflineBookingPaymentTest extends TestCase
             ['195000000.00', true],
         ] as $index => [$grossAmount, $shouldSettle]) {
             [$pdo, $service, $provider] = $this->pendingTransactionService([]);
+            // Alur pelunasan: tagihan pelunasan hanya ada setelah Booking Fee dibayar.
+            $pdo->exec("UPDATE transactions SET transaction_status = 'dp_paid', paid_at = '2026-10-20 09:00:00' WHERE id = 1");
             $stmt = $pdo->prepare("INSERT INTO transaction_payment_operations
                 (transaction_id, operation_key, operation_type, provider_order_id, payment_method,
                  gross_amount, operation_status, provider_status, fence, created_at, updated_at)
-                VALUES (1, :operation_key, 'completion_session', :provider_order_id, 'gopay',
+                VALUES (1, :operation_key, 'completion_session', :provider_order_id, 'bca_va',
                  195000000, 'completed', 'pending', 2, '2026-10-20 10:00:00', '2026-10-20 10:00:00')");
             $stmt->execute([
                 'operation_key' => 'completion-order-' . bin2hex(random_bytes(4)),
@@ -2129,7 +2133,7 @@ class OfflineBookingPaymentTest extends TestCase
                 'order_id' => $orderId,
                 'transaction_status' => 'settlement',
                 'transaction_id' => 'MID-COMPLETION-' . $index,
-                'payment_type' => 'gopay',
+                'payment_type' => 'bank_transfer',
             ];
             if ($grossAmount !== null) {
                 $providerPayload['gross_amount'] = $grossAmount;
@@ -2137,11 +2141,19 @@ class OfflineBookingPaymentTest extends TestCase
             $provider->statusesByOrder[$orderId] = [$providerPayload];
             $service->handleProviderCallback($providerPayload);
 
-            $expectedStatus = $shouldSettle ? 'dp_paid' : 'pending_payment';
-            $this->assertSame($expectedStatus, $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetchColumn());
-            if (! $shouldSettle) {
+            // Nominal harus sama persis dengan tagihan pelunasan (sisa harga).
+            $expectedStatus = $shouldSettle ? 'paid' : 'dp_paid';
+            $row = $pdo->query('SELECT transaction_status, completion_amount, completion_channel, completion_payment_method, completion_reference FROM transactions WHERE id = 1')->fetch();
+            $this->assertSame($expectedStatus, $row['transaction_status']);
+            if ($shouldSettle) {
+                $this->assertSame(195000000, (int) $row['completion_amount']);
+                $this->assertSame('midtrans', $row['completion_channel']);
+                $this->assertSame('bca_va', $row['completion_payment_method']);
+                $this->assertSame($orderId, $row['completion_reference']);
+                $this->assertSame('sold', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+            } else {
                 $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
-                $this->assertSame(null, $pdo->query('SELECT paid_at FROM transactions WHERE id = 1')->fetchColumn());
+                $this->assertSame(null, $row['completion_amount']);
             }
         }
     }
@@ -2681,6 +2693,14 @@ class OfflineBookingPaymentTest extends TestCase
             completion_note TEXT NULL,
 
             completion_recorded_by INTEGER NULL,
+            completion_channel TEXT NULL,
+            completion_payment_method TEXT NULL,
+            completion_reference TEXT NULL,
+            completion_transfer_proof_path TEXT NULL,
+            completion_transfer_note TEXT NULL,
+            completion_transfer_submitted_at TEXT NULL,
+            completion_transfer_rejected_at TEXT NULL,
+            completion_transfer_rejected_reason TEXT NULL,
 
             delivered_at TEXT NULL,
 

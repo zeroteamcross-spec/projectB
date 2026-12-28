@@ -95,6 +95,14 @@ export const sellerTransactionService = {
     return transactionsResource.rejectManualTransfer(transactionId, reason, options);
   },
 
+  confirmCompletionTransfer(transactionId, options = {}) {
+    return transactionsResource.confirmCompletionTransfer(transactionId, options);
+  },
+
+  rejectCompletionTransfer(transactionId, reason, options = {}) {
+    return transactionsResource.rejectCompletionTransfer(transactionId, reason, options);
+  },
+
   summarize(transactions = []) {
     return {
       total: transactions.length,

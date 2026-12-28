@@ -483,6 +483,14 @@ class ManualTransferPaymentTest extends TestCase
             completion_note TEXT NULL,
 
             completion_recorded_by INTEGER NULL,
+            completion_channel TEXT NULL,
+            completion_payment_method TEXT NULL,
+            completion_reference TEXT NULL,
+            completion_transfer_proof_path TEXT NULL,
+            completion_transfer_note TEXT NULL,
+            completion_transfer_submitted_at TEXT NULL,
+            completion_transfer_rejected_at TEXT NULL,
+            completion_transfer_rejected_reason TEXT NULL,
 
             delivered_at TEXT NULL,
 

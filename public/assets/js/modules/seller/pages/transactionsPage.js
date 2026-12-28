@@ -139,6 +139,23 @@ export function SellerTransactionsPage() {
     }
   };
 
+  const runCompletionTransferAction = async (request, { source, success, failure }) => {
+    state.isConfirmingManualTransfer = true;
+    rerender();
+    try {
+      const updated = await request();
+      if (updated) {
+        syncBusinessTransaction(updated, { primaryRole: "seller", source });
+      }
+      showToast(success, { type: "success" });
+    } catch (error) {
+      showToast(error.message || failure, { type: "error" });
+    } finally {
+      state.isConfirmingManualTransfer = false;
+      rerender();
+    }
+  };
+
   const actions = {
     refresh() {
       rerender();
@@ -364,6 +381,40 @@ export function SellerTransactionsPage() {
         state.isConfirmingManualTransfer = false;
         rerender();
       }
+    },
+    /** Bukti transfer pelunasan pembeli; flag yang sama dengan bukti Booking Fee. */
+    async confirmCompletionTransfer(transaction) {
+      if (!transaction?.id || state.isConfirmingManualTransfer) {
+        return;
+      }
+      const confirmed = await sellerConfirmTransferDialog({
+        title: "Konfirmasi transfer pelunasan?",
+        note: "Pastikan transfer ini sudah masuk di mutasi rekening showroom. Setelah dikonfirmasi, mobil menjadi Terjual dan komisi Marketing tercatat.",
+      });
+      if (!confirmed) {
+        rerender();
+        return;
+      }
+      await runCompletionTransferAction(() => sellerTransactionService.confirmCompletionTransfer(transaction.id), {
+        source: "seller-transactions:completion-transfer-confirm",
+        success: "Pelunasan dikonfirmasi.",
+        failure: "Gagal mengonfirmasi transfer pelunasan.",
+      });
+    },
+    async rejectCompletionTransfer(transaction) {
+      if (!transaction?.id || state.isConfirmingManualTransfer) {
+        return;
+      }
+      const reason = await sellerRejectTransferDialog({ title: "Tolak bukti transfer pelunasan?" });
+      if (reason === null) {
+        rerender();
+        return;
+      }
+      await runCompletionTransferAction(() => sellerTransactionService.rejectCompletionTransfer(transaction.id, reason), {
+        source: "seller-transactions:completion-transfer-reject",
+        success: "Bukti transfer pelunasan ditolak.",
+        failure: "Gagal menolak bukti transfer.",
+      });
     },
     openOfflinePayment(transaction) {
       if (!sellerTransactionService.canRecordOfflinePayment(transaction)) {
@@ -689,6 +740,9 @@ function openTransactionModal({ transaction, actions }) {
     isConfirmingManualTransfer: Boolean(flags.isConfirmingManualTransfer),
     onConfirmManualTransfer: () => actions.confirmManualTransfer?.(transaction),
     onRejectManualTransfer: () => actions.rejectManualTransfer?.(transaction),
+    isConfirmingCompletionTransfer: Boolean(flags.isConfirmingManualTransfer),
+    onConfirmCompletionTransfer: () => actions.confirmCompletionTransfer?.(transaction),
+    onRejectCompletionTransfer: () => actions.rejectCompletionTransfer?.(transaction),
     offlinePaymentOpen: Boolean(flags.offlinePaymentOpen),
     offlinePaymentDraft: flags.offlinePaymentDraft ?? {},
     offlinePaymentSaving: Boolean(flags.isRecordingOfflinePayment),

@@ -1,6 +1,8 @@
 import { createIcon } from "../../theme/iconRegistry.js";
 import { formatCurrency } from "../../utils/formatCurrency.js";
 import { formatDate, formatDateOnly } from "../../utils/formatDate.js";
+import { paymentMethodLabel } from "./paymentMethodSupport.js";
+import { completionSession, hasActiveCompletionVa, hasPendingCompletionTransfer } from "./completionPaymentView.js";
 
 /**
  * Langkah alur transaksi setelah dibayar, dipakai showroom dan pembeli:
@@ -15,14 +17,29 @@ export const COMPLETION_METHOD_LABELS = Object.freeze({ cash: "Cash", credit: "K
 
 const TEXT = {
   seller: {
-    completionWaiting: (remaining) => `Sisa ${formatCurrency(remaining)} dibayar Cash atau Kredit.`,
+    completionWaiting: (remaining) => `Sisa ${formatCurrency(remaining)} dibayar Cash atau Kredit, atau dilunasi pembeli di aplikasi.`,
+    completionVa: (bank, until) => `Pembeli sedang membayar lewat ${bank}${until ? `, berlaku sampai ${until}` : ""}.`,
+    completionProof: "Pembeli mengirim bukti transfer pelunasan. Periksa lalu konfirmasi.",
     deliveryWaiting: "Tandai setelah unit diterima pembeli.",
   },
   buyer: {
-    completionWaiting: (remaining) => `Sisa ${formatCurrency(remaining)} dibayar ke showroom secara Cash atau Kredit.`,
+    completionWaiting: (remaining) => `Sisa ${formatCurrency(remaining)}, dilunasi di aplikasi atau di showroom.`,
+    completionVa: (bank) => `Menunggu pembayaran ${bank}.`,
+    completionProof: "Bukti transfer menunggu konfirmasi showroom.",
     deliveryWaiting: "Showroom akan menghubungi Anda untuk jadwal serah terima.",
   },
 };
+
+/** Jalur pelunasan yang tercatat: lewat aplikasi (VA) atau transfer ke rekening showroom. */
+export function completionChannelText(completion) {
+  if (completion?.channel === "midtrans") {
+    return `Lewat aplikasi · ${completion.payment_method ? paymentMethodLabel(completion.payment_method) : "Virtual Account"}`;
+  }
+  if (completion?.channel === "manual_transfer") {
+    return "Transfer ke rekening showroom";
+  }
+  return "";
+}
 
 /** Langkah alur: [{ key, title, state: done|current|todo, lines, link }]. */
 export function transactionFlowSteps(transaction, { audience = "seller" } = {}) {
@@ -46,9 +63,21 @@ export function transactionFlowSteps(transaction, { audience = "seller" } = {}) 
     if (settled && completion) {
       const method = COMPLETION_METHOD_LABELS[completion.method] ?? "";
       completionLines.push([method, completion.amount ? formatCurrency(completion.amount) : "", formatDateOnly(completion.paid_at)].filter(Boolean).join(" · "));
+      const channel = completionChannelText(completion);
+      if (channel) {
+        completionLines.push(channel);
+      }
       if (completion.note && audience === "seller") {
         completionLines.push(completion.note);
       }
+    } else if (!settled && hasPendingCompletionTransfer(transaction)) {
+      completionLines.push(text.completionProof);
+    } else if (!settled && hasActiveCompletionVa(transaction)) {
+      const session = completionSession(transaction);
+      completionLines.push(text.completionVa(
+        session.payment_method ? paymentMethodLabel(session.payment_method) : "Virtual Account",
+        session.expires_at ? formatDate(session.expires_at) : "",
+      ));
     } else if (!settled) {
       const remaining = Math.max(0, Number(transaction?.car_price ?? 0) - Number(transaction?.dp_amount ?? 0));
       completionLines.push(text.completionWaiting(remaining));

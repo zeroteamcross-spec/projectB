@@ -31,10 +31,12 @@ export function availablePaymentMethods(paymentMode = "both") {
 /**
  * `descriptions` mengganti keterangan metode per halaman; "" berarti tanpa
  * keterangan (mis. Langganan tidak menulis keterangan Virtual Account & QRIS).
+ * `labels` mengganti nama metode per halaman (mis. pelunasan tanpa QRIS).
  */
-export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lockedReason = "", descriptions = {}, onSwitch = null } = {}) {
-  const current = PAYMENT_METHODS[method] ?? PAYMENT_METHODS.midtrans;
+export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lockedReason = "", descriptions = {}, labels = {}, onSwitch = null } = {}) {
   const currentKey = PAYMENT_METHODS[method] ? method : "midtrans";
+  const labelOf = (key) => labels?.[key] || PAYMENT_METHODS[key].label;
+  const current = { ...PAYMENT_METHODS[currentKey], label: labelOf(currentKey) };
   const descriptionText = Object.prototype.hasOwnProperty.call(descriptions ?? {}, currentKey) ? descriptions[currentKey] : current.description;
   const others = availablePaymentMethods(paymentMode).filter((value) => value !== method);
 
@@ -85,7 +87,7 @@ export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lo
   button.type = "button";
   button.id = `${idPrefix}_change_payment_method_button`;
   button.dataset.paymentMethodTarget = target;
-  button.setAttribute("aria-label", `Ganti metode pembayaran ke ${PAYMENT_METHODS[target].label}`);
+  button.setAttribute("aria-label", `Ganti metode pembayaran ke ${labelOf(target)}`);
   button.className = "inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-full border-2 border-[var(--pb-brand-primary)] bg-white px-5 py-2 text-[var(--pb-brand-secondary)] shadow-[0_10px_24px_rgba(0,63,70,0.10)] transition hover:bg-[color-mix(in_srgb,var(--pb-brand-primary)_8%,white)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pb-brand-primary)] focus-visible:ring-offset-2";
   const text = document.createElement("span");
   text.className = "grid text-left leading-tight";
@@ -94,7 +96,7 @@ export function PaymentMethodSwitch({ idPrefix, method, paymentMode = "both", lo
   main.textContent = "Ganti Metode Pembayaran";
   const sub = document.createElement("span");
   sub.className = "text-[11px] font-semibold text-gray-600";
-  sub.textContent = `ke ${PAYMENT_METHODS[target].label}`;
+  sub.textContent = `ke ${labelOf(target)}`;
   text.append(main, sub);
   button.append(createIcon("swap", { className: "text-sm" }), text);
   button.addEventListener("click", () => onSwitch?.(target));

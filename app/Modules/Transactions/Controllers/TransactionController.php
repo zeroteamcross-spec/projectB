@@ -189,7 +189,65 @@ class TransactionController extends Controller
 
         return JsonResponse::success([
             'transaction' => $this->service->completePayment($user, (int) $request->routeParam('transaction_id'), $payload),
-        ], 'Pelunasan transaksi berhasil diproses.');
+        ], 'Tagihan pelunasan dibuat.');
+    }
+
+    public function cancelCompletionPayment(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+
+        return JsonResponse::success([
+            'transaction' => $this->service->cancelCompletionPayment($user, (int) $request->routeParam('transaction_id')),
+        ], 'Tagihan pelunasan dibatalkan.');
+    }
+
+    public function completionTransferProof(Request $request): Response
+    {
+        $user = $this->user($request);
+
+        return TransferProofFile::response(
+            $this->service->completionTransferProof($user, (int) $request->routeParam('transaction_id'))
+        );
+    }
+
+    public function submitCompletionTransferProof(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $payload = (new SubmitManualTransferProofRequest($request))->validate();
+
+        return JsonResponse::success([
+            'transaction' => $this->service->submitCompletionTransferProof(
+                $user,
+                (int) $request->routeParam('transaction_id'),
+                $payload
+            ),
+        ], 'Bukti transfer pelunasan berhasil diunggah.');
+    }
+
+    public function confirmCompletionTransfer(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+
+        return JsonResponse::success([
+            'transaction' => $this->service->confirmCompletionTransfer(
+                $user,
+                (int) $request->routeParam('transaction_id')
+            ),
+        ], 'Transfer pelunasan dikonfirmasi.');
+    }
+
+    public function rejectCompletionTransfer(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $payload = (new RejectManualTransferRequest($request))->validate();
+
+        return JsonResponse::success([
+            'transaction' => $this->service->rejectCompletionTransfer(
+                $user,
+                (int) $request->routeParam('transaction_id'),
+                $payload
+            ),
+        ], 'Bukti transfer pelunasan ditolak.');
     }
 
     public function cancel(Request $request): JsonResponse

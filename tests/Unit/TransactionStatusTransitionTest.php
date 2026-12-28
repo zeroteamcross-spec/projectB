@@ -28,7 +28,7 @@ class TransactionStatusTransitionTest extends TestCase
         $this->providerSyncFailureKeepsTransactionPending();
         $this->fullPaymentTransactionCannotBecomeDpPaid();
         $this->sellerCanViewDetailButCannotCreateCompletionPayment();
-        $this->dpPaidRejectsCompletionPayment();
+        $this->dpPaidCompletionPaymentFailureKeepsBookingFee();
         $this->sellerCannotMarkTransactionCompleted();
         $this->buyerCannotCompleteTransactionAnymore();
         $this->dpPaidCannotBeMarkedCompleted();
@@ -305,7 +305,11 @@ class TransactionStatusTransitionTest extends TestCase
         });
     }
 
-    private function dpPaidRejectsCompletionPayment(): void
+    /**
+     * Pelunasan di aplikasi terbuka setelah Booking Fee dibayar. Midtrans
+     * gagal membuat tagihan: transaksi tetap menunggu pelunasan.
+     */
+    private function dpPaidCompletionPaymentFailureKeepsBookingFee(): void
     {
         [$pdo, $service] = $this->serviceWithSeedData(
             'dp',
@@ -315,15 +319,18 @@ class TransactionStatusTransitionTest extends TestCase
             new FailingTransactionPaymentProvider()
         );
 
-        $this->expectException(ValidationException::class, static function () use ($service): void {
+        $this->expectException(PaymentProviderException::class, static function () use ($service): void {
             $service->completePayment(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
                 'payment_method' => 'bca_va',
             ]);
-        }, 'transaction_status');
+        });
 
-        $log = $pdo->query('SELECT provider_name, provider_order_id, transaction_status, payload_request_json, payload_response_json FROM transaction_payment_logs WHERE transaction_id = 1')->fetch();
-
-        $this->assertSame(false, $log);
+        $row = $pdo->query('SELECT transaction_status, remaining_amount, completion_paid_at FROM transactions WHERE id = 1')->fetch();
+        $this->assertSame('dp_paid', $row['transaction_status']);
+        $this->assertSame(100000000, (int) $row['remaining_amount']);
+        $this->assertNull($row['completion_paid_at']);
+        $operation = $pdo->query("SELECT operation_status FROM transaction_payment_operations WHERE operation_type = 'completion_session'")->fetch();
+        $this->assertSame('unknown', $operation['operation_status']);
     }
 
     private function sellerCannotMarkTransactionCompleted(): void
@@ -611,7 +618,7 @@ class TransactionStatusTransitionTest extends TestCase
         }
     }
 
-    private function serviceWithSeedData(
+    protected function serviceWithSeedData(
         string $paymentType,
         string $status,
         ?int $dpAmount,
@@ -655,7 +662,7 @@ class TransactionStatusTransitionTest extends TestCase
         return [$pdo, $service];
     }
 
-    private function createTables(\PDO $pdo): void
+    protected function createTables(\PDO $pdo): void
     {
         $pdo->exec('CREATE TABLE users (
             id INTEGER PRIMARY KEY,
@@ -716,6 +723,14 @@ class TransactionStatusTransitionTest extends TestCase
             completion_note TEXT NULL,
 
             completion_recorded_by INTEGER NULL,
+            completion_channel TEXT NULL,
+            completion_payment_method TEXT NULL,
+            completion_reference TEXT NULL,
+            completion_transfer_proof_path TEXT NULL,
+            completion_transfer_note TEXT NULL,
+            completion_transfer_submitted_at TEXT NULL,
+            completion_transfer_rejected_at TEXT NULL,
+            completion_transfer_rejected_reason TEXT NULL,
 
             delivered_at TEXT NULL,
 

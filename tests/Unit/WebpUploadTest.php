@@ -49,8 +49,8 @@ class WebpUploadTest extends TestCase
             'Images/Services/CarImageService.php' => [2, '$this->asWebp($payload)'],
             'Sliders/Services/SliderService.php' => [1, 'WebpUpload::convert($payload[\'image\']'],
             'Users/Services/ProfileAvatarService.php' => [1, 'WebpUpload::convert($payload[\'avatar\'])'],
-            // Bukti transfer manual + foto serah terima unit.
-            'Transactions/Services/TransactionService.php' => [2, [
+            // Bukti transfer manual Booking Fee + bukti transfer pelunasan + foto serah terima unit.
+            'Transactions/Services/TransactionService.php' => [3, [
                 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)',
                 'WebpUpload::convert($data[\'photo\'], $data[\'photo_mime_type\'] ?? null)',
             ]],

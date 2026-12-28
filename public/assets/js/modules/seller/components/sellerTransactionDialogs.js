@@ -55,19 +55,22 @@ export function sellerReturnDialog() {
 }
 
 /** Tolak bukti transfer manual: alasan wajib, minimal 5 karakter. */
-export function sellerRejectTransferDialog() {
+export function sellerRejectTransferDialog({ title = "Tolak bukti transfer?" } = {}) {
   return actionDialog({
-    title: "Tolak bukti transfer?",
+    title,
     reason: { label: "Alasan penolakan", minLength: 5, placeholder: "Minimal 5 karakter" },
     confirmLabel: "Ya, tolak",
   });
 }
 
 /** Konfirmasi transfer manual. Hasil: true atau null. */
-export function sellerConfirmTransferDialog() {
+export function sellerConfirmTransferDialog({
+  title = "Konfirmasi transfer manual?",
+  note = "Pastikan transfer ini sudah dicek di mutasi rekening showroom.",
+} = {}) {
   return actionDialog({
-    title: "Konfirmasi transfer manual?",
-    note: "Pastikan transfer ini sudah dicek di mutasi rekening showroom.",
+    title,
+    note,
     confirmLabel: "Ya, konfirmasi",
   });
 }

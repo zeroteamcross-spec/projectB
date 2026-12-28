@@ -15,6 +15,7 @@ $tests = [
     Tests\Unit\RepositoryQueryTest::class,
     Tests\Unit\PaymentStatusTest::class,
     Tests\Unit\TransactionStatusTransitionTest::class,
+    Tests\Unit\CompletionPaymentTest::class,
     Tests\Unit\TransactionFoundationHardeningTest::class,
     Tests\Unit\CoreHardeningTest::class,
     Tests\Unit\HealthRouteTest::class,

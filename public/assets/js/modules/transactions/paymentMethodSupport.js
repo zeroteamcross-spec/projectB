@@ -41,6 +41,7 @@ export function paymentMethodLabel(method) {
     // Pelunasan yang dicatat showroom.
     completion_cash: "Pelunasan Cash",
     completion_credit: "Pelunasan Kredit",
+    completion_manual_transfer: "Pelunasan Transfer Manual",
     gopay: "GoPay",
     qris: "QRIS",
     shopeepay: "ShopeePay",

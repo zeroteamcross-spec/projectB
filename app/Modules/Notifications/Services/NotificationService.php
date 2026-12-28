@@ -302,6 +302,61 @@ class NotificationService
         ]);
     }
 
+    /** Pembeli mengunggah bukti transfer pelunasan: showroom (dan stafnya) memeriksa mutasi. */
+    public function createCompletionTransferSubmittedNotification(array $transaction): array
+    {
+        $carLabel = $this->transactionCarLabel($transaction);
+        $code = (string) ($transaction['transaction_code'] ?? ('#' . (int) ($transaction['id'] ?? 0)));
+        $transactionId = (int) ($transaction['id'] ?? 0);
+        $text = [
+            'type' => 'completion_transfer_submitted',
+            'title' => 'Bukti Pelunasan Masuk',
+            'body' => sprintf('Pembeli mengunggah bukti transfer pelunasan %s. Cek mutasi rekening lalu konfirmasi.', $carLabel ?: $code),
+            'data' => $this->transactionNotificationData($transaction),
+            'link_url' => '/seller/transactions/' . $transactionId,
+            'icon_key' => 'payment',
+            'priority' => 'high',
+        ];
+
+        $created = [];
+        $sellerUserId = (int) ($transaction['seller_user_id'] ?? 0);
+        if ($sellerUserId > 0) {
+            $created[] = $this->create(array_merge($text, ['user_id' => $sellerUserId, 'role' => 'seller']));
+        }
+        foreach ($this->staffForShowroom($transaction['showroom_id'] ?? null) as $staff) {
+            $created[] = $this->create(array_merge($text, ['user_id' => (int) $staff['id'], 'role' => 'seller_staff']));
+        }
+
+        return $created;
+    }
+
+    /** Showroom menolak bukti transfer pelunasan: pembeli mengunggah ulang. */
+    public function createCompletionTransferRejectedNotification(array $transaction): ?array
+    {
+        $buyerUserId = (int) ($transaction['buyer_user_id'] ?? 0);
+        if ($buyerUserId <= 0) {
+            return null;
+        }
+
+        $carLabel = $this->transactionCarLabel($transaction);
+        $code = (string) ($transaction['transaction_code'] ?? ('#' . (int) ($transaction['id'] ?? 0)));
+        $reason = trim((string) ($transaction['completion_transfer_rejected_reason'] ?? ''));
+
+        return $this->create([
+            'user_id' => $buyerUserId,
+            'role' => 'buyer',
+            'type' => 'completion_transfer_rejected',
+            'title' => 'Bukti Pelunasan Ditolak',
+            'body' => $reason !== ''
+                ? sprintf('Bukti transfer pelunasan %s ditolak: %s. Unggah ulang buktinya.', $carLabel ?: $code, $reason)
+                : sprintf('Bukti transfer pelunasan %s ditolak showroom. Unggah ulang buktinya.', $carLabel ?: $code),
+            'data' => $this->transactionNotificationData($transaction),
+            'link_url' => '/buyer/transactions/' . (int) ($transaction['id'] ?? 0),
+            'icon_key' => 'payment',
+            'priority' => 'high',
+        ]);
+    }
+
     public function createManualTransferRejectedNotification(array $transaction): ?array
     {
         $buyerUserId = (int) ($transaction['buyer_user_id'] ?? 0);

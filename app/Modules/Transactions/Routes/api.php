@@ -32,6 +32,11 @@ return static function (Router $router): void {
         $router->patch('/{transaction_id}/status', [TransactionController::class, 'updateStatus']);
         $router->patch('/{transaction_id}/fulfillment-checklist', [TransactionController::class, 'updateFulfillmentChecklist']);
         $router->post('/{transaction_id}/complete-payment', [TransactionController::class, 'completePayment']);
+        $router->post('/{transaction_id}/complete-payment/cancel', [TransactionController::class, 'cancelCompletionPayment']);
+        $router->get('/{transaction_id}/completion-transfer/proof', [TransactionController::class, 'completionTransferProof']);
+        $router->post('/{transaction_id}/completion-transfer/proof', [TransactionController::class, 'submitCompletionTransferProof']);
+        $router->post('/{transaction_id}/completion-transfer/confirm', [TransactionController::class, 'confirmCompletionTransfer']);
+        $router->post('/{transaction_id}/completion-transfer/reject', [TransactionController::class, 'rejectCompletionTransfer']);
         $router->post('/{transaction_id}/cancel', [TransactionController::class, 'cancel']);
         $router->post('/{transaction_id}/return', [TransactionController::class, 'returnTransaction']);
         $router->post('/{transaction_id}/completion', [TransactionController::class, 'recordCompletion']);

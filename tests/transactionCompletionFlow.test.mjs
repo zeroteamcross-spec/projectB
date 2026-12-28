@@ -14,6 +14,14 @@ import { readCompletionInput, readDeliveryInput } from "../public/assets/js/modu
 import { sellerTransactionService } from "../public/assets/js/modules/seller/services/sellerTransactionService.js";
 import { payoutDueText } from "../public/assets/js/utils/commissionPayoutDue.js";
 import { formatDateOnly } from "../public/assets/js/utils/formatDate.js";
+import {
+  canPayCompletionInApp,
+  completionMethod,
+  completionPaymentView,
+  hasActiveCompletionVa,
+} from "../public/assets/js/modules/transactions/completionPaymentView.js";
+import { subscriptionVaState } from "../public/assets/js/utils/subscriptionPaymentState.js";
+import { durationText } from "../public/assets/js/ui/composites/subscriptionMidtransPanel.js";
 
 const nbsp = (value) => String(value).replace(/\u00a0/g, " ");
 
@@ -50,7 +58,7 @@ test("langkah alur mengikuti status dan data pelunasan/serah terima", () => {
 
   const booked = transactionFlowSteps({ ...base, transaction_status: "dp_paid" }, { audience: "buyer" });
   assert.deepEqual(booked.map((step) => [step.key, step.state]), [["booking_fee", "done"], ["completion", "current"], ["delivery", "todo"]]);
-  assert.match(nbsp(booked[1].lines[0]), /Sisa Rp 145\.000\.000 dibayar ke showroom/);
+  assert.match(nbsp(booked[1].lines[0]), /Sisa Rp 145\.000\.000, dilunasi di aplikasi atau di showroom/);
 
   const settled = transactionFlowSteps({
     ...base,
@@ -114,4 +122,64 @@ test("batas cair komisi: sisa hari dan lewat batas", () => {
   assert.deepEqual(payoutDueText("2026-12-28", today), { state: "today", text: "Hari ini" });
   assert.deepEqual(payoutDueText("2026-12-25", today), { state: "late", text: "Lewat 3 hari" });
   assert.deepEqual(payoutDueText(null, today), { state: "none", text: "" });
+});
+
+test("pelunasan di aplikasi: VA aktif, bukti transfer, dan jalur yang tercatat", () => {
+  const future = "2099-01-01 10:00:00";
+  const base = { id: 9, payment_type: "dp", transaction_status: "dp_paid", car_price: 150000000, dp_amount: 5000000, remaining_amount: 145000000, paid_at: "2026-12-20 10:00:00" };
+  const session = (status, expires_at = future) => ({
+    provider_order_id: "PELUNASAN-TRX-9-ab",
+    payment_method: "bni_va",
+    status,
+    gross_amount: 145000000,
+    payment_data: { bank: "bni", va_number: "8800123", bill_key: null, biller_code: null },
+    expires_at,
+  });
+  const withSession = (value) => ({ ...base, completion_payment: { transfer: {}, session: value } });
+
+  assert.equal(canPayCompletionInApp(base), true);
+  assert.equal(canPayCompletionInApp({ ...base, payment_type: "full" }), false);
+  assert.equal(canPayCompletionInApp({ ...base, transaction_status: "paid" }), false);
+
+  // VA yang menunggu dibayar: panel menunggu, metode terkunci ke VA.
+  const waiting = withSession(session("pending"));
+  assert.equal(hasActiveCompletionVa(waiting), true);
+  assert.equal(subscriptionVaState(completionPaymentView(waiting)), "waiting");
+  assert.equal(completionPaymentView(waiting).subscription_midtrans_payment_data.va_number, "8800123");
+  assert.equal(completionMethod(waiting, "manual", "both"), "midtrans");
+  const vaLine = nbsp(transactionFlowSteps(waiting, { audience: "seller" })[1].lines[0]);
+  assert.match(vaLine, /^Pembeli sedang membayar lewat BNI Virtual Account, berlaku sampai /);
+
+  // Dibatalkan: daftar bank muncul lagi. Kedaluwarsa: panel menuliskannya.
+  assert.equal(subscriptionVaState(completionPaymentView(withSession(session("ended")))), "none");
+  assert.equal(subscriptionVaState(completionPaymentView(withSession(session("ended", "2020-01-01 10:00:00")))), "expired");
+  assert.equal(hasActiveCompletionVa(withSession(session("pending", "2020-01-01 10:00:00"))), false);
+
+  // Bukti transfer menunggu: metode terkunci ke transfer, langkahnya ikut berubah.
+  const proof = { ...base, completion_payment: { transfer: { proof_path: "/api/transactions/9/completion-transfer/proof" }, session: null } };
+  assert.equal(completionMethod(proof, "midtrans", "both"), "manual");
+  assert.equal(transactionFlowSteps(proof, { audience: "buyer" })[1].lines[0], "Bukti transfer menunggu konfirmasi showroom.");
+  // Master Pembayaran hanya transfer manual: VA tidak dipilih.
+  assert.equal(completionMethod(base, "midtrans", "manual"), "manual");
+  assert.equal(completionMethod(base, "", "both"), "midtrans");
+
+  const paidByVa = transactionFlowSteps({
+    ...base,
+    transaction_status: "paid",
+    completion: { method: "cash", amount: 145000000, paid_at: "2026-12-28", channel: "midtrans", payment_method: "bni_va" },
+  }, { audience: "buyer" });
+  assert.equal(paidByVa[1].lines[1], "Lewat aplikasi · BNI Virtual Account");
+  const paidByTransfer = transactionFlowSteps({
+    ...base,
+    transaction_status: "paid",
+    completion: { method: "cash", amount: 145000000, paid_at: "2026-12-28", channel: "manual_transfer", payment_method: "manual_transfer" },
+  });
+  assert.equal(paidByTransfer[1].lines[1], "Transfer ke rekening showroom");
+
+  // Lunas lewat VA: panel melaporkan lunas (layar Pembayaran Berhasil); dicatat showroom: tidak.
+  const settledVa = { ...base, transaction_status: "paid", completion: { channel: "midtrans", paid_at: "2026-12-28" }, completion_payment: null };
+  assert.equal(subscriptionVaState(completionPaymentView(settledVa)), "paid");
+  assert.equal(subscriptionVaState(completionPaymentView({ ...settledVa, completion: { channel: "showroom", paid_at: "2026-12-28" } })), "none");
+  assert.equal(durationText(1440), "24 jam");
+  assert.equal(durationText(5), "5 menit");
 });

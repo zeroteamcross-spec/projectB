@@ -335,6 +335,9 @@ class TransactionRepository
                  completion_paid_at = :completion_paid_at,
                  completion_note = :completion_note,
                  completion_recorded_by = :completion_recorded_by,
+                 completion_channel = :completion_channel,
+                 completion_payment_method = :completion_payment_method,
+                 completion_reference = :completion_reference,
                  updated_at = :updated_at
              WHERE id = :id
              AND deleted_at IS NULL'
@@ -346,8 +349,45 @@ class TransactionRepository
             'completion_paid_at' => $data['completion_paid_at'],
             'completion_note' => $data['completion_note'],
             'completion_recorded_by' => $data['completion_recorded_by'],
+            'completion_channel' => $data['completion_channel'] ?? 'showroom',
+            'completion_payment_method' => $data['completion_payment_method'] ?? null,
+            'completion_reference' => $data['completion_reference'] ?? null,
             'updated_at' => $data['updated_at'],
         ]);
+    }
+
+    /** Pembeli mengunggah bukti transfer manual pelunasan (menimpa penolakan lama). */
+    public function updateCompletionTransferSubmission(int $id, array $data): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE transactions
+             SET completion_transfer_proof_path = :completion_transfer_proof_path,
+                 completion_transfer_note = :completion_transfer_note,
+                 completion_transfer_submitted_at = :completion_transfer_submitted_at,
+                 completion_transfer_rejected_at = NULL,
+                 completion_transfer_rejected_reason = NULL,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $data['id'] = $id;
+        $stmt->execute($data);
+    }
+
+    /** Showroom menolak bukti transfer pelunasan; bukti lama dilepas agar pembeli unggah ulang. */
+    public function updateCompletionTransferRejection(int $id, array $data): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE transactions
+             SET completion_transfer_proof_path = NULL,
+                 completion_transfer_rejected_at = :completion_transfer_rejected_at,
+                 completion_transfer_rejected_reason = :completion_transfer_rejected_reason,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $data['id'] = $id;
+        $stmt->execute($data);
     }
 
     /** Data serah terima unit; statusnya diubah terpisah lewat updateStatus(). */
@@ -797,6 +837,10 @@ class TransactionRepository
                        t.returned_at, t.return_reason,
                        t.completion_method, t.completion_amount, t.completion_paid_at,
                        t.completion_note, t.completion_recorded_by,
+                       t.completion_channel, t.completion_payment_method, t.completion_reference,
+                       t.completion_transfer_proof_path, t.completion_transfer_note,
+                       t.completion_transfer_submitted_at, t.completion_transfer_rejected_at,
+                       t.completion_transfer_rejected_reason,
                        t.delivered_at, t.delivery_note, t.delivery_photo_path, t.delivered_by,
                        t.manual_transfer_proof_path, t.manual_transfer_note,
                        t.manual_transfer_submitted_at, t.manual_transfer_confirmed_at,

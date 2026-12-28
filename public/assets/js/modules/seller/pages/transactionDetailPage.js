@@ -93,6 +93,10 @@ function render(root, context, flags) {
       isConfirmingManualTransfer: flags.isConfirmingManualTransfer,
       onConfirmManualTransfer: () => confirmManualTransfer(root, context, flags, transaction),
       onRejectManualTransfer: () => rejectManualTransfer(root, context, flags, transaction),
+      // Satu flag untuk kedua bukti: Booking Fee (pending) dan pelunasan (dp_paid) tidak pernah bersamaan.
+      isConfirmingCompletionTransfer: flags.isConfirmingManualTransfer,
+      onConfirmCompletionTransfer: () => confirmCompletionTransfer(root, context, flags, transaction),
+      onRejectCompletionTransfer: () => rejectCompletionTransfer(root, context, flags, transaction),
       offlinePaymentOpen: flags.offlinePaymentOpen,
       offlinePaymentDraft: flags.offlinePaymentDraft,
       offlinePaymentSaving: flags.isRecordingOfflinePayment,
@@ -261,6 +265,68 @@ async function rejectManualTransfer(root, context, flags, transaction) {
     showToast("Bukti transfer ditolak.", { type: "success" });
   } catch (error) {
     showToast(error.message || "Gagal menolak bukti transfer.", { type: "error" });
+  } finally {
+    flags.isConfirmingManualTransfer = false;
+    render(root, context, flags);
+  }
+}
+
+/** Bukti transfer pelunasan dari pembeli: Konfirmasi = lunas (Terjual). */
+async function confirmCompletionTransfer(root, context, flags, transaction) {
+  if (!transaction?.id || flags.isConfirmingManualTransfer) {
+    return;
+  }
+
+  const confirmed = await sellerConfirmTransferDialog({
+    title: "Konfirmasi transfer pelunasan?",
+    note: "Pastikan transfer ini sudah masuk di mutasi rekening showroom. Setelah dikonfirmasi, mobil menjadi Terjual dan komisi Marketing tercatat.",
+  });
+  if (!confirmed) {
+    return;
+  }
+
+  await runCompletionTransferAction(root, context, flags, {
+    request: () => sellerTransactionService.confirmCompletionTransfer(transaction.id),
+    source: "seller-transaction-detail:completion-transfer-confirm",
+    success: "Pelunasan dikonfirmasi.",
+    failure: "Gagal mengonfirmasi transfer pelunasan.",
+  });
+}
+
+async function rejectCompletionTransfer(root, context, flags, transaction) {
+  if (!transaction?.id || flags.isConfirmingManualTransfer) {
+    return;
+  }
+
+  const reason = await sellerRejectTransferDialog({ title: "Tolak bukti transfer pelunasan?" });
+  if (reason === null) {
+    return;
+  }
+
+  await runCompletionTransferAction(root, context, flags, {
+    request: () => sellerTransactionService.rejectCompletionTransfer(transaction.id, reason),
+    source: "seller-transaction-detail:completion-transfer-reject",
+    success: "Bukti transfer pelunasan ditolak.",
+    failure: "Gagal menolak bukti transfer.",
+  });
+}
+
+async function runCompletionTransferAction(root, context, flags, { request, source, success, failure }) {
+  flags.isConfirmingManualTransfer = true;
+  render(root, context, flags);
+
+  try {
+    const updated = await request();
+    if (updated) {
+      appStore.patchState("working.sellerTransactionDetail.transaction", {
+        data: updated,
+        hydratedAt: Date.now(),
+      }, source);
+      syncBusinessTransaction(updated, { primaryRole: "seller", source });
+    }
+    showToast(success, { type: "success" });
+  } catch (error) {
+    showToast(error.message || failure, { type: "error" });
   } finally {
     flags.isConfirmingManualTransfer = false;
     render(root, context, flags);

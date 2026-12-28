@@ -5,7 +5,6 @@ import { Button } from "../../../ui/primitives/button.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { buyerTransactionService } from "../services/buyerTransactionService.js";
-import { CompletionPaymentPanel } from "../components/completionPaymentPanel.js";
 import { ManualTransferPanel } from "../components/manualTransferPanel.js";
 import { PaymentActionPanel } from "../components/paymentActionPanel.js";
 import { PaymentInstructionPanel } from "../components/paymentInstructionPanel.js";
@@ -27,12 +26,24 @@ import { BuyerFlatPage, FlatCard, FlatEmpty, FlatRows, flatNote } from "../compo
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 import { getBuyerShowroomCatalogUrl } from "../../../utils/buyerShowroomUrl.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
-
-// Booking Fee menutup kewajiban bayar, jadi tidak ada pelunasan lanjutan.
-// Setel true untuk menghidupkan kembali jalur pelunasan lama.
-const PELUNASAN_AKTIF = false;
+import {
+  COMPLETION_PAYMENT_MINUTES,
+  canPayCompletionInApp,
+  completionAmount,
+  completionMethod,
+  completionPaymentView,
+  completionTransfer,
+  hasActiveCompletionVa,
+  hasPendingCompletionTransfer,
+} from "../../transactions/completionPaymentView.js";
+import { buyerConfirmDialog } from "../components/buyerConfirmDialog.js";
 
 const AUTO_STATUS_POLL_INTERVAL_MS = 12000;
+
+// Mode Master Pembayaran (manual/midtrans/both) untuk pilihan pelunasan;
+// "both" dipakai sampai pengaturannya selesai dimuat.
+let completionPaymentMode = null;
+let completionPaymentModeRequest = null;
 
 // Nama bank rekening showroom (Transfer Manual) dari Master Bank. Daftar
 // bawaan Master Bank dipakai sampai daftar dari server selesai dimuat.
@@ -52,12 +63,14 @@ export function PaymentStatusPage() {
     isCancelling: false,
     isDownloadingQr: false,
     isSubmittingManualTransfer: false,
+    isSubmittingCompletionTransfer: false,
     hasStartedInitialSync: false,
   };
   // Panel Virtual Account & QRIS booking ({ id, instance }), satu selama
   // transaksi ini menunggu dibayar; pemeriksaan otomatisnya ikut panel.
   // Terpisah dari flags karena flags disalin ke store (setActionState).
-  const booking = { panel: null };
+  // `completion`: panel Virtual Account pelunasan, dengan aturan yang sama.
+  const booking = { panel: null, completion: null };
   const poller = {
     timer: null,
     transactionId: null,
@@ -96,6 +109,7 @@ export function PaymentStatusPage() {
       visibilityCleanup?.();
       stopAutoStatusPolling(poller);
       releaseBookingPanel(booking);
+      releaseCompletionPanel(booking);
       appStore.destroyRuntimeState("buyerPaymentStatus");
     },
     dispose() {
@@ -124,6 +138,25 @@ function manualTransferBankList() {
   return adminMasterService.normalizeBankMaster(null).data.banks;
 }
 
+function completionPaymentModeValue() {
+  if (completionPaymentMode) {
+    return completionPaymentMode;
+  }
+
+  completionPaymentModeRequest ??= adminMasterService.getSubscriptionDestinationMaster()
+    .then((master) => {
+      completionPaymentMode = adminMasterService.normalizeSubscriptionPaymentMode(master?.data?.payment_mode);
+    })
+    .catch(() => {
+      completionPaymentMode = "both";
+    })
+    .finally(() => {
+      completionPaymentModeRequest = null;
+      appStore.patchState("runtime.buyerPaymentStatus.paymentModeLoadedAt", Date.now(), "buyer-payment-status:payment-mode");
+    });
+  return "both";
+}
+
 function scrollToPageTop() {
   requestAnimationFrame(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
@@ -140,12 +173,6 @@ function render(root, context, flags, booking = { panel: null }) {
   const rawTransaction = node?.data ?? null;
   const transaction = String(rawTransaction?.id ?? "") === routeTransactionId ? rawTransaction : null;
   const hasHydrated = Boolean(node?.hydratedAt);
-  const completion = appStore.get("runtime.buyerPaymentStatus.completion", {
-    open: false,
-    form: { payment_method: "bca_va" },
-    result: null,
-    error: "",
-  });
   const successOverlay = appStore.get("runtime.buyerPaymentStatus.successOverlay", {
     open: false,
     transactionId: null,
@@ -155,6 +182,10 @@ function render(root, context, flags, booking = { panel: null }) {
     && Boolean(bookingPaymentView(transaction).subscription_midtrans_order_id);
   if (!usesBookingPanel) {
     releaseBookingPanel(booking);
+  }
+  const paysCompletion = Boolean(transaction) && canPayCompletionInApp(transaction);
+  if (!paysCompletion) {
+    releaseCompletionPanel(booking);
   }
 
   if (!transaction && !hasHydrated) {
@@ -186,6 +217,9 @@ function render(root, context, flags, booking = { panel: null }) {
   const isManualTransfer = transaction.payment_method === "manual_transfer";
   if (isPaymentPaid(transaction)) {
     main.append(paymentSuccessPanel(transaction));
+    if (paysCompletion) {
+      main.append(completionPaymentSection(root, context, flags, booking, transaction));
+    }
     main.append(PaymentStatusSummary({ transaction }), carSummary(transaction));
   } else {
     if (isPendingPayment(transaction) && isManualTransfer) {
@@ -240,29 +274,11 @@ function render(root, context, flags, booking = { panel: null }) {
     aside.append(applyDesignHook(PaymentActionPanel({
       transaction,
       isRefreshing: flags.isRefreshing,
-      isCompleting: flags.isCompleting,
-      completionOpen: Boolean(completion.open),
       onRefresh: () => refreshStatus(context, flags, {
         showToastOnSuccess: true,
         source: "buyer-payment-status:refresh",
       }),
-      onOpenCompletion: () => openCompletionFlow(),
     }), "buyer.payment.actions"));
-  }
-
-  // Pelunasan ditutup dari UI sejak Booking Fee menjadi pembayaran terakhir.
-  // Kodenya dibiarkan utuh agar jalur lama bisa dihidupkan lagi bila perlu.
-  if (completion.open && PELUNASAN_AKTIF) {
-    aside.append(applyDesignHook(CompletionPaymentPanel({
-      transaction,
-      form: completion.form ?? { payment_method: "bca_va" },
-      result: completion.result ?? null,
-      isSubmitting: flags.isCompleting,
-      error: completion.error ?? "",
-      onChange: (values) => patchCompletionForm(values),
-      onSubmit: (values) => createCompletionPayment(context, flags, values),
-      onCancel: () => closeCompletionFlow(),
-    }), "buyer.payment.completion"));
   }
 
   layout.append(main);
@@ -357,6 +373,117 @@ function releaseBookingPanel(booking) {
   }
 }
 
+/**
+ * "Bayar Pelunasan" setelah Booking Fee: Virtual Account (Midtrans, tanpa
+ * QRIS) atau transfer ke rekening showroom, sesuai Master Pembayaran.
+ * Metode terkunci selama VA masih aktif atau bukti transfer diperiksa.
+ */
+function completionPaymentSection(root, context, flags, booking, transaction) {
+  const mode = completionPaymentModeValue();
+  const method = completionMethod(transaction, appStore.get("runtime.buyerPaymentStatus.completionMethod", ""), mode);
+  const activeVa = hasActiveCompletionVa(transaction);
+  const pendingProof = hasPendingCompletionTransfer(transaction);
+
+  const section = document.createElement("section");
+  section.id = "byrpay_completion_payment";
+  section.className = "grid gap-3 byrf-plain";
+  applyDesignHook(section, "buyer.payment.completion");
+
+  // Sisa dan pilihan bayar di showroom sudah tertulis di langkah Pelunasan di atas.
+  const title = document.createElement("h2");
+  title.id = "byrpay_completion_title";
+  title.className = "byrf-card__title px-1";
+  title.textContent = "Bayar Pelunasan";
+  section.append(title);
+
+  section.append(PaymentMethodSwitch({
+    idPrefix: "byrpay_completion",
+    method,
+    paymentMode: mode,
+    labels: { midtrans: "Virtual Account (Instan)", manual: "Transfer ke Rekening Showroom" },
+    descriptions: {
+      midtrans: "Bayar ke Virtual Account bank pilihan Anda. Pelunasan tercatat otomatis.",
+      manual: "Transfer ke rekening showroom, lalu unggah bukti transfernya untuk diperiksa showroom.",
+    },
+    lockedReason: activeVa
+      ? "Metode tidak bisa diganti selama Virtual Account pelunasan masih aktif. Batalkan tagihannya dulu untuk beralih ke transfer."
+      : pendingProof
+      ? "Bukti transfer sedang diperiksa showroom."
+      : "",
+    onSwitch: (target) => appStore.patchState("runtime.buyerPaymentStatus.completionMethod", target, "buyer-payment-status:completion-method"),
+  }));
+
+  if (method === "midtrans") {
+    section.append(ensureCompletionPanel(booking, transaction).element);
+    return section;
+  }
+
+  releaseCompletionPanel(booking);
+  section.append(applyDesignHook(ManualTransferPanel({
+    transaction,
+    idPrefix: "byrpay_completion_transfer",
+    title: "Transfer Pelunasan ke Rekening Showroom",
+    amount: completionAmount(transaction),
+    state: completionTransfer(transaction),
+    isSubmitting: flags.isSubmittingCompletionTransfer,
+    error: appStore.get("runtime.buyerPaymentStatus.completionTransferError", ""),
+    onSubmit: (file, proofNote) => submitCompletionTransferProof(context, flags, file, proofNote),
+    existingForm: root.querySelector("#byrpay_completion_transfer_upload_form"),
+    banks: manualTransferBankList(),
+  }), "buyer.payment.completion-transfer"));
+  return section;
+}
+
+function ensureCompletionPanel(booking, transaction) {
+  const id = String(transaction.id);
+  if (booking.completion?.id === id) {
+    booking.completion.instance.refresh();
+    return booking.completion.instance;
+  }
+
+  releaseCompletionPanel(booking);
+  const instance = SubscriptionMidtransPanel({
+    purpose: "completion",
+    getShowroom: () => completionPaymentView(currentStatusTransaction(id) ?? transaction),
+    reload: async () => completionPaymentView(await buyerTransactionService.syncPaymentStatus(id)),
+    charge: async (bank) => completionPaymentView(await buyerTransactionService.completePayment(id, { payment_method: `${bank}_va` })),
+    onPaid: (view) => applyBookingPanelTransaction(view?.transaction),
+    onPaymentSuccess: (view) => showPaymentSuccessOverlay(view?.transaction, ":pelunasan"),
+    totalLabel: () => "Total pelunasan",
+    processLabel: "Buat Virtual Account",
+    vaMinutes: COMPLETION_PAYMENT_MINUTES,
+    showQris: false,
+    onCancelPayment: () => cancelCompletionPayment(id),
+  });
+  booking.completion = { id, instance };
+  return instance;
+}
+
+function releaseCompletionPanel(booking) {
+  booking?.completion?.instance?.dispose();
+  if (booking) {
+    booking.completion = null;
+  }
+}
+
+/** "Batalkan tagihan ini": popup dulu, lalu batalkan di server. true = batal. */
+async function cancelCompletionPayment(id) {
+  const confirmed = await buyerConfirmDialog({
+    key: "buyer-cancel-completion-va",
+    title: "Batalkan tagihan pelunasan?",
+    message: "Virtual Account ini tidak bisa dibayar lagi. Anda bisa membuat tagihan baru dengan bank lain.",
+    confirmLabel: "Ya, batalkan",
+  });
+  if (!confirmed) {
+    return false;
+  }
+
+  const transaction = await buyerTransactionService.cancelCompletionPayment(id);
+  applyBookingPanelTransaction(transaction);
+  showToast("Tagihan pelunasan dibatalkan.", { type: "success" });
+  return true;
+}
+
 function currentStatusTransaction(id) {
   const data = appStore.get("working.buyerPaymentStatus.transaction", null)?.data ?? null;
   return String(data?.id ?? "") === String(id) ? data : null;
@@ -441,7 +568,7 @@ function manualPaymentStatusSummary(transaction) {
 
 // Judul dan keterangan panel perjalanan pembeli per status (alur pelunasan).
 const BUYER_JOURNEY_COPY = {
-  dp_paid: ["Booking Fee Diterima", "Mobil dipesan untuk Anda. Lanjutkan pelunasan dengan showroom."],
+  dp_paid: ["Booking Fee Diterima", "Mobil dipesan untuk Anda."],
   paid: ["Pembayaran Lunas", "Pelunasan sudah diterima showroom. Tinggal serah terima unit."],
   completed: ["Transaksi Selesai", "Unit sudah diserahkan. Terima kasih sudah membeli."],
 };
@@ -689,7 +816,11 @@ async function refreshStatus(context, flags, {
   setActionState(flags);
 
   try {
-    const transaction = current?.payment_method === "manual_transfer"
+    // Menunggu pelunasan tanpa VA aktif (mis. bukti transfer diperiksa
+    // showroom): cukup baca ulang, tidak perlu bertanya ke Midtrans.
+    const readOnly = current?.payment_method === "manual_transfer"
+      || (canPayCompletionInApp(current) && !hasActiveCompletionVa(current));
+    const transaction = readOnly
       ? await buyerTransactionService.detail(context.params.id, { fresh: true })
       : await buyerTransactionService.syncPaymentStatus(context.params.id);
 
@@ -820,6 +951,11 @@ function bindVisibilityResume(context, flags, poller) {
 }
 
 function shouldAutoPollTransaction(transaction) {
+  // Bukti transfer pelunasan menunggu showroom: halaman ikut berubah begitu
+  // showroom mengonfirmasi atau menolaknya.
+  if (transaction?.id && canPayCompletionInApp(transaction) && hasPendingCompletionTransfer(transaction)) {
+    return true;
+  }
   // Showroom can record a pending manual transfer offline, even before the
   // buyer uploads proof. Keep checking the transaction detail so that the
   // buyer page reflects that status change without requiring a reload.
@@ -828,39 +964,6 @@ function shouldAutoPollTransaction(transaction) {
   }
   // Virtual Account/QRIS yang masih bisa dibayar diperiksa oleh panel booking.
   return !(isBookingPanelMethod(transaction) && subscriptionVaState(bookingPaymentView(transaction)) === "waiting");
-}
-
-function openCompletionFlow() {
-  const current = appStore.get("runtime.buyerPaymentStatus.completion", {});
-  appStore.patchState("runtime.buyerPaymentStatus.completion", {
-    open: true,
-    form: {
-      payment_method: current.form?.payment_method ?? "bca_va",
-    },
-    result: current.result ?? null,
-    error: "",
-  }, "buyer-payment-status:completion-open");
-}
-
-function closeCompletionFlow() {
-  appStore.patchState("runtime.buyerPaymentStatus.completion", {
-    open: false,
-    form: { payment_method: "bca_va" },
-    result: null,
-    error: "",
-  }, "buyer-payment-status:completion-close");
-}
-
-function patchCompletionForm(values) {
-  const current = appStore.get("runtime.buyerPaymentStatus.completion", {});
-  appStore.patchState("runtime.buyerPaymentStatus.completion", {
-    ...current,
-    form: {
-      payment_method: "bca_va",
-      ...(current.form ?? {}),
-      ...values,
-    },
-  }, "buyer-payment-status:completion-form");
 }
 
 async function downloadPaymentQr(context, flags, transaction) {
@@ -879,39 +982,6 @@ async function downloadPaymentQr(context, flags, transaction) {
     showToast(error.message || "Gagal mengunduh QR pembayaran.", { type: "error" });
   } finally {
     flags.isDownloadingQr = false;
-    setActionState(flags);
-  }
-}
-
-async function createCompletionPayment(context, flags, values = {}) {
-  flags.isCompleting = true;
-  patchCompletionRuntime({ error: "" });
-  setActionState(flags);
-
-  try {
-    const transaction = await buyerTransactionService.completePayment(context.params.id, {
-      payment_method: values.payment_method || "bca_va",
-    });
-    appStore.patchState("working.buyerPaymentStatus.transaction", {
-      data: transaction,
-      hydratedAt: Date.now(),
-    }, "buyer-payment-status:complete");
-    syncBusinessTransaction(transaction, {
-      primaryRole: "buyer",
-      source: "buyer-payment-status:complete",
-    });
-    patchCompletionRuntime({
-      open: true,
-      result: transaction,
-      error: "",
-    });
-    showToast("Sesi pelunasan berhasil dibuat. Instruksi pembayaran terbaru sudah ditampilkan.", { type: "success" });
-    scrollPaymentSummaryIntoView();
-  } catch (error) {
-    patchCompletionRuntime({ error: error.message || "Gagal membuat sesi pelunasan." });
-    showToast(error.message || "Gagal membuat sesi pelunasan.", { type: "error" });
-  } finally {
-    flags.isCompleting = false;
     setActionState(flags);
   }
 }
@@ -984,6 +1054,40 @@ async function submitManualTransferProof(context, flags, file, note) {
     showToast(error.message || "Gagal mengunggah bukti transfer.", { type: "error" });
   } finally {
     flags.isSubmittingManualTransfer = false;
+    setActionState(flags);
+  }
+}
+
+async function submitCompletionTransferProof(context, flags, file, note) {
+  const transaction = appStore.get("working.buyerPaymentStatus.transaction", null)?.data ?? null;
+  if (!transaction?.id || String(transaction.id) !== String(context.params.id)
+    || !canPayCompletionInApp(transaction) || !file || flags.isSubmittingCompletionTransfer) {
+    return;
+  }
+
+  flags.isSubmittingCompletionTransfer = true;
+  appStore.patchState("runtime.buyerPaymentStatus.completionTransferError", "", "buyer-payment-status:completion-transfer-error-clear");
+  setActionState(flags);
+
+  try {
+    const updated = await buyerTransactionService.submitCompletionTransferProof(context.params.id, file, note);
+    if (!updated?.completion_payment?.transfer?.proof_path) {
+      throw new Error("Bukti transfer belum terkonfirmasi tersimpan. Muat ulang status transaksi.");
+    }
+    appStore.patchState("working.buyerPaymentStatus.transaction", {
+      data: updated,
+      hydratedAt: Date.now(),
+    }, "buyer-payment-status:completion-transfer-submitted");
+    syncBusinessTransaction(updated, {
+      primaryRole: "buyer",
+      source: "buyer-payment-status:completion-transfer-submitted",
+    });
+    showToast("Bukti transfer pelunasan terkirim. Menunggu konfirmasi showroom.", { type: "success" });
+  } catch (error) {
+    appStore.patchState("runtime.buyerPaymentStatus.completionTransferError", error.message || "Gagal mengunggah bukti transfer.", "buyer-payment-status:completion-transfer-error");
+    showToast(error.message || "Gagal mengunggah bukti transfer.", { type: "error" });
+  } finally {
+    flags.isSubmittingCompletionTransfer = false;
     setActionState(flags);
   }
 }
@@ -1089,18 +1193,6 @@ function setActionState(flags) {
   appStore.patchState("runtime.buyerPaymentStatus.loading", { ...flags }, "buyer-payment-status:loading");
 }
 
-function patchCompletionRuntime(values) {
-  const current = appStore.get("runtime.buyerPaymentStatus.completion", {});
-  appStore.patchState("runtime.buyerPaymentStatus.completion", {
-    open: false,
-    form: { payment_method: "bca_va" },
-    result: null,
-    error: "",
-    ...current,
-    ...values,
-  }, "buyer-payment-status:completion-patch");
-}
-
 function textNode(tagName, className, text) {
   const node = document.createElement(tagName);
   node.className = className;
@@ -1158,13 +1250,14 @@ function paymentSuccessStyle() {
   return style;
 }
 
-function showPaymentSuccessOverlay(transaction) {
+/** `seenSuffix` memisahkan tanda "sudah dilihat" pelunasan dari Booking Fee. */
+function showPaymentSuccessOverlay(transaction, seenSuffix = "") {
   const transactionId = transaction?.id;
-  if (!transactionId || hasPaymentSuccessBeenSeen(transactionId)) {
+  if (!transactionId || hasPaymentSuccessBeenSeen(`${transactionId}${seenSuffix}`)) {
     return;
   }
 
-  markPaymentSuccessSeen(transactionId);
+  markPaymentSuccessSeen(`${transactionId}${seenSuffix}`);
   appStore.patchState("runtime.buyerPaymentStatus.successOverlay", {
     open: true,
     transactionId,
