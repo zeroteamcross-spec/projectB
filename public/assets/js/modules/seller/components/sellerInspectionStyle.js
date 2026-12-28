@@ -121,6 +121,7 @@ export function ensureSellerInspectionStyle() {
 
     @container slrs (min-width: 900px) {
       .slri-layout { grid-template-columns: minmax(0, 1fr) 18.5rem; gap: 1.25rem; }
+      .slri-layout.is-single { grid-template-columns: minmax(0, 1fr); }
       .slri-side { position: sticky; top: 1rem; }
     }
     @container slri-cars (min-width: 30rem) {

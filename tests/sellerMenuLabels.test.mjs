@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   canHideMenu,
   cleanMenuLabel,
+  menuLeader,
+  menusFollowing,
   normalizeHiddenMenus,
   normalizeMenuLabels,
   withMenuLabels,
@@ -55,7 +57,7 @@ test("sidebar links take the showroom's names for menus and groups", () => {
 test("hidden menu keys are tidied and never include Master Menu", () => {
   assert.deepEqual(
     normalizeHiddenMenus(["seller.inspection", "seller.cars", "seller.inspection", "seller.master_menu", "admin.users", 7, null]),
-    ["seller.cars", "seller.inspection"],
+    ["seller.cars", "seller.inspection", "seller.master_inspection"],
   );
   assert.deepEqual(normalizeHiddenMenus(null), []);
   assert.deepEqual(normalizeHiddenMenus({ "seller.cars": true }), []);
@@ -63,6 +65,30 @@ test("hidden menu keys are tidied and never include Master Menu", () => {
   assert.equal(canHideMenu({ key: "seller.master_menu", children: [] }), false);
   assert.equal(canHideMenu({ key: "seller.group_showroom", children: [{ key: "seller.cars" }] }), false);
   assert.equal(canHideMenu({ href: "/tasks", children: [] }), false);
+});
+
+// 2026-12-28: Inspeksi disembunyikan = Master Inspeksi ikut; Master
+// Inspeksi tetap bisa disembunyikan sendiri.
+test("hiding Inspeksi also hides Master Inspeksi, not the other way round", () => {
+  assert.deepEqual(normalizeHiddenMenus(["seller.inspection"]), ["seller.inspection", "seller.master_inspection"]);
+  assert.deepEqual(normalizeHiddenMenus(["seller.master_inspection"]), ["seller.master_inspection"]);
+  assert.deepEqual(menusFollowing("seller.inspection"), ["seller.master_inspection"]);
+  assert.deepEqual(menusFollowing("seller.cars"), []);
+  assert.equal(menuLeader("seller.master_inspection"), "seller.inspection");
+  assert.equal(menuLeader("seller.inspection"), null);
+
+  const links = [{
+    key: "seller.group_showroom",
+    href: "#",
+    label: "Showroom Management",
+    children: [
+      { key: "seller.cars", href: "/seller/cars", label: "Katalog", children: [] },
+      { key: "seller.inspection", href: "/seller/inspection", label: "Inspeksi", children: [] },
+      { key: "seller.master_inspection", href: "/seller/master-inspection", label: "Master Inspeksi", children: [] },
+    ],
+  }];
+  assert.deepEqual(withoutHiddenMenus(links, ["seller.inspection"])[0].children.map((link) => link.label), ["Katalog"]);
+  assert.deepEqual(withoutHiddenMenus(links, ["seller.master_inspection"])[0].children.map((link) => link.label), ["Katalog", "Inspeksi"]);
 });
 
 test("sidebar links drop hidden menus, and a group whose menus are all hidden", () => {

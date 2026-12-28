@@ -1,7 +1,7 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { inspectionsResource } from "../../../resources/inspectionsResource.js";
 import { appStore } from "../../../state/store.js";
-import { menuTitleNode } from "../state/sellerMenuLabels.js";
+import { SELLER_MASTER_INSPECTION_MENU_KEY, isMenuHidden, menuTitleNode } from "../state/sellerMenuLabels.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
@@ -126,12 +126,16 @@ function render(root, router = null) {
   const ready = isHydrated || overview.cars.length > 0;
   const templates = Object.values(overview.templates_by_showroom_id ?? {}).flat();
   const isOwner = (appStore.get("auth.role", "") || "") === "seller";
+  // Master Inspeksi disembunyikan lewat Master Menu (juga saat ikut
+  // Inspeksi): peringatan checklist dan kartu "Checklist showroom" tidak
+  // ditampilkan, daftar mobil memakai lebar penuh.
+  const showMaster = !isMenuHidden(appStore, SELLER_MASTER_INSPECTION_MENU_KEY);
 
   const layout = node("section", "slrinsp_page_section", "slrs slri");
   layout.dataset.ds = "seller.inspection.page";
   layout.append(pageHeader(router));
 
-  if (ready && overview.cars.length && !templates.length) {
+  if (showMaster && ready && overview.cars.length && !templates.length) {
     layout.append(noMasterNotice(isOwner, router));
   }
 
@@ -143,7 +147,7 @@ function render(root, router = null) {
   if (!ready) {
     layout.append(loadingSection());
   } else {
-    layout.append(summarySection(overview, isHydrated), workspaceSection({ overview, filters: runtime.filters, templates, isOwner, router }));
+    layout.append(summarySection(overview, isHydrated), workspaceSection({ overview, filters: runtime.filters, templates, isOwner, router, showMaster }));
   }
 
   root.replaceChildren(layout);
@@ -253,11 +257,14 @@ function summarySection(overview, isHydrated) {
   return card;
 }
 
-function workspaceSection({ overview, filters, templates, isOwner, router }) {
-  const section = node("section", "slrinsp_workspace_section", "slri-layout");
-  const side = node("div", "slrinsp_workspace_side", "slri-side");
-  side.append(masterSection(templates, isOwner, router));
-  section.append(carQueueSection({ overview, filters, router }), side);
+function workspaceSection({ overview, filters, templates, isOwner, router, showMaster = true }) {
+  const section = node("section", "slrinsp_workspace_section", showMaster ? "slri-layout" : "slri-layout is-single");
+  section.append(carQueueSection({ overview, filters, router }));
+  if (showMaster) {
+    const side = node("div", "slrinsp_workspace_side", "slri-side");
+    side.append(masterSection(templates, isOwner, router));
+    section.append(side);
+  }
   return section;
 }
 

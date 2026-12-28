@@ -45,8 +45,13 @@ class ShowroomMenuLabelTest extends TestCase
         $this->assertSame([], $service->hiddenFor(101), 'Cabang lain tetap menampilkan semua menu.');
         $this->assertSame([], $service->hiddenFor(0));
 
-        $service->update(self::OWNER, 100, ['seller.cars' => 'Mobil Kami'], ['seller.inspection']);
-        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Simpan mengganti semua menu yang disembunyikan.');
+        $service->update(self::OWNER, 100, ['seller.cars' => 'Mobil Kami'], ['seller.cars']);
+        $this->assertSame(['seller.cars'], $service->hiddenFor(100), 'Simpan mengganti semua menu yang disembunyikan.');
+
+        $service->update(self::OWNER, 100, [], ['seller.inspection']);
+        $this->assertSame(['seller.inspection', 'seller.master_inspection'], $service->hiddenFor(100), 'Inspeksi disembunyikan: Master Inspeksi ikut.');
+        $service->update(self::OWNER, 100, [], ['seller.master_inspection']);
+        $this->assertSame(['seller.master_inspection'], $service->hiddenFor(100), 'Master Inspeksi bisa disembunyikan sendiri.');
 
         $service->update(self::OWNER, 100, [], []);
         $this->assertSame([], $service->hiddenFor(100), 'Daftar kosong = semua menu tampil lagi.');
@@ -59,11 +64,11 @@ class ShowroomMenuLabelTest extends TestCase
 
         $service->update(self::OWNER, 100, [], ['seller.inspection']);
         $service->update(self::OWNER, 100, ['seller.cars' => 'Stok']);
-        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Tanpa daftar menu tersembunyi = tidak diubah.');
+        $this->assertSame(['seller.inspection', 'seller.master_inspection'], $service->hiddenFor(100), 'Tanpa daftar menu tersembunyi = tidak diubah.');
 
         $this->expectException(ForbiddenException::class, fn () => $service->update(['id' => 2, 'role' => 'seller'], 100, [], []));
         $this->expectException(ForbiddenException::class, fn () => $service->update(['id' => 7, 'role' => 'seller_staff', 'staff_showroom_id' => 100], 100, [], []));
-        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Bukan pemilik: tidak berubah.');
+        $this->assertSame(['seller.inspection', 'seller.master_inspection'], $service->hiddenFor(100), 'Bukan pemilik: tidak berubah.');
     }
 
     private function masterMenuAndBadHiddenListsAreRejected(): void
@@ -83,7 +88,7 @@ class ShowroomMenuLabelTest extends TestCase
         }
         $this->expectException(ValidationException::class, fn () => $service->update(self::OWNER, 100, [], $tooMany), 'hidden_menus');
 
-        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Simpan yang ditolak tidak mengubah apa pun.');
+        $this->assertSame(['seller.inspection', 'seller.master_inspection'], $service->hiddenFor(100), 'Simpan yang ditolak tidak mengubah apa pun.');
         $this->assertSame(['seller.cars' => 'Stok'], $service->labelsFor(100));
     }
 

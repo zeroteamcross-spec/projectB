@@ -16,6 +16,8 @@ import {
   currentHiddenMenus,
   currentMenuLabels,
   menuLabelScope,
+  menuLeader,
+  menusFollowing,
   menuTitleNode,
   normalizeHiddenMenus,
   normalizeMenuLabels,
@@ -122,12 +124,18 @@ export function SellerMasterMenuPage() {
       delete state.errors[key];
       syncFooter(root, state);
     },
+    // Menu yang mengikuti menu ini (Master Inspeksi ikut Inspeksi) ikut
+    // disembunyikan dan ikut tampil lagi.
     toggleShown(key, shown) {
-      if (shown) {
-        state.draftHidden.delete(key);
-      } else {
-        state.draftHidden.add(key);
-      }
+      const keys = [key, ...menusFollowing(key)];
+      keys.forEach((item) => {
+        if (shown) {
+          state.draftHidden.delete(item);
+        } else {
+          state.draftHidden.add(item);
+        }
+      });
+      keys.forEach((item) => state.rowPainters?.get(item)?.());
       syncFooter(root, state);
     },
     save() {
@@ -222,6 +230,8 @@ function render(root, context, state, actions) {
     return;
   }
 
+  state.rowPainters = new Map();
+  state.menuNames = outlineEntries(outline);
   layout.append(menuCard(outline, state, actions, showroom), footer(state, actions, outline));
   root.replaceChildren(layout);
   syncFooter(root, state);
@@ -368,21 +378,36 @@ function menuRow(link, state, actions, { isGroup = false } = {}) {
   if (canHideMenu(link)) {
     const hiddenNote = textNode("p", "slrmm-hidden-note", "Tidak tampil di menu samping.");
     hiddenNote.id = `slrmm_hidden_note_${id}`;
-    const paintShown = (shown) => {
+    const toggle = shownSwitch(id, original, !state.draftHidden.has(link.key), state.busy, (next) => actions.toggleShown(link.key, next));
+    const switchInput = toggle.querySelector("input");
+    switchInput.setAttribute("aria-describedby", hiddenNote.id);
+    // Menu yang mengikuti menu lain (Master Inspeksi ikut Inspeksi)
+    // terkunci selama menu yang diikutinya disembunyikan.
+    const leader = menuLeader(link.key);
+    const paintShown = () => {
+      const shown = !state.draftHidden.has(link.key);
+      const locked = Boolean(leader) && state.draftHidden.has(leader);
+      switchInput.checked = shown;
+      switchInput.disabled = state.busy || locked;
       row.classList.toggle("is-hidden", !shown);
       hiddenNote.hidden = shown;
+      hiddenNote.textContent = locked
+        ? `Ikut ${leaderName(state, leader)}, tidak tampil di menu samping.`
+        : "Tidak tampil di menu samping.";
     };
-    const shown = !state.draftHidden.has(link.key);
-    row.append(shownSwitch(id, original, shown, state.busy, (next) => {
-      actions.toggleShown(link.key, next);
-      paintShown(next);
-    }));
+    state.rowPainters?.set(link.key, paintShown);
+    row.append(toggle);
     field.append(hiddenNote);
-    paintShown(shown);
+    paintShown();
   } else if (link.key === SELLER_MASTER_MENU_KEY) {
     row.append(textNode("span", "slrmm-always", "Selalu tampil"));
   }
   return row;
+}
+
+/** Nama menu yang diikuti: nama yang sedang diketik, atau nama awalnya. */
+function leaderName(state, key) {
+  return cleanMenuLabel(state.draft[key]) || state.menuNames?.get(key) || "Inspeksi";
 }
 
 function shownSwitch(id, original, shown, disabled, onChange) {

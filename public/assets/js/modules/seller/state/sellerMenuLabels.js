@@ -23,6 +23,28 @@ export const SELLER_MENU_LABEL_MAX = 40;
 export const SELLER_MASTER_MENU_KEY = "seller.master_menu";
 export const SELLER_MASTER_MENU_ROUTE = "/seller/master-menu";
 export const SELLER_SHOWROOM_GROUP_KEY = "seller.group_showroom";
+export const SELLER_INSPECTION_MENU_KEY = "seller.inspection";
+export const SELLER_MASTER_INSPECTION_MENU_KEY = "seller.master_inspection";
+
+/**
+ * Menu yang ikut tersembunyi bersama menu lain (2026-12-28): Inspeksi
+ * disembunyikan = Master Inspeksi ikut; Inspeksi tampil lagi = Master
+ * Inspeksi ikut tampil. Master Inspeksi tetap bisa disembunyikan sendiri.
+ * Aturan yang sama di ShowroomMenuLabelService::FOLLOWING_MENUS.
+ */
+const FOLLOWING_MENUS = {
+  [SELLER_INSPECTION_MENU_KEY]: [SELLER_MASTER_INSPECTION_MENU_KEY],
+};
+
+/** Menu yang ikut tersembunyi bila $key disembunyikan. */
+export function menusFollowing(key) {
+  return FOLLOWING_MENUS[key] ?? [];
+}
+
+/** Menu yang diikuti $key (mis. Inspeksi untuk Master Inspeksi), atau null. */
+export function menuLeader(key) {
+  return Object.keys(FOLLOWING_MENUS).find((leader) => FOLLOWING_MENUS[leader].includes(key)) ?? null;
+}
 
 const KEY_PATTERN = /^seller\.[a-z0-9_]{1,60}$/;
 const CACHE_STORAGE_KEY = "carlynk.sellerMenuLabels.v1";
@@ -67,20 +89,27 @@ export function currentMenuLabels(store) {
 }
 
 /**
- * Kunci menu yang disembunyikan: tanpa kembar, urut, dan tanpa Master Menu
- * (halaman tempat menampilkannya lagi).
+ * Kunci menu yang disembunyikan: tanpa kembar, urut, tanpa Master Menu
+ * (halaman tempat menampilkannya lagi), dan ditambah menu yang ikut
+ * tersembunyi (FOLLOWING_MENUS).
  */
 export function normalizeHiddenMenus(raw) {
   if (!Array.isArray(raw)) {
     return [];
   }
-  return [...new Set(raw.filter((key) => typeof key === "string"
+  const keys = new Set(raw.filter((key) => typeof key === "string"
     && KEY_PATTERN.test(key)
-    && key !== SELLER_MASTER_MENU_KEY))].sort();
+    && key !== SELLER_MASTER_MENU_KEY));
+  [...keys].forEach((key) => menusFollowing(key).forEach((follower) => keys.add(follower)));
+  return [...keys].sort();
 }
 
 export function currentHiddenMenus(store) {
   return normalizeHiddenMenus(store?.get?.(`${SELLER_MENU_LABELS_PATH}.hidden`, null));
+}
+
+export function isMenuHidden(store, key) {
+  return currentHiddenMenus(store).includes(key);
 }
 
 /** Menu yang boleh disembunyikan: menu biasa (bukan grup), selain Master Menu. */

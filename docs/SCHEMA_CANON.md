@@ -1656,6 +1656,7 @@ Catatan:
 - hanya menu biasa yang bisa disembunyikan; grup hilang sendiri bila semua menunya disembunyikan. Master Menu (`seller.master_menu`) tidak bisa disembunyikan, supaya pemilik selalu bisa menampilkan menu lagi.
 - disimpan lewat endpoint yang sama dengan nama menu: `PUT /api/showrooms/{id}/mine/menu-labels` dengan `hidden_menus` (daftar kunci menu; daftar kosong = semua tampil; tidak dikirim = tidak diubah). Kunci harus berbentuk `seller.<huruf_kecil_angka_garis_bawah>`; kunci kembar dibuang; paling banyak 60. Diganti dalam satu transaksi bersama `showroom_menu_labels`.
 - ikut di data showroom milik sendiri sebagai `hidden_menus` (daftar kunci, urut), di endpoint yang sama dengan `menu_labels`.
+- menu yang ikut (sejak 2026-12-28): `seller.inspection` disembunyikan = `seller.master_inspection` ikut tersimpan tersembunyi; Inspeksi ditampilkan lagi = Master Inspeksi ikut tampil. Master Inspeksi tetap bisa disembunyikan sendiri, dan selama itu halaman Inspeksi tidak menampilkan peringatan checklist dan kartu "Checklist showroom". Aturannya di `ShowroomMenuLabelService::FOLLOWING_MENUS` dan `sellerMenuLabels.js`.
 - patch: `scripts/sql/20261228_showroom_hidden_menus.sql`.
 
 ---

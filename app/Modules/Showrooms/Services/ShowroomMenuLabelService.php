@@ -37,6 +37,16 @@ class ShowroomMenuLabelService
     /** Menu yang selalu tampil (halaman tempat menyembunyikan menu). */
     public const ALWAYS_SHOWN_KEY = 'seller.master_menu';
 
+    /**
+     * Menu yang ikut tersembunyi bersama menu lain (2026-12-28): Inspeksi
+     * disembunyikan = Master Inspeksi ikut; Inspeksi tampil lagi = Master
+     * Inspeksi ikut tampil. Master Inspeksi tetap bisa disembunyikan
+     * sendiri. Aturan yang sama di sellerMenuLabels.js (normalizeHiddenMenus).
+     */
+    public const FOLLOWING_MENUS = [
+        'seller.inspection' => ['seller.master_inspection'],
+    ];
+
     private const KEY_PATTERN = '/^seller\.[a-z0-9_]{1,60}$/';
 
     private ShowroomRepository $showrooms;
@@ -90,8 +100,9 @@ class ShowroomMenuLabelService
     }
 
     /**
-     * Daftar menu yang disembunyikan: kunci kembar dibuang, diurutkan.
-     * Master Menu tidak boleh ikut ("hidden_menus").
+     * Daftar menu yang disembunyikan: kunci kembar dibuang, menu yang ikut
+     * tersembunyi (FOLLOWING_MENUS) ditambahkan, diurutkan. Master Menu
+     * tidak boleh ikut ("hidden_menus").
      *
      * @return list<string>
      */
@@ -110,6 +121,13 @@ class ShowroomMenuLabelService
                 throw new ValidationException(['hidden_menus' => 'Master Menu tidak bisa disembunyikan.']);
             }
             $hidden[$key] = true;
+        }
+        foreach (self::FOLLOWING_MENUS as $leader => $followers) {
+            if (isset($hidden[$leader])) {
+                foreach ($followers as $follower) {
+                    $hidden[$follower] = true;
+                }
+            }
         }
         if (count($hidden) > self::MAX_HIDDEN) {
             throw new ValidationException(['hidden_menus' => sprintf('Paling banyak %d menu yang disembunyikan.', self::MAX_HIDDEN)]);
