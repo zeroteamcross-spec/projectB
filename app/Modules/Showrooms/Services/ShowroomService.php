@@ -1798,8 +1798,11 @@ class ShowroomService
                 $marketingLimit = $candidate['marketing_limit'] ?? null;
                 // Harga, harga coret, harga perpanjangan promo (planPricesFor())
                 // dan periode diambil dari opsi harga yang dipilih
-                // (PlanBillingOptions).
-                $option = $this->selectedBillingOption($candidate, $billingPeriod, $existing);
+                // (PlanBillingOptions). Showroom yang sudah pernah membayar
+                // memilih dari opsi harga perpanjangan.
+                $option = $existing !== null && $this->hasPaidBefore($existing)
+                    ? $this->selectedRenewalOption($candidate, $billingPeriod, $existing)
+                    : $this->selectedBillingOption($candidate, $billingPeriod, $existing);
 
                 return [
                     'name' => $candidate['name'],
@@ -1868,6 +1871,63 @@ class ShowroomService
         return PlanBillingOptions::featured($plan);
     }
 
+    /**
+     * Durasi untuk showroom yang sudah pernah membayar: opsi harga
+     * perpanjangan aktif (juga durasi yang hanya untuk perpanjangan), atau
+     * opsi perpanjangan nonaktif yang sedang dipakai showroom ini. Tanpa
+     * permintaan durasi: durasi yang sedang dipakai (paket sama), selain itu
+     * opsi perpanjangan bawaan (PlanBillingOptions::featuredRenewal()).
+     */
+    private function selectedRenewalOption(array $plan, string $billingPeriod, array $existing): array
+    {
+        $samePlan = ($existing['selected_plan_name'] ?? null) === $plan['name'];
+
+        if ($billingPeriod !== '') {
+            $renewal = PlanBillingOptions::findRenewal($plan, $billingPeriod);
+
+            if ($renewal === null && $samePlan && $this->sameBillingCycle($billingPeriod, $existing['selected_plan_billing_period'] ?? null)) {
+                $renewal = PlanBillingOptions::findRenewal($plan, $billingPeriod, true);
+            }
+
+            if ($renewal === null) {
+                throw new ValidationException([
+                    'selected_plan_billing_period' => "Durasi '{$billingPeriod}' tidak tersedia untuk paket '{$plan['name']}'.",
+                ]);
+            }
+
+            return PlanBillingOptions::renewalAsOption($renewal);
+        }
+
+        if ($samePlan) {
+            $current = PlanBillingOptions::findRenewal($plan, $existing['selected_plan_billing_period'] ?? null, true);
+
+            if ($current !== null) {
+                return PlanBillingOptions::renewalAsOption($current);
+            }
+        }
+
+        $featured = PlanBillingOptions::featuredRenewal($plan);
+
+        if ($featured === null) {
+            throw new ValidationException([
+                'selected_plan_billing_period' => "Paket '{$plan['name']}' belum punya opsi perpanjangan aktif.",
+            ]);
+        }
+
+        return PlanBillingOptions::renewalAsOption($featured);
+    }
+
+    /**
+     * Showroom (cabang) ini sudah pernah membayar paket: ada riwayat lunas,
+     * atau siklus berjalan sudah dikonfirmasi (data lama dari sebelum
+     * riwayat pembayaran dicatat).
+     */
+    private function hasPaidBefore(array $showroom): bool
+    {
+        return ! empty($showroom['subscription_confirmed_at'])
+            || (isset($showroom['id']) && $this->showrooms->hasPaidSubscriptionPayment((int) $showroom['id']));
+    }
+
     /** Dua teks periode dengan jumlah bulan yang sama dianggap durasi yang sama. */
     private function sameBillingCycle(?string $left, ?string $right): bool
     {
@@ -1902,8 +1962,7 @@ class ShowroomService
 
         $base = (float) $base;
 
-        if (! empty($showroom['subscription_confirmed_at'])
-            || $this->showrooms->hasPaidSubscriptionPayment((int) $showroom['id'])) {
+        if ($this->hasPaidBefore($showroom)) {
             return [
                 'price' => is_numeric($plan['renewal_price'] ?? null)
                     ? (float) $plan['renewal_price']

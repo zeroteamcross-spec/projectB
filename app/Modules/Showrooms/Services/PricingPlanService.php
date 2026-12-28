@@ -169,12 +169,19 @@ final class PricingPlanService
         return $plans;
     }
 
-    /** @return list<int> jumlah bulan semua durasi paket, termasuk yang nonaktif */
+    /**
+     * @return list<int> jumlah bulan semua durasi paket, termasuk yang
+     *                   nonaktif dan yang hanya untuk perpanjangan
+     */
     private function monthsOf(array $plan): array
     {
-        return array_map(static function (array $option): int {
-            return $option['months'];
-        }, PlanBillingOptions::all($plan, true));
+        $months = [];
+
+        foreach (array_merge(PlanBillingOptions::all($plan, true), PlanBillingOptions::renewalOptions($plan, true)) as $option) {
+            $months[$option['months']] = $option['months'];
+        }
+
+        return array_values($months);
     }
 
     private function planNamed(array $plans, string $name): ?array
@@ -272,6 +279,75 @@ final class PricingPlanService
                 } elseif ($mode === PlanBillingOptions::PRICE_MODE_PERCENT && ! $this->isPercent($option['discount_percent'] ?? 0)) {
                     $errors[$field . '.discount_percent'] = "{$prefix}: diskon harus 0-100%.";
                 }
+            }
+
+            $errors += $this->renewalErrors($plan, $key, $label);
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Isian `renewal_billing_options` (opsi harga perpanjangan): durasi,
+     * label, badge, status, dan harganya (harga normal, diskon %, atau
+     * nominal lebih dari Rp 0). Paling banyak 12 opsi.
+     *
+     * @return array<string, string>
+     */
+    private function renewalErrors(array $plan, string $key, string $label): array
+    {
+        if (! array_key_exists('renewal_billing_options', $plan) || $plan['renewal_billing_options'] === null) {
+            return [];
+        }
+
+        $renewals = $plan['renewal_billing_options'];
+        $field = $key . '.renewal_billing_options';
+
+        if (! is_array($renewals) || array_values($renewals) !== $renewals) {
+            return [$field => "{$label}: opsi harga perpanjangan tidak valid."];
+        }
+
+        $errors = [];
+
+        if (count($renewals) > PlanBillingOptions::MAX_OPTIONS) {
+            $errors[$field] = "{$label}: opsi harga perpanjangan maksimal " . PlanBillingOptions::MAX_OPTIONS . '.';
+        }
+
+        $modes = [PlanBillingOptions::PRICE_MODE_NORMAL, PlanBillingOptions::PRICE_MODE_PERCENT, PlanBillingOptions::PRICE_MODE_NOMINAL];
+
+        foreach ($renewals as $position => $renewal) {
+            $prefix = "{$label}, opsi perpanjangan " . ($position + 1);
+            $at = $field . '.' . $position;
+
+            if (! is_array($renewal)) {
+                $errors[$at] = "{$prefix}: isian tidak valid.";
+                continue;
+            }
+
+            if (! is_string($renewal['billing_period'] ?? null) || trim($renewal['billing_period']) === '') {
+                $errors[$at . '.billing_period'] = "{$prefix}: durasi wajib diisi.";
+            }
+
+            if ($this->tooLong($renewal['label'] ?? null, PlanBillingOptions::MAX_LABEL_LENGTH)) {
+                $errors[$at . '.label'] = "{$prefix}: label maksimal " . PlanBillingOptions::MAX_LABEL_LENGTH . ' karakter.';
+            }
+
+            if ($this->tooLong($renewal['badge'] ?? null, PlanBillingOptions::MAX_BADGE_LENGTH)) {
+                $errors[$at . '.badge'] = "{$prefix}: badge maksimal " . PlanBillingOptions::MAX_BADGE_LENGTH . ' karakter.';
+            }
+
+            if (! in_array($renewal['status'] ?? PlanBillingOptions::STATUS_ACTIVE, [PlanBillingOptions::STATUS_ACTIVE, PlanBillingOptions::STATUS_INACTIVE], true)) {
+                $errors[$at . '.status'] = "{$prefix}: status harus aktif atau nonaktif.";
+            }
+
+            $mode = $renewal['price_mode'] ?? PlanBillingOptions::PRICE_MODE_NORMAL;
+            if (! in_array($mode, $modes, true)) {
+                $errors[$at . '.price_mode'] = "{$prefix}: harga perpanjangan harus harga normal, diskon %, atau nominal.";
+            } elseif ($mode === PlanBillingOptions::PRICE_MODE_PERCENT && ! $this->isPercent($renewal['discount_percent'] ?? 0)) {
+                $errors[$at . '.discount_percent'] = "{$prefix}: diskon perpanjangan harus 0-100%.";
+            } elseif ($mode === PlanBillingOptions::PRICE_MODE_NOMINAL
+                && ! (is_numeric($renewal['price'] ?? null) && (float) $renewal['price'] >= 1)) {
+                $errors[$at . '.price'] = "{$prefix}: harga perpanjangan harus lebih dari Rp 0.";
             }
         }
 

@@ -35,10 +35,11 @@ namespace App\Modules\Showrooms\Support;
 final class PromoRenewalPricing
 {
     /**
-     * Harga perpanjangan paket dan durasi ini di Master Harga sekarang, atau
-     * null kalau paketnya atau durasinya sudah tidak ada (atau harga
-     * normalnya Rp 0). Paket dan durasi nonaktif tetap dibaca: showroom yang
-     * sudah memakainya tetap berjalan.
+     * Harga perpanjangan paket dan durasi ini di Master Harga sekarang (opsi
+     * harga perpanjangan, PlanBillingOptions::findRenewal()), atau null kalau
+     * paketnya atau durasinya sudah tidak ada (atau harga normalnya Rp 0
+     * tanpa harga nominal). Paket dan opsi nonaktif tetap dibaca: showroom
+     * yang sudah memakainya tetap berjalan.
      */
     public static function currentPrice(array $plans, ?string $planName, ?string $billingPeriod): ?float
     {
@@ -49,10 +50,10 @@ final class PromoRenewalPricing
                 continue;
             }
 
-            $option = PlanBillingOptions::find($plan, $billingPeriod, true);
+            $renewal = PlanBillingOptions::findRenewal($plan, $billingPeriod, true);
 
-            return $option !== null && $option['renewal_base_price'] !== null
-                ? (float) $option['renewal_price']
+            return $renewal !== null && ($renewal['renewal_base_price'] !== null || $renewal['nominal_price'] !== null)
+                ? (float) $renewal['renewal_price']
                 : null;
         }
 

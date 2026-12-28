@@ -5,6 +5,7 @@ import { marketingLimitText } from "../../../utils/marketingLimit.js";
 import {
   billingOptionLabel,
   planBillingOptions,
+  planRenewalOptions,
   planWithBillingOption,
 } from "../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
@@ -13,7 +14,7 @@ import { customDomainText, planAllowsCustomDomain } from "../../../utils/planCus
 /**
  * Kartu satu paket di Master Harga, seperti kartu Master Paket appdigital:
  * nama dan penanda, harga normal (acuan), daftar opsi harga (opsi utama
- * berbintang, opsi nonaktif redup), batas, dan isi paket.
+ * berbintang, opsi nonaktif redup), opsi perpanjangan, batas, dan isi paket.
  *
  * Dipakai di daftar paket (dengan `actions` dan `usage`) dan sebagai
  * pratinjau langsung di formulir paket (tanpa keduanya). Showroom hanya
@@ -132,9 +133,6 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null
     if (option.badge) {
       label.append(optionBadge(option.badge));
     }
-    if (option.discount_first_payment_only) {
-      label.append(textNode("span", "rounded-full bg-[#fff4e5] px-1.5 py-0.5 text-[9px] font-black text-[#b45309]", "Perpanjangan khusus"));
-    }
     if (option.status !== "active") {
       label.append(textNode("span", "rounded-full bg-gray-200 px-1.5 py-0.5 text-[9px] font-black text-gray-600", "Nonaktif"));
     }
@@ -149,13 +147,49 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null
       original.classList.add("justify-end");
       list.append(original);
     }
-    const note = PlanFirstPaymentNote(optionPlan);
-    if (note) {
-      note.classList.add("text-right");
-      list.append(note);
-    }
   });
   body.append(list);
+
+  // Opsi perpanjangan: setiap tagihan setelah pembayaran pertama. Durasi
+  // harga normal yang tidak dijual lagi hanya tampil kalau masih dipakai.
+  const soldMonths = new Set(every.filter((option) => !(option.is_main && option.status !== "active")).map((option) => option.months));
+  const renewals = planRenewalOptions(plan, { includeInactive: true }).filter((renewal) => !(
+    renewal.is_derived && !soldMonths.has(renewal.months) && !usageForMonths(usage, renewal.months)
+  ));
+  if (renewals.length) {
+    const renewalList = document.createElement("div");
+    renewalList.id = `${cardId}_renewal_options_list`;
+    renewalList.className = "grid gap-1.5 rounded-2xl bg-[#f5f8fa] p-3";
+    renewalList.append(textNode("p", "text-[10px] font-black uppercase tracking-[0.14em] text-gray-500", "Opsi perpanjangan"));
+    renewals.forEach((renewal) => {
+      const renewalActive = active && renewal.status === "active";
+      const row = document.createElement("div");
+      row.className = `flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 ${renewal.status === "active" ? "" : "opacity-60"}`;
+      const label = document.createElement("span");
+      label.className = "flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-gray-600";
+      label.append(document.createTextNode(billingOptionLabel(renewal)));
+      if (renewal.badge) {
+        label.append(optionBadge(renewal.badge));
+      }
+      if (!soldMonths.has(renewal.months)) {
+        label.append(textNode("span", "rounded-full bg-[#fff4e5] px-1.5 py-0.5 text-[9px] font-black text-[#b45309]", "Khusus perpanjangan"));
+      }
+      if (renewal.status !== "active") {
+        label.append(textNode("span", "rounded-full bg-gray-200 px-1.5 py-0.5 text-[9px] font-black text-gray-600", "Nonaktif"));
+      }
+      const usedHere = usageForMonths(usage, renewal.months);
+      if (usedHere) {
+        label.append(textNode("span", "text-[10px] font-semibold text-[#2952a3]", `· ${usedHere} showroom`));
+      }
+      row.append(label, priceLine({ price: renewal.renewal_price, billing_period: renewal.billing_period }, { besar: false, active: renewalActive }));
+      renewalList.append(row);
+      const base = renewal.renewal_base_price;
+      if (base !== null && base > renewal.renewal_price) {
+        renewalList.append(textNode("p", "text-right text-[11px] font-semibold text-gray-400 line-through", formatCurrency(base)));
+      }
+    });
+    body.append(renewalList);
+  }
 
   // Batas paket
   const limits = document.createElement("div");

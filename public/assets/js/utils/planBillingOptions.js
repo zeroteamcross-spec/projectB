@@ -25,6 +25,16 @@ import { billingCycleMonths, billingCycleText } from "./billingCycle.js";
  * nonaktif selama tidak ada opsi dengan durasi yang sama.
  * `featured_billing_period` di paket = opsi utama, yang tampil di kartu paket.
  *
+ * Opsi harga perpanjangan (planRenewalOptions()) berdiri sendiri di
+ * `renewal_billing_options`: durasi, label, badge, status, dan harganya
+ * (`price_mode` `normal` = harga normal x durasi, `percent` +
+ * `discount_percent`, atau `nominal` + `price`). Bawaannya satu per opsi
+ * harga (durasi opsi harga yang tidak ada di daftar itu memakai kolom
+ * perpanjangan opsi harganya sendiri), dan boleh berisi durasi yang hanya
+ * untuk perpanjangan. Showroom yang sudah pernah membayar memilih dari opsi
+ * perpanjangan aktif. Harga perpanjangan opsi harga mengikuti opsi
+ * perpanjangan dengan jumlah bulan yang sama.
+ *
  * Satu durasi dikenali dari jumlah bulannya, jadi jumlah bulan yang sama tidak
  * boleh muncul dua kali: yang pertama dipakai. Aturan ini harus sama persis
  * dengan app/Modules/Showrooms/Support/PlanBillingOptions.php, yang
@@ -32,6 +42,9 @@ import { billingCycleMonths, billingCycleText } from "./billingCycle.js";
  */
 
 export const MAX_PLAN_BILLING_OPTIONS = 12;
+// Badge yang menyebut hemat persen ("Hemat 10%"), sama dengan
+// badgeStatesSaving() di planPrice.js.
+const SAVING_BADGE = /hemat\s*\d+(?:[.,]\d+)?\s*%/i;
 export const MAX_BILLING_OPTION_LABEL_LENGTH = 50;
 export const MAX_BILLING_OPTION_BADGE_LENGTH = 30;
 
@@ -58,6 +71,90 @@ export function findPlanBillingOption(plan = {}, period = "", { includeInactive 
 export function featuredBillingOption(plan = {}) {
   const options = planBillingOptions(plan);
   return options.find((option) => option.is_featured) ?? options[0] ?? null;
+}
+
+/**
+ * Opsi harga perpanjangan: `renewal_billing_options`, lalu satu opsi untuk
+ * setiap durasi opsi harga yang belum ada di sana (`is_derived`, dengan
+ * harga perpanjangan dan status opsi harga itu). Badge opsi turunan tidak
+ * memakai badge hemat milik harga pembayaran pertama.
+ */
+export function planRenewalOptions(plan = {}, { includeInactive = false } = {}) {
+  const packages = packageOptions(plan ?? {});
+  const renewals = explicitRenewals(plan ?? {}, packages) ?? [];
+  const seen = new Set(renewals.map((renewal) => renewal.months));
+  for (const option of packages) {
+    if (seen.has(option.months)) {
+      continue;
+    }
+    seen.add(option.months);
+    renewals.push({
+      billing_period: option.billing_period,
+      months: option.months,
+      label: option.label,
+      badge: option.badge && !SAVING_BADGE.test(option.badge) ? option.badge : null,
+      status: option.status,
+      price_mode: option.discount_first_payment_only ? option.renewal_price_mode : "normal",
+      discount_percent: option.renewal_discount_percent,
+      nominal_price: option.renewal_nominal_price,
+      renewal_base_price: option.renewal_base_price,
+      renewal_price: option.renewal_price,
+      is_derived: true,
+    });
+  }
+  return includeInactive ? renewals : renewals.filter((renewal) => renewal.status === "active");
+}
+
+/** Opsi perpanjangan dengan jumlah bulan yang sama seperti `period`, atau null. */
+export function findPlanRenewalOption(plan = {}, period = "", { includeInactive = false } = {}) {
+  if (!String(period ?? "").trim()) {
+    return null;
+  }
+  const months = billingCycleMonths(period);
+  return planRenewalOptions(plan, { includeInactive }).find((renewal) => renewal.months === months) ?? null;
+}
+
+/**
+ * Opsi perpanjangan bawaan: durasi opsi utama kalau perpanjangannya aktif,
+ * selain itu opsi perpanjangan aktif pertama (PlanBillingOptions::
+ * featuredRenewal()).
+ */
+export function featuredRenewalOption(plan = {}) {
+  const active = planRenewalOptions(plan);
+  const months = featuredBillingOption(plan)?.months;
+  return active.find((renewal) => renewal.months === months) ?? active[0] ?? null;
+}
+
+/**
+ * Opsi perpanjangan dalam bentuk opsi harga, untuk showroom yang sudah pernah
+ * membayar: harganya harga perpanjangan, dan harga normal x durasi tampil
+ * dicoret kalau lebih mahal.
+ */
+export function renewalAsBillingOption(renewal = null) {
+  if (!renewal) {
+    return null;
+  }
+  const base = renewal.renewal_base_price;
+  return {
+    price: renewal.renewal_price,
+    original_price: base !== null && base > renewal.renewal_price ? base : null,
+    discount_first_payment_only: false,
+    renewal_price_mode: "percent",
+    renewal_discount_percent: 0,
+    renewal_nominal_price: null,
+    renewal_base_price: base,
+    renewal_price: renewal.renewal_price,
+    billing_period: renewal.billing_period,
+    months: renewal.months,
+    label: renewal.label,
+    badge: renewal.badge,
+    status: renewal.status,
+    price_mode: "nominal",
+    discount_percent: 0,
+    is_main: false,
+    is_featured: false,
+    is_renewal: true,
+  };
 }
 
 /**
@@ -127,7 +224,83 @@ export function monthlyEquivalent(option = {}) {
   return months > 1 ? Math.round((Number(option?.price) || 0) / months) : null;
 }
 
+/** Opsi harga dengan harga perpanjangan dari opsi perpanjangan yang jumlah bulannya sama. */
 function everyOption(plan) {
+  const options = packageOptions(plan);
+  const renewals = explicitRenewals(plan, options);
+  if (!renewals) {
+    return options;
+  }
+  const byMonths = new Map(renewals.map((renewal) => [renewal.months, renewal]));
+  return options.map((option) => {
+    const renewal = byMonths.get(option.months);
+    return renewal
+      ? {
+        ...option,
+        discount_first_payment_only: renewal.price_mode !== "normal",
+        renewal_price_mode: renewal.price_mode === "nominal" ? "nominal" : "percent",
+        renewal_discount_percent: renewal.discount_percent,
+        renewal_nominal_price: renewal.nominal_price,
+        renewal_price: renewal.renewal_price,
+      }
+      : option;
+  });
+}
+
+/**
+ * `renewal_billing_options` yang sudah dibaca, atau null kalau paket tidak
+ * punya daftar itu. Durasi kosong dilewati; jumlah bulan kembar: yang
+ * pertama dipakai.
+ */
+function explicitRenewals(plan, packages) {
+  if (!Array.isArray(plan?.renewal_billing_options)) {
+    return null;
+  }
+  const main = normalizeMain(plan);
+  const mainRegular = mainRegularPrice(main);
+  const mainMonths = Math.max(1, main.months);
+  const renewals = [];
+  const seen = new Set();
+  for (const candidate of plan.renewal_billing_options) {
+    if (!candidate || typeof candidate !== "object") {
+      continue;
+    }
+    const billingPeriod = periodText(candidate.billing_period);
+    const months = billingCycleMonths(billingPeriod ?? "");
+    if (!billingPeriod || seen.has(months)) {
+      continue;
+    }
+    seen.add(months);
+    const normal = Math.round(mainRegular * months / mainMonths);
+    const base = normal > 0 ? normal : null;
+    const nominal = candidate.price_mode === "nominal" ? positiveRupiah(candidate.price) : null;
+    const percentMode = candidate.price_mode === "percent" && base !== null;
+    const discount = percentMode ? clampPercent(candidate.discount_percent) : 0;
+    // Harga normal Rp 0 tanpa nominal: harga perpanjangan opsi harga dengan
+    // durasi yang sama (aturan lama), selain itu Rp 0.
+    const fallback = packages.find((option) => option.months === months)?.renewal_price ?? 0;
+    renewals.push({
+      billing_period: billingPeriod,
+      months,
+      label: cleanText(candidate.label, MAX_BILLING_OPTION_LABEL_LENGTH),
+      badge: cleanText(candidate.badge, MAX_BILLING_OPTION_BADGE_LENGTH),
+      status: candidate.status === "inactive" ? "inactive" : "active",
+      price_mode: nominal !== null ? "nominal" : percentMode ? "percent" : "normal",
+      discount_percent: discount,
+      nominal_price: nominal,
+      renewal_base_price: base,
+      renewal_price: nominal ?? (base !== null ? discountedPrice(base, discount) : fallback),
+      is_derived: false,
+    });
+    if (renewals.length >= MAX_PLAN_BILLING_OPTIONS) {
+      break;
+    }
+  }
+  return renewals;
+}
+
+/** Opsi harga paket apa adanya (harga perpanjangan dari kolom opsi itu). */
+function packageOptions(plan) {
   const main = normalizeMain(plan);
   const extras = [];
   const seenMonths = new Set();

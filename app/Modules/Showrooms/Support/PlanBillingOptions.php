@@ -44,6 +44,18 @@ namespace App\Modules\Showrooms\Support;
  * diberi opsi harga: harga normal ikut sebagai opsi nonaktif selama tidak
  * ada opsi harga dengan durasi yang sama.
  *
+ * Opsi harga perpanjangan (renewalOptions()) berdiri sendiri di
+ * `renewal_billing_options`: durasi, label, badge, status, dan harganya
+ * (`price_mode` `normal` = harga normal x durasi, `percent` +
+ * `discount_percent`, atau `nominal` + `price`). Bawaannya satu per opsi
+ * harga: durasi opsi harga yang tidak ada di daftar itu memakai kolom
+ * perpanjangan opsi harganya sendiri (juga paket tanpa daftar ini). Daftar
+ * ini boleh berisi durasi yang hanya untuk perpanjangan. Showroom yang sudah
+ * pernah membayar memilih dari opsi perpanjangan aktif; opsi perpanjangan
+ * nonaktif tetap ditagihkan ke showroom yang sedang memakainya. Harga
+ * perpanjangan opsi harga (`renewal_price` dari all()) mengikuti opsi
+ * perpanjangan dengan jumlah bulan yang sama.
+ *
  * `featured_billing_period` di paket: opsi utama, yang harganya tampil di
  * kartu paket; kosong atau tidak cocok = opsi aktif pertama.
  *
@@ -69,6 +81,9 @@ final class PlanBillingOptions
     public const PRICE_MODE_NOMINAL = 'nominal';
 
     public const PRICE_MODE_PERCENT = 'percent';
+
+    /** Opsi perpanjangan tanpa harga khusus: harga normal x durasi. */
+    public const PRICE_MODE_NORMAL = 'normal';
 
     /**
      * Durasi yang dijual paket: opsi harga, atau harga normal kalau tidak ada
@@ -125,6 +140,127 @@ final class PlanBillingOptions
     }
 
     /**
+     * Opsi harga perpanjangan, untuk setiap tagihan setelah pembayaran
+     * pertama: `renewal_billing_options` paket, lalu satu opsi untuk setiap
+     * durasi opsi harga yang belum ada di sana (harga perpanjangan dan status
+     * opsi harga itu, `is_derived`). Dengan $includeInactive juga opsi
+     * nonaktif.
+     *
+     * @return list<array{billing_period: string|null, months: int, label: string|null, badge: string|null, status: string, price_mode: string, discount_percent: float, nominal_price: float|null, renewal_base_price: float|null, renewal_price: float, is_derived: bool}>
+     */
+    public static function renewalOptions(array $plan, bool $includeInactive = false): array
+    {
+        $packages = self::packageOptions($plan);
+        $renewals = self::explicitRenewals($plan, $packages) ?? [];
+        $seenMonths = [];
+
+        foreach ($renewals as $renewal) {
+            $seenMonths[$renewal['months']] = true;
+        }
+
+        foreach ($packages as $option) {
+            if (isset($seenMonths[$option['months']])) {
+                continue;
+            }
+
+            $seenMonths[$option['months']] = true;
+            $renewals[] = [
+                'billing_period' => $option['billing_period'],
+                'months' => $option['months'],
+                'label' => $option['label'],
+                'badge' => $option['badge'],
+                'status' => $option['status'],
+                'price_mode' => ! $option['discount_first_payment_only']
+                    ? self::PRICE_MODE_NORMAL
+                    : $option['renewal_price_mode'],
+                'discount_percent' => $option['renewal_discount_percent'],
+                'nominal_price' => $option['renewal_nominal_price'],
+                'renewal_base_price' => $option['renewal_base_price'],
+                'renewal_price' => $option['renewal_price'],
+                'is_derived' => true,
+            ];
+        }
+
+        if ($includeInactive) {
+            return $renewals;
+        }
+
+        return array_values(array_filter($renewals, static function (array $renewal): bool {
+            return $renewal['status'] === self::STATUS_ACTIVE;
+        }));
+    }
+
+    /** Opsi perpanjangan dengan jumlah bulan yang sama seperti $billingPeriod, atau null. */
+    public static function findRenewal(array $plan, ?string $billingPeriod, bool $includeInactive = false): ?array
+    {
+        if ($billingPeriod === null || trim($billingPeriod) === '') {
+            return null;
+        }
+
+        $months = BillingCycle::months($billingPeriod);
+
+        foreach (self::renewalOptions($plan, $includeInactive) as $renewal) {
+            if ($renewal['months'] === $months) {
+                return $renewal;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Opsi perpanjangan bawaan (showroom yang sudah pernah membayar memilih
+     * paket tanpa durasi): durasi opsi utama kalau perpanjangannya aktif,
+     * selain itu opsi perpanjangan aktif pertama; null kalau tidak ada yang
+     * aktif.
+     */
+    public static function featuredRenewal(array $plan): ?array
+    {
+        $active = self::renewalOptions($plan);
+
+        if ($active === []) {
+            return null;
+        }
+
+        $featuredMonths = self::featured($plan)['months'];
+
+        foreach ($active as $renewal) {
+            if ($renewal['months'] === $featuredMonths) {
+                return $renewal;
+            }
+        }
+
+        return $active[0];
+    }
+
+    /**
+     * Opsi perpanjangan dengan kunci opsi harga (all()): yang ditagih ke
+     * showroom yang sudah pernah membayar adalah harga perpanjangannya.
+     */
+    public static function renewalAsOption(array $renewal): array
+    {
+        return [
+            'price' => $renewal['renewal_price'],
+            'original_price' => null,
+            'discount_first_payment_only' => $renewal['price_mode'] !== self::PRICE_MODE_NORMAL,
+            'renewal_price_mode' => $renewal['price_mode'] === self::PRICE_MODE_NOMINAL ? self::PRICE_MODE_NOMINAL : self::PRICE_MODE_PERCENT,
+            'renewal_discount_percent' => $renewal['discount_percent'],
+            'renewal_nominal_price' => $renewal['nominal_price'],
+            'renewal_base_price' => $renewal['renewal_base_price'],
+            'renewal_price' => $renewal['renewal_price'],
+            'billing_period' => $renewal['billing_period'],
+            'months' => $renewal['months'],
+            'label' => $renewal['label'],
+            'badge' => $renewal['badge'],
+            'status' => $renewal['status'],
+            'price_mode' => self::PRICE_MODE_NOMINAL,
+            'discount_percent' => 0.0,
+            'is_main' => false,
+            'is_featured' => false,
+        ];
+    }
+
+    /**
      * Harga normal per bulan, acuan diskon %, harga coret otomatis, dan
      * perpanjangan promo. Harga normal lama dengan promo masa pertama: harga
      * perpanjangannya (harga asli), bukan harga promonya.
@@ -144,8 +280,122 @@ final class PlanBillingOptions
         return (float) round($base * (10000 - $basis) / 10000);
     }
 
-    /** @return list<array> */
+    /**
+     * Opsi harga dengan harga perpanjangan dari opsi perpanjangan yang
+     * jumlah bulannya sama.
+     *
+     * @return list<array>
+     */
     private static function everyOption(array $plan): array
+    {
+        $options = self::packageOptions($plan);
+        $renewals = self::explicitRenewals($plan, $options);
+
+        if ($renewals === null) {
+            return $options;
+        }
+
+        $byMonths = [];
+        foreach ($renewals as $renewal) {
+            $byMonths[$renewal['months']] = $renewal;
+        }
+
+        foreach ($options as $index => $option) {
+            $renewal = $byMonths[$option['months']] ?? null;
+
+            if ($renewal === null) {
+                continue;
+            }
+
+            $options[$index] = array_merge($option, [
+                'discount_first_payment_only' => $renewal['price_mode'] !== self::PRICE_MODE_NORMAL,
+                'renewal_price_mode' => $renewal['price_mode'] === self::PRICE_MODE_NOMINAL ? self::PRICE_MODE_NOMINAL : self::PRICE_MODE_PERCENT,
+                'renewal_discount_percent' => $renewal['discount_percent'],
+                'renewal_nominal_price' => $renewal['nominal_price'],
+                'renewal_price' => $renewal['renewal_price'],
+            ]);
+        }
+
+        return $options;
+    }
+
+    /**
+     * `renewal_billing_options` yang sudah dibaca, atau null kalau paket
+     * tidak punya daftar itu. Durasi kosong dilewati; jumlah bulan kembar:
+     * yang pertama dipakai.
+     *
+     * @param list<array> $packages opsi harga paket (packageOptions())
+     * @return list<array>|null
+     */
+    private static function explicitRenewals(array $plan, array $packages): ?array
+    {
+        if (! is_array($plan['renewal_billing_options'] ?? null)) {
+            return null;
+        }
+
+        $main = self::normalizeMain($plan);
+        $mainRegular = self::mainRegularPrice($main);
+        $mainMonths = max(1, (int) $main['months']);
+        $renewals = [];
+        $seenMonths = [];
+
+        foreach ($plan['renewal_billing_options'] as $candidate) {
+            if (! is_array($candidate)) {
+                continue;
+            }
+
+            $billingPeriod = self::billingPeriod($candidate['billing_period'] ?? null);
+            $months = BillingCycle::months($billingPeriod);
+
+            if ($billingPeriod === null || isset($seenMonths[$months])) {
+                continue;
+            }
+
+            $seenMonths[$months] = true;
+            $normal = (float) round($mainRegular * $months / $mainMonths);
+            $base = $normal > 0 ? $normal : null;
+            $mode = $candidate['price_mode'] ?? self::PRICE_MODE_NORMAL;
+            $nominal = $mode === self::PRICE_MODE_NOMINAL ? self::positiveRupiah($candidate['price'] ?? null) : null;
+            $percentMode = $mode === self::PRICE_MODE_PERCENT && $base !== null;
+            $discount = $percentMode ? self::percent($candidate['discount_percent'] ?? 0) : 0.0;
+            // Harga normal Rp 0 tanpa nominal: harga perpanjangan opsi harga
+            // dengan durasi yang sama (aturan lama), selain itu Rp 0.
+            $fallback = 0.0;
+            foreach ($packages as $option) {
+                if ($option['months'] === $months) {
+                    $fallback = (float) $option['renewal_price'];
+                    break;
+                }
+            }
+
+            $renewals[] = [
+                'billing_period' => $billingPeriod,
+                'months' => $months,
+                'label' => self::text($candidate['label'] ?? null, self::MAX_LABEL_LENGTH),
+                'badge' => self::text($candidate['badge'] ?? null, self::MAX_BADGE_LENGTH),
+                'status' => ($candidate['status'] ?? null) === self::STATUS_INACTIVE ? self::STATUS_INACTIVE : self::STATUS_ACTIVE,
+                'price_mode' => $nominal !== null ? self::PRICE_MODE_NOMINAL : ($percentMode ? self::PRICE_MODE_PERCENT : self::PRICE_MODE_NORMAL),
+                'discount_percent' => $discount,
+                'nominal_price' => $nominal,
+                'renewal_base_price' => $base,
+                'renewal_price' => $nominal ?? ($base !== null ? self::discounted($base, $discount) : $fallback),
+                'is_derived' => false,
+            ];
+
+            if (count($renewals) >= self::MAX_OPTIONS) {
+                break;
+            }
+        }
+
+        return $renewals;
+    }
+
+    /**
+     * Opsi harga paket apa adanya (harga perpanjangan dari kolom opsi itu).
+     *
+     * @return list<array>
+     */
+    private static function packageOptions(array $plan): array
     {
         $main = self::normalizeMain($plan);
         $extras = [];

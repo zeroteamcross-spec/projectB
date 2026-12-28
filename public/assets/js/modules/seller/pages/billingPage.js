@@ -12,7 +12,17 @@ import { PlanFirstPaymentNote, PlanOriginalPrice } from "../../../ui/primitives/
 import { optionBadgeForShowroom, planPriceForShowroom } from "../../../utils/planPrice.js";
 import { marketingLimitLine } from "../../../utils/marketingLimit.js";
 import { ADDON_TYPES, limitAfterPlanSwitch, limitDropSentence } from "../../../utils/planAddons.js";
-import { billingOptionLabel, featuredBillingOption, findPlanBillingOption, planBillingOptions, planWithBillingOption } from "../../../utils/planBillingOptions.js";
+import {
+  billingOptionLabel,
+  featuredBillingOption,
+  featuredRenewalOption,
+  findPlanBillingOption,
+  findPlanRenewalOption,
+  planBillingOptions,
+  planRenewalOptions,
+  planWithBillingOption,
+  renewalAsBillingOption,
+} from "../../../utils/planBillingOptions.js";
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
@@ -173,7 +183,7 @@ export function SellerBillingPage() {
     },
     async changePlan(plan, currentPlanName, option = null) {
       const isFirstPlan = !currentPlanName;
-      const hasDurationChoice = planBillingOptions(plan).length > 1;
+      const hasDurationChoice = durationChoices(plan, Boolean(option?.is_renewal)).length > 1;
       const choiceName = hasDurationChoice && option ? `${plan.name} (${billingOptionLabel(option)})` : plan.name;
       const confirmed = isFirstPlan || await confirmDialog({
         title: `Ganti ke paket ${choiceName}?`,
@@ -571,15 +581,16 @@ function plansSection(showroom, pricingMaster, state, actions) {
  */
 function planChangeCard(plan, showroom, state, actions) {
   const isCurrentPlan = (showroom.selected_plan_name || "") === plan.name;
-  const options = planBillingOptions(plan);
+  // Promo "Pembayaran pertama" tidak berlaku untuk showroom yang sudah
+  // pernah membayar: kartunya menampilkan harga yang akan ditagihkan, dan
+  // durasinya dipilih dari opsi harga perpanjangan.
+  const hasPaidBefore = hasPaidSubscriptionBefore(showroom);
+  const options = durationChoices(plan, hasPaidBefore);
   const currentPeriod = String(showroom.selected_plan_billing_period || "").trim();
   // Showroom lama tanpa periode tersimpan memakai durasi utama paket.
   const currentOption = isCurrentPlan
-    ? (findPlanBillingOption(plan, currentPeriod) ?? (currentPeriod ? null : options[0] ?? null))
+    ? (durationChoiceFor(plan, currentPeriod, hasPaidBefore) ?? (currentPeriod ? null : options[0] ?? null))
     : null;
-  // Promo "Pembayaran pertama" tidak berlaku untuk showroom yang sudah
-  // pernah membayar: kartunya menampilkan harga yang akan ditagihkan.
-  const hasPaidBefore = hasPaidSubscriptionBefore(showroom);
 
   const card = document.createElement("article");
   card.id = `slrbil_plan_card_${plan.id}`;
@@ -616,7 +627,8 @@ function planChangeCard(plan, showroom, state, actions) {
   // Harga besar: durasi yang sedang dipakai, atau durasi unggulan paket
   // (bawaan: durasi utama). Paket multi-durasi menaruh catatan promo di
   // baris durasinya, tidak dua kali.
-  price.append(...planChoicePrice(plan, currentOption ?? featuredBillingOption(plan), hasPaidBefore, { besar: true, catatan: options.length <= 1 }));
+  const featured = hasPaidBefore ? renewalAsBillingOption(featuredRenewalOption(plan)) : featuredBillingOption(plan);
+  price.append(...planChoicePrice(plan, currentOption ?? featured, hasPaidBefore, { besar: true, catatan: options.length <= 1 }));
   card.append(price);
 
   const limits = document.createElement("ul");
@@ -643,7 +655,15 @@ function planChangeCard(plan, showroom, state, actions) {
   choose.className = "slrbil-pc-choose";
 
   if (options.length <= 1) {
-    choose.append(planChoiceAction(plan, options[0] ?? null, showroom, state, actions, isCurrentPlan));
+    const only = options[0] ?? null;
+    // Durasi yang sedang dipakai sudah tidak ditawarkan: pilihan lainnya tetap bisa dipilih.
+    const onOther = isCurrentPlan && Boolean(only) && Boolean(currentPeriod) && currentOption?.months !== only.months;
+    if (onOther) {
+      choose.append(textNode("p", "slrbil-option-note", `Durasi Anda saat ini (${currentPeriod}) sudah tidak ditawarkan. Pilih durasi lain untuk siklus berikutnya.`));
+    }
+    choose.append(!only && !isCurrentPlan
+      ? textNode("p", "slrbil-option-note", "Paket ini belum bisa dipilih untuk perpanjangan.")
+      : planChoiceAction(plan, only, showroom, state, actions, isCurrentPlan && !onOther));
     card.append(choose);
     return card;
   }
@@ -825,6 +845,24 @@ function featureLine(icon, text, tone = "") {
   return item;
 }
 
+/**
+ * Durasi yang bisa dipilih di kartu paket: opsi harga untuk pembayaran
+ * pertama, atau opsi harga perpanjangan aktif (dalam bentuk opsi harga)
+ * untuk showroom yang sudah pernah membayar -- server memakai aturan yang
+ * sama (ShowroomService::selectedRenewalOption()).
+ */
+function durationChoices(plan, hasPaidBefore) {
+  return hasPaidBefore
+    ? planRenewalOptions(plan).map((renewal) => renewalAsBillingOption(renewal))
+    : planBillingOptions(plan);
+}
+
+function durationChoiceFor(plan, period, hasPaidBefore) {
+  return hasPaidBefore
+    ? renewalAsBillingOption(findPlanRenewalOption(plan, period))
+    : findPlanBillingOption(plan, period);
+}
+
 function planChoiceKey(plan, option) {
   return `${plan?.name ?? ""}|${option?.months ?? ""}`;
 }
@@ -876,7 +914,7 @@ function planChoiceAction(plan, option, showroom, state, actions, isCurrent, { r
   } else {
     button.classList.add("w-full");
   }
-  if (option && planBillingOptions(plan).length > 1) {
+  if (option && durationChoices(plan, Boolean(option.is_renewal)).length > 1) {
     button.setAttribute("aria-label", `Pilih paket ${plan.name} ${billingOptionLabel(option)}`);
   }
   return button;
