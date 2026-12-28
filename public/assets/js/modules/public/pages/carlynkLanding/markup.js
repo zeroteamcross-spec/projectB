@@ -70,7 +70,7 @@ function hero({ daftar, demo }) {
       <p class="ck-hero__deskripsi" data-reveal>${teks(h.deskripsi)}</p>
       <div class="ck-hero__aksi" data-reveal>
         <a class="ck-tombol ck-tombol--emas" href="${daftar}">${teks(h.tombolUtama)}</a>
-        <a class="ck-tombol ck-tombol--abu" href="${demo}">${teks(h.tombolKedua)}</a>
+        <a class="ck-tombol ck-tombol--garis" href="${demo}">${teks(h.tombolKedua)}</a>
       </div>
     </div>
     ${gambarHero(h)}

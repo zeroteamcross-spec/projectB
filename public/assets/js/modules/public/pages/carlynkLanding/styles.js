@@ -42,7 +42,6 @@ const CSS = `
   --ck-langit-2:#eaf5f9;
   --ck-kartu:#fbfdfe;
   --ck-kartu-gelap:#002023;
-  --ck-abu:#cccccc;
   --ck-tinta:#16211f;
   --ck-tinta-lembut:#4a5a58;
   --ck-garis:#d8e7ea;
@@ -85,14 +84,16 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   display:inline-flex;align-items:center;justify-content:center;gap:10px;
   font-weight:700;font-size:15.5px;line-height:1;
   padding:16px 26px;border-radius:8px;border:1px solid transparent;
-  transition:transform .14s ease,box-shadow .28s ease,background .22s ease,color .22s ease;
+  transition:transform .14s ease,box-shadow .28s ease,background .22s ease,color .22s ease,border-color .22s ease;
   cursor:pointer;white-space:nowrap;
 }
 #carlynk_landing_root .ck-tombol:active{transform:translateY(1px)}
 #carlynk_landing_root .ck-tombol--emas{background:var(--ck-emas-tombol);color:#fff;box-shadow:0 10px 26px rgba(184,138,82,.34)}
 #carlynk_landing_root .ck-tombol--emas:hover{background:#a67a45;box-shadow:0 16px 36px rgba(184,138,82,.46)}
-#carlynk_landing_root .ck-tombol--abu{background:var(--ck-abu);color:#5c5c5c}
-#carlynk_landing_root .ck-tombol--abu:hover{background:#dcdcdc;color:#3f3f3f}
+/* Tombol kedua putih bergaris teal, seperti "Lihat Fitur" di mymasjeed.id
+   (permintaan pemilik 2026-12-28; dulu abu-abu). Dipakai juga di halaman Produk. */
+#carlynk_landing_root .ck-tombol--garis{background:#fff;color:var(--ck-teal);border-color:color-mix(in srgb,var(--ck-teal) 35%,#dfe5e2);box-shadow:0 10px 22px -12px rgba(0,73,80,.45)}
+#carlynk_landing_root .ck-tombol--garis:hover{border-color:var(--ck-teal);background:color-mix(in srgb,var(--ck-teal) 6%,#fff)}
 #carlynk_landing_root .ck-tombol--teal{background:var(--ck-teal);color:#fff;box-shadow:0 10px 26px rgba(0,73,80,.3)}
 #carlynk_landing_root .ck-tombol--teal:hover{background:var(--ck-teal-terang);box-shadow:0 16px 36px rgba(0,73,80,.42)}
 

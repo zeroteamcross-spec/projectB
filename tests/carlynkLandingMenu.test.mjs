@@ -61,3 +61,12 @@ test("landing hides the testimonial section and the partner band", () => {
   assert.ok(markup.includes("ck-hero") && markup.includes("ck-harga"), "Bagian lain tetap ada.");
   assert.ok(KONTEN.testimoni.slides.length > 0 && KONTEN.partner.logo.length > 0, "Isinya tetap tersimpan.");
 });
+
+// 2026-12-28: tombol kedua di hero ("Contoh Katalog") putih bergaris teal
+// seperti "Lihat Fitur" di mymasjeed.id, bukan abu-abu lagi.
+test("landing hero second button is the white outlined button", () => {
+  const markup = landingMarkup({ rute: bangunRute(), plans: [] });
+  assert.ok(markup.includes(`class="ck-tombol ck-tombol--garis"`));
+  assert.ok(markup.includes(KONTEN.hero.tombolKedua));
+  assert.ok(!markup.includes("ck-tombol--abu"));
+});
