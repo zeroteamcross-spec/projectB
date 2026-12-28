@@ -256,6 +256,9 @@ function ledgerItem(ledger, index = 0) {
   if (date) {
     chips.append(chip("clock", date));
   }
+  if (ledger.dueLabel) {
+    chips.append(chip("calendar", ledger.dueLabel));
+  }
   if (chips.childElementCount) {
     body.append(chips);
   }

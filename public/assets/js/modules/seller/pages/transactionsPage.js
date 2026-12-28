@@ -14,6 +14,7 @@ import { SellerTransactionsList, transactionStatusLabel, transactionStatusTone }
 import { SellerTransactionDetailPanel } from "../components/sellerTransactionDetailPanel.js";
 import { localPaidAtValue } from "../components/sellerOfflinePaymentFields.js";
 import { isSellerTransactionDialogOpen, sellerCancelDialog, sellerConfirmTransferDialog, sellerRejectTransferDialog, sellerReturnDialog } from "../components/sellerTransactionDialogs.js";
+import { sellerCompletionDialog, sellerDeliveryDialog } from "../components/sellerTransactionFlowDialogs.js";
 import { ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerTransactionsStyle } from "../components/sellerTransactionsStyle.js";
 
@@ -50,6 +51,8 @@ export function SellerTransactionsPage() {
     isCancelling: false,
     isReturning: false,
     isConfirmingManualTransfer: false,
+    isRecordingCompletion: false,
+    isMarkingDelivered: false,
     offlinePaymentOpen: false,
     offlinePaymentDraft: {},
     offlinePaymentError: "",
@@ -248,6 +251,39 @@ export function SellerTransactionsPage() {
         state.isCancelling = false;
         rerender();
       }
+    },
+    async recordCompletion(transaction) {
+      if (!transaction?.id || state.isRecordingCompletion || !sellerTransactionService.canRecordCompletion(transaction)) {
+        return;
+      }
+
+      state.isRecordingCompletion = true;
+      const updated = await sellerCompletionDialog(transaction, {
+        submit: (payload) => sellerTransactionService.recordCompletion(transaction.id, payload),
+      });
+      state.isRecordingCompletion = false;
+      if (updated) {
+        syncBusinessTransaction(updated, { primaryRole: "seller", source: "seller-transactions:completion" });
+        showToast("Pelunasan berhasil dicatat.", { type: "success" });
+      }
+      // Popup memakai slot modal yang sama: buka lagi modal detailnya.
+      rerender();
+    },
+    async markDelivered(transaction) {
+      if (!transaction?.id || state.isMarkingDelivered || !sellerTransactionService.canMarkDelivered(transaction)) {
+        return;
+      }
+
+      state.isMarkingDelivered = true;
+      const updated = await sellerDeliveryDialog(transaction, {
+        submit: (payload) => sellerTransactionService.markDelivered(transaction.id, payload),
+      });
+      state.isMarkingDelivered = false;
+      if (updated) {
+        syncBusinessTransaction(updated, { primaryRole: "seller", source: "seller-transactions:delivery" });
+        showToast("Unit ditandai sudah diserahkan.", { type: "success" });
+      }
+      rerender();
     },
     async returnTransaction(transaction) {
       if (!transaction?.id || state.isReturning || !canSellerReturn(transaction)) {
@@ -618,11 +654,11 @@ function composeHandoverNotes(notes = "", handoverDate = "") {
 }
 
 function canSellerCancel(transaction) {
-  return ["pending_payment", "dp_paid"].includes(String(transaction?.transaction_status ?? "").toLowerCase());
+  return sellerTransactionService.canCancel(transaction);
 }
 
 function canSellerReturn(transaction) {
-  return String(transaction?.transaction_status ?? "").toLowerCase() === "dp_paid";
+  return sellerTransactionService.canReturn(transaction);
 }
 
 function openTransactionModal({ transaction, actions }) {
@@ -646,6 +682,10 @@ function openTransactionModal({ transaction, actions }) {
     onCancel: () => actions.cancelTransaction?.(transaction),
     isReturning: Boolean(flags.isReturning),
     onReturn: () => actions.returnTransaction?.(transaction),
+    isRecordingCompletion: Boolean(flags.isRecordingCompletion),
+    onRecordCompletion: () => actions.recordCompletion?.(transaction),
+    isMarkingDelivered: Boolean(flags.isMarkingDelivered),
+    onMarkDelivered: () => actions.markDelivered?.(transaction),
     isConfirmingManualTransfer: Boolean(flags.isConfirmingManualTransfer),
     onConfirmManualTransfer: () => actions.confirmManualTransfer?.(transaction),
     onRejectManualTransfer: () => actions.rejectManualTransfer?.(transaction),

@@ -515,6 +515,24 @@ class TransactionFoundationHardeningTest extends TestCase
             paid_at TEXT NULL,
             returned_at TEXT NULL,
             return_reason TEXT NULL,
+
+            completion_method TEXT NULL,
+
+            completion_amount INTEGER NULL,
+
+            completion_paid_at TEXT NULL,
+
+            completion_note TEXT NULL,
+
+            completion_recorded_by INTEGER NULL,
+
+            delivered_at TEXT NULL,
+
+            delivery_note TEXT NULL,
+
+            delivery_photo_path TEXT NULL,
+
+            delivered_by INTEGER NULL,
             manual_transfer_proof_path TEXT NULL,
             manual_transfer_note TEXT NULL,
             manual_transfer_submitted_at TEXT NULL,

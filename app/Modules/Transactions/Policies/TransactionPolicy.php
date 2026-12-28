@@ -108,11 +108,7 @@ class TransactionPolicy
     public static function ensureCanUpdateStatus(array $user, array $transaction, string $targetStatus): void
     {
         if ($targetStatus === 'completed') {
-            if (self::isBuyerOf($user, $transaction)) {
-                return;
-            }
-
-            throw new ForbiddenException('Hanya buyer yang dapat menyelesaikan transaksi.');
+            throw new ForbiddenException('Transaksi selesai lewat langkah "Unit sudah diserahkan" oleh showroom.');
         }
 
         self::ensureCanManageStatus($user, $transaction);
@@ -171,6 +167,38 @@ class TransactionPolicy
         }
 
         throw new ForbiddenException('Hanya showroom pemilik transaksi yang dapat melakukan retur.');
+    }
+
+    /**
+     * Pelunasan dan serah terima unit dicatat showroom pemilik transaksi
+     * (pemilik atau staf cabangnya). Admin ikut diizinkan untuk penanganan
+     * sengketa, sama seperti retur.
+     */
+    public static function ensureCanRecordCompletion(array $user, array $transaction): void
+    {
+        if (! self::isShowroomSideOf($user, $transaction)) {
+            throw new ForbiddenException('Hanya showroom pemilik transaksi yang dapat mencatat pelunasan.');
+        }
+    }
+
+    public static function ensureCanMarkDelivered(array $user, array $transaction): void
+    {
+        if (! self::isShowroomSideOf($user, $transaction)) {
+            throw new ForbiddenException('Hanya showroom pemilik transaksi yang dapat menandai unit sudah diserahkan.');
+        }
+    }
+
+    private static function isShowroomSideOf(array $user, array $transaction): bool
+    {
+        if (($user['role'] ?? null) === 'seller' && (int) $user['id'] === (int) $transaction['seller_user_id']) {
+            return true;
+        }
+
+        if (StaffAccessPolicy::staffCanActOnShowroom($user, (int) ($transaction['showroom_id'] ?? 0))) {
+            return true;
+        }
+
+        return in_array(($user['role'] ?? null), ['admin', 'super_admin'], true);
     }
 
     public static function ensureCanCompletePayment(array $user, array $transaction): void

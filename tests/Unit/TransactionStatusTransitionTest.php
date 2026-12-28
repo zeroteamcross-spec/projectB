@@ -30,8 +30,13 @@ class TransactionStatusTransitionTest extends TestCase
         $this->sellerCanViewDetailButCannotCreateCompletionPayment();
         $this->dpPaidRejectsCompletionPayment();
         $this->sellerCannotMarkTransactionCompleted();
-        $this->buyerCanCompletePaidTransactionAfterChecklistIsDone();
+        $this->buyerCannotCompleteTransactionAnymore();
         $this->dpPaidCannotBeMarkedCompleted();
+        $this->showroomRecordsCompletionAndCommissionAccrues();
+        $this->completionRejectsBuyerFutureDateAndWrongStatus();
+        $this->showroomMarksUnitDelivered();
+        $this->deliveryNeedsCompletionFirst();
+        $this->paidTransactionCanBeReturnedBeforeDelivery();
         $this->dpPaidCannotBePromotedToPaid();
         $this->dpPaidCannotUpdateFulfillmentChecklist();
         $this->buyerCanCancelDpPaidTransactionWithRefundAccount();
@@ -188,9 +193,10 @@ class TransactionStatusTransitionTest extends TestCase
         $this->assertSame('dp_paid', $transaction['transaction_status']);
         $this->assertSame(100000000, (int) $transaction['remaining_amount']);
         $this->assertNotNull($transaction['paid_at']);
-        $this->assertSame('sold', $car['listing_status']);
+        // Booking Fee dibayar: mobil Dipesan, komisi baru terbit saat pelunasan.
+        $this->assertSame('reserved', $car['listing_status']);
         $this->assertSame('dp_paid', $result['transaction_status']);
-        $this->assertSame('dp_paid', FakeTransactionAffiliateService::$lastAccruedTransaction['transaction_status'] ?? null);
+        $this->assertNull(FakeTransactionAffiliateService::$lastAccruedTransaction);
     }
 
     private function providerCaptureRequiresAcceptedFraudStatusWhenPresent(): void
@@ -332,29 +338,162 @@ class TransactionStatusTransitionTest extends TestCase
         });
     }
 
-    private function buyerCanCompletePaidTransactionAfterChecklistIsDone(): void
+    /** Transaksi selesai hanya lewat "Unit sudah diserahkan" oleh showroom. */
+    private function buyerCannotCompleteTransactionAnymore(): void
     {
         [$pdo, $service] = $this->serviceWithSeedData('full', 'paid', null, 0);
         $this->markChecklistComplete($pdo);
 
-        $result = $service->updateStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
-            'transaction_status' => 'completed',
-        ]);
-
+        $this->expectException(ForbiddenException::class, static function () use ($service): void {
+            $service->updateStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
+                'transaction_status' => 'completed',
+            ]);
+        });
         $row = $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetch();
-        $this->assertSame('completed', $row['transaction_status']);
-        $this->assertSame('completed', $result['transaction_status']);
+        $this->assertSame('paid', $row['transaction_status']);
     }
 
     private function dpPaidCannotBeMarkedCompleted(): void
     {
         [, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
 
-        $this->expectException(ValidationException::class, static function () use ($service): void {
+        $this->expectException(ForbiddenException::class, static function () use ($service): void {
             $service->updateStatus(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, [
                 'transaction_status' => 'completed',
             ]);
+        });
+        $this->expectException(ValidationException::class, static function () use ($service): void {
+            $service->markDelivered(['id' => 2, 'role' => 'seller'], 1, ['delivered_at' => date('Y-m-d'), 'delivery_note' => '']);
         }, 'transaction_status');
+    }
+
+    private function completionPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'completion_method' => 'credit',
+            'completion_amount' => 100000000,
+            'completion_paid_at' => date('Y-m-d'),
+            'completion_note' => 'Leasing ACC',
+        ], $overrides);
+    }
+
+    private function showroomRecordsCompletionAndCommissionAccrues(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
+        $pdo->exec("UPDATE cars SET listing_status = 'reserved' WHERE id = 10");
+
+        $result = $service->recordCompletion(['id' => 2, 'role' => 'seller'], 1, $this->completionPayload());
+        $row = $pdo->query('SELECT * FROM transactions WHERE id = 1')->fetch();
+        $car = $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetch();
+        $log = $pdo->query("SELECT provider_name, payment_method, transaction_status, gross_amount FROM transaction_payment_logs WHERE transaction_id = 1")->fetch();
+
+        $this->assertSame('paid', $row['transaction_status']);
+        $this->assertSame(0, (int) $row['remaining_amount']);
+        $this->assertSame('credit', $row['completion_method']);
+        $this->assertSame(100000000, (int) $row['completion_amount']);
+        $this->assertSame(date('Y-m-d') . ' 00:00:00', $row['completion_paid_at']);
+        $this->assertSame('Leasing ACC', $row['completion_note']);
+        $this->assertSame(2, (int) $row['completion_recorded_by']);
+        $this->assertSame('sold', $car['listing_status']);
+        $this->assertSame('paid', FakeTransactionAffiliateService::$lastAccruedTransaction['transaction_status'] ?? null);
+        $this->assertSame(['showroom', 'completion_credit', 'completion_recorded', 100000000], [
+            $log['provider_name'], $log['payment_method'], $log['transaction_status'], (int) $log['gross_amount'],
+        ]);
+        $this->assertSame('credit', $result['completion']['method'] ?? null);
+        $this->assertNull($result['delivery']);
+
+        // Dicatat dua kali: ditolak, data pertama tetap.
+        $this->expectException(ValidationException::class, static function () use ($service): void {
+            $service->recordCompletion(['id' => 2, 'role' => 'seller'], 1, [
+                'completion_method' => 'cash',
+                'completion_amount' => 5,
+                'completion_paid_at' => date('Y-m-d'),
+                'completion_note' => '',
+            ]);
+        }, 'transaction_status');
+    }
+
+    private function completionRejectsBuyerFutureDateAndWrongStatus(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
+        $pdo->exec("UPDATE transactions SET paid_at = '2026-01-10 09:00:00' WHERE id = 1");
+
+        $this->expectException(ForbiddenException::class, function () use ($service): void {
+            $service->recordCompletion(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, $this->completionPayload());
+        });
+        $this->expectException(ValidationException::class, function () use ($service): void {
+            $service->recordCompletion(['id' => 2, 'role' => 'seller'], 1, $this->completionPayload([
+                'completion_paid_at' => date('Y-m-d', strtotime('+2 days')),
+            ]));
+        }, 'completion_paid_at');
+        $this->expectException(ValidationException::class, function () use ($service): void {
+            $service->recordCompletion(['id' => 2, 'role' => 'seller'], 1, $this->completionPayload([
+                'completion_paid_at' => '2026-01-09',
+            ]));
+        }, 'completion_paid_at');
+        $row = $pdo->query('SELECT transaction_status, completion_paid_at FROM transactions WHERE id = 1')->fetch();
+        $this->assertSame('dp_paid', $row['transaction_status']);
+        $this->assertNull($row['completion_paid_at']);
+
+        [, $pendingService] = $this->serviceWithSeedData('dp', 'pending_payment', 50000000, 100000000);
+        $this->expectException(ValidationException::class, function () use ($pendingService): void {
+            $pendingService->recordCompletion(['id' => 2, 'role' => 'seller'], 1, $this->completionPayload());
+        }, 'transaction_status');
+    }
+
+    private function showroomMarksUnitDelivered(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
+        $service->recordCompletion(['id' => 2, 'role' => 'seller'], 1, $this->completionPayload());
+
+        $result = $service->markDelivered(['id' => 2, 'role' => 'seller'], 1, [
+            'delivered_at' => date('Y-m-d'),
+            'delivery_note' => 'Diserahkan di showroom',
+            'photo' => null,
+        ]);
+        $row = $pdo->query('SELECT transaction_status, delivered_at, delivery_note, delivery_photo_path, delivered_by FROM transactions WHERE id = 1')->fetch();
+
+        $this->assertSame('completed', $row['transaction_status']);
+        $this->assertSame(date('Y-m-d') . ' 00:00:00', $row['delivered_at']);
+        $this->assertSame('Diserahkan di showroom', $row['delivery_note']);
+        $this->assertNull($row['delivery_photo_path']);
+        $this->assertSame(2, (int) $row['delivered_by']);
+        $this->assertSame('completed', $result['transaction_status']);
+        $this->assertNull($result['delivery']['photo_path'] ?? null);
+
+        // Retur ditolak setelah unit diserahkan.
+        $this->expectException(ValidationException::class, static function () use ($service): void {
+            $service->returnTransaction(['id' => 2, 'role' => 'seller'], 1, ['return_reason' => 'Buyer berubah pikiran.']);
+        }, 'transaction_status');
+    }
+
+    private function paidTransactionCanBeReturnedBeforeDelivery(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
+        $service->recordCompletion(['id' => 2, 'role' => 'seller'], 1, $this->completionPayload());
+
+        $result = $service->returnTransaction(['id' => 2, 'role' => 'seller'], 1, ['return_reason' => 'Leasing batal cair.']);
+        $row = $pdo->query('SELECT transaction_status FROM transactions WHERE id = 1')->fetch();
+        $car = $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetch();
+
+        $this->assertSame('returned', $row['transaction_status']);
+        $this->assertSame('returned', $result['transaction_status']);
+        $this->assertSame('published', $car['listing_status']);
+    }
+
+    private function deliveryNeedsCompletionFirst(): void
+    {
+        [$pdo, $service] = $this->serviceWithSeedData('dp', 'dp_paid', 50000000, 100000000);
+
+        $this->expectException(ValidationException::class, static function () use ($service): void {
+            $service->markDelivered(['id' => 2, 'role' => 'seller'], 1, ['delivered_at' => date('Y-m-d'), 'delivery_note' => '']);
+        }, 'transaction_status');
+        $this->expectException(ForbiddenException::class, static function () use ($service): void {
+            $service->markDelivered(['id' => 1, 'role' => 'buyer', 'session_showroom_id' => 1], 1, ['delivered_at' => date('Y-m-d'), 'delivery_note' => '']);
+        });
+        $row = $pdo->query('SELECT transaction_status, delivered_at FROM transactions WHERE id = 1')->fetch();
+        $this->assertSame('dp_paid', $row['transaction_status']);
+        $this->assertNull($row['delivered_at']);
     }
 
     private function dpPaidCannotUpdateFulfillmentChecklist(): void
@@ -567,6 +706,24 @@ class TransactionStatusTransitionTest extends TestCase
             paid_at TEXT NULL,
             returned_at TEXT NULL,
             return_reason TEXT NULL,
+
+            completion_method TEXT NULL,
+
+            completion_amount INTEGER NULL,
+
+            completion_paid_at TEXT NULL,
+
+            completion_note TEXT NULL,
+
+            completion_recorded_by INTEGER NULL,
+
+            delivered_at TEXT NULL,
+
+            delivery_note TEXT NULL,
+
+            delivery_photo_path TEXT NULL,
+
+            delivered_by INTEGER NULL,
             manual_transfer_proof_path TEXT NULL,
             manual_transfer_note TEXT NULL,
             manual_transfer_submitted_at TEXT NULL,
@@ -666,6 +823,11 @@ class FakeTransactionAffiliateService extends AffiliateService
     {
         self::$lastAccruedTransaction = $transaction;
 
+        return null;
+    }
+
+    public function voidCommissionForReturnedTransaction(array $transaction, string $reason): ?array
+    {
         return null;
     }
 }

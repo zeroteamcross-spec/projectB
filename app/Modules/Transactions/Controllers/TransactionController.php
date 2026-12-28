@@ -12,6 +12,8 @@ use App\Modules\Transactions\Requests\CancelTransactionRequest;
 use App\Modules\Transactions\Requests\CompleteTransactionRequest;
 use App\Modules\Transactions\Requests\CreateTransactionRequest;
 use App\Modules\Transactions\Requests\CreateOfflineBookingRequest;
+use App\Modules\Transactions\Requests\MarkDeliveredRequest;
+use App\Modules\Transactions\Requests\RecordCompletionRequest;
 use App\Modules\Transactions\Requests\RecordOfflinePaymentRequest;
 use App\Modules\Transactions\Requests\ProviderCallbackRequest;
 use App\Modules\Transactions\Requests\RejectManualTransferRequest;
@@ -198,6 +200,43 @@ class TransactionController extends Controller
         return JsonResponse::success([
             'transaction' => $this->service->cancel($user, (int) $request->routeParam('transaction_id'), $payload),
         ], 'Transaksi berhasil dibatalkan.');
+    }
+
+    public function recordCompletion(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $payload = (new RecordCompletionRequest($request))->validate();
+
+        return JsonResponse::success([
+            'transaction' => $this->service->recordCompletion(
+                $user,
+                (int) $request->routeParam('transaction_id'),
+                $payload
+            ),
+        ], 'Pelunasan berhasil dicatat.');
+    }
+
+    public function markDelivered(Request $request): JsonResponse
+    {
+        $user = $this->user($request);
+        $payload = (new MarkDeliveredRequest($request))->validate();
+
+        return JsonResponse::success([
+            'transaction' => $this->service->markDelivered(
+                $user,
+                (int) $request->routeParam('transaction_id'),
+                $payload
+            ),
+        ], 'Unit ditandai sudah diserahkan.');
+    }
+
+    public function deliveryPhoto(Request $request): Response
+    {
+        $user = $this->user($request);
+
+        return TransferProofFile::response(
+            $this->service->deliveryPhoto($user, (int) $request->routeParam('transaction_id'))
+        );
     }
 
     public function returnTransaction(Request $request): JsonResponse

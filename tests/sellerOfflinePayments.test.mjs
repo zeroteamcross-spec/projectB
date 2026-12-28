@@ -4,7 +4,7 @@ import { authStore } from "../public/assets/js/state/authStore.js";
 import { appStore } from "../public/assets/js/state/store.js";
 import { sellerTransactionService } from "../public/assets/js/modules/seller/services/sellerTransactionService.js";
 import {
-  markOfflineBookedCarSoldLocally,
+  markOfflineBookedCarReservedLocally,
   OFFLINE_BOOKING_REFRESH_WARNING,
   preserveOfflineBookedCarStatus,
   showOfflineBookingRefreshWarning,
@@ -149,7 +149,7 @@ test("offline actions are visible only to the owning showroom on eligible record
   }
 });
 
-test("confirmed offline booking keeps the local car sold if refresh fails", () => {
+test("confirmed offline booking keeps the local car reserved if refresh fails", () => {
   const previousState = appStore.getState();
   const previous = {
     document: globalThis.document,
@@ -181,16 +181,16 @@ test("confirmed offline booking keeps the local car sold if refresh fails", () =
       hydratedAt: Date.now(),
     }, "test:offline-booking-snapshot");
 
-    markOfflineBookedCarSoldLocally(car);
+    markOfflineBookedCarReservedLocally(car);
     const localCar = appStore.get("working.sellerCars.cars.data.cars", []).find((item) => item.id === 41);
-    assert.equal(localCar.listing_status, "sold");
+    assert.equal(localCar.listing_status, "reserved");
     assert.equal(sellerTransactionService.canCreateOfflineBooking(localCar), false);
 
     const staleRefresh = preserveOfflineBookedCarStatus({
       cars: [{ ...car, listing_status: "published" }],
       meta: { total: 1 },
     }, car);
-    assert.equal(staleRefresh.cars[0].listing_status, "sold");
+    assert.equal(staleRefresh.cars[0].listing_status, "reserved");
 
     showOfflineBookingRefreshWarning();
     assert.equal(appStore.get("runtime.sellerCars.notice", ""), OFFLINE_BOOKING_REFRESH_WARNING);

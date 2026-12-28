@@ -67,6 +67,27 @@ export const transactionsResource = {
     return response.data?.transaction ?? null;
   },
 
+  /** Showroom mencatat pelunasan Cash/Kredit: dp_paid -> paid. */
+  async recordCompletion(id, payload = {}, options = {}) {
+    const response = await apiClient.post(`/transactions/${encodeURIComponent(id)}/completion`, payload, options);
+    return response.data?.transaction ?? null;
+  },
+
+  /** Showroom menandai unit sudah diserahkan: paid -> completed. Foto opsional. */
+  async markDelivered(id, { delivered_at, delivery_note = "", photo = null } = {}, options = {}) {
+    const formData = new FormData();
+    formData.append("delivered_at", delivered_at ?? "");
+    if (delivery_note) {
+      formData.append("delivery_note", delivery_note);
+    }
+    if (photo) {
+      formData.append("photo", photo);
+    }
+
+    const response = await apiClient.post(`/transactions/${encodeURIComponent(id)}/delivery`, formData, options);
+    return response.data?.transaction ?? null;
+  },
+
   async submitManualTransferProof(id, file, note = "", options = {}) {
     const formData = new FormData();
     formData.append("proof", file);

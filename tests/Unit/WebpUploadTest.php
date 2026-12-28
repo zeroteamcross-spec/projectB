@@ -49,7 +49,11 @@ class WebpUploadTest extends TestCase
             'Images/Services/CarImageService.php' => [2, '$this->asWebp($payload)'],
             'Sliders/Services/SliderService.php' => [1, 'WebpUpload::convert($payload[\'image\']'],
             'Users/Services/ProfileAvatarService.php' => [1, 'WebpUpload::convert($payload[\'avatar\'])'],
-            'Transactions/Services/TransactionService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
+            // Bukti transfer manual + foto serah terima unit.
+            'Transactions/Services/TransactionService.php' => [2, [
+                'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)',
+                'WebpUpload::convert($data[\'photo\'], $data[\'photo_mime_type\'] ?? null)',
+            ]],
             'Showrooms/Services/ShowroomService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
             'Showrooms/Services/ShowroomAddonService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
             'Partners/Services/PartnerAdminService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
@@ -62,7 +66,11 @@ class WebpUploadTest extends TestCase
         foreach ($paths as $path => [$uploads, $conversion]) {
             $source = (string) file_get_contents($base . $path);
             $this->assertSame($uploads, substr_count($source, 'storeUploadedFile('), $path . ': jumlah jalur unggah berubah, periksa apakah semuanya lewat WebpUpload.');
-            $this->assertSame($uploads, substr_count($source, $conversion), $path . ': setiap unggahan harus diubah ke WebP lebih dulu.');
+            $converted = array_sum(array_map(
+                static fn (string $needle): int => substr_count($source, $needle),
+                (array) $conversion
+            ));
+            $this->assertSame($uploads, $converted, $path . ': setiap unggahan harus diubah ke WebP lebih dulu.');
         }
 
         // Jalur unggah baru harus didaftarkan di sini juga.

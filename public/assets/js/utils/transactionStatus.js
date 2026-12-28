@@ -5,7 +5,7 @@ const PAYMENT_STATUS_LABELS = {
   failed: "Gagal",
   refunded: "Refunded",
   pending_payment: "Belum Dibayar",
-  dp_paid: "Lunas",
+  dp_paid: "Booking Fee Dibayar",
   returned: "Diretur",
   expired: "Kadaluarsa",
   cancelled: "Dibatalkan",
@@ -47,12 +47,14 @@ const TRANSACTION_STATUS_META = {
     bucket: "waiting",
     description: "Transaksi menunggu pembayaran DP.",
   },
+  // Alur pelunasan: dp_paid (Booking Fee dibayar) -> paid (lunas) ->
+  // completed (unit diserahkan).
   dp_paid: {
-    label: "Lunas",
-    shortLabel: "Lunas",
-    variant: "success",
-    bucket: "done",
-    description: "Booking Fee sudah diterima dan transaksi dianggap selesai.",
+    label: "Menunggu Pelunasan",
+    shortLabel: "Menunggu Pelunasan",
+    variant: "info",
+    bucket: "process",
+    description: "Booking Fee sudah diterima. Mobil dipesan sampai pelunasan dicatat showroom.",
   },
   returned: {
     label: "Diretur",
@@ -65,8 +67,8 @@ const TRANSACTION_STATUS_META = {
     label: "Lunas",
     shortLabel: "Lunas",
     variant: "success",
-    bucket: "done",
-    description: "Pembayaran sudah diterima dan transaksi dianggap selesai.",
+    bucket: "process",
+    description: "Transaksi sudah lunas. Menunggu serah terima unit.",
   },
   paid_confirmed: {
     label: "Pembayaran Dikonfirmasi",
@@ -94,7 +96,7 @@ const TRANSACTION_STATUS_META = {
     shortLabel: "Selesai",
     variant: "success",
     bucket: "done",
-    description: "Transaksi sudah selesai.",
+    description: "Unit sudah diserahkan ke pembeli.",
   },
   done: {
     label: "Selesai",
@@ -143,7 +145,7 @@ const TRANSACTION_STATUS_META = {
 const LISTING_STATUS_META = {
   draft: { label: "Draft", variant: "default", locked: false },
   published: { label: "Tersedia", variant: "success", locked: false },
-  reserved: { label: "Terkunci DP", variant: "warning", locked: true },
+  reserved: { label: "Dipesan", variant: "warning", locked: true },
   sold: { label: "Terjual", variant: "info", locked: true },
   view_sold: { label: "Terjual (Tampil)", variant: "info", locked: true },
   archived: { label: "Dikeluarkan dari Listing", variant: "danger", locked: true },
@@ -162,10 +164,15 @@ export function isPaymentPaid(transaction) {
   const paymentStatus = normalizeStatus(transaction?.payment_status);
   const transactionStatus = normalizeStatus(transaction?.transaction_status ?? transaction?.status);
 
-  // dp_paid adalah status "lunas" yang sungguh dicapai sejak Booking Fee
-  // menjadi satu-satunya pembayaran; "paid" masih diperiksa untuk transaksi
-  // lunas lama yang dibuat sebelum perubahan ini.
+  // Pembayaran pembeli di aplikasi (Booking Fee, atau bayar penuh) sudah
+  // diterima. Pelunasan sesudah Booking Fee dicatat showroom terpisah.
   return paymentStatus === "paid" || ["dp_paid", "paid", "completed"].includes(transactionStatus);
+}
+
+/** Pelunasan sudah dicatat (lunas): paid atau completed. */
+export function isTransactionSettled(transaction) {
+  const status = normalizeStatus(transaction?.transaction_status ?? transaction?.status ?? transaction);
+  return ["paid", "completed"].includes(status);
 }
 
 export function isTransactionFulfillment(transaction) {
@@ -173,9 +180,10 @@ export function isTransactionFulfillment(transaction) {
   return ["processing", "handover"].includes(status);
 }
 
+/** Unit sudah diserahkan: transaksi selesai. */
 export function isTransactionCompleted(transaction) {
   const status = normalizeStatus(transaction?.transaction_status ?? transaction?.status ?? transaction);
-  return ["dp_paid", "paid", "completed"].includes(status);
+  return status === "completed";
 }
 
 export function isTransactionCancelled(transaction) {
@@ -186,9 +194,12 @@ export function isTransactionCancelled(transaction) {
 export function derivedPaymentStatus(transaction) {
   const status = normalizeStatus(transaction?.transaction_status ?? transaction?.status ?? transaction);
 
-  // Booking Fee menutup kewajiban pembayaran; tidak ada lagi pelunasan
-  // bertahap, jadi dp_paid berarti lunas, bukan "partial".
-  if (["dp_paid", "paid", "completed"].includes(status)) {
+  // Booking Fee dibayar = sebagian; lunas setelah pelunasan dicatat.
+  if (status === "dp_paid") {
+    return "partial";
+  }
+
+  if (["paid", "completed"].includes(status)) {
     return "paid";
   }
 
@@ -206,22 +217,23 @@ export function listingStatusForTransaction(transaction, previousTransaction = n
   const previousListing = normalizeStatus(previousTransaction?.car?.listing_status ?? previousTransaction?.listing_status);
   const listing = currentListing || previousListing || "";
 
-  // Booking Fee langsung menjualkan mobil; tidak ada lagi tahap "reserved"
-  // terpisah antara dp_paid dan paid (lihat BUSINESS_FLOW.md bagian 11).
-  if (["dp_paid", "paid", "completed"].includes(status)) {
+  // Booking Fee dibayar: mobil Dipesan. Pelunasan: Terjual.
+  if (status === "dp_paid") {
+    return "reserved";
+  }
+
+  if (["paid", "completed"].includes(status)) {
     return "sold";
   }
 
-  if (status === "cancelled") {
-    if (["dp_paid", "paid", "completed"].includes(previousStatus) || listing === "sold") {
-      return "sold";
-    }
-
+  if (status === "returned") {
     return "published";
   }
 
-  if (status === "expired") {
-    if (["dp_paid", "paid", "completed"].includes(previousStatus) || listing === "sold" || listing === "reserved") {
+  // Batal/kedaluwarsa sebelum lunas: mobil tayang lagi, kecuali sudah
+  // terjual lewat transaksi lain.
+  if (status === "cancelled" || status === "expired") {
+    if (["paid", "completed"].includes(previousStatus) || listing === "sold") {
       return "sold";
     }
 
@@ -286,16 +298,25 @@ export function getListingLockStatus(transaction) {
   const transactionStatus = normalizeStatus(transaction?.transaction_status ?? transaction?.status);
   const listingStatus = normalizeStatus(transaction?.car?.listing_status ?? transaction?.listing_status);
 
-  // dp_paid langsung menjualkan mobil (lihat BUSINESS_FLOW.md bagian 11);
-  // listingStatus "reserved" tetap diperiksa untuk data lama sebelum
-  // perubahan ini, supaya tidak tiba-tiba terbuka lagi untuk dibeli.
-  if (["dp_paid", "paid", "completed"].includes(transactionStatus) || ["sold", "view_sold", "reserved"].includes(listingStatus)) {
+  // Lunas (paid/completed) atau mobil sudah terjual: Terjual.
+  if (["paid", "completed"].includes(transactionStatus) || ["sold", "view_sold"].includes(listingStatus)) {
     return {
       status: "sold",
       label: "Terjual",
       variant: "info",
       locked: true,
-      reason: "Booking Fee sudah dibayar.",
+      reason: "Mobil sudah terjual.",
+    };
+  }
+
+  // Booking Fee dibayar atau sedang dipesan pembeli lain: Dipesan.
+  if (transactionStatus === "dp_paid" || listingStatus === "reserved") {
+    return {
+      status: "reserved",
+      label: "Dipesan",
+      variant: "warning",
+      locked: true,
+      reason: "Mobil sedang dipesan pembeli lain.",
     };
   }
 

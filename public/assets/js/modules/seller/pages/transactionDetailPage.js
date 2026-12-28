@@ -10,6 +10,7 @@ import { sellerState } from "../state/sellerState.js";
 import { SellerTransactionDetailPanel } from "../components/sellerTransactionDetailPanel.js";
 import { localPaidAtValue } from "../components/sellerOfflinePaymentFields.js";
 import { sellerCancelDialog, sellerConfirmTransferDialog, sellerRejectTransferDialog, sellerReturnDialog } from "../components/sellerTransactionDialogs.js";
+import { sellerCompletionDialog, sellerDeliveryDialog } from "../components/sellerTransactionFlowDialogs.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 
 export function SellerTransactionDetailPage() {
@@ -19,6 +20,8 @@ export function SellerTransactionDetailPage() {
     isCancelling: false,
     isReturning: false,
     isConfirmingManualTransfer: false,
+    isRecordingCompletion: false,
+    isMarkingDelivered: false,
     offlinePaymentOpen: false,
     offlinePaymentDraft: {},
     offlinePaymentError: "",
@@ -83,6 +86,10 @@ function render(root, context, flags) {
       onCancel: () => cancelTransaction(root, context, flags, transaction),
       isReturning: flags.isReturning,
       onReturn: () => returnTransaction(root, context, flags, transaction),
+      isRecordingCompletion: flags.isRecordingCompletion,
+      onRecordCompletion: () => recordCompletion(root, context, flags, transaction),
+      isMarkingDelivered: flags.isMarkingDelivered,
+      onMarkDelivered: () => markDelivered(root, context, flags, transaction),
       isConfirmingManualTransfer: flags.isConfirmingManualTransfer,
       onConfirmManualTransfer: () => confirmManualTransfer(root, context, flags, transaction),
       onRejectManualTransfer: () => rejectManualTransfer(root, context, flags, transaction),
@@ -261,11 +268,55 @@ async function rejectManualTransfer(root, context, flags, transaction) {
 }
 
 function canSellerCancel(transaction) {
-  return ["pending_payment", "dp_paid"].includes(String(transaction?.transaction_status ?? "").toLowerCase());
+  return sellerTransactionService.canCancel(transaction);
 }
 
 function canSellerReturn(transaction) {
-  return String(transaction?.transaction_status ?? "").toLowerCase() === "dp_paid";
+  return sellerTransactionService.canReturn(transaction);
+}
+
+function applyUpdatedTransaction(updated, source) {
+  appStore.patchState("working.sellerTransactionDetail.transaction", {
+    data: updated,
+    hydratedAt: Date.now(),
+  }, source);
+  syncBusinessTransaction(updated, { primaryRole: "seller", source });
+}
+
+/** Catat Pelunasan: popup tetap terbuka bila server menolak isian. */
+async function recordCompletion(root, context, flags, transaction) {
+  if (!transaction?.id || flags.isRecordingCompletion || !sellerTransactionService.canRecordCompletion(transaction)) {
+    return;
+  }
+
+  flags.isRecordingCompletion = true;
+  const updated = await sellerCompletionDialog(transaction, {
+    submit: (payload) => sellerTransactionService.recordCompletion(transaction.id, payload),
+  });
+  flags.isRecordingCompletion = false;
+  if (updated) {
+    applyUpdatedTransaction(updated, "seller-transaction-detail:completion");
+    showToast("Pelunasan berhasil dicatat.", { type: "success" });
+  }
+  render(root, context, flags);
+}
+
+/** Unit Sudah Diserahkan: transaksi selesai. */
+async function markDelivered(root, context, flags, transaction) {
+  if (!transaction?.id || flags.isMarkingDelivered || !sellerTransactionService.canMarkDelivered(transaction)) {
+    return;
+  }
+
+  flags.isMarkingDelivered = true;
+  const updated = await sellerDeliveryDialog(transaction, {
+    submit: (payload) => sellerTransactionService.markDelivered(transaction.id, payload),
+  });
+  flags.isMarkingDelivered = false;
+  if (updated) {
+    applyUpdatedTransaction(updated, "seller-transaction-detail:delivery");
+    showToast("Unit ditandai sudah diserahkan.", { type: "success" });
+  }
+  render(root, context, flags);
 }
 
 async function returnTransaction(root, context, flags, transaction) {

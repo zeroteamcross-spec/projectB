@@ -1,5 +1,6 @@
 import { affiliateDashboardResource } from "../../../resources/affiliateDashboardResource.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { formatDateOnly } from "../../../utils/formatDate.js";
 import { LEDGER_STATUS_LABELS, ledgerActivityNote, ledgerCarLabel } from "../../../utils/affiliateLedgerText.js";
 import { getTransactionStatusLabel } from "../../../utils/transactionStatus.js";
 
@@ -110,6 +111,8 @@ export const affiliateLedgerService = {
       isCarRule: ledger.rule_source === "car_override",
       paymentLabel: this.paymentLabel(ledger.transaction),
       noteLabel: REPEATS_TRANSACTION.test(note) ? "" : note,
+      // Batas cair: 14 hari kerja sejak pelunasan, hanya komisi yang belum cair.
+      dueLabel: ledger.payout_due_date ? `Cair paling lambat ${formatDateOnly(ledger.payout_due_date)}` : "",
       isVoided: status === "voided",
     };
   },

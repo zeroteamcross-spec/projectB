@@ -140,7 +140,7 @@ class OfflineBookingPaymentTest extends TestCase
         $this->assertSame(195000000, (int) $transaction['remaining_amount']);
         $this->assertSame(null, $transaction['expires_at']);
         $this->assertSame('2026-10-19 10:30:00', $transaction['paid_at']);
-        $this->assertSame('sold', $car['listing_status']);
+        $this->assertSame('reserved', $car['listing_status']);
         $this->assertSame('dp_paid', $result['transaction_status']);
         $this->assertSame('rina.pratama_01', $result['buyer']['buyer_username']);
         $this->assertSame([], $provider->calls);
@@ -670,7 +670,7 @@ class OfflineBookingPaymentTest extends TestCase
             ['provider_status' => 'expire', 'operation_status' => 'completed'],
             ['provider_status' => 'settlement', 'operation_status' => 'completed'],
         ], $checks);
-        $this->assertSame('sold', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+        $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
     }
 
     private function expiryScanIgnoresAmbiguousOrderSettlement(): void
@@ -1480,7 +1480,7 @@ class OfflineBookingPaymentTest extends TestCase
         $this->assertSame(null, $row['expires_at']);
         $this->assertSame('2026-10-19 11:45:00', $row['paid_at']);
         $this->assertSame('dp_paid', $result['transaction_status']);
-        $this->assertSame('sold', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
+        $this->assertSame('reserved', $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetchColumn());
 
         $auditActions = $pdo->query("SELECT payload_request_json FROM transaction_payment_logs WHERE provider_name = 'midtrans' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
         $actions = array_map(static function (string $json): ?string {
@@ -2671,6 +2671,24 @@ class OfflineBookingPaymentTest extends TestCase
             paid_at TEXT NULL,
             returned_at TEXT NULL,
             return_reason TEXT NULL,
+
+            completion_method TEXT NULL,
+
+            completion_amount INTEGER NULL,
+
+            completion_paid_at TEXT NULL,
+
+            completion_note TEXT NULL,
+
+            completion_recorded_by INTEGER NULL,
+
+            delivered_at TEXT NULL,
+
+            delivery_note TEXT NULL,
+
+            delivery_photo_path TEXT NULL,
+
+            delivered_by INTEGER NULL,
             manual_transfer_proof_path TEXT NULL,
             manual_transfer_note TEXT NULL,
             manual_transfer_submitted_at TEXT NULL,

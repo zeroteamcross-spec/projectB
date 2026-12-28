@@ -18,10 +18,12 @@ export function AdminTransactionsFilterBar({ filters = {}, showrooms = [], onSub
         options: [
           { value: "", label: "Semua status" },
           { value: "pending_payment", label: "Menunggu pembayaran" },
-          { value: "dp_paid", label: "Lunas (DP)" },
-          { value: "paid", label: "Lunas (legacy/full)" },
+          { value: "dp_paid", label: "Menunggu pelunasan" },
+          { value: "paid", label: "Lunas, tunggu serah terima" },
+          { value: "completed", label: "Selesai" },
           { value: "expired", label: "Kadaluarsa" },
           { value: "cancelled", label: "Dibatalkan" },
+          { value: "returned", label: "Diretur" },
         ],
       },
       {

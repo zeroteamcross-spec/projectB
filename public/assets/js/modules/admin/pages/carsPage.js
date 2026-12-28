@@ -387,7 +387,7 @@ function carsToolbar({ filters, showrooms = [] }) {
           { value: "", label: "Semua status" },
           { value: "draft", label: "Draft" },
           { value: "published", label: "Tersedia" },
-          { value: "reserved", label: "Terkunci DP" },
+          { value: "reserved", label: "Dipesan" },
           { value: "sold", label: "Terjual" },
           { value: "view_sold", label: "Terjual (Tampil)" },
           { value: "archived", label: "Dikeluarkan dari Listing" },

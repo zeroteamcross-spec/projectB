@@ -65,7 +65,7 @@ const SUMMARY_STATUS_TONES = { not_checked: "muted", partial: "warn", completed:
 const LISTING_LABELS = {
   draft: "Draft",
   published: "Tayang",
-  reserved: "Terkunci DP",
+  reserved: "Dipesan",
   sold: "Terjual",
   view_sold: "Terjual",
   archived: "Diarsipkan",

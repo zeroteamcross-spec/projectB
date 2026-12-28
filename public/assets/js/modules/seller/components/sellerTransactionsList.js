@@ -14,11 +14,10 @@ const VARIANT_TONES = { success: "ok", warning: "warn", danger: "bad", info: "in
 const ENDED_UNPAID = new Set(["expired", "cancelled", "failed"]);
 const CLOSED = new Set(["expired", "cancelled", "failed", "returned", "refunded"]);
 const PAID = new Set(["dp_paid", "paid", "completed"]);
-// "dp_paid" dan "paid" sama-sama berlabel "Lunas" di utils/transactionStatus.js.
-// Di halaman ini keduanya muncul berdampingan (pil saringan dan baris), jadi
-// dibedakan: dp_paid = Booking Fee sudah diterima, paid = harga mobil lunas
-// (bayar penuh, atau Booking Fee lalu sisanya; lihat PaymentLogService).
-const LIST_LABELS = { dp_paid: "Booking Fee lunas", paid: "Lunas penuh" };
+// Alur pelunasan: dp_paid = Menunggu Pelunasan, paid = Lunas (menunggu
+// serah terima), completed = Selesai (unit diserahkan). Label dari
+// utils/transactionStatus.js; di sini hanya "Lunas" diperjelas.
+const LIST_LABELS = { paid: "Lunas, tunggu serah terima" };
 
 export function transactionStatusLabel(status) {
   const key = String(status ?? "").toLowerCase();
@@ -205,6 +204,9 @@ function dueText(transaction, financials) {
   if (CLOSED.has(status)) {
     return isDp && dpAmount > 0 ? `${type} ${formatCurrency(dpAmount)}` : type;
   }
+  if (["paid", "completed"].includes(status)) {
+    return isDp ? "Lunas" : `${type} · sudah dibayar`;
+  }
   if (PAID.has(status)) {
     return isDp && dpAmount > 0 ? `${type} ${formatCurrency(dpAmount)} diterima` : `${type} · sudah dibayar`;
   }
@@ -226,14 +228,17 @@ function remainingText(transaction, financials) {
   if (transaction?.payment_type !== "dp" || !(financials.remaining > 0)) {
     return "";
   }
-  const running = status === "dp_paid" || sellerTransactionService.statusMeta(status).bucket === "waiting";
-  return running ? `Sisa ${formatCurrency(financials.remaining)} di showroom` : "";
+  const running = status === "dp_paid" || status === "pending_payment";
+  return running ? `Sisa pelunasan ${formatCurrency(financials.remaining)}` : "";
 }
 
 function extraPills(transaction) {
   const pills = [];
   const status = String(transaction?.transaction_status ?? "").toLowerCase();
   if (status === "dp_paid") {
+    pills.push(ShowroomPill("Mobil Dipesan", "warn"));
+  }
+  if (["paid", "completed"].includes(status)) {
     pills.push(ShowroomPill("Mobil Terjual", "info"));
   }
   // Syarat yang sama dengan kartu "Konfirmasi Transfer Manual" di modal

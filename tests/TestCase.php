@@ -36,6 +36,13 @@ abstract class TestCase
         }
     }
 
+    protected function assertNull($actual, string $message = 'Expected value to be null.'): void
+    {
+        if ($actual !== null) {
+            throw new TestFailure($message . ' Got ' . var_export($actual, true) . '.');
+        }
+    }
+
     protected function expectException(string $className, callable $callback, ?string $errorKey = null): void
     {
         try {

@@ -32,6 +32,8 @@ class TransactionMapper
             'return_reason' => $transaction['return_reason'] ?? null,
             'created_at' => $transaction['created_at'],
             'updated_at' => $transaction['updated_at'],
+            'completion' => self::completion($transaction),
+            'delivery' => self::delivery($transaction),
             'manual_transfer' => self::manualTransfer($transaction),
             'buyer' => isset($transaction['buyer_name'])
                 ? [
@@ -79,6 +81,47 @@ class TransactionMapper
             'payment_logs' => self::paymentLogs($paymentLogs),
             'payment_instruction' => self::paymentInstruction($paymentLogs, $transaction),
             'fulfillment_checklist' => self::fulfillmentChecklist($fulfillmentChecklist),
+        ];
+    }
+
+    /** Pelunasan yang dicatat showroom (Cash/Kredit); null bila belum ada. */
+    public static function completion(array $transaction): ?array
+    {
+        $paidAt = $transaction['completion_paid_at'] ?? null;
+        if ($paidAt === null || $paidAt === '') {
+            return null;
+        }
+
+        return [
+            'method' => $transaction['completion_method'] ?? null,
+            'amount' => isset($transaction['completion_amount']) && $transaction['completion_amount'] !== null
+                ? (int) $transaction['completion_amount']
+                : null,
+            'paid_at' => $paidAt,
+            'note' => $transaction['completion_note'] ?? null,
+            'recorded_by' => isset($transaction['completion_recorded_by']) && $transaction['completion_recorded_by'] !== null
+                ? (int) $transaction['completion_recorded_by']
+                : null,
+        ];
+    }
+
+    /** Serah terima unit; null bila unit belum diserahkan. */
+    public static function delivery(array $transaction): ?array
+    {
+        $deliveredAt = $transaction['delivered_at'] ?? null;
+        if ($deliveredAt === null || $deliveredAt === '') {
+            return null;
+        }
+
+        $hasPhoto = trim((string) ($transaction['delivery_photo_path'] ?? '')) !== '';
+
+        return [
+            'delivered_at' => $deliveredAt,
+            'note' => $transaction['delivery_note'] ?? null,
+            'photo_path' => $hasPhoto ? '/api/transactions/' . (int) $transaction['id'] . '/delivery/photo' : null,
+            'delivered_by' => isset($transaction['delivered_by']) && $transaction['delivered_by'] !== null
+                ? (int) $transaction['delivered_by']
+                : null,
         ];
     }
 

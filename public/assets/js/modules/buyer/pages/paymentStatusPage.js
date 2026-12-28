@@ -21,6 +21,7 @@ import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { BUYER_MOBILE_FOOTER_ITEMS, BuyerMobileFooterNav } from "../components/buyerMobileFooterNav.js";
 import { buyerCancelDialog } from "../components/buyerCancelDialog.js";
 import { isPaymentPaid } from "../../../utils/transactionStatus.js";
+import { TransactionFlowSteps, transactionFlowSteps } from "../../transactions/transactionFlow.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { BuyerFlatPage, FlatCard, FlatEmpty, FlatRows, flatNote } from "../components/buyerFlatPage.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
@@ -438,11 +439,19 @@ function manualPaymentStatusSummary(transaction) {
   return section;
 }
 
+// Judul dan keterangan panel perjalanan pembeli per status (alur pelunasan).
+const BUYER_JOURNEY_COPY = {
+  dp_paid: ["Booking Fee Diterima", "Mobil dipesan untuk Anda. Lanjutkan pelunasan dengan showroom."],
+  paid: ["Pembayaran Lunas", "Pelunasan sudah diterima showroom. Tinggal serah terima unit."],
+  completed: ["Transaksi Selesai", "Unit sudah diserahkan. Terima kasih sudah membeli."],
+};
+
+/** Panel perjalanan pembeli: Booking Fee -> Pelunasan -> Serah terima. */
 function paymentSuccessPanel(transaction) {
-  const isCompleted = ["dp_paid", "paid", "completed"].includes(
-    String(transaction?.transaction_status ?? "").toLowerCase(),
-  );
+  const status = String(transaction?.transaction_status ?? "").toLowerCase();
+  const [heading, note] = BUYER_JOURNEY_COPY[status] ?? ["Pembayaran Berhasil", "Pembayaran Anda sudah diterima."];
   const section = document.createElement("section");
+  section.id = "byrpay_journey_section";
   section.className = "byrf-card";
   applyDesignHook(section, "buyer.payment.success");
 
@@ -450,22 +459,13 @@ function paymentSuccessPanel(transaction) {
   copy.className = "grid gap-1";
   const title = document.createElement("h2");
   title.className = "byrf-card__title text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
-  title.textContent = isCompleted ? "Transaksi Selesai" : "Pembayaran Berhasil";
+  title.textContent = heading;
   const body = document.createElement("p");
   body.className = "byrf-card__note";
-  body.textContent = isCompleted
-    ? "Pembayaran sudah diterima dan transaksi ini sudah selesai."
-    : "Pembayaran Anda sudah diterima.";
-  const detail = document.createElement("p");
-  detail.className = "byrf-card__note";
-  detail.textContent = isCompleted
-    ? "Terima kasih, status akhir transaksi sudah tercatat."
-    : "Status pembayaran sedang diproses.";
-  copy.append(title, body, detail);
+  body.textContent = note;
+  copy.append(title, body);
 
-  // Tombol "Lihat Detail Transaksi" (hanya menggulir ke ringkasan di bawah
-  // panel ini) dihapus atas permintaan.
-  section.append(copy);
+  section.append(copy, TransactionFlowSteps(transactionFlowSteps(transaction, { audience: "buyer" }), { idPrefix: "byrpay_journey" }));
   return section;
 }
 

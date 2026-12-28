@@ -1,7 +1,7 @@
 import { transactionsResource } from "../../../resources/transactionsResource.js";
 import { apiClient } from "../../../core/apiClient.js";
 import { authStore } from "../../../state/authStore.js";
-import { getTransactionStatusMeta, isPaymentPaid } from "../../../utils/transactionStatus.js";
+import { getTransactionStatusMeta, isTransactionSettled } from "../../../utils/transactionStatus.js";
 
 export const sellerTransactionService = {
   list(filters = {}, options = {}) {
@@ -52,6 +52,41 @@ export const sellerTransactionService = {
     return transactionsResource.returnTransaction(transactionId, payload, options);
   },
 
+  recordCompletion(transactionId, payload = {}, options = {}) {
+    return transactionsResource.recordCompletion(transactionId, payload, options);
+  },
+
+  markDelivered(transactionId, payload = {}, options = {}) {
+    return transactionsResource.markDelivered(transactionId, payload, options);
+  },
+
+  /** Booking Fee dibayar, pelunasan belum dicatat. */
+  canRecordCompletion(transaction) {
+    return transaction?.transaction_status === "dp_paid";
+  },
+
+  /** Lunas, unit belum diserahkan. */
+  canMarkDelivered(transaction) {
+    return transaction?.transaction_status === "paid";
+  },
+
+  /** Batal hanya sebelum lunas; sesudahnya lewat Retur. */
+  canCancel(transaction) {
+    return ["pending_payment", "dp_paid"].includes(String(transaction?.transaction_status ?? "").toLowerCase());
+  },
+
+  /** Retur sesudah Booking Fee dibayar, selama unit belum diserahkan. */
+  canReturn(transaction) {
+    return ["dp_paid", "paid"].includes(String(transaction?.transaction_status ?? "").toLowerCase());
+  },
+
+  /** Sisa yang dilunasi: harga mobil dikurangi Booking Fee. */
+  completionRemaining(transaction) {
+    const carPrice = Number(transaction?.car_price ?? 0);
+    const dpAmount = Number(transaction?.dp_amount ?? 0);
+    return Math.max(0, carPrice - dpAmount);
+  },
+
   confirmManualTransfer(transactionId, options = {}) {
     return transactionsResource.confirmManualTransfer(transactionId, options);
   },
@@ -65,7 +100,8 @@ export const sellerTransactionService = {
       total: transactions.length,
       pending: transactions.filter((transaction) => transaction.transaction_status === "pending_payment").length,
       dpPaid: transactions.filter((transaction) => transaction.transaction_status === "dp_paid").length,
-      paid: transactions.filter((transaction) => isPaymentPaid(transaction)).length,
+      // Lunas = pelunasan sudah dicatat (paid/completed).
+      paid: transactions.filter((transaction) => isTransactionSettled(transaction)).length,
       attention: transactions.filter((transaction) => ["expired", "cancelled"].includes(transaction.transaction_status)).length,
     };
   },
@@ -94,20 +130,28 @@ export const sellerTransactionService = {
     const status = transaction?.transaction_status ?? "pending_payment";
 
     if (transaction?.payment_type === "dp") {
-      if (isPaidStatus(status)) {
-        // "dp_paid" cuma berarti DP-nya lunas -- BUKAN harga mobil penuh.
-        // Sisanya (remainingAmount) diselesaikan langsung dengan showroom,
-        // di luar aplikasi (lihat teks instruksi pembayaran buyer), jadi
-        // tetap "belum dibayar via aplikasi" sampai transaksi ditandai
-        // selesai. paid/remaining di sini dulu keliru memakai carPrice/0,
-        // seolah harga penuh sudah lunas begitu DP dikonfirmasi.
+      // Lunas: Booking Fee + pelunasan yang dicatat showroom.
+      if (["paid", "completed"].includes(String(status))) {
+        const completionAmount = Number(transaction?.completion?.amount ?? 0);
+        return {
+          total: carPrice,
+          paid: completionAmount > 0 ? dpAmount + completionAmount : carPrice,
+          remaining: 0,
+          dueNow: completionAmount,
+          dueNowLabel: "Pelunasan",
+          remainingLabel: "Sisa",
+        };
+      }
+
+      // Booking Fee dibayar, menunggu pelunasan.
+      if (String(status) === "dp_paid") {
         return {
           total: carPrice,
           paid: dpAmount,
           remaining: remainingAmount,
-          dueNow: 0,
-          dueNowLabel: "Sisa tagihan di aplikasi",
-          remainingLabel: "Sisa dibayar langsung ke showroom",
+          dueNow: dpAmount,
+          dueNowLabel: "Booking Fee",
+          remainingLabel: "Sisa pelunasan",
         };
       }
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Affiliate\Mappers;
 
+use App\Modules\Affiliate\Support\CommissionPayoutDeadline;
+
 class AffiliateMapper
 {
     public static function affiliate(array $affiliate): array
@@ -79,6 +81,11 @@ class AffiliateMapper
             'settlement_id' => isset($ledger['settlement_id']) && $ledger['settlement_id'] !== null ? (int) $ledger['settlement_id'] : null,
             'finality_event' => $ledger['finality_event'] ?? null,
             'accrued_at' => $ledger['accrued_at'] ?? null,
+            // Batas cair komisi: 14 hari kerja sejak pelunasan (accrued_at).
+            // Hanya untuk komisi yang belum dibayar atau dibatalkan.
+            'payout_due_date' => in_array($ledger['ledger_status'] ?? null, ['accrued', 'pending'], true)
+                ? CommissionPayoutDeadline::dueDate($ledger['accrued_at'] ?? null)
+                : null,
             'pending_at' => $ledger['pending_at'] ?? null,
             'paid_out_at' => $ledger['paid_out_at'] ?? null,
             'voided_at' => $ledger['voided_at'] ?? null,

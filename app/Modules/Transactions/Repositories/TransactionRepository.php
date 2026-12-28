@@ -10,6 +10,12 @@ class TransactionRepository
 {
     private PDO $pdo;
 
+    /**
+     * Tanggal deal = tanggal pelunasan (alur pelunasan sejak 2026-12-28).
+     * Transaksi lama tanpa tanggal pelunasan memakai tanggal bayarnya.
+     */
+    private const DEAL_DATE = 'COALESCE(t.completion_paid_at, t.paid_at, t.updated_at, t.created_at)';
+
     public function __construct(PDO $pdo)
     {
         $this->pdo = $pdo;
@@ -231,11 +237,11 @@ class TransactionRepository
     public function statusSummary(array $filters, string $monthStart, string $monthEnd): array
     {
         [$where, $params] = $this->buildWhere($filters);
-        $dealDate = 'COALESCE(t.paid_at, t.updated_at, t.created_at)';
+        $dealDate = self::DEAL_DATE;
         $stmt = $this->pdo->prepare(
             "SELECT
                 SUM(CASE WHEN t.transaction_status = 'pending_payment' THEN 1 ELSE 0 END) AS waiting_dp,
-                SUM(CASE WHEN t.transaction_status = 'dp_paid' THEN 1 ELSE 0 END) AS needs_follow_up,
+                SUM(CASE WHEN t.transaction_status IN ('dp_paid', 'paid') THEN 1 ELSE 0 END) AS needs_follow_up,
                 SUM(CASE WHEN t.transaction_status IN ('paid', 'completed')
                           AND {$dealDate} >= :month_start AND {$dealDate} < :month_end
                          THEN 1 ELSE 0 END) AS deal_this_month,
@@ -285,7 +291,7 @@ class TransactionRepository
             $statusCounts[(string) $row['status']] = (int) $row['total'];
         }
 
-        $dealDate = 'COALESCE(t.paid_at, t.updated_at, t.created_at)';
+        $dealDate = self::DEAL_DATE;
         $rowsStmt = $this->pdo->prepare(
             "SELECT t.transaction_status, t.car_price, t.created_at, {$dealDate} AS deal_at
              FROM transactions AS t {$where}
@@ -317,6 +323,54 @@ class TransactionRepository
         );
         $data['id'] = $id;
         $stmt->execute($data);
+    }
+
+    /** Data pelunasan; statusnya diubah terpisah lewat updateStatus(). */
+    public function updateCompletion(int $id, array $data): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE transactions
+             SET completion_method = :completion_method,
+                 completion_amount = :completion_amount,
+                 completion_paid_at = :completion_paid_at,
+                 completion_note = :completion_note,
+                 completion_recorded_by = :completion_recorded_by,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            'id' => $id,
+            'completion_method' => $data['completion_method'],
+            'completion_amount' => $data['completion_amount'],
+            'completion_paid_at' => $data['completion_paid_at'],
+            'completion_note' => $data['completion_note'],
+            'completion_recorded_by' => $data['completion_recorded_by'],
+            'updated_at' => $data['updated_at'],
+        ]);
+    }
+
+    /** Data serah terima unit; statusnya diubah terpisah lewat updateStatus(). */
+    public function updateDelivery(int $id, array $data): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE transactions
+             SET delivered_at = :delivered_at,
+                 delivery_note = :delivery_note,
+                 delivery_photo_path = :delivery_photo_path,
+                 delivered_by = :delivered_by,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            'id' => $id,
+            'delivered_at' => $data['delivered_at'],
+            'delivery_note' => $data['delivery_note'],
+            'delivery_photo_path' => $data['delivery_photo_path'],
+            'delivered_by' => $data['delivered_by'],
+            'updated_at' => $data['updated_at'],
+        ]);
     }
 
     public function markReturned(int $id, string $reason): void
@@ -741,6 +795,9 @@ class TransactionRepository
                        t.transaction_status, t.midtrans_order_id, t.midtrans_token,
                        t.midtrans_redirect_url, t.expires_at, t.paid_at,
                        t.returned_at, t.return_reason,
+                       t.completion_method, t.completion_amount, t.completion_paid_at,
+                       t.completion_note, t.completion_recorded_by,
+                       t.delivered_at, t.delivery_note, t.delivery_photo_path, t.delivered_by,
                        t.manual_transfer_proof_path, t.manual_transfer_note,
                        t.manual_transfer_submitted_at, t.manual_transfer_confirmed_at,
                        t.manual_transfer_confirmed_by, t.manual_transfer_rejected_at,

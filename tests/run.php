@@ -23,6 +23,7 @@ $tests = [
     Tests\Unit\InspectionHardeningTest::class,
     Tests\Unit\AffiliateFoundationHardeningTest::class,
     Tests\Unit\AffiliateCommissionVoidTest::class,
+    Tests\Unit\CommissionPayoutDeadlineTest::class,
     Tests\Unit\ProjectStabilizationTest::class,
     Tests\Unit\EnvironmentReadinessTest::class,
     Tests\Unit\MidtransEnvironmentConfigTest::class,

@@ -1,6 +1,7 @@
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getTransactionStatusMeta } from "../../../utils/transactionStatus.js";
+import { COMPLETION_METHOD_LABELS } from "../../transactions/transactionFlow.js";
 import { FlatCard, FlatRows, FlatStatusPill, flatNote } from "./buyerFlatPage.js";
 
 /**
@@ -25,6 +26,10 @@ export function PaymentStatusSummary({ transaction } = {}) {
     ["Nominal Booking", formatCurrency(primaryAmount(transaction))],
     ["Sisa pembayaran", transaction?.remaining_amount ? formatCurrency(transaction.remaining_amount) : "-"],
   ];
+  // Pelunasan dicatat showroom: nominal dan caranya.
+  if (transaction?.completion?.amount) {
+    rows.push(["Pelunasan", `${formatCurrency(transaction.completion.amount)} (${COMPLETION_METHOD_LABELS[transaction.completion.method] ?? "-"})`]);
+  }
   if (transaction?.transaction_status === "pending_payment") {
     rows.push(["Kadaluarsa", transaction?.expires_at ?? "-"]);
   }
@@ -47,8 +52,10 @@ function primaryAmount(transaction) {
 function statusCopy(status) {
   return {
     pending_payment: "Pembayaran belum selesai. Ikuti instruksi pembayaran di atas; status diperiksa otomatis setelah Anda membayar.",
-    dp_paid: "Pembayaran sudah diterima dan transaksi ini dianggap selesai.",
-    paid: "Pembayaran sudah diterima dan transaksi ini dianggap selesai.",
+    // Langkah alur ada di panel perjalanan di atas; di sini tanpa keterangan.
+    dp_paid: "",
+    paid: "",
+    completed: "",
     expired: "Sesi pembayaran sudah kedaluwarsa. Buat transaksi baru atau hubungi operasional.",
     // Dibatalkan: tanpa keterangan (teks lama dihapus atas permintaan).
     cancelled: "",

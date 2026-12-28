@@ -287,6 +287,7 @@ function statusSlide(statuses, total) {
   wrap.className = "slr-slide-split";
   const items = [
     { key: "deal", color: COLOR.good },
+    { key: "booked", color: COLOR.series1 },
     { key: "waiting", color: COLOR.warning },
     { key: "cancelled", color: COLOR.critical },
     { key: "returned", color: COLOR.serious },
@@ -569,7 +570,8 @@ function areaChart(monthly, width) {
 function statusBreakdown(statuses, total) {
   const items = [
     { key: "deal", label: "Lunas (deal)", icon: "circleCheck", color: COLOR.good },
-    { key: "waiting", label: "Menunggu pembayaran", icon: "clock", color: COLOR.warning },
+    { key: "booked", label: "Menunggu pelunasan", icon: "wallet", color: COLOR.series1 },
+    { key: "waiting", label: "Menunggu Booking Fee", icon: "clock", color: COLOR.warning },
     { key: "cancelled", label: "Batal / kedaluwarsa", icon: "circleXmark", color: COLOR.critical },
     { key: "returned", label: "Diretur", icon: "history", color: COLOR.serious },
   ];
@@ -643,7 +645,7 @@ function stockBreakdown(carStats, { wide = false } = {}) {
   const statuses = carStats.statuses ?? {};
   const items = [
     { key: "published", label: "Tayang", color: COLOR.series1 },
-    { key: "reserved", label: "Terkunci DP", color: COLOR.series3 },
+    { key: "reserved", label: "Dipesan", color: COLOR.series3 },
     { key: "draft", label: "Draft", color: COLOR.series4 },
     { key: "sold", label: "Terjual", color: COLOR.series2 },
   ];

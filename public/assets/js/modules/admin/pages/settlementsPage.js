@@ -10,6 +10,8 @@ import { adminShowroomFilterService } from "../services/adminShowroomFilterServi
 import { adminSettlementService } from "../services/adminSettlementService.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getTransactionStatusMeta } from "../../../utils/transactionStatus.js";
+import { formatDateOnly } from "../../../utils/formatDate.js";
+import { payoutDueText } from "../../../utils/commissionPayoutDue.js";
 import { AdminFilterBar, AdminList, AdminPage, AdminPageHeader, AdminStats, adminMain, adminMessage, adminPill, adminStack, formatCount } from "../components/adminUi.js";
 
 export function AdminSettlementsPage() {
@@ -205,7 +207,9 @@ function render(root, context, state, actions) {
   const eligibleLedgers = adminAffiliateFinanceService
     .normalizedLedgers(eligiblePayload.ledgers ?? [])
     .filter((ledger) => ledger.ledger_status === "accrued"
-      && ["dp_paid", "paid", "completed"].includes(ledger.transaction?.transaction_status));
+      && ["dp_paid", "paid", "completed"].includes(ledger.transaction?.transaction_status))
+    // Batas cair terdekat lebih dulu (14 hari kerja sejak pelunasan).
+    .sort((a, b) => String(a.payout_due_date ?? "9999").localeCompare(String(b.payout_due_date ?? "9999")));
   const filteredEligibleLedgers = state.query.showroomId
     ? eligibleLedgers.filter((ledger) => String(ledger.showroom_id ?? ledger?.showroom?.id ?? "") === String(state.query.showroomId))
     : eligibleLedgers;
@@ -279,7 +283,7 @@ function eligibleDpPaidSection({ ledgers = [], loading = false } = {}) {
     loading,
     rows: ledgers,
     rowId: (ledger) => `adst_dp_paid_row_${ledger.id}`,
-    template: "minmax(0, 1.5fr) minmax(0, 1.2fr) 9rem 9rem",
+    template: "minmax(0, 1.5fr) minmax(0, 1.2fr) 9rem 9rem 9rem",
     columns: [
       {
         label: "Transaksi",
@@ -294,6 +298,22 @@ function eligibleDpPaidSection({ ledgers = [], loading = false } = {}) {
           const payment = adminPill(ledger.paymentStatusMeta?.label || "Lunas", toneOf(ledger.paymentStatusMeta?.variant, "success"));
           payment.id = `adst_dp_paid_status_badge_${ledger.id}`;
           return payment;
+        },
+      },
+      {
+        label: "Cair paling lambat",
+        render: (ledger) => {
+          const due = payoutDueText(ledger.payout_due_date);
+          const cell = adminStack(formatDateOnly(ledger.payout_due_date), due.text);
+          cell.id = `adst_dp_paid_due_${ledger.id}`;
+          cell.dataset.due = due.state;
+          const sub = cell.querySelector(".adu-stack-sub");
+          if (due.state === "late" && sub) {
+            // Lewat batas 14 hari kerja: merah dan tebal agar admin segera mencairkan.
+            sub.style.color = "var(--pb-danger, #b91c1c)";
+            sub.style.fontWeight = "700";
+          }
+          return cell;
         },
       },
       { label: "Komisi", align: "end", render: (ledger) => adminStack(ledger.amountLabel, "", { strong: true }) },

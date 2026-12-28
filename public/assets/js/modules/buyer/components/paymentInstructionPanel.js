@@ -125,7 +125,7 @@ function instructionIntro(transaction) {
   }
 
   if (status === "dp_paid") {
-    return "Pembayaran sudah selesai. Instruksi ini hanya sebagai referensi.";
+    return "Booking Fee sudah dibayar. Instruksi ini hanya sebagai referensi.";
   }
 
   if (status === "expired" || status === "cancelled") {

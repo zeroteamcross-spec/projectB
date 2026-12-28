@@ -49,7 +49,7 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const LISTING_LABELS = {
   draft: "Draft",
   published: "Tayang",
-  reserved: "Terkunci DP",
+  reserved: "Dipesan",
   sold: "Terjual",
   view_sold: "Terjual",
   archived: "Diarsipkan",

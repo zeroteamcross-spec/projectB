@@ -1928,8 +1928,9 @@ class TransactionService
     /**
      * Jumlah transaksi per kelompok status untuk Dashboard showroom:
      * - waiting_dp: menunggu pembayaran booking fee (pending_payment)
-     * - needs_follow_up: booking fee sudah dibayar, showroom perlu menindaklanjuti (dp_paid)
-     * - deal_this_month: lunas/selesai yang dibayar pada bulan berjalan
+     * - needs_follow_up: perlu ditindaklanjuti showroom: menunggu pelunasan
+     *   (dp_paid) atau menunggu serah terima unit (paid)
+     * - deal_this_month: lunas/selesai yang dilunasi pada bulan berjalan
      */
     public function summary(array $user): array
     {
@@ -1943,8 +1944,8 @@ class TransactionService
     /**
      * Statistik grafik Dashboard showroom.
      * - monthly: per bulan (N bulan terakhir, termasuk bulan berjalan) jumlah
-     *   booking dibuat, jumlah deal (Lunas: dp_paid/paid/completed) menurut
-     *   tanggal bayar, dan nilai deal (jumlah car_price).
+     *   booking dibuat, jumlah deal (Lunas: paid/completed) menurut tanggal
+     *   pelunasan, dan nilai deal (jumlah car_price).
      * - statuses: komposisi seluruh transaksi per kelompok status.
      */
     public function dashboardStats(array $user, int $months = 6): array
@@ -1954,7 +1955,8 @@ class TransactionService
         $firstMonth = strtotime(date('Y-m-01') . ' -' . ($months - 1) . ' months');
         $since = date('Y-m-01 00:00:00', $firstMonth);
         $data = $this->transactions->dashboardStats($scopedFilters, $since);
-        $dealStatuses = ['dp_paid', 'paid', 'completed'];
+        // Deal = sudah lunas (pelunasan), menurut tanggal pelunasan.
+        $dealStatuses = ['paid', 'completed'];
 
         $monthly = [];
         for ($i = 0; $i < $months; $i++) {
@@ -1989,6 +1991,8 @@ class TransactionService
             'monthly' => array_values($monthly),
             'statuses' => [
                 'waiting' => $count(['pending_payment']),
+                // Booking Fee dibayar, menunggu pelunasan.
+                'booked' => $count(['dp_paid']),
                 'deal' => $count($dealStatuses),
                 'cancelled' => $count(['expired', 'cancelled']),
                 'returned' => $count(['returned']),
@@ -2101,7 +2105,12 @@ class TransactionService
         TransactionPolicy::ensureCanUpdateStatus($user, $transaction, $data['transaction_status']);
         if (in_array($data['transaction_status'] ?? null, ['dp_paid', 'paid'], true)) {
             throw new ValidationException([
-                'transaction_status' => 'Status pembayaran tidak dapat diubah langsung. Gunakan endpoint konfirmasi pembayaran yang sesuai: sinkronisasi Midtrans, konfirmasi transfer manual, atau pencatatan pembayaran offline showroom.',
+                'transaction_status' => 'Status pembayaran tidak dapat diubah langsung. Gunakan endpoint konfirmasi pembayaran yang sesuai: sinkronisasi Midtrans, konfirmasi transfer manual, pencatatan pembayaran offline, atau pencatatan pelunasan showroom.',
+            ]);
+        }
+        if (($data['transaction_status'] ?? null) === 'completed') {
+            throw new ValidationException([
+                'transaction_status' => 'Transaksi selesai lewat langkah "Unit sudah diserahkan" oleh showroom.',
             ]);
         }
         $this->applyStatus($transaction, $data['transaction_status']);
@@ -2192,9 +2201,13 @@ class TransactionService
             ]);
         }
 
-        if ($statusSekarang !== 'dp_paid') {
+        // Retur boleh selama unit belum diserahkan: setelah Booking Fee
+        // dibayar (dp_paid) atau setelah lunas (paid).
+        if (! in_array($statusSekarang, ['dp_paid', 'paid'], true)) {
             throw new ValidationException([
-                'transaction_status' => 'Retur hanya bisa dilakukan pada transaksi yang Booking Fee-nya sudah dibayar.',
+                'transaction_status' => $statusSekarang === 'completed'
+                    ? 'Unit sudah diserahkan, transaksi tidak bisa diretur.'
+                    : 'Retur hanya bisa dilakukan setelah Booking Fee dibayar dan sebelum unit diserahkan.',
             ]);
         }
 
@@ -2241,6 +2254,184 @@ class TransactionService
         }
 
         return $this->detail($user, $transactionId);
+    }
+
+    /**
+     * Showroom mencatat pelunasan yang sudah diterima di luar aplikasi
+     * (Cash atau Kredit). Transaksi menjadi `paid`, mobil Terjual, dan komisi
+     * Marketing tercatat dengan tanggal pelunasan sebagai dasar batas cair.
+     */
+    public function recordCompletion(array $user, int $transactionId, array $data): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanRecordCompletion($user, $transaction);
+
+        $method = (string) $data['completion_method'];
+        $amount = (int) $data['completion_amount'];
+        $note = trim((string) ($data['completion_note'] ?? ''));
+
+        try {
+            $this->pdo->beginTransaction();
+
+            $current = $this->transactions->lockById($transactionId);
+            if ($current === null) {
+                throw new NotFoundException('Transaksi tidak ditemukan.');
+            }
+            TransactionPolicy::ensureCanRecordCompletion($user, $current);
+
+            if (($current['transaction_status'] ?? null) !== 'dp_paid') {
+                throw new ValidationException([
+                    'transaction_status' => in_array($current['transaction_status'] ?? null, ['paid', 'completed'], true)
+                        ? 'Pelunasan transaksi ini sudah dicatat.'
+                        : 'Pelunasan hanya bisa dicatat setelah Booking Fee dibayar.',
+                ]);
+            }
+
+            $paidAt = $this->completionDate((string) $data['completion_paid_at'], $current['paid_at'] ?? null, 'completion_paid_at', 'pelunasan', 'Booking Fee dibayar');
+            $now = date('Y-m-d H:i:s');
+            $this->transactions->updateCompletion($transactionId, [
+                'completion_method' => $method,
+                'completion_amount' => $amount,
+                'completion_paid_at' => $paidAt,
+                'completion_note' => $note !== '' ? $note : null,
+                'completion_recorded_by' => (int) ($user['id'] ?? 0) ?: null,
+                'updated_at' => $now,
+            ]);
+            $this->paymentLogs->record($transactionId, [
+                'provider_name' => 'showroom',
+                'provider_order_id' => $current['transaction_code'] ?? null,
+                'payment_method' => 'completion_' . $method,
+                'transaction_status' => 'completion_recorded',
+                'gross_amount' => $amount,
+                'payload_request' => [
+                    'completion_paid_at' => $paidAt,
+                    'note' => $note !== '' ? $note : null,
+                    'recorded_by_user_id' => (int) ($user['id'] ?? 0),
+                ],
+            ]);
+            $this->applyStatus($this->requireTransaction($transactionId), 'paid');
+
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+
+            throw $exception;
+        }
+
+        return $this->detail($user, $transactionId);
+    }
+
+    /**
+     * Showroom menandai unit sudah diserahkan ke pembeli. Transaksi lunas
+     * (`paid`) menjadi `completed`; foto serah terima opsional dan privat.
+     */
+    public function markDelivered(array $user, int $transactionId, array $data): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanMarkDelivered($user, $transaction);
+
+        if (($transaction['transaction_status'] ?? null) !== 'paid') {
+            throw new ValidationException([
+                'transaction_status' => ($transaction['transaction_status'] ?? null) === 'completed'
+                    ? 'Unit transaksi ini sudah diserahkan.'
+                    : 'Unit hanya bisa diserahkan setelah pelunasan dicatat.',
+            ]);
+        }
+
+        $deliveredAt = $this->completionDate(
+            (string) $data['delivered_at'],
+            $transaction['completion_paid_at'] ?? null,
+            'delivered_at',
+            'serah terima',
+            'pelunasan'
+        );
+
+        $stored = null;
+        if (is_array($data['photo'] ?? null)) {
+            // Foto serah terima: WebP mutu foto biasa, disimpan privat.
+            $photo = WebpUpload::convert($data['photo'], $data['photo_mime_type'] ?? null)['file'];
+            $stored = $this->storage->storeUploadedFile($photo, 'transactions/' . $transactionId . '/delivery');
+        }
+
+        $note = trim((string) ($data['delivery_note'] ?? ''));
+
+        try {
+            $this->pdo->beginTransaction();
+
+            $current = $this->transactions->lockById($transactionId);
+            if ($current === null) {
+                throw new NotFoundException('Transaksi tidak ditemukan.');
+            }
+            TransactionPolicy::ensureCanMarkDelivered($user, $current);
+            if (($current['transaction_status'] ?? null) !== 'paid') {
+                throw new ValidationException([
+                    'transaction_status' => 'Unit hanya bisa diserahkan setelah pelunasan dicatat.',
+                ]);
+            }
+
+            $this->transactions->updateDelivery($transactionId, [
+                'delivered_at' => $deliveredAt,
+                'delivery_note' => $note !== '' ? $note : null,
+                'delivery_photo_path' => $stored['file_path'] ?? null,
+                'delivered_by' => (int) ($user['id'] ?? 0) ?: null,
+                'updated_at' => date('Y-m-d H:i:s'),
+            ]);
+            $this->applyStatus($this->requireTransaction($transactionId), 'completed');
+
+            $this->pdo->commit();
+        } catch (Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            if ($stored !== null) {
+                $this->storage->delete($stored['file_path']);
+            }
+
+            throw $exception;
+        }
+
+        return $this->detail($user, $transactionId);
+    }
+
+    public function deliveryPhoto(array $user, int $transactionId): array
+    {
+        $transaction = $this->requireTransaction($transactionId);
+        TransactionPolicy::ensureCanView($user, $transaction);
+
+        return TransferProofFile::read(
+            $this->storage,
+            $transaction['delivery_photo_path'] ?? null,
+            'serah-terima-' . $transactionId,
+            'Foto serah terima tidak ditemukan.'
+        );
+    }
+
+    /**
+     * Tanggal pelunasan/serah terima (YYYY-MM-DD, zona Asia/Jakarta): bukan
+     * tanggal yang belum terjadi dan tidak sebelum langkah sebelumnya.
+     */
+    private function completionDate(string $value, ?string $notBefore, string $field, string $label, string $previousLabel): string
+    {
+        $zone = new DateTimeZone('Asia/Jakarta');
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $zone);
+        if ($date === false || $date->format('Y-m-d') !== $value) {
+            throw new ValidationException([$field => sprintf('Tanggal %s tidak valid.', $label)]);
+        }
+
+        if ($date > new DateTimeImmutable('today', $zone)) {
+            throw new ValidationException([$field => sprintf('Tanggal %s tidak boleh setelah hari ini.', $label)]);
+        }
+
+        $previous = $notBefore !== null && trim($notBefore) !== '' ? substr($notBefore, 0, 10) : null;
+        if ($previous !== null && $value < $previous) {
+            throw new ValidationException([
+                $field => sprintf('Tanggal %s tidak boleh sebelum tanggal %s.', $label, $previousLabel),
+            ]);
+        }
+
+        return $value . ' 00:00:00';
     }
 
     /**
@@ -2415,8 +2606,14 @@ class TransactionService
             throw new ValidationException(['payment_type' => 'Pelunasan hanya untuk transaksi Booking Fee.']);
         }
 
-        if (in_array(($transaction['transaction_status'] ?? null), ['dp_paid', 'paid', 'completed'], true)) {
-            throw new ValidationException(['transaction_status' => 'Transaksi sudah selesai dan tidak memiliki pelunasan lanjutan.']);
+        if (in_array(($transaction['transaction_status'] ?? null), ['paid', 'completed'], true)) {
+            throw new ValidationException(['transaction_status' => 'Transaksi sudah lunas.']);
+        }
+
+        // Pelunasan lewat aplikasi (Midtrans/transfer manual) menyusul di
+        // tahap berikutnya; sementara pelunasan dicatat oleh showroom.
+        if (($transaction['transaction_status'] ?? null) === 'dp_paid') {
+            throw new ValidationException(['transaction_status' => 'Pelunasan dicatat oleh showroom setelah pembayaran diterima.']);
         }
 
         $remainingAmount = (int) ($transaction['remaining_amount'] ?? 0);
@@ -3176,31 +3373,29 @@ class TransactionService
         ];
     }
 
+    /**
+     * Alur pelunasan (sejak 2026-12-28):
+     * pending_payment -> dp_paid (Booking Fee dibayar, mobil Dipesan)
+     * -> paid (pelunasan, mobil Terjual, komisi Marketing tercatat)
+     * -> completed (unit sudah diserahkan).
+     */
     private function applyStatus(array $transaction, string $status): void
     {
+        $currentStatus = (string) ($transaction['transaction_status'] ?? '');
+
         if ($status === 'dp_paid' && ($transaction['payment_type'] ?? null) !== 'dp') {
             throw new ValidationException(['transaction_status' => 'dp_paid is only valid for DP transactions.']);
         }
 
-        if (($transaction['transaction_status'] ?? null) === 'dp_paid' && $status === 'paid') {
+        if ($status === 'paid' && ($transaction['payment_type'] ?? null) === 'dp' && $currentStatus !== 'dp_paid') {
             throw new ValidationException([
-                'transaction_status' => 'Transaksi dp_paid sudah selesai dan tidak boleh dipromosikan ke status paid.',
+                'transaction_status' => 'Pelunasan hanya bisa dicatat setelah Booking Fee dibayar.',
             ]);
         }
 
-        // dp_paid is the terminal transaction state. `completed` remains
-        // accepted only for legacy records that already reached `paid`.
-        if ($status === 'completed' && ($transaction['transaction_status'] ?? null) !== 'paid') {
+        if ($status === 'completed' && $currentStatus !== 'paid') {
             throw new ValidationException([
-                'transaction_status' => ($transaction['transaction_status'] ?? null) === 'dp_paid'
-                    ? 'Transaksi dp_paid sudah selesai.'
-                    : 'Hanya transaksi legacy berstatus paid yang bisa diselesaikan.',
-            ]);
-        }
-
-        if ($status === 'completed' && ! $this->isFulfillmentChecklistComplete($transaction)) {
-            throw new ValidationException([
-                'fulfillment_checklist' => 'Checklist fulfillment belum lengkap.',
+                'transaction_status' => 'Unit hanya bisa diserahkan setelah transaksi lunas.',
             ]);
         }
 
@@ -3227,8 +3422,9 @@ class TransactionService
             }
 
             if ($status === 'dp_paid') {
-                // Sisa harga tetap dicatat sebagai informasi, tetapi tidak
-                // ditagih lagi lewat sistem. Booking Fee menutup kewajiban.
+                // Sisa harga yang dilunasi pada langkah pelunasan.
+                // paid_at = waktu Booking Fee dibayar; tanggal pelunasan
+                // disimpan terpisah di completion_paid_at.
                 $remainingAmount = max(0, (int) $transaction['car_price'] - (int) ($transaction['dp_amount'] ?? 0));
                 $paidAt = $paidAt ?: date('Y-m-d H:i:s');
             }
@@ -3240,15 +3436,22 @@ class TransactionService
                 'updated_at' => date('Y-m-d H:i:s'),
             ]);
 
-            // Komisi terbit saat kewajiban bayar selesai. Sejak Booking Fee
-            // menjadi pembayaran terakhir, titik itu adalah `dp_paid`.
-            // `paid` tetap ditangani demi transaksi lunas lama; accrual sudah
-            // idempoten sehingga transisi dp_paid -> paid tidak menggandakan.
-            if ($status === 'dp_paid' || $status === 'paid') {
+            // Booking Fee dibayar: pembeli, showroom, dan admin diberi tahu.
+            // Komisi Marketing baru terbit saat pelunasan (`paid`); accrual
+            // idempoten, jadi transaksi lama yang sudah punya komisi aman.
+            if ($status === 'dp_paid' && $this->notificationService !== null) {
+                $this->notificationService->createTransactionPaidNotifications(
+                    $this->requireTransaction((int) $transaction['id'])
+                );
+            }
+
+            if ($status === 'paid') {
                 $paidTransaction = $this->requireTransaction((int) $transaction['id']);
                 $this->affiliateService->accrueCommissionForPaidTransaction($paidTransaction);
                 if ($this->notificationService !== null) {
-                    $this->notificationService->createTransactionPaidNotifications($paidTransaction);
+                    ($paidTransaction['payment_type'] ?? null) === 'dp'
+                        ? $this->notificationService->createTransactionCompletionPaidNotifications($paidTransaction)
+                        : $this->notificationService->createTransactionPaidNotifications($paidTransaction);
                 }
             }
 
@@ -3260,8 +3463,10 @@ class TransactionService
 
             // Hanya didaftarkan; email dikirim setelah request selesai dan
             // status di database diperiksa ulang, jadi rollback di atas
-            // tidak pernah menghasilkan email.
-            if ($this->paymentEmails !== null) {
+            // tidak pernah menghasilkan email. Pelunasan transaksi Booking
+            // Fee belum punya email sendiri (notifikasi saja).
+            $isCompletionOfBooking = $status === 'paid' && ($transaction['payment_type'] ?? null) === 'dp';
+            if ($this->paymentEmails !== null && ! $isCompletionOfBooking) {
                 $this->paymentEmails->queueStatusChanged((int) $transaction['id'], $status);
             }
 
@@ -3381,9 +3586,8 @@ class TransactionService
         }
 
         $currentStatus = (string) ($transaction['transaction_status'] ?? '');
-        // Booking Fee sudah menutup pembayaran, jadi mobil langsung terjual.
-        // Tidak ada lagi tahap `reserved` menunggu pelunasan.
-        $targetListingStatus = 'sold';
+        // Booking Fee dibayar: mobil Dipesan (reserved). Pelunasan: Terjual.
+        $targetListingStatus = $status === 'dp_paid' ? 'reserved' : 'sold';
         $allowedCurrentStatuses = $this->allowedListingStatusesForLock($status, $currentStatus);
 
         if (! $this->transactions->updateCarListingStatus($carId, $targetListingStatus, $allowedCurrentStatuses)) {
@@ -3395,8 +3599,8 @@ class TransactionService
 
     private function allowedListingStatusesForLock(string $status, string $currentTransactionStatus): array
     {
-        // `reserved` tetap diterima sebagai status asal demi data lama yang
-        // sempat dikunci DP sebelum Booking Fee langsung menjadikannya sold.
+        // `sold` tetap diterima sebagai status asal demi data lama yang
+        // dijual langsung saat Booking Fee dibayar.
         if ($currentTransactionStatus === 'paid') {
             return ['published', 'reserved', 'sold'];
         }

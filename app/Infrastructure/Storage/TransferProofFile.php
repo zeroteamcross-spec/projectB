@@ -20,14 +20,19 @@ final class TransferProofFile
         'application/pdf' => 'pdf',
     ];
 
-    public static function read(StorageServiceInterface $storage, ?string $path, string $name): array
+    public static function read(
+        StorageServiceInterface $storage,
+        ?string $path,
+        string $name,
+        string $missingMessage = 'Bukti transfer tidak ditemukan.'
+    ): array
     {
         $path = trim((string) $path);
         $body = $path !== '' ? $storage->read($path) : null;
         $contentType = $body !== null ? (string) (new \finfo(FILEINFO_MIME_TYPE))->buffer($body) : '';
 
         if (! isset(self::EXTENSIONS[$contentType])) {
-            throw new NotFoundException('Bukti transfer tidak ditemukan.');
+            throw new NotFoundException($missingMessage);
         }
 
         return [

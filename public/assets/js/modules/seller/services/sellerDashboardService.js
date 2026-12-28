@@ -5,7 +5,7 @@ export const sellerDashboardService = {
     const completedInspection = cars.filter((car) => car.inspection_summary_status === "completed").length;
     const pendingTransactions = transactions.filter((transaction) => {
       const status = transaction.status ?? transaction.transaction_status;
-      return ["pending_payment", "dp_paid"].includes(status);
+      return ["pending_payment", "dp_paid", "paid"].includes(status);
     }).length;
 
     return {

@@ -1051,14 +1051,31 @@ class AffiliateService
         return AffiliateMapper::ledger($this->ledgers->findById((int) $ledger['id']) ?? $ledger);
     }
 
+    /**
+     * Tanggal komisi tercatat: tanggal pelunasan bila showroom mencatatnya
+     * (dipakai untuk laporan dan batas cair), selain itu saat ini.
+     */
+    private function accrualDate(array $transaction, string $now): string
+    {
+        $completionPaidAt = trim((string) ($transaction['completion_paid_at'] ?? ''));
+        if ($completionPaidAt === '') {
+            return $now;
+        }
+
+        // Pelunasan hari ini memakai jam sekarang; tanggal mundur memakai
+        // awal hari tanggal itu.
+        return substr($completionPaidAt, 0, 10) === substr($now, 0, 10) ? $now : $completionPaidAt;
+    }
+
     public function accrueCommissionForPaidTransaction(array $transaction): ?array
     {
         $transactionId = (int) ($transaction['id'] ?? 0);
         $affiliateId = isset($transaction['affiliate_id']) ? (int) $transaction['affiliate_id'] : 0;
 
-        // Booking Fee menutup kewajiban bayar, jadi komisi terbit di `dp_paid`.
-        // `paid` tetap diterima untuk transaksi lunas lama.
-        $statusFinal = ['dp_paid', 'paid'];
+        // Komisi terbit saat pelunasan (`paid`), bukan saat Booking Fee.
+        // Cicilan pelunasan tidak ada: transaksi Booking Fee langsung `paid`
+        // ketika showroom mencatat pelunasan.
+        $statusFinal = ['paid'];
 
         if ($transactionId <= 0 || $affiliateId <= 0
             || ! in_array($transaction['transaction_status'] ?? null, $statusFinal, true)) {
@@ -1120,7 +1137,8 @@ class AffiliateService
                 'status_reason' => 'transaction_paid',
                 'settlement_id' => null,
                 'finality_event' => 'paid',
-                'accrued_at' => $now,
+                // Tanggal pelunasan = dasar laporan dan batas cair 14 hari kerja.
+                'accrued_at' => $this->accrualDate($transaction, $now),
                 'notes' => sprintf(
                     'Accrued automatically when transaction %s reached %s.',
                     $transaction['transaction_code'] ?? ('#' . $transactionId),

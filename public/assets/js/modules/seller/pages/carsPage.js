@@ -559,14 +559,15 @@ export async function loadAllSellerCars(options = {}) {
   return { ...first, cars, meta: { ...(first?.meta ?? {}), page: 1, limit: cars.length, total } };
 }
 
-export function markOfflineBookedCarSoldLocally(car) {
+export function markOfflineBookedCarReservedLocally(car) {
   if (!car?.id) {
     return null;
   }
 
-  return syncBusinessListing({ ...car, listing_status: "sold" }, {
+  // Booking Fee offline dicatat: mobil Dipesan sampai pelunasan.
+  return syncBusinessListing({ ...car, listing_status: "reserved" }, {
     primaryRole: "",
-    source: "seller-cars:offline-booking-sold",
+    source: "seller-cars:offline-booking-reserved",
   });
 }
 
@@ -578,7 +579,7 @@ export function preserveOfflineBookedCarStatus(fresh, car) {
   return {
     ...fresh,
     cars: fresh.cars.map((item) => String(item?.id) === String(car.id)
-      ? { ...item, listing_status: "sold" }
+      ? { ...item, listing_status: "reserved" }
       : item),
   };
 }
@@ -611,7 +612,7 @@ function openOfflineBookingModal(car) {
         primaryRole: "seller",
         source: "seller-cars:offline-booking",
       });
-      markOfflineBookedCarSoldLocally(car);
+      markOfflineBookedCarReservedLocally(car);
       closeOfflineBookingModal();
       showToast("Booking dan pembayaran offline berhasil dicatat.", { type: "success" });
       void loadAllSellerCars().then((fresh) => {

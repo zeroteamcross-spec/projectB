@@ -255,7 +255,10 @@ class ManualTransferPaymentTest extends TestCase
         $row = $pdo->query('SELECT paid_at, remaining_amount FROM transactions WHERE id = ' . $transactionId)->fetch();
         $this->assertNotNull($row['paid_at']);
         $this->assertSame(195000000, (int) $row['remaining_amount']);
-        $this->assertNotNull(FakeManualTransferAffiliateService::$lastAccruedTransaction);
+        // Komisi Marketing baru terbit saat pelunasan, bukan saat Booking Fee.
+        $this->assertNull(FakeManualTransferAffiliateService::$lastAccruedTransaction);
+        $car = $pdo->query('SELECT listing_status FROM cars WHERE id = 10')->fetch();
+        $this->assertSame('reserved', $car['listing_status']);
     }
 
     private function rejectClearsProofAndKeepsTransactionPending(): void
@@ -367,10 +370,6 @@ class ManualTransferPaymentTest extends TestCase
         }
     }
 
-    private function assertNull($value, string $message = 'Expected null.'): void
-    {
-        $this->assertTrue($value === null, $message);
-    }
 
     /**
      * @return array{0: \PDO, 1: TransactionService}
@@ -474,6 +473,24 @@ class ManualTransferPaymentTest extends TestCase
             paid_at TEXT NULL,
             returned_at TEXT NULL,
             return_reason TEXT NULL,
+
+            completion_method TEXT NULL,
+
+            completion_amount INTEGER NULL,
+
+            completion_paid_at TEXT NULL,
+
+            completion_note TEXT NULL,
+
+            completion_recorded_by INTEGER NULL,
+
+            delivered_at TEXT NULL,
+
+            delivery_note TEXT NULL,
+
+            delivery_photo_path TEXT NULL,
+
+            delivered_by INTEGER NULL,
             manual_transfer_proof_path TEXT NULL,
             manual_transfer_note TEXT NULL,
             manual_transfer_submitted_at TEXT NULL,

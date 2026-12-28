@@ -38,6 +38,9 @@ export function paymentMethodLabel(method) {
     bank_transfer: "Virtual Account",
     echannel: "Mandiri Virtual Account",
     offline_payment: "Pembayaran di luar aplikasi",
+    // Pelunasan yang dicatat showroom.
+    completion_cash: "Pelunasan Cash",
+    completion_credit: "Pelunasan Kredit",
     gopay: "GoPay",
     qris: "QRIS",
     shopeepay: "ShopeePay",

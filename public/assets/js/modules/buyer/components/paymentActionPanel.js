@@ -106,11 +106,15 @@ function actionCopy(transaction) {
   }
 
   if (status === "dp_paid") {
-    return "Pembayaran sudah lunas dan transaksi sudah selesai.";
+    return "Booking Fee sudah dibayar. Pelunasan dilakukan langsung dengan showroom.";
   }
 
   if (status === "paid") {
-    return "Pembayaran sudah lunas dan transaksi sudah selesai.";
+    return "Pembayaran sudah lunas. Tunggu serah terima unit.";
+  }
+
+  if (status === "completed") {
+    return "Unit sudah diserahkan. Transaksi selesai.";
   }
 
   if (status === "expired" || status === "cancelled" || status === "returned") {

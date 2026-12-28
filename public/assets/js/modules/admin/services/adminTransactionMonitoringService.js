@@ -92,18 +92,26 @@ export const adminTransactionMonitoringService = {
     const status = transaction?.transaction_status ?? "pending_payment";
 
     if (transaction?.payment_type === "dp") {
-      if (["dp_paid", "paid", "completed"].includes(status)) {
-        // "dp_paid" cuma berarti DP-nya lunas -- BUKAN harga mobil penuh.
-        // Sisanya diselesaikan langsung dengan showroom, di luar aplikasi.
-        // Dulu paid/remaining keliru memakai total/0, seolah harga penuh
-        // sudah lunas begitu DP dikonfirmasi (lihat sellerTransactionService.js
-        // untuk bug yang sama, ditambal bersamaan).
+      // Lunas: Booking Fee + pelunasan yang dicatat showroom.
+      if (["paid", "completed"].includes(status)) {
+        const completionAmount = Number(transaction?.completion?.amount ?? 0);
+        return {
+          total,
+          paid: completionAmount > 0 ? dpAmount + completionAmount : total,
+          remaining: 0,
+          dueNow: completionAmount,
+          dueNowLabel: "Pelunasan",
+        };
+      }
+
+      // Booking Fee dibayar, menunggu pelunasan dari pembeli ke showroom.
+      if (status === "dp_paid") {
         return {
           total,
           paid: dpAmount,
           remaining,
-          dueNow: 0,
-          dueNowLabel: "Sisa ditagih langsung",
+          dueNow: remaining,
+          dueNowLabel: "Sisa pelunasan",
         };
       }
 
@@ -130,7 +138,8 @@ export const adminTransactionMonitoringService = {
       total: transactions.length,
       pending: transactions.filter((transaction) => transaction.transaction_status === "pending_payment").length,
       dpPaid: transactions.filter((transaction) => transaction.transaction_status === "dp_paid").length,
-      paid: transactions.filter((transaction) => ["dp_paid", "paid", "completed"].includes(transaction.transaction_status)).length,
+      // Lunas = pelunasan sudah dicatat.
+      paid: transactions.filter((transaction) => ["paid", "completed"].includes(transaction.transaction_status)).length,
       attention: transactions.filter((transaction) => ["expired", "cancelled"].includes(transaction.transaction_status)).length,
     };
   },

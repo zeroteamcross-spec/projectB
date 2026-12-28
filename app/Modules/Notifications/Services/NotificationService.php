@@ -6,6 +6,7 @@ namespace App\Modules\Notifications\Services;
 
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Modules\Affiliate\Support\CommissionPayoutDeadline;
 use App\Modules\Auth\Support\BuyerSessionShowroom;
 use App\Modules\Notifications\Mappers\NotificationMapper;
 use App\Modules\Notifications\Repositories\NotificationRepository;
@@ -161,82 +162,106 @@ class NotificationService
         }
     }
 
+    /**
+     * Pembayaran masuk. Transaksi Booking Fee (dp_paid): Booking Fee diterima
+     * dan mobil dipesan, pelunasan menyusul. Transaksi bayar penuh (paid):
+     * pembayaran lunas. Pelunasan transaksi Booking Fee memakai
+     * createTransactionCompletionPaidNotifications().
+     */
     public function createTransactionPaidNotifications(array $transaction): array
     {
         $transactionId = (int) ($transaction['id'] ?? 0);
-        // Booking Fee menutup kewajiban bayar sejak dp_paid jadi status akhir
-        // (lihat TransactionService::applyStatus() dan
-        // AffiliateService::accrueCommissionForPaidTransaction() -- pola yang
-        // sama). Guard ini dulu cuma menerima 'paid' (status legacy yang nyaris
-        // tidak pernah tercapai lagi), jadi buyer/seller/admin nyaris TIDAK
-        // PERNAH mendapat notifikasi pembayaran untuk transaksi modern manapun.
-        $statusFinal = ['dp_paid', 'paid'];
-        if ($transactionId <= 0 || ! in_array($transaction['transaction_status'] ?? null, $statusFinal, true)) {
+        $status = $transaction['transaction_status'] ?? null;
+        if ($transactionId <= 0 || ! in_array($status, ['dp_paid', 'paid'], true)) {
             return [];
         }
 
+        $carLabel = $this->transactionCarLabel($transaction);
+        $code = (string) ($transaction['transaction_code'] ?? ('#' . $transactionId));
+        $unit = $carLabel ?: $code;
+
+        if ($status === 'dp_paid') {
+            return $this->notifyTransactionStage($transaction, 'transaction_paid', [
+                'buyer' => ['Booking Fee Diterima', sprintf('Booking Fee untuk %s sudah diterima. Mobil dipesan untuk Anda, lanjutkan pelunasan dengan showroom.', $unit), 'high'],
+                'seller' => ['Booking Fee Dibayar', sprintf('Booking Fee untuk %s sudah dibayar. Hubungi pembeli untuk pelunasan.', $unit), 'high'],
+                'admin' => ['Booking Fee Masuk', sprintf('Booking Fee transaksi %s untuk %s sudah dibayar.', $code, $carLabel ?: 'unit terkait'), 'normal'],
+            ]);
+        }
+
+        return $this->notifyTransactionStage($transaction, 'transaction_paid', [
+            'buyer' => ['Pembayaran Berhasil', sprintf('Pembayaran untuk transaksi %s sudah diterima.', $unit), 'high'],
+            'seller' => ['Transaksi Dibayar', sprintf('Buyer telah menyelesaikan pembayaran untuk %s. Segera proses transaksi.', $unit), 'high'],
+            'admin' => ['Pembayaran Transaksi Masuk', sprintf('Transaksi %s untuk %s sudah lunas.', $code, $carLabel ?: 'unit terkait'), 'normal'],
+        ]);
+    }
+
+    /** Pelunasan transaksi Booking Fee dicatat showroom: transaksi lunas. */
+    public function createTransactionCompletionPaidNotifications(array $transaction): array
+    {
+        $transactionId = (int) ($transaction['id'] ?? 0);
+        if ($transactionId <= 0 || ($transaction['transaction_status'] ?? null) !== 'paid') {
+            return [];
+        }
+
+        $carLabel = $this->transactionCarLabel($transaction);
+        $code = (string) ($transaction['transaction_code'] ?? ('#' . $transactionId));
+        $unit = $carLabel ?: $code;
+
+        return $this->notifyTransactionStage($transaction, 'transaction_completion_paid', [
+            'buyer' => ['Pelunasan Diterima', sprintf('Pelunasan %s sudah diterima showroom. Tunggu serah terima unit.', $unit), 'high'],
+            'seller' => ['Transaksi Lunas', sprintf('Pelunasan %s sudah dicatat. Langkah berikutnya serah terima unit.', $unit), 'normal'],
+            'admin' => ['Transaksi Lunas', sprintf('Transaksi %s untuk %s sudah lunas.', $code, $carLabel ?: 'unit terkait'), 'normal'],
+        ]);
+    }
+
+    /**
+     * Notifikasi satu langkah transaksi ke pembeli, showroom, staf cabang,
+     * dan admin aktif. $texts per penerima: [judul, isi, prioritas]; penerima
+     * tanpa teks dilewati. createOnce() menjaga tiap langkah hanya sekali.
+     */
+    private function notifyTransactionStage(array $transaction, string $type, array $texts): array
+    {
+        $transactionId = (int) ($transaction['id'] ?? 0);
         $source = [
-            'type' => 'transaction_paid',
+            'type' => $type,
             'source_type' => 'transaction',
             'source_id' => (string) $transactionId,
         ];
         $data = $this->transactionNotificationData($transaction);
-        $carLabel = $this->transactionCarLabel($transaction);
-        $code = (string) ($transaction['transaction_code'] ?? ('#' . $transactionId));
         $created = [];
+        $notify = function (int $userId, string $role, array $text, string $link, string $icon) use (&$created, $source, $data): void {
+            $created[] = $this->createOnce(array_merge($source, [
+                'user_id' => $userId,
+                'role' => $role,
+                'title' => $text[0],
+                'body' => $text[1],
+                'data' => $data,
+                'link_url' => $link,
+                'icon_key' => $icon,
+                'priority' => $text[2] ?? 'normal',
+            ]));
+        };
 
         $buyerUserId = (int) ($transaction['buyer_user_id'] ?? 0);
-        if ($buyerUserId > 0) {
-            $created[] = $this->createOnce(array_merge($source, [
-                'user_id' => $buyerUserId,
-                'role' => 'buyer',
-                'title' => 'Pembayaran Berhasil',
-                'body' => sprintf('Pembayaran untuk transaksi %s sudah diterima.', $carLabel ?: $code),
-                'data' => $data,
-                'link_url' => '/buyer/transactions/' . $transactionId,
-                'icon_key' => 'payment',
-                'priority' => 'high',
-            ]));
+        if ($buyerUserId > 0 && isset($texts['buyer'])) {
+            $notify($buyerUserId, 'buyer', $texts['buyer'], '/buyer/transactions/' . $transactionId, 'payment');
         }
 
         $sellerUserId = (int) ($transaction['seller_user_id'] ?? 0);
-        if ($sellerUserId > 0) {
-            $created[] = $this->createOnce(array_merge($source, [
-                'user_id' => $sellerUserId,
-                'role' => 'seller',
-                'title' => 'Transaksi Dibayar',
-                'body' => sprintf('Buyer telah menyelesaikan pembayaran untuk %s. Segera proses transaksi.', $carLabel ?: $code),
-                'data' => $data,
-                'link_url' => '/seller/transactions',
-                'icon_key' => 'transaction',
-                'priority' => 'high',
-            ]));
+        if ($sellerUserId > 0 && isset($texts['seller'])) {
+            $notify($sellerUserId, 'seller', $texts['seller'], '/seller/transactions/' . $transactionId, 'transaction');
         }
 
-        foreach ($this->notifications->listActiveAdmins() as $admin) {
-            $created[] = $this->createOnce(array_merge($source, [
-                'user_id' => (int) $admin['id'],
-                'role' => 'admin',
-                'title' => 'Pembayaran Transaksi Masuk',
-                'body' => sprintf('Transaksi %s untuk %s sudah berstatus paid.', $code, $carLabel ?: 'unit terkait'),
-                'data' => $data,
-                'link_url' => '/admin/transactions',
-                'icon_key' => 'payment',
-                'priority' => 'normal',
-            ]));
+        if (isset($texts['admin'])) {
+            foreach ($this->notifications->listActiveAdmins() as $admin) {
+                $notify((int) $admin['id'], 'admin', $texts['admin'], '/admin/transactions', 'payment');
+            }
         }
 
-        foreach ($this->staffForShowroom($transaction['showroom_id'] ?? null) as $staff) {
-            $created[] = $this->createOnce(array_merge($source, [
-                'user_id' => (int) $staff['id'],
-                'role' => 'seller_staff',
-                'title' => 'Transaksi Dibayar',
-                'body' => sprintf('Buyer telah menyelesaikan pembayaran untuk %s. Segera proses transaksi.', $carLabel ?: $code),
-                'data' => $data,
-                'link_url' => '/seller/transactions',
-                'icon_key' => 'transaction',
-                'priority' => 'high',
-            ]));
+        if (isset($texts['seller'])) {
+            foreach ($this->staffForShowroom($transaction['showroom_id'] ?? null) as $staff) {
+                $notify((int) $staff['id'], 'seller_staff', $texts['seller'], '/seller/transactions/' . $transactionId, 'transaction');
+            }
         }
 
         return $created;
@@ -682,6 +707,15 @@ class NotificationService
         ]);
     }
 
+    /** YYYY-MM-DD -> "9 Jan 2027". */
+    private function indonesianDate(string $date): string
+    {
+        $months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        [$year, $month, $day] = array_map('intval', explode('-', substr($date, 0, 10)) + [0, 0, 0]);
+
+        return $month >= 1 && $month <= 12 ? sprintf('%d %s %d', $day, $months[$month - 1], $year) : $date;
+    }
+
     public function createCommissionAccruedNotification(array $ledger, array $affiliate, array $transaction = []): ?array
     {
         $ledgerId = (int) ($ledger['id'] ?? 0);
@@ -694,13 +728,19 @@ class NotificationService
         $transactionId = (int) ($ledger['transaction_id'] ?? ($transaction['id'] ?? 0));
         $carLabel = $this->transactionCarLabel($transaction);
         $bodySubject = $carLabel ?: (($transaction['transaction_code'] ?? null) ? 'transaksi ' . $transaction['transaction_code'] : 'transaksi referral');
+        // Komisi terbit saat pelunasan; batas cair 14 hari kerja sesudahnya.
+        $dueDate = CommissionPayoutDeadline::dueDate($ledger['accrued_at'] ?? null);
+        $body = sprintf('Komisi dari %s sudah tercatat.', $bodySubject);
+        if ($dueDate !== null) {
+            $body .= ' Cair paling lambat ' . $this->indonesianDate($dueDate) . '.';
+        }
 
         return $this->createOnce([
             'user_id' => $affiliateUserId,
             'role' => 'affiliate_admin',
             'type' => 'commission_accrued',
-            'title' => 'Komisi Affiliate Masuk',
-            'body' => sprintf('Komisi dari %s sudah tercatat.', $bodySubject),
+            'title' => 'Komisi Masuk',
+            'body' => $body,
             'data' => [
                 'ledger_id' => $ledgerId,
                 'affiliate_id' => (int) ($ledger['affiliate_id'] ?? $affiliate['id'] ?? 0),
@@ -781,6 +821,7 @@ class NotificationService
         return $sellerNotification;
     }
 
+    /** Unit sudah diserahkan ke pembeli: transaksi selesai. */
     public function createTransactionCompletedNotifications(array $transaction): array
     {
         $transactionId = (int) ($transaction['id'] ?? 0);
@@ -788,45 +829,13 @@ class NotificationService
             return [];
         }
 
-        $source = [
-            'type' => 'transaction_completed',
-            'source_type' => 'transaction',
-            'source_id' => (string) $transactionId,
-        ];
-        $data = $this->transactionNotificationData($transaction);
         $carLabel = $this->transactionCarLabel($transaction);
-        $code = (string) ($transaction['transaction_code'] ?? ('#' . $transactionId));
-        $created = [];
+        $unit = $carLabel ?: (string) ($transaction['transaction_code'] ?? ('#' . $transactionId));
 
-        $buyerUserId = (int) ($transaction['buyer_user_id'] ?? 0);
-        if ($buyerUserId > 0) {
-            $created[] = $this->createOnce(array_merge($source, [
-                'user_id' => $buyerUserId,
-                'role' => 'buyer',
-                'title' => 'Transaksi Selesai',
-                'body' => sprintf('Transaksi %s untuk %s sudah selesai.', $code, $carLabel ?: 'unit terkait'),
-                'data' => $data,
-                'link_url' => '/buyer/transactions/' . $transactionId,
-                'icon_key' => 'transaction',
-                'priority' => 'normal',
-            ]));
-        }
-
-        $sellerUserId = (int) ($transaction['seller_user_id'] ?? 0);
-        if ($sellerUserId > 0) {
-            $created[] = $this->createOnce(array_merge($source, [
-                'user_id' => $sellerUserId,
-                'role' => 'seller',
-                'title' => 'Transaksi Selesai',
-                'body' => sprintf('Transaksi %s untuk %s sudah selesai.', $code, $carLabel ?: 'unit terkait'),
-                'data' => $data,
-                'link_url' => '/seller/transactions',
-                'icon_key' => 'transaction',
-                'priority' => 'normal',
-            ]));
-        }
-
-        return $created;
+        return $this->notifyTransactionStage($transaction, 'transaction_completed', [
+            'buyer' => ['Unit Sudah Diserahkan', sprintf('Unit %s sudah diserahkan. Terima kasih sudah membeli.', $unit), 'normal'],
+            'seller' => ['Transaksi Selesai', sprintf('Serah terima %s sudah dicatat. Transaksi selesai.', $unit), 'normal'],
+        ]);
     }
 
     public function createSettlementPaidNotification(array $settlement, array $affiliate): ?array

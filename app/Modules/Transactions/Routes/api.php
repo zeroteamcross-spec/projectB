@@ -34,6 +34,9 @@ return static function (Router $router): void {
         $router->post('/{transaction_id}/complete-payment', [TransactionController::class, 'completePayment']);
         $router->post('/{transaction_id}/cancel', [TransactionController::class, 'cancel']);
         $router->post('/{transaction_id}/return', [TransactionController::class, 'returnTransaction']);
+        $router->post('/{transaction_id}/completion', [TransactionController::class, 'recordCompletion']);
+        $router->post('/{transaction_id}/delivery', [TransactionController::class, 'markDelivered']);
+        $router->get('/{transaction_id}/delivery/photo', [TransactionController::class, 'deliveryPhoto']);
         $router->get('/{transaction_id}/manual-transfer/proof', [TransactionController::class, 'manualTransferProof']);
         $router->post('/{transaction_id}/manual-transfer/proof', [TransactionController::class, 'submitManualTransferProof']);
         $router->post('/{transaction_id}/manual-transfer/confirm', [TransactionController::class, 'confirmManualTransfer']);

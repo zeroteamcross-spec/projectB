@@ -9,7 +9,7 @@ const ITEMS = [
   { key: "totalValue", label: "Total nilai transaksi", id: "slrtx_summary_value", icon: "wallet", tone: "value" },
   { key: "total", label: "Total transaksi", id: "slrtx_summary_total", icon: "transaction", tone: "total" },
   { key: "pending", label: "Menunggu pembayaran", id: "slrtx_summary_pending", icon: "clock", tone: "pending" },
-  { key: "paid", label: "Pembayaran lunas", id: "slrtx_summary_paid", icon: "circleCheck", tone: "paid" },
+  { key: "paid", label: "Lunas", id: "slrtx_summary_paid", icon: "circleCheck", tone: "paid" },
 ];
 
 /**
@@ -76,7 +76,7 @@ export function SellerTransactionSummaryCards({ transactions = [], total = 0 } =
 
 function summaryHelper(key, summary) {
   if (key === "paid") {
-    return `${summary.dpPaid ?? 0} transaksi DP sudah mengunci mobil`;
+    return `${summary.dpPaid ?? 0} menunggu pelunasan`;
   }
   if (key === "pending") {
     return `${summary.attention ?? 0} dibatalkan atau kadaluarsa`;

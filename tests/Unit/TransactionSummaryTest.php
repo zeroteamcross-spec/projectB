@@ -22,7 +22,7 @@ class TransactionSummaryTest extends TestCase
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
         $pdo->exec('CREATE TABLE transactions (
             id INTEGER PRIMARY KEY, seller_user_id INTEGER, buyer_user_id INTEGER, car_id INTEGER,
-            transaction_status TEXT, paid_at TEXT NULL, created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL
+            transaction_status TEXT, paid_at TEXT NULL, completion_paid_at TEXT NULL, created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL
         )');
 
         $rows = [
@@ -41,6 +41,10 @@ class TransactionSummaryTest extends TestCase
         foreach ($rows as $row) {
             $stmt->execute($row);
         }
+        // Alur pelunasan: tanggal deal = tanggal pelunasan, bukan tanggal Booking Fee.
+        $pdo->exec("INSERT INTO transactions (seller_user_id, buyer_user_id, car_id, transaction_status, paid_at, completion_paid_at, created_at)
+            VALUES (7, 1, 1, 'completed', '2026-11-25 10:00:00', '2026-12-04 00:00:00', '2026-11-24 10:00:00'),
+                   (7, 1, 1, 'paid', '2026-12-05 10:00:00', '2026-11-30 00:00:00', '2026-11-29 10:00:00')");
 
         $summary = (new TransactionRepository($pdo))->statusSummary(
             ['seller_user_id' => 7],
@@ -49,9 +53,11 @@ class TransactionSummaryTest extends TestCase
         );
 
         $this->assertSame(2, $summary['waiting_dp']);
-        $this->assertSame(1, $summary['needs_follow_up']);
-        // paid 8 Des + completed tanpa paid_at (pakai created_at 2 Des); completed November dan baris terhapus tidak dihitung.
-        $this->assertSame(2, $summary['deal_this_month']);
-        $this->assertSame(7, $summary['total']);
+        // Menunggu pelunasan (dp_paid) + menunggu serah terima (paid).
+        $this->assertSame(3, $summary['needs_follow_up']);
+        // paid 8 Des + completed tanpa paid_at (pakai created_at 2 Des) + completed yang
+        // dilunasi 4 Des; completed November, paid yang dilunasi 30 Nov, dan baris terhapus tidak dihitung.
+        $this->assertSame(3, $summary['deal_this_month']);
+        $this->assertSame(9, $summary['total']);
     }
 }

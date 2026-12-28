@@ -69,7 +69,12 @@ lazim di pasar.
 | `cars.dp_amount` | Booking Fee |
 | `transactions.dp_amount` | Booking Fee |
 | `transactions.payment_type = 'dp'` | Booking Fee |
-| `transaction_status = 'dp_paid'` | Lunas |
+| `transaction_status = 'dp_paid'` | Menunggu Pelunasan (Booking Fee dibayar) |
+| `transaction_status = 'paid'` | Lunas (menunggu serah terima) |
+| `transaction_status = 'completed'` | Selesai (unit diserahkan) |
+| `cars.listing_status = 'reserved'` | Dipesan |
+| `transactions.completion_*` | Pelunasan |
+| `transactions.delivered_*`, `delivery_*` | Serah terima unit |
 | `transaction_status = 'returned'` | Diretur |
 | `showrooms.city_name` | Kota |
 | `customer_contacts` | Data Pelanggan |
@@ -475,6 +480,15 @@ Field:
 - `paid_at` datetime null
 - `returned_at` datetime null
 - `return_reason` varchar(500) null
+- `completion_method` enum(`cash`, `credit`) null
+- `completion_amount` bigint null
+- `completion_paid_at` datetime null
+- `completion_note` varchar(500) null
+- `completion_recorded_by` bigint unsigned null
+- `delivered_at` datetime null
+- `delivery_note` varchar(500) null
+- `delivery_photo_path` varchar(255) null
+- `delivered_by` bigint unsigned null
 - `created_at` datetime not null
 - `updated_at` datetime null
 - `deleted_at` datetime null
@@ -487,17 +501,21 @@ Index:
 - index on `affiliate_id`
 - index on `transaction_status`
 - index on `midtrans_order_id`
+- index on `completion_paid_at` (`idx_transactions_completion_paid_at`)
 
 Catatan penting:
 - ini menggantikan struktur lama yang ambigu pada `id_transaksi`
 - PK dan kode transaksi dipisahkan secara tegas
 - `dp_amount` disalin dari `cars.dp_amount` saat transaksi dibuat, bukan dari input buyer. Salinan ini menjaga nominal historis tetap utuh bila showroom mengubah Booking Fee mobil di kemudian hari
 - sejak 2026-12-18 buyer hanya membaca dan mengubah transaksi showroom sesinya (`user_auth_tokens.showroom_id`, dicocokkan dengan `cars.showroom_id` transaksi itu), dan hanya bisa memesan mobil showroom itu. Transaksi di showroom lain terbuka setelah buyer login di showroom tersebut.
-- `dp_paid` adalah status terminal transaksi untuk alur baru: Booking Fee sudah lunas, transaksi dianggap selesai, dan tidak ada pelunasan atau langkah fulfillment lanjutan di aplikasi
-- `payment_method = 'offline_payment'` menandai pembayaran yang dicatat langsung oleh owner showroom setelah menerima pembayaran offline. Nilai ini tidak memulai sesi Midtrans dan `expires_at` harus `NULL`; transaksi langsung berakhir di `dp_paid` setelah nominal yang dicatat sama persis dengan `dp_amount`
-- `remaining_amount` bersifat informatif. Sisa harga diselesaikan di luar sistem, bukan melalui transaksi lanjutan di aplikasi
-- `paid` dan `completed` dipertahankan untuk data lama atau alur historis; keduanya bukan target status untuk transaksi DP baru
-- `returned_at` dan `return_reason` diisi saat showroom meretur transaksi. Retur hanya boleh dari status `dp_paid`
+- alur pelunasan sejak 2026-12-28: `pending_payment` -> `dp_paid` (Booking Fee dibayar, mobil `reserved` / Dipesan) -> `paid` (pelunasan dicatat, mobil `sold` / Terjual, komisi Marketing tercatat) -> `completed` (unit diserahkan). Transaksi bayar penuh langsung `paid` saat pembayaran diterima, lalu `completed` saat unit diserahkan
+- `payment_method = 'offline_payment'` menandai Booking Fee yang dicatat langsung oleh owner showroom setelah menerima pembayaran offline. Nilai ini tidak memulai sesi Midtrans dan `expires_at` harus `NULL`; transaksi menjadi `dp_paid` setelah nominal yang dicatat sama persis dengan `dp_amount`
+- `remaining_amount` = harga mobil dikurangi Booking Fee selama `dp_paid`, dan `0` setelah lunas
+- `completion_*` diisi saat showroom (pemilik, staf cabang, atau admin) mencatat pelunasan yang diterima di luar aplikasi: `cash` = tunai/transfer penuh, `credit` = kredit (DP pembeli + pencairan leasing). `completion_paid_at` = tanggal pelunasan (jam 00:00 WIB), tidak boleh setelah hari ini atau sebelum Booking Fee dibayar; dipakai sebagai tanggal deal di laporan dan dasar batas cair komisi. Setiap pencatatan juga ditulis ke `transaction_payment_logs`
+- `delivered_at`, `delivery_note`, `delivery_photo_path`, `delivered_by` diisi saat showroom menandai unit sudah diserahkan. Foto opsional, disimpan sebagai WebP privat di `transactions/{id}/delivery` dan hanya dibuka lewat `GET /api/transactions/{id}/delivery/photo` oleh pihak transaksi
+- `completed` hanya dicapai dari `paid` lewat "Unit sudah diserahkan" oleh showroom; pembeli tidak lagi menyelesaikan transaksi sendiri
+- data lama: transaksi `dp_paid`/`paid` sebelum alur pelunasan dijadikan `completed` oleh migrasi `20261228_transaction_completion_flow.sql`, dengan `completion_paid_at` = `delivered_at` = tanggal bayar lamanya
+- `returned_at` dan `return_reason` diisi saat showroom meretur transaksi. Retur boleh dari `dp_paid` atau `paid` (sebelum unit diserahkan), tidak dari `completed`
 
 ---
 
@@ -527,6 +545,7 @@ Index:
 
 Catatan:
 - log pembayaran manual showroom memakai `provider_name = 'offline'`, `payment_method = 'offline_payment'`, `transaction_status = 'dp_paid'`, dan `gross_amount` sebesar Booking Fee yang diterima
+- log pelunasan yang dicatat showroom memakai `provider_name = 'showroom'`, `payment_method = 'completion_cash'` atau `'completion_credit'`, `transaction_status = 'completion_recorded'`, dan `gross_amount` sebesar nominal pelunasan; log ini bukan penanda pembayaran provider
 - `payload_request_json` menyimpan waktu pembayaran, catatan opsional, dan `recorded_by_user_id` owner sebagai jejak audit; tidak menyimpan password Buyer atau kredensial login
 - sebelum transaksi online pending dialihkan ke offline, setiap order Midtrans yang tercatat wajib diverifikasi; order `pending` dibatalkan lalu statusnya diperiksa ulang. Status sukses, status tidak dikenal, identitas order yang tidak cocok, atau kegagalan provider menolak pengalihan
 - callback provider tetap dicatat untuk audit, tetapi tidak boleh mengubah status transaksi yang sudah memiliki `payment_method = 'offline_payment'`
@@ -669,7 +688,8 @@ Index:
 Catatan:
 - `amount` dipertahankan untuk kompatibilitas ringan, dan pada accrual canon nilainya harus sama dengan `commission_amount`
 - snapshot historis rule wajib disimpan di ledger agar payout/settlement nanti tidak bergantung pada rule aktif saat ini
-- `ledger_status = 'accrued'` dibuat saat transaksi mencapai status final pembayaran. Untuk transaksi DP baru, titik final tersebut adalah `dp_paid`, sehingga komisi langsung masuk ledger tanpa menunggu pelunasan di aplikasi
+- `ledger_status = 'accrued'` dibuat saat transaksi lunas (`paid`), yaitu saat pelunasan dicatat; Booking Fee (`dp_paid`) belum menerbitkan komisi, dan pembatalan sebelum pelunasan tidak menghasilkan komisi. `accrued_at` = tanggal pelunasan (`completion_paid_at`; jam sekarang bila pelunasan hari ini)
+- batas cair komisi = 14 hari kerja (Senin-Jumat, tanggal merah belum dihitung) sejak `accrued_at`. Tidak disimpan sebagai kolom; dihitung di API sebagai `payout_due_date` untuk ledger `accrued` dan `pending`
 
 ---
 
@@ -865,7 +885,7 @@ Catatan:
 ## 4.20 `transaction_fulfillment_checklist_items`
 
 Tujuan:
-Menyimpan checklist fulfillment pada data historis yang pernah memakai proses serah terima terpisah. Seller dapat mengelola data lama, tetapi transaksi baru berstatus `dp_paid` sudah selesai dan tidak memerlukan checklist untuk menutup transaksi.
+Menyimpan checklist fulfillment pada data historis yang pernah memakai proses serah terima terpisah. Sejak alur pelunasan 2026-12-28, serah terima dicatat di `transactions.delivered_*` dan transaksi tidak memerlukan checklist untuk selesai.
 
 Field:
 - `id` bigint unsigned, PK, auto increment
@@ -888,8 +908,8 @@ Index:
 
 Catatan:
 - item default dibuat oleh service transaksi agar checklist konsisten lintas seller/buyer.
-- status `completed` dipertahankan untuk kompatibilitas data lama; status itu bukan langkah lanjutan untuk transaksi baru berstatus `dp_paid`.
-- settlement tetap mengikuti runbook. Status transaksi `dp_paid` menandai transaksi selesai, sedangkan `accrued`, `pending`, dan `paid_out` tetap mengatur siklus payout komisi.
+- status `completed` dicapai lewat "Unit sudah diserahkan" (`transactions.delivered_at`), bukan lewat checklist ini.
+- settlement tetap mengikuti runbook. Komisi terbit saat transaksi lunas (`paid`), sedangkan `accrued`, `pending`, dan `paid_out` tetap mengatur siklus payout komisi.
 
 ## 4.21 `tasks` (operasional task board)
 
@@ -1883,9 +1903,10 @@ Label domain UI:
 - `returned`
 
 Catatan:
-- `dp_paid` adalah status terminal transaksi untuk alur baru. Setelah Booking Fee masuk, transaksi dianggap Lunas dan Selesai tanpa tagihan atau langkah fulfillment lanjutan di sistem
-- `paid` dan `completed` masih ada untuk transaksi lama atau histori pelunasan penuh; jalur UI transaksi baru tidak mengarah ke status tersebut
-- `returned` hanya bisa dicapai dari `dp_paid`, lewat aksi retur oleh showroom pemilik transaksi
+- `dp_paid` = Booking Fee dibayar, menunggu pelunasan (mobil Dipesan)
+- `paid` = lunas, menunggu serah terima unit (mobil Terjual, komisi Marketing tercatat)
+- `completed` = unit sudah diserahkan
+- `returned` bisa dicapai dari `dp_paid` atau `paid`, lewat aksi retur oleh showroom pemilik transaksi, selama unit belum diserahkan
 
 ### 6.8 Affiliate status
 - `active`

@@ -2,7 +2,8 @@ import { Card } from "../../../ui/composites/card.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { formatDate } from "../../../utils/formatDate.js";
+import { formatDate, formatDateOnly } from "../../../utils/formatDate.js";
+import { COMPLETION_METHOD_LABELS } from "../../transactions/transactionFlow.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { adminTransactionMonitoringService } from "../services/adminTransactionMonitoringService.js";
 import { AdminTransactionStatusBadge } from "./adminTransactionStatusBadge.js";
@@ -53,7 +54,9 @@ export function AdminTransactionDetailPanel({ transaction = null, isHydrating = 
     factsCard("Timeline", [
       ["Dibuat", formatDate(transaction.created_at)],
       ["Jatuh tempo", formatDate(transaction.expires_at)],
-      ["Paid at", formatDate(transaction.paid_at)],
+      [transaction.payment_type === "dp" ? "Booking Fee dibayar" : "Dibayar", formatDate(transaction.paid_at)],
+      ["Pelunasan", completionText(transaction.completion)],
+      ["Unit diserahkan", formatDateOnly(transaction?.delivery?.delivered_at)],
       ["Updated at", formatDate(transaction.updated_at)],
     ]),
     paymentLogsCard(transaction.payment_logs ?? []),
@@ -150,4 +153,16 @@ function slugify(text) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "") || "panel";
+}
+
+/** "28 Des 2026 · Kredit · Rp 100.000.000", atau "-" bila belum lunas. */
+function completionText(completion) {
+  if (!completion?.paid_at) {
+    return "-";
+  }
+  return [
+    formatDateOnly(completion.paid_at),
+    COMPLETION_METHOD_LABELS[completion.method] ?? "",
+    completion.amount ? formatCurrency(completion.amount) : "",
+  ].filter(Boolean).join(" · ");
 }

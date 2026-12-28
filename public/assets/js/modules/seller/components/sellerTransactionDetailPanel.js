@@ -2,12 +2,13 @@ import { Card } from "../../../ui/composites/card.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { formatDate } from "../../../utils/formatDate.js";
+import { formatDate, formatDateOnly } from "../../../utils/formatDate.js";
 import { getListingStatusMeta, titleizeStatus } from "../../../utils/transactionStatus.js";
 import { paymentMethodLabel } from "../../transactions/paymentMethodSupport.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { SellerTransactionStatusBadge } from "./sellerTransactionStatusBadge.js";
 import { SellerOfflinePaymentForm } from "./sellerOfflinePaymentForm.js";
+import { SellerTransactionFlowCard } from "./sellerTransactionFlowCard.js";
 
 export function SellerTransactionDetailPanel({
   transaction = null,
@@ -21,6 +22,10 @@ export function SellerTransactionDetailPanel({
   onCancel = null,
   isReturning = false,
   onReturn = null,
+  isRecordingCompletion = false,
+  onRecordCompletion = null,
+  isMarkingDelivered = false,
+  onMarkDelivered = null,
   isConfirmingManualTransfer = false,
   onConfirmManualTransfer = null,
   onRejectManualTransfer = null,
@@ -46,6 +51,7 @@ export function SellerTransactionDetailPanel({
   layout.className = "grid min-w-0 gap-4";
   layout.append(
     statusCard(transaction, statusMeta, { isCancelling, onCancel, isReturning, onReturn }),
+    SellerTransactionFlowCard({ transaction, isRecordingCompletion, onRecordCompletion, isMarkingDelivered, onMarkDelivered }),
     manualTransferConfirmationCard(transaction, { isConfirmingManualTransfer, onConfirmManualTransfer, onRejectManualTransfer }),
     SellerOfflinePaymentForm({
       transaction,
@@ -78,14 +84,27 @@ export function SellerTransactionDetailPanel({
       ["Tipe pembayaran", sellerTransactionService.paymentTypeLabel(transaction.payment_type)],
     ]),
     financialCard(financials),
-    identityCard("Tanggal penting", [
-      ["Dibuat", formatDate(transaction.created_at)],
-      ["Jatuh tempo", formatDate(transaction.expires_at)],
-      ["Lunas pada", formatDate(transaction.paid_at)],
-    ]),
+    identityCard("Tanggal penting", importantDates(transaction)),
     paymentLogsCard(transaction.payment_logs ?? [])
   );
   return layout;
+}
+
+/** Tanggal per langkah alur: dibuat, Booking Fee, lunas, serah terima. */
+function importantDates(transaction) {
+  const isBooking = transaction?.payment_type === "dp";
+  const rows = [["Dibuat", formatDate(transaction.created_at)]];
+  if (transaction?.transaction_status === "pending_payment") {
+    rows.push(["Jatuh tempo", formatDate(transaction.expires_at)]);
+  }
+  if (isBooking) {
+    rows.push(["Booking Fee dibayar", formatDate(transaction.paid_at)]);
+    rows.push(["Lunas pada", formatDateOnly(transaction?.completion?.paid_at)]);
+  } else {
+    rows.push(["Lunas pada", formatDate(transaction.paid_at)]);
+  }
+  rows.push(["Unit diserahkan", formatDateOnly(transaction?.delivery?.delivered_at)]);
+  return rows;
 }
 
 function fulfillmentChecklistCard({
@@ -100,7 +119,10 @@ function fulfillmentChecklistCard({
   const status = String(transaction?.transaction_status ?? "").toLowerCase();
   const checklist = transaction?.fulfillment_checklist ?? [];
   const isPaidLike = ["paid", "completed"].includes(status);
-  const shouldShow = status === "completed" && checklist.length > 0;
+  // Checklist hanya data lama: serah terima sekarang lewat "Unit Sudah
+  // Diserahkan". Server selalu mengirim 5 item bawaan, jadi kartu ini hanya
+  // tampil bila ada item yang memang pernah dicentang.
+  const shouldShow = status === "completed" && checklist.some((item) => Boolean(item.is_completed));
 
   if (!shouldShow) {
     return document.createDocumentFragment();
@@ -119,9 +141,7 @@ function fulfillmentChecklistCard({
   title.textContent = "Proses Transaksi";
   const body = document.createElement("p");
   body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = status === "completed"
-    ? "Checklist sudah selesai dan buyer telah menyelesaikan transaksi."
-    : "Centang item yang sudah beres agar buyer bisa menyelesaikan transaksi.";
+  body.textContent = "Checklist serah terima dari alur lama.";
   copy.append(title, body);
 
   const progress = document.createElement("span");
@@ -346,12 +366,12 @@ function manualTransferConfirmationCard(transaction, { isConfirmingManualTransfe
 }
 
 function canSellerCancel(transaction) {
-  return ["pending_payment", "dp_paid"].includes(String(transaction?.transaction_status ?? "").toLowerCase());
+  return sellerTransactionService.canCancel(transaction);
 }
 
-// Retur tetap menjadi jalur pengecualian untuk transaksi dp_paid yang sudah selesai.
+// Retur: sesudah Booking Fee dibayar, selama unit belum diserahkan.
 function canSellerReturn(transaction) {
-  return String(transaction?.transaction_status ?? "").toLowerCase() === "dp_paid";
+  return sellerTransactionService.canReturn(transaction);
 }
 
 function financialCard(financials) {
@@ -396,6 +416,7 @@ const PAYMENT_LOG_STATUS_LABELS = {
   settlement: "Dibayar",
   capture: "Dibayar",
   dp_paid: "Dibayar",
+  completion_recorded: "Pelunasan dicatat",
   expire: "Kedaluwarsa",
   expired: "Kedaluwarsa",
   cancel: "Dibatalkan",

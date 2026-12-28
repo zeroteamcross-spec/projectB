@@ -11,8 +11,10 @@ test("baris komisi penjualan memakai nama mobil dan label bahasa Indonesia", () 
   const row = affiliateLedgerService.normalizeLedger({
     id: 41, entry_type: "accrual", rule_source: "global", commission_type: "percent", commission_value_snapshot: 2.5,
     base_amount: 185000000, commission_amount: 4625000, amount: 4625000, ledger_status: "accrued", notes: auto, transaction_id: 89,
-    transaction: { transaction_code: "TRX-20261219-0089", payment_type: "dp", transaction_status: "dp_paid" },
+    // Komisi terbit saat pelunasan: transaksinya sudah lunas (paid).
+    transaction: { transaction_code: "TRX-20261219-0089", payment_type: "dp", transaction_status: "paid" },
     car: { brand_name: "Honda", model_name: "Jazz", sub_model_name: "RS CVT" }, showroom: { name: "Sinar Jaya" },
+    payout_due_date: "2027-01-15",
   });
   assert.equal(row.titleLabel, "Honda Jazz RS CVT");
   assert.equal(row.metaLabel, "TRX-20261219-0089", "Satu showroom saja: namanya sudah ada di header.");
@@ -20,6 +22,7 @@ test("baris komisi penjualan memakai nama mobil dan label bahasa Indonesia", () 
   assert.equal(row.statusLabel, "Belum Dibayar");
   assert.equal(nbsp(row.ruleLabel), "2,5% dari Rp 185.000.000");
   assert.equal(row.paymentLabel, "Booking Fee · Lunas");
+  assert.equal(row.dueLabel, "Cair paling lambat 15 Jan 2027");
   assert.equal(row.noteLabel, "", "Catatan otomatis hanya mengulang kode transaksi, jadi tidak ditampilkan.");
   assert.equal(row.isCarRule, false);
 });
