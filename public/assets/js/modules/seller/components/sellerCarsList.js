@@ -3,7 +3,7 @@ import { DataTable } from "../../../ui/composites/dataTable.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { SellerListingStatusBadge } from "./sellerListingStatusBadge.js";
-import { SellerInspectionStatusBadge } from "./sellerInspectionStatusBadge.js";
+import { SellerCarInspectionBadge } from "./sellerInspectionStatusBadge.js";
 
 export function SellerCarsList({
   cars = [],
@@ -40,7 +40,7 @@ export function SellerCarsList({
     mobileCardSubtitle: (car) => carMeta(car),
     mobileCardBadges: (car) => [
       SellerListingStatusBadge({ status: car.listing_status }),
-      SellerInspectionStatusBadge({ status: car.inspection_summary_status ?? "not_checked", type: "summary" }),
+      SellerCarInspectionBadge(car),
     ],
     mobileCardFields: (car) => [
       { label: "Harga", value: formatCurrency(car.price_discount || car.price_cash || 0) },
@@ -96,7 +96,7 @@ function carColumns({ onEdit, onArchive, onImages, onInspection, onPreview, canC
         wrap.className = "flex flex-wrap gap-2";
         wrap.append(
           SellerListingStatusBadge({ status: car.listing_status }),
-          SellerInspectionStatusBadge({ status: car.inspection_summary_status ?? "not_checked", type: "summary" }),
+          SellerCarInspectionBadge(car),
         );
         return wrap;
       },

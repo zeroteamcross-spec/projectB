@@ -43,6 +43,9 @@ final class CarPhotoVariantService
     /** Banner admin (sliders/a.webp) dan banner showroom (sliders/showrooms/3/a.webp). */
     private const SLIDER_PATH = '~^sliders/(?:showrooms/(\d+)/)?([A-Za-z0-9_-]+\.(?:jpe?g|png|webp))$~i';
 
+    /** Gambar Upload Inspeksi (inspections/cars/12/a.webp): lebarnya sama dengan foto mobil. */
+    private const INSPECTION_PATH = '~^inspections/cars/(\d+)/([A-Za-z0-9_-]+\.(?:jpe?g|png|webp))$~i';
+
     private const WEBP_QUALITY = 78;
 
     private const JPEG_QUALITY = 80;
@@ -104,6 +107,13 @@ final class CarPhotoVariantService
             }
 
             return ['widths' => self::SLIDER_WIDTHS, 'folder' => $folder, 'file' => $match[2]];
+        }
+        if (preg_match(self::INSPECTION_PATH, $storedPath, $match) === 1) {
+            return [
+                'widths' => self::WIDTHS,
+                'folder' => $this->cacheRoot . DIRECTORY_SEPARATOR . 'inspections' . DIRECTORY_SEPARATOR . $match[1],
+                'file' => $match[2],
+            ];
         }
 
         return null;

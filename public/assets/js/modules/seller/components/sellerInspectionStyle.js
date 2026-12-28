@@ -119,6 +119,93 @@ export function ensureSellerInspectionStyle() {
     .slri-master-foot { display: grid; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
     .slri-master-foot > button { width: 100%; }
 
+    /* Versi inspeksi (input checklist / upload file) */
+    .slri-modes { display: grid; gap: 0.5rem; }
+    .slri-mode {
+      display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) 1.25rem; align-items: center; gap: 0.75rem;
+      width: 100%; padding: 0.75rem 0.875rem; border: 1px solid var(--slrs-line); border-radius: 1rem;
+      background: var(--pb-surface-card, #ffffff); color: inherit; font: inherit; text-align: left; cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .slri-mode:hover:not(:disabled) { border-color: color-mix(in srgb, var(--slrs-c) 40%, var(--slrs-line)); }
+    .slri-mode:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slri-mode:disabled { cursor: default; }
+    .slri-mode:disabled:not(.is-active) { opacity: 0.6; }
+    .slri-mode.is-active { border-color: var(--slrs-c); background: var(--slrs-tint); }
+    .slri-mode-icon {
+      display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.75rem;
+      background: var(--slrs-soft); color: var(--slrs-muted); font-size: 1rem;
+    }
+    .slri-mode.is-active .slri-mode-icon { background: #ffffff; color: var(--slrs-ink); }
+    .slri-mode-copy { display: grid; gap: 0.125rem; min-width: 0; }
+    .slri-mode-label { font-size: 0.875rem; font-weight: 600; }
+    .slri-mode.is-active .slri-mode-label { color: var(--slrs-ink); }
+    .slri-mode-help { font-size: 0.75rem; font-weight: 500; line-height: 1.45; color: var(--slrs-muted); }
+    .slri-mode-mark { color: var(--slrs-ink); font-size: 1rem; }
+    @container slrs (min-width: 640px) {
+      .slri-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* Modal Upload Inspeksi */
+    .slri-upload { display: grid; gap: 0.875rem; min-width: 0; }
+    .slri-drop {
+      display: grid; justify-items: center; gap: 0.375rem; padding: 1.25rem 1rem; text-align: center;
+      border: 1.5px dashed color-mix(in srgb, var(--slrs-c) 35%, var(--slrs-line)); border-radius: 1.125rem;
+      background: var(--pb-surface-card, #ffffff); transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .slri-drop.is-over { border-color: var(--slrs-c); background: var(--slrs-tint); }
+    .slri-drop.is-full { border-style: solid; border-color: var(--slrs-line); background: var(--slrs-soft); }
+    .slri-drop-icon {
+      display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 999px;
+      background: var(--slrs-tint); color: var(--slrs-ink); font-size: 1.125rem;
+    }
+    .slri-drop-title { font-size: 0.875rem; font-weight: 600; }
+    .slri-drop-note { max-width: 24rem; font-size: 0.75rem; font-weight: 500; line-height: 1.5; color: var(--slrs-muted); }
+    .slri-drop > button { margin-top: 0.375rem; min-width: 9rem; }
+    .slri-progress { display: grid; gap: 0.375rem; padding: 0.75rem 1rem; border-radius: 1rem; background: var(--slrs-soft); }
+    .slri-progress[hidden] { display: none; }
+    .slri-progress-text { font-size: 0.75rem; font-weight: 600; }
+    .slri-progress-bar { height: 0.375rem; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--slrs-c) 16%, #ffffff); }
+    .slri-progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--slrs-ink); transition: width 0.2s ease; }
+    .slri-files-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+    .slri-files-count { font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); }
+    .slri-files-empty {
+      padding: 1rem; border-radius: 1rem; background: var(--slrs-soft); text-align: center;
+      font-size: 0.75rem; font-weight: 500; line-height: 1.5; color: var(--slrs-muted);
+    }
+    .slri-files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; }
+    .slri-file {
+      position: relative; display: grid; align-content: start; gap: 0.375rem; min-width: 0; padding: 0.5rem;
+      border: 1px solid var(--slrs-line); border-radius: 1rem; background: var(--pb-surface-card, #ffffff);
+    }
+    .slri-file-thumb {
+      display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 0.75rem;
+      overflow: hidden; background: var(--slrs-soft); color: var(--slrs-muted); cursor: pointer; text-decoration: none;
+    }
+    .slri-file-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .slri-file-thumb:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slri-file.is-pdf .slri-file-thumb {
+      align-content: center; gap: 0.25rem; font-size: 1.5rem;
+      background: color-mix(in srgb, var(--pb-danger, #b91c1c) 7%, #ffffff); color: color-mix(in srgb, var(--pb-danger, #b91c1c) 80%, #000000);
+    }
+    .slri-file-badge { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em; }
+    .slri-file-meta { display: grid; gap: 0.0625rem; min-width: 0; padding: 0 2.25rem 0 0.125rem; }
+    .slri-file:has(.slri-file-confirm) .slri-file-meta { padding-right: 0.125rem; }
+    .slri-file-name { overflow: hidden; font-size: 0.75rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+    .slri-file-size { font-size: 0.6875rem; font-weight: 500; color: var(--slrs-muted); }
+    .slri-file-del {
+      position: absolute; right: 0.5rem; bottom: 0.5rem; display: grid; place-items: center; width: 2rem; height: 2rem;
+      border: 1px solid var(--slrs-line); border-radius: 999px; background: #ffffff; color: var(--pb-danger, #b91c1c);
+      font-size: 0.8125rem; cursor: pointer;
+    }
+    .slri-file-del:hover:not(:disabled) { background: color-mix(in srgb, var(--pb-danger, #b91c1c) 8%, #ffffff); }
+    .slri-file-del:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slri-file-del:disabled { opacity: 0.5; cursor: default; }
+    .slri-file-confirm { display: grid; gap: 0.375rem; }
+    .slri-file-confirm-text { font-size: 0.75rem; font-weight: 600; }
+    .slri-file-confirm-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.375rem; }
+    .slri-file-confirm-row > button { width: 100%; min-height: 2.25rem; padding: 0 0.5rem; }
+
     @container slrs (min-width: 900px) {
       .slri-layout { grid-template-columns: minmax(0, 1fr) 18.5rem; gap: 1.25rem; }
       .slri-layout.is-single { grid-template-columns: minmax(0, 1fr); }
@@ -192,11 +279,15 @@ export function ensureSellerInspectionStyle() {
     .slri-start .slri-actions-row { width: 100%; max-width: 26rem; margin-top: 0.25rem; }
 
     @container slri-modal (min-width: 520px) {
+      .slri-files { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .slri-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       .slri-actions-row, .slri-actions .slri-actions-row { display: flex; flex-wrap: wrap; justify-content: flex-end; }
       .slri-actions .slri-close { display: inline-flex; }
       .slri-actions-row > button { width: auto; }
       .slri-start .slri-actions-row { justify-content: center; }
+    }
+    @container slri-modal (min-width: 680px) {
+      .slri-files { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     @media (min-width: 640px) {
       .slri-actions { margin: 0 -1.5rem -1.25rem; padding: 0.75rem 1.5rem 1rem; }

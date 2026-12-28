@@ -73,7 +73,7 @@ class CarPhotoVariantServiceTest extends TestCase
         $this->assertTrue($proofs !== false && $variant !== false && $proofs < $variant, 'Bukti transfer harus ditolak sebelum versi kecil foto dibuat.');
         $this->assertTrue(strpos($index, "header('Vary: Accept');") !== false, 'Versi kecil bergantung pada format yang diterima browser.');
         $this->assertTrue(strpos($index, "in_array(\$value, ['320', '640', '960', '1280'], true)") !== false, 'Lebar di index.php harus sama dengan CarPhotoVariantService::ALL_WIDTHS.');
-        $this->assertTrue(strpos($index, "preg_match('#^(cars/\\d+|sliders(/showrooms/\\d+)?)/[^/]+$#', \$storedPath)") !== false, 'Hanya foto mobil dan banner slider yang punya versi kecil.');
+        $this->assertTrue(strpos($index, "preg_match('#^(cars/\\d+|sliders(/showrooms/\\d+)?|inspections/cars/\\d+)/[^/]+$#', \$storedPath)") !== false, 'Hanya foto mobil, banner slider, dan gambar Upload Inspeksi yang punya versi kecil.');
         $this->assertSame([320, 640, 1280], CarPhotoVariantService::WIDTHS);
         $this->assertSame([960], CarPhotoVariantService::SLIDER_WIDTHS);
         $this->assertSame([320, 640, 960, 1280], CarPhotoVariantService::ALL_WIDTHS);

@@ -4,11 +4,30 @@ declare(strict_types=1);
 
 use App\Core\Router;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
+use App\Modules\Auth\Middleware\OptionalAuthenticatedUserMiddleware;
 use App\Modules\Inspection\Controllers\InspectionController;
+use App\Modules\Inspection\Controllers\InspectionFileController;
 
 return static function (Router $router): void {
     $router->get('/api/inspection-templates', [InspectionController::class, 'templates']);
     $router->get('/api/cars/{car_id}/inspection-report', [InspectionController::class, 'publicDetailByCar']);
+
+    // Upload Inspeksi (2026-12-28): file inspeksi per mobil. Daftar terbuka
+    // untuk pembeli (iklan tayang, showroom versi upload); unggah dan hapus
+    // hanya untuk yang boleh mengisi inspeksi mobil itu.
+    $router->get(
+        '/api/cars/{car_id}/inspection-files',
+        [InspectionFileController::class, 'index'],
+        [OptionalAuthenticatedUserMiddleware::class]
+    );
+    $router->group('/api/cars/{car_id}/inspection-files', static function (Router $router): void {
+        $router->post('', [InspectionFileController::class, 'upload']);
+        $router->delete('/{file_id}', [InspectionFileController::class, 'delete']);
+    }, [AuthenticatedUserMiddleware::class]);
+
+    $router->group('/api/showrooms/{showroom_id}/mine', static function (Router $router): void {
+        $router->patch('/inspection-mode', [InspectionFileController::class, 'updateMode']);
+    }, [AuthenticatedUserMiddleware::class]);
 
     $router->group('/api/cars/{car_id}', static function (Router $router): void {
         $router->get('/inspection-templates', [InspectionController::class, 'templatesForCar']);

@@ -106,6 +106,7 @@ $tests = [
     Tests\Unit\CarShareMetadataTest::class,
     Tests\Unit\WebpUploadTest::class,
     Tests\Unit\ShowroomSliderTest::class,
+    Tests\Unit\InspectionUploadTest::class,
 ];
 
 $passed = 0;

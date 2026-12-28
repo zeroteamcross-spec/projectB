@@ -844,12 +844,13 @@ function serveStorageUpload(string $basePath): bool
     }
 
     // Versi kecil foto mobil (A6 audit kecepatan 2026-12-18): ?w=320, ?w=640
-    // atau ?w=1280; banner slider: ?w=960 (audit buyer 2026-12-23). Tanpa ?w,
-    // atau bila versinya tidak bisa dibuat, foto asli yang dikirim. Lihat
-    // CarPhotoVariantService.
+    // atau ?w=1280; banner slider: ?w=960 (audit buyer 2026-12-23); gambar
+    // Upload Inspeksi (inspections/cars/..., 2026-12-28) sama dengan foto
+    // mobil. Tanpa ?w, atau bila versinya tidak bisa dibuat, foto asli yang
+    // dikirim. Lihat CarPhotoVariantService.
     $mime = null;
     $variantWidth = carPhotoRequestedWidth($_GET['w'] ?? null);
-    if ($variantWidth !== null && preg_match('#^(cars/\d+|sliders(/showrooms/\d+)?)/[^/]+$#', $storedPath) === 1) {
+    if ($variantWidth !== null && preg_match('#^(cars/\d+|sliders(/showrooms/\d+)?|inspections/cars/\d+)/[^/]+$#', $storedPath) === 1) {
         header('Vary: Accept');
         try {
             require_once $basePath . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'helpers.php';

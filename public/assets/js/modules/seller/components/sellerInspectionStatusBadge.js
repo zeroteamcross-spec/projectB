@@ -23,6 +23,21 @@ const SUMMARY_VARIANTS = {
   completed: { label: "Selesai", className: tw.badge.success },
 };
 
+/**
+ * Status inspeksi mobil di Katalog seller, sesuai versi inspeksi showroom:
+ * versi upload = jumlah file inspeksi, versi input = status checklist.
+ */
+export function SellerCarInspectionBadge(car = {}) {
+  if (car?.inspection_mode === "upload") {
+    const total = Number(car?.inspection_file_count ?? 0);
+    const badge = document.createElement("span");
+    badge.className = cx(tw.badge.base, total > 0 ? tw.badge.success : tw.badge.default);
+    badge.textContent = total > 0 ? `${total.toLocaleString("id-ID")} file inspeksi` : "Belum upload";
+    return badge;
+  }
+  return SellerInspectionStatusBadge({ status: car?.inspection_summary_status ?? "not_checked", type: "summary" });
+}
+
 export function SellerInspectionStatusBadge({ status = "", type = "report" } = {}) {
   const variants = type === "item" ? ITEM_VARIANTS : type === "summary" ? SUMMARY_VARIANTS : REPORT_VARIANTS;
   const variant = variants[status] ?? { label: normalize(status || "unknown"), className: tw.badge.default };

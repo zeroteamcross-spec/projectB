@@ -128,6 +128,7 @@ Daftar tabel inti untuk `projectB`:
 41. `affiliate_applications`
 42. `showroom_menu_labels`
 43. `showroom_hidden_menus`
+44. `car_inspection_files`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -215,6 +216,7 @@ Field:
 - `partner_id` bigint unsigned null, FK -> `partners.id` (on delete set null) -- Mitra Carlynk yang membawa showroom ini, dikunci saat pemilik menekan "Daftarkan showroom" (sejak 2026-12-22, patch `scripts/sql/20261222_partner_referrals.sql`)
 - `partner_referral_code_snapshot` varchar(30) null -- kode Mitra saat pendaftaran, disimpan apa adanya
 - `is_affiliate_application_open` tinyint(1) not null default 1 -- saklar pemilik untuk link pendaftaran Marketing `/affiliate/daftar/{slug}` (sejak 2026-12-28, patch `scripts/sql/20261228_affiliate_applications.sql`); 1 = dibuka
+- `inspection_mode` enum(`input`, `upload`) not null default `input` -- versi inspeksi showroom ini (sejak 2026-12-28, patch `scripts/sql/20261228_car_inspection_files.sql`), dipilih pemilik di halaman Inspeksi: `input` = checklist Master Inspeksi (laporan diterbitkan), `upload` = gambar/PDF per mobil di `car_inspection_files`. Pembeli melihat versi yang dipilih di bawah Deskripsi; data versi lain tetap tersimpan. Per cabang
 - `is_affiliate_chat_to_showroom` tinyint(1) not null default 0 -- saklar pemilik "Alihkan chat ke Showroom" di menu Marketing (sejak 2026-12-28, patch `scripts/sql/20261228_affiliate_chat_to_showroom.sql`); 1 = pembeli dari link marketing chat ke WhatsApp showroom (`phone_number`, atau nomor pemilik bila kosong), nomor marketing tidak dikirim ke pembeli, dan chat tetap dicatat atas nama marketing di `customer_contacts.affiliate_id`. Dibaca dari showroom utama pemilik
 - `created_at` datetime not null
 - `updated_at` datetime null
@@ -1658,6 +1660,36 @@ Catatan:
 - ikut di data showroom milik sendiri sebagai `hidden_menus` (daftar kunci, urut), di endpoint yang sama dengan `menu_labels`.
 - menu yang ikut (sejak 2026-12-28): `seller.inspection` disembunyikan = `seller.master_inspection` ikut tersimpan tersembunyi; Inspeksi ditampilkan lagi = Master Inspeksi ikut tampil. Master Inspeksi tetap bisa disembunyikan sendiri, dan selama itu halaman Inspeksi tidak menampilkan peringatan checklist dan kartu "Checklist showroom". Aturannya di `ShowroomMenuLabelService::FOLLOWING_MENUS` dan `sellerMenuLabels.js`.
 - patch: `scripts/sql/20261228_showroom_hidden_menus.sql`.
+
+---
+
+## 4.42 `car_inspection_files`
+
+Tujuan:
+File inspeksi versi upload (sejak 2026-12-28, "Upload Inspeksi"): gambar atau PDF hasil inspeksi yang diunggah showroom per mobil, dipakai bila `showrooms.inspection_mode = 'upload'`.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `car_id` bigint unsigned not null, FK -> `cars.id` (on delete cascade)
+- `user_id` bigint unsigned not null, FK -> `users.id` -- yang mengunggah (pemilik, staf, atau admin)
+- `file_path` varchar(255) not null -- `/storage/uploads/inspections/cars/{car_id}/<acak>.webp|jpg|png|pdf`
+- `original_name` varchar(255) null -- nama file asli, hanya untuk showroom (tidak dikirim ke pembeli)
+- `file_size` bigint unsigned not null default 0
+- `mime_type` varchar(100) not null -- `image/webp`, `image/jpeg`, `image/png`, atau `application/pdf`
+- `sort_order` int not null default 0 -- urutan unggah
+- `created_at` datetime not null
+
+Index:
+- index (`car_id`, `sort_order`)
+- index on `user_id`
+
+Catatan:
+- paling banyak 10 file per mobil, 10 MB per file. Jenis dibaca dari isi file; gambar JPG/PNG disimpan sebagai WebP, PDF apa adanya; ekstensi berkas tersimpan selalu dari jenis isinya.
+- tanpa `deleted_at`: hapus = baris dan berkasnya (beserta versi kecilnya) langsung dihapus.
+- gambar punya versi kecil seperti foto mobil (`?w=320|640|1280`, CarPhotoVariantService).
+- endpoint: `GET /api/cars/{car_id}/inspection-files` (login tidak wajib; jawaban `inspection_mode` + `files`. Pembeli: hanya iklan tayang di showroom aktif, `files` kosong bila showroom versi input, tanpa `original_name`/`user_id`), `POST /api/cars/{car_id}/inspection-files` (multipart `file`) dan `DELETE /api/cars/{car_id}/inspection-files/{file_id}` untuk pemilik mobil, staf cabangnya, dan admin; `PATCH /api/showrooms/{showroom_id}/mine/inspection-mode` (`inspection_mode`) hanya pemilik showroom.
+- ikut di overview inspeksi seller sebagai `inspection_files_by_car_id` dan `inspection_modes_by_showroom_id`; data mobil (katalog, daftar, detail) membawa `inspection_mode` dan `inspection_file_count`.
+- patch: `scripts/sql/20261228_car_inspection_files.sql`.
 
 ---
 

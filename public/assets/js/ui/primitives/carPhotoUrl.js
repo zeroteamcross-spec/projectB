@@ -30,6 +30,18 @@ export function carPhotoUrl(url, width = CAR_PHOTO_CARD) {
   return CAR_PHOTO_PATH.test(value) ? `${value}?w=${width}` : value;
 }
 
+const INSPECTION_PHOTO_PATH = /^\/storage\/uploads\/inspections\/cars\/\d+\/[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i;
+
+/** Gambar Upload Inspeksi punya versi kecil yang sama dengan foto mobil (CarPhotoVariantService). */
+export function inspectionPhotoUrl(url, width = CAR_PHOTO_SMALL) {
+  const value = String(url ?? "").trim();
+  if (!CAR_PHOTO_WIDTHS.has(width)) {
+    return value;
+  }
+
+  return INSPECTION_PHOTO_PATH.test(value) ? `${value}?w=${width}` : value;
+}
+
 /** Banner slider di kolom HP pembeli (474 piksel di kolom 520px). Diunggah 1600 piksel. */
 export const SLIDER_IMAGE_PHONE = 960;
 

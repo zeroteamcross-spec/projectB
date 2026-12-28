@@ -61,7 +61,8 @@ export const imagesResource = {
   },
 };
 
-function xhrRequest({ method = "GET", path = "", body = null, onProgress = null } = {}) {
+/** Permintaan unggah dengan progres (XMLHttpRequest); jawabannya diperiksa seperti apiClient. */
+export function xhrRequest({ method = "GET", path = "", body = null, onProgress = null } = {}) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open(method, apiClient.url(path), true);

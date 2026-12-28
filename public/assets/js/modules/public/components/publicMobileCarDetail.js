@@ -4,8 +4,10 @@ import { carBodyTypeLabel } from "../../../core/carBodyTypes.js";
 import { batteryCapacityText, electricRangeText, engineCapacityText, isElectricCar } from "../../../utils/electricCarSpecs.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { fallbackCarImageUrl, normalizeImages } from "./publicCarGallery.js";
-import { CAR_PHOTO_LARGE, CAR_PHOTO_SMALL, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { CAR_PHOTO_LARGE, CAR_PHOTO_SMALL, carPhotoUrl, inspectionPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 import { openPhotoViewer } from "./publicPhotoViewer.js";
+import { inspectionMode } from "../../../utils/inspectionFiles.js";
+import { inspectionCategoryLabel, inspectionItemStatus } from "../../../utils/inspectionLabels.js";
 
 const STYLE_ID = "pb-public-mobile-car-detail-style";
 
@@ -15,7 +17,7 @@ const STYLE_ID = "pb-public-mobile-car-detail-style";
  * Sekarang + Informasi (WhatsApp). Desktop tetap memakai tata letak lama.
  * Menu bawah dan header shell disembunyikan selama halaman ini tampil.
  */
-export function PublicMobileCarDetail({ car, images = [], onBack = null, onBook = null, onInfo = null } = {}) {
+export function PublicMobileCarDetail({ car, images = [], inspection = null, inspectionFiles = [], onBack = null, onBook = null, onInfo = null } = {}) {
   ensureStyles();
   const root = document.createElement("main");
   root.id = "pcdm_page";
@@ -37,7 +39,16 @@ export function PublicMobileCarDetail({ car, images = [], onBack = null, onBook 
   topBar.append(back, heading);
 
   const description = descriptionCard(car);
-  root.append(topBar, gallery(car, images), titleBlock(car), specGrid(car), ...(description ? [description] : []), actionBar(car, onBook, onInfo));
+  const inspectionSection = inspectionCard(car, inspection, inspectionFiles);
+  root.append(
+    topBar,
+    gallery(car, images),
+    titleBlock(car),
+    specGrid(car),
+    ...(description ? [description] : []),
+    ...(inspectionSection ? [inspectionSection] : []),
+    actionBar(car, onBook, onInfo),
+  );
   return root;
 }
 
@@ -222,8 +233,7 @@ function fuelTypeLabel(value) {
 
 /**
  * Deskripsi yang ditulis seller di form mobil (langkah 3), apa adanya dengan
- * baris barunya. Laporan inspeksi tidak tampil di halaman ini (keputusan
- * pemilik produk 2026-12-26). Deskripsi kosong: kotaknya tidak tampil.
+ * baris barunya. Deskripsi kosong: kotaknya tidak tampil.
  */
 function descriptionCard(car) {
   const text = String(car?.description ?? "").trim();
@@ -239,6 +249,167 @@ function descriptionCard(car) {
   body.textContent = text;
   card.append(title, body);
   return card;
+}
+
+/**
+ * Inspeksi di bawah Deskripsi (sejak 2026-12-28), sesuai versi yang dipilih
+ * showroom: versi upload = gambar (ketuk untuk layar penuh) dan PDF; versi
+ * input = laporan checklist yang sudah diterbitkan. Tanpa data: tidak tampil.
+ */
+function inspectionCard(car, inspection, files) {
+  if (inspectionMode(car?.inspection_mode) === "upload") {
+    return uploadedInspectionCard(car, Array.isArray(files) ? files : []);
+  }
+  return reportInspectionCard(inspection);
+}
+
+function uploadedInspectionCard(car, files) {
+  const photos = files.filter((file) => file?.kind !== "pdf" && file?.file_path);
+  const documents = files.filter((file) => file?.kind === "pdf" && file?.file_path);
+  if (!photos.length && !documents.length) {
+    return null;
+  }
+
+  const card = inspectionShell("upload");
+  if (photos.length) {
+    const grid = document.createElement("div");
+    grid.className = "pcdm-insp-photos";
+    const large = photos.map((file) => inspectionPhotoUrl(file.file_path, CAR_PHOTO_LARGE));
+    photos.forEach((file, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.id = `pcdm_inspection_photo_${index + 1}`;
+      button.className = "pcdm-insp-photo";
+      button.setAttribute("aria-label", `Lihat gambar inspeksi ${index + 1} layar penuh`);
+      const image = document.createElement("img");
+      image.src = inspectionPhotoUrl(file.file_path, CAR_PHOTO_SMALL);
+      image.alt = "";
+      image.loading = "lazy";
+      image.decoding = "async";
+      button.append(image);
+      button.addEventListener("click", () => openPhotoViewer({ urls: large, index, alt: `Gambar inspeksi ${carName(car)}` }));
+      grid.append(button);
+    });
+    card.append(grid);
+  }
+
+  if (documents.length) {
+    const list = document.createElement("div");
+    list.className = "pcdm-insp-docs";
+    documents.forEach((file, index) => {
+      const link = document.createElement("a");
+      link.id = `pcdm_inspection_pdf_${index + 1}`;
+      link.className = "pcdm-insp-doc";
+      link.href = file.file_path;
+      link.target = "_blank";
+      link.rel = "noopener";
+      const icon = document.createElement("span");
+      icon.className = "pcdm-insp-doc__icon";
+      icon.textContent = "PDF";
+      const label = document.createElement("span");
+      label.className = "pcdm-insp-doc__label";
+      label.textContent = documents.length > 1 ? `Laporan inspeksi ${index + 1}` : "Laporan inspeksi";
+      const action = document.createElement("span");
+      action.className = "pcdm-insp-doc__action";
+      action.textContent = "Lihat PDF";
+      link.append(icon, label, action);
+      list.append(link);
+    });
+    card.append(list);
+  }
+  return card;
+}
+
+/** Laporan checklist yang sudah diterbitkan: catatan, jumlah per kondisi, item per bagian. */
+function reportInspectionCard(report) {
+  const items = Array.isArray(report?.items) ? report.items : [];
+  if (!report?.id || String(report?.report_status ?? "") !== "published" || !items.length) {
+    return null;
+  }
+
+  const card = inspectionShell("report");
+  const notes = String(report.summary_notes ?? "").trim();
+  if (notes) {
+    const summary = document.createElement("p");
+    summary.className = "pcdm-insp-notes";
+    summary.textContent = notes;
+    card.append(summary);
+  }
+
+  const counts = new Map();
+  items.forEach((item) => {
+    const status = inspectionItemStatus(item?.result_status);
+    const entry = counts.get(status.key) ?? { ...status, total: 0 };
+    entry.total += 1;
+    counts.set(status.key, entry);
+  });
+  const tally = document.createElement("div");
+  tally.className = "pcdm-insp-tally";
+  ["good", "fair", "bad", "not_available"].forEach((key) => {
+    const entry = counts.get(key);
+    if (entry) {
+      tally.append(statusChip(entry.label, entry.tone, entry.total));
+    }
+  });
+  card.append(tally);
+
+  const groups = new Map();
+  items.forEach((item) => {
+    const category = String(item?.template?.category_name ?? item?.category_name ?? "").trim() || "general";
+    if (!groups.has(category)) {
+      groups.set(category, []);
+    }
+    groups.get(category).push(item);
+  });
+  groups.forEach((groupItems, category) => {
+    const group = document.createElement("details");
+    group.className = "pcdm-insp-group";
+    const head = document.createElement("summary");
+    const name = document.createElement("span");
+    name.textContent = inspectionCategoryLabel(category);
+    const count = document.createElement("span");
+    count.className = "pcdm-insp-group__count";
+    const attention = groupItems.filter((item) => ["fair", "bad"].includes(inspectionItemStatus(item?.result_status).key)).length;
+    count.textContent = attention ? `${groupItems.length} item · ${attention} perlu perhatian` : `${groupItems.length} item`;
+    head.append(name, count);
+    const list = document.createElement("ul");
+    groupItems.forEach((item) => {
+      const status = inspectionItemStatus(item?.result_status);
+      const row = document.createElement("li");
+      const label = document.createElement("span");
+      label.className = "pcdm-insp-item";
+      label.textContent = String(item?.item_name ?? item?.item_name_snapshot ?? "").trim() || "Item inspeksi";
+      row.append(label, statusChip(status.label, status.tone));
+      const note = String(item?.notes ?? "").trim();
+      if (note) {
+        const small = document.createElement("small");
+        small.textContent = note;
+        row.append(small);
+      }
+      list.append(row);
+    });
+    group.append(head, list);
+    card.append(group);
+  });
+  return card;
+}
+
+function inspectionShell(kind) {
+  const card = document.createElement("section");
+  card.id = "pcdm_inspection";
+  card.className = "pcdm-description pcdm-insp";
+  card.dataset.kind = kind;
+  const title = document.createElement("h2");
+  title.textContent = "Inspeksi";
+  card.append(title);
+  return card;
+}
+
+function statusChip(label, tone, total = null) {
+  const chip = document.createElement("span");
+  chip.className = `pcdm-insp-chip is-${tone}`;
+  chip.textContent = total === null ? label : `${label} ${total}`;
+  return chip;
 }
 
 function actionBar(car, onBook, onInfo) {
@@ -362,6 +533,50 @@ function ensureStyles() {
       margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: #4a4a4a;
       white-space: pre-line; overflow-wrap: anywhere;
     }
+    .pcdm-insp { display: grid; gap: 10px; }
+    .pcdm-insp h2 { margin: 0; }
+    .pcdm-insp-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .pcdm-insp-photo {
+      aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; overflow: hidden;
+      background: #f0f0f0; cursor: pointer;
+    }
+    .pcdm-insp-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .pcdm-insp-photo:focus-visible, .pcdm-insp-doc:focus-visible { outline: 2px solid #1e81b0; outline-offset: 2px; }
+    .pcdm-insp-docs { display: grid; gap: 6px; }
+    .pcdm-insp-doc {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 10px; background: #f0f0f0; color: #1f1f1f; text-decoration: none;
+    }
+    .pcdm-insp-doc__icon {
+      display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px;
+      background: #fde8e8; color: #b42318; font-size: 10px; font-weight: 800; letter-spacing: 0.04em;
+    }
+    .pcdm-insp-doc__label { font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pcdm-insp-doc__action { font-size: 12px; font-weight: 700; color: var(--pb-action-text, #0a9a0a); white-space: nowrap; }
+    .pcdm-insp .pcdm-insp-notes { margin: 0; }
+    .pcdm-insp-tally { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pcdm-insp-chip {
+      display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .pcdm-insp-chip.is-ok { background: #e3f5e7; color: #17663a; }
+    .pcdm-insp-chip.is-warn { background: #fdf0d9; color: #8a4b08; }
+    .pcdm-insp-chip.is-bad { background: #fde8e8; color: #a8261c; }
+    .pcdm-insp-chip.is-muted { background: #ededed; color: #5b5b5b; }
+    .pcdm-insp-group { border-top: 1px solid #e3e3e3; }
+    .pcdm-insp-group summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0;
+      font-size: 13px; font-weight: 700; cursor: pointer; list-style: none;
+    }
+    .pcdm-insp-group summary::-webkit-details-marker { display: none; }
+    .pcdm-insp-group summary::after { content: "+"; flex: none; width: 18px; text-align: center; font-size: 16px; color: #8a8a8a; }
+    .pcdm-insp-group[open] summary::after { content: "\\2212"; }
+    .pcdm-insp-group summary > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+    .pcdm-insp-group__count { flex: none; font-size: 11px; font-weight: 600; color: #8a8a8a; }
+    .pcdm-insp-group ul { display: grid; gap: 8px; margin: 0; padding: 0 0 10px; list-style: none; }
+    .pcdm-insp-group li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; }
+    .pcdm-insp-item { font-size: 13px; color: #303030; overflow-wrap: anywhere; }
+    .pcdm-insp-group li small { grid-column: 1 / -1; font-size: 12px; line-height: 1.5; color: #6b6b6b; overflow-wrap: anywhere; }
     .pcdm-actions {
       position: fixed; z-index: 30;
       left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));

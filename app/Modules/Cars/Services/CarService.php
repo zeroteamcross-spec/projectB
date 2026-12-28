@@ -12,6 +12,7 @@ use App\Modules\Cars\Mappers\CarMapper;
 use App\Modules\Cars\Policies\CarPolicy;
 use App\Modules\Cars\Repositories\CarRepository;
 use App\Modules\Cars\Support\CarBodyTypes;
+use App\Modules\Inspection\Repositories\InspectionFileRepository;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
@@ -30,18 +31,22 @@ class CarService
     /** Add-on Listing menambah batas listing paket; null = tanpa add-on (tes lama). */
     private ?ShowroomAddonRepository $addons;
 
+    private ?InspectionFileRepository $inspectionFiles;
+
     public function __construct(
         CarRepository $cars,
         ShowroomRepository $showrooms,
         ?NotificationService $notificationService = null,
         ?CarBodyTypeService $bodyTypes = null,
-        ?ShowroomAddonRepository $addons = null
+        ?ShowroomAddonRepository $addons = null,
+        ?InspectionFileRepository $inspectionFiles = null
     ) {
         $this->cars = $cars;
         $this->showrooms = $showrooms;
         $this->notificationService = $notificationService;
         $this->bodyTypes = $bodyTypes;
         $this->addons = $addons;
+        $this->inspectionFiles = $inspectionFiles;
     }
 
     public function catalog(array $filters): array
@@ -200,7 +205,31 @@ class CarService
             $mapped['body_type'] = $this->bodyTypes->typeFor($mapped['brand_name'] ?? '', $mapped['model_name'] ?? '');
         }
 
-        return $mapped;
+        return $this->withInspectionInfo([$mapped])[0];
+    }
+
+    /**
+     * Upload Inspeksi (2026-12-28): versi inspeksi showroom mobil
+     * (inspection_mode: input|upload) dan jumlah file inspeksi versi upload
+     * (inspection_file_count), untuk label "Inspeksi tersedia" dan halaman
+     * mobil pembeli.
+     */
+    private function withInspectionInfo(array $cars): array
+    {
+        if ($this->inspectionFiles === null || $cars === []) {
+            return $cars;
+        }
+
+        $counts = $this->inspectionFiles->countsByCars(array_map(static fn (array $car): int => (int) ($car['id'] ?? 0), $cars));
+        $modes = $this->inspectionFiles->modesForShowrooms(array_map(static fn (array $car): int => (int) ($car['showroom_id'] ?? 0), $cars));
+
+        foreach ($cars as &$car) {
+            $car['inspection_mode'] = $modes[(int) ($car['showroom_id'] ?? 0)] ?? 'input';
+            $car['inspection_file_count'] = $counts[(int) ($car['id'] ?? 0)] ?? 0;
+        }
+        unset($car);
+
+        return $cars;
     }
 
     private function belongsToActiveShowroom(array $car): bool
@@ -428,7 +457,7 @@ class CarService
     {
         $cars = $this->cars->list($filters, $pagination['limit'], $pagination['offset']);
         $total = $this->cars->count($filters);
-        $mapped = CarMapper::many($cars);
+        $mapped = $this->withInspectionInfo(CarMapper::many($cars));
 
         if ($this->bodyTypes !== null) {
             foreach ($mapped as &$car) {

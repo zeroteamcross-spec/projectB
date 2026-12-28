@@ -20,6 +20,21 @@ import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.
 const INSPECTION_LABELS = { not_checked: "Belum dicek", partial: "Sebagian", completed: "Selesai" };
 const TRANSMISSION_LABELS = { manual: "Manual", automatic: "Otomatis", cvt: "CVT" };
 
+/** Status inspeksi sesuai versi showroom: upload = jumlah file, input = status checklist. */
+function inspectionFact(car) {
+  if (car?.inspection_mode === "upload") {
+    const total = Number(car?.inspection_file_count ?? 0);
+    const tag = fact("clipboard", total > 0 ? `Inspeksi: ${total.toLocaleString("id-ID")} file` : "Inspeksi: Belum upload", "slrcat-insp");
+    tag.dataset.state = total > 0 ? "completed" : "not_checked";
+    return tag;
+  }
+  const inspection = String(car?.inspection_summary_status ?? "");
+  const key = INSPECTION_LABELS[inspection] ? inspection : "not_checked";
+  const tag = fact("clipboard", `Inspeksi: ${INSPECTION_LABELS[key]}`, "slrcat-insp");
+  tag.dataset.state = key;
+  return tag;
+}
+
 /** Kunci warna status iklan; status lain memakai warna Draft. */
 export function listingStatusKey(status) {
   const key = String(status ?? "").trim().toLowerCase();
@@ -64,11 +79,7 @@ export function SellerCatalogCarRow(car, {
   );
 
   const facts = element("div", `slrc_car_facts_${carId}_section`, "slrcat-car-facts");
-  const inspection = String(car?.inspection_summary_status ?? "");
-  const inspectionKey = INSPECTION_LABELS[inspection] ? inspection : "not_checked";
-  const inspectionTag = fact("clipboard", `Inspeksi: ${INSPECTION_LABELS[inspectionKey]}`, "slrcat-insp");
-  inspectionTag.dataset.state = inspectionKey;
-  facts.append(inspectionTag, fact("gauge", `${Number(car.mileage_km ?? 0).toLocaleString("id-ID")} km`));
+  facts.append(inspectionFact(car), fact("gauge", `${Number(car.mileage_km ?? 0).toLocaleString("id-ID")} km`));
   if (car.location_name) {
     facts.append(fact("location", car.location_name));
   }

@@ -2,6 +2,7 @@ import { carsResource } from "../../../resources/carsResource.js";
 import { imagesResource } from "../../../resources/imagesResource.js";
 import { inspectionsResource } from "../../../resources/inspectionsResource.js";
 import { isApiFetchFailure } from "../../../core/apiClient.js";
+import { inspectionMode } from "../../../utils/inspectionFiles.js";
 
 const NETWORK_FAILURE_MESSAGE = "Koneksi bermasalah. Periksa internet, lalu coba muat ulang.";
 const SERVER_FAILURE_MESSAGE = "Server sedang bermasalah. Coba muat ulang beberapa saat lagi.";
@@ -21,6 +22,7 @@ export async function loadSellerCarPreview(carId, {
       ? findArchivedSellerCar(carId, signal, cars)
       : cars.sellerDetail(carId, { signal }),
     loadInspection: () => inspections.byCar(carId, { signal }),
+    loadInspectionFiles: () => inspections.files(carId, { signal }),
     notFoundOn404: !archived,
     missingCarResult: archived ? "not_found" : "failure",
   });
@@ -37,6 +39,7 @@ export async function loadAdminCarPreview(carId, {
     images,
     loadCar: () => cars.adminDetail(carId, { signal }),
     loadInspection: () => inspections.adminByCar(carId, { signal }),
+    loadInspectionFiles: () => inspections.files(carId, { signal }),
     notFoundOn404: true,
     missingCarResult: "not_found",
   });
@@ -47,6 +50,7 @@ async function loadCarPreview(carId, {
   images,
   loadCar,
   loadInspection,
+  loadInspectionFiles = null,
   notFoundOn404 = false,
   missingCarResult = "failure",
 }) {
@@ -77,8 +81,19 @@ async function loadCarPreview(carId, {
   const hasInspectionSummary = ["partial", "completed"].includes(
     String(car.inspection_summary_status ?? "").toLowerCase(),
   );
+  // Upload Inspeksi: pratinjau menampilkan file inspeksi selama showroomnya
+  // memakai versi upload (gagal dimuat = pratinjau tanpa file, bukan error).
+  const uploadMode = inspectionMode(car.inspection_mode) === "upload";
+  let inspectionFiles = [];
+  if (uploadMode && Number(car.inspection_file_count ?? 0) > 0 && typeof loadInspectionFiles === "function") {
+    try {
+      inspectionFiles = (await loadInspectionFiles())?.files ?? [];
+    } catch (error) {
+      inspectionFiles = [];
+    }
+  }
   let inspection = null;
-  if (car.listing_status === "published" && hasInspectionSummary) {
+  if (!uploadMode && car.listing_status === "published" && hasInspectionSummary) {
     try {
       inspection = await loadInspection();
     } catch (error) {
@@ -100,6 +115,7 @@ async function loadCarPreview(carId, {
       car,
       images: carImages,
       inspection,
+      inspectionFiles,
     },
   };
 }

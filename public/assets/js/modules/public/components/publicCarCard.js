@@ -5,6 +5,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
 import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
+import { hasBuyerInspection } from "../../../utils/inspectionFiles.js";
 
 export function PublicCarCard({
   car,
@@ -239,8 +240,9 @@ function discountPercent(car) {
   return Math.round(((cash - discount) / cash) * 100);
 }
 
+/** Versi upload: ada file inspeksi; versi input: checklist selesai. */
 function isCertified(car) {
-  return ["completed", "published", "passed"].includes(String(car?.inspection_summary_status ?? "").toLowerCase());
+  return hasBuyerInspection(car);
 }
 
 function primaryImageUrl(car) {

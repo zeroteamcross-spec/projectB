@@ -164,6 +164,7 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
   }
   const images = detail?.images ?? car?.images ?? [];
   const inspection = detail?.inspection ?? null;
+  const inspectionFiles = Array.isArray(detail?.inspectionFiles) ? detail.inspectionFiles : [];
   const backgroundVideoLayer = preview || isPublicCarDetailRoute(context) ? getBackgroundVideoLayer?.() : null;
 
   if (preview && previewResult?.status === "error") {
@@ -218,6 +219,8 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
       root.replaceChildren(PublicMobileCarDetail({
         car,
         images,
+        inspection,
+        inspectionFiles,
         onBack: inFrame ? previewOnlyNotice : () => context.router.navigate(previewBasePath),
         onBook: previewOnlyNotice,
         onInfo: previewOnlyNotice,
@@ -235,6 +238,8 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
     root.replaceChildren(PublicMobileCarDetail({
       car,
       images,
+      inspection,
+      inspectionFiles,
       onBack: () => context.router.navigate(publicContextService.catalogPath()),
       onBook: (selectedCar) => startTransactionEntry(context, selectedCar),
       onInfo: (selectedCar) => publicContactService.openWhatsAppConsultation(selectedCar),

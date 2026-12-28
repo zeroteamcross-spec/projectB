@@ -7,8 +7,10 @@ namespace App\Modules\Inspection\Services;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\ValidationException;
+use App\Modules\Inspection\Mappers\InspectionFileMapper;
 use App\Modules\Inspection\Mappers\InspectionMapper;
 use App\Modules\Inspection\Policies\InspectionPolicy;
+use App\Modules\Inspection\Repositories\InspectionFileRepository;
 use App\Modules\Inspection\Repositories\InspectionRepository;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
@@ -28,17 +30,21 @@ class InspectionService
 
     private ?NotificationService $notificationService;
 
+    private ?InspectionFileRepository $inspectionFiles;
+
     public function __construct(
         PDO $pdo,
         InspectionRepository $repository,
         ?NotificationService $notificationService = null,
-        ?ShowroomRepository $showrooms = null
+        ?ShowroomRepository $showrooms = null,
+        ?InspectionFileRepository $inspectionFiles = null
     )
     {
         $this->pdo = $pdo;
         $this->repository = $repository;
         $this->notificationService = $notificationService;
         $this->showrooms = $showrooms;
+        $this->inspectionFiles = $inspectionFiles;
     }
 
     public function detailByCar(int $carId, ?array $user): array
@@ -444,11 +450,15 @@ class InspectionService
             $masterItems = array_merge($masterItems, $templates);
         }
 
+        [$modesByShowroomId, $filesByCarId] = $this->uploadInspectionOverview($user, $cars);
+
         return [
             'cars' => $carSummaries,
             'reports_by_car_id' => $reportsByCarId,
             'templates' => [],
             'templates_by_showroom_id' => $templatesByShowroomId,
+            'inspection_modes_by_showroom_id' => (object) $modesByShowroomId,
+            'inspection_files_by_car_id' => (object) $filesByCarId,
             'master_sections' => $this->masterSections($masterItems),
             'summary' => $this->overviewSummary($cars, $reportsByCarId),
         ];
@@ -775,6 +785,38 @@ class InspectionService
         $this->notificationService->createInspectionNeededNotification(array_merge($car, [
             'inspection_summary_status' => $summaryStatus,
         ]));
+    }
+
+    /**
+     * Upload Inspeksi: versi inspeksi tiap showroom akun ini (juga cabang
+     * yang belum punya mobil) dan file inspeksi tiap mobil di overview.
+     *
+     * @return array{0: array<string, string>, 1: array<string, array>}
+     */
+    private function uploadInspectionOverview(array $user, array $cars): array
+    {
+        if ($this->inspectionFiles === null) {
+            return [[], []];
+        }
+
+        $modes = ($user['role'] ?? null) === 'seller' ? $this->inspectionFiles->modesForOwner((int) $user['id']) : [];
+        $showroomIds = array_map(static fn (array $car): int => (int) ($car['showroom_id'] ?? 0), $cars);
+        if (($user['role'] ?? null) === 'seller_staff') {
+            $showroomIds[] = (int) ($user['staff_showroom_id'] ?? 0);
+        }
+        foreach (array_unique($showroomIds) as $showroomId) {
+            if ($showroomId > 0 && ! isset($modes[(string) $showroomId])) {
+                $modes[(string) $showroomId] = $this->inspectionFiles->modeForShowroom($showroomId);
+            }
+        }
+
+        $files = [];
+        $carIds = array_map(static fn (array $car): int => (int) $car['id'], $cars);
+        foreach ($this->inspectionFiles->listByCars($carIds) as $carId => $rows) {
+            $files[(string) $carId] = InspectionFileMapper::many($rows, true);
+        }
+
+        return [$modes, $files];
     }
 
     private function overviewSummary(array $cars, array $reportsByCarId): array

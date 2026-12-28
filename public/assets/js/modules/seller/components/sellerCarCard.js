@@ -3,7 +3,7 @@ import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { SellerListingStatusBadge } from "./sellerListingStatusBadge.js";
-import { SellerInspectionStatusBadge } from "./sellerInspectionStatusBadge.js";
+import { SellerCarInspectionBadge } from "./sellerInspectionStatusBadge.js";
 
 export function SellerCarCard({ car, onEdit = null, onArchive = null, onImages = null, onInspection = null } = {}) {
   const cardId = car?.id ?? "unknown";
@@ -46,7 +46,7 @@ export function SellerCarCard({ car, onEdit = null, onArchive = null, onImages =
   status.className = "flex flex-wrap justify-start gap-2 lg:justify-end";
   status.append(
     SellerListingStatusBadge({ status: car.listing_status }),
-    SellerInspectionStatusBadge({ status: car.inspection_summary_status ?? "not_checked", type: "summary" })
+    SellerCarInspectionBadge(car)
   );
   top.append(identity, status);
 

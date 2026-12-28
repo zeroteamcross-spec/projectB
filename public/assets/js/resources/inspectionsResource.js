@@ -1,7 +1,42 @@
 import { apiClient } from "../core/apiClient.js";
 import { toQueryString } from "../utils/queryString.js";
+import { inspectionMode } from "../utils/inspectionFiles.js";
+import { xhrRequest } from "./imagesResource.js";
 
 export const inspectionsResource = {
+  /** Upload Inspeksi: versi inspeksi showroom mobil ini + file inspeksinya. */
+  async files(carId, options = {}) {
+    const response = await apiClient.get(`/cars/${encodeURIComponent(carId)}/inspection-files`, options);
+    return {
+      mode: inspectionMode(response.data?.inspection_mode),
+      files: Array.isArray(response.data?.files) ? response.data.files : [],
+    };
+  },
+
+  async uploadFile(carId, file, { onProgress = null } = {}) {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await xhrRequest({
+      method: "POST",
+      path: `/cars/${encodeURIComponent(carId)}/inspection-files`,
+      body: formData,
+      onProgress,
+    });
+    return response.data?.file ?? null;
+  },
+
+  async deleteFile(carId, fileId, options = {}) {
+    const response = await apiClient.delete(`/cars/${encodeURIComponent(carId)}/inspection-files/${encodeURIComponent(fileId)}`, options);
+    return response.data?.file ?? null;
+  },
+
+  async updateMode(showroomId, mode, options = {}) {
+    const response = await apiClient.patch(`/showrooms/${encodeURIComponent(showroomId)}/mine/inspection-mode`, {
+      inspection_mode: inspectionMode(mode),
+    }, options);
+    return inspectionMode(response.data?.inspection_mode);
+  },
+
   async sellerOverview(filters = {}, options = {}) {
     const response = await apiClient.get(`/seller/inspection/overview${toQueryString(filters)}`, options);
     return response.data?.overview ?? emptyOverview();

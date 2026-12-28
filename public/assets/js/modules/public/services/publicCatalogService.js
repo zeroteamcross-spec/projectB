@@ -2,6 +2,7 @@ import { carsResource } from "../../../resources/carsResource.js";
 import { imagesResource } from "../../../resources/imagesResource.js";
 import { inspectionsResource } from "../../../resources/inspectionsResource.js";
 import { publicContextService } from "./publicContextService.js";
+import { inspectionMode } from "../../../utils/inspectionFiles.js";
 
 const CATALOG_CACHE_TTL_MS = 30_000;
 const catalogCache = new Map();
@@ -141,13 +142,15 @@ export const publicCatalogService = {
     // detail, tetapi jangan memicu request publik yang memang akan ditolak
     // 403; cover image dari payload katalog tetap dipakai oleh halaman detail.
     const extras = carDetailExtras(car);
-    const [imagesResult, inspectionResult] = await Promise.allSettled([
+    const [imagesResult, inspectionResult, filesResult] = await Promise.allSettled([
       extras.images ? imagesResource.listByCar(carId, options) : Promise.resolve([]),
       extras.inspection ? inspectionsResource.byCar(carId, options) : Promise.resolve(null),
+      extras.inspectionFiles ? inspectionsResource.files(carId, options) : Promise.resolve(null),
     ]);
 
     const images = imagesResult.status === "fulfilled" ? imagesResult.value : [];
     const inspection = inspectionResult.status === "fulfilled" ? inspectionResult.value : null;
+    const inspectionFiles = filesResult.status === "fulfilled" ? filesResult.value?.files ?? [] : [];
 
     return {
       car: {
@@ -156,6 +159,7 @@ export const publicCatalogService = {
       },
       images,
       inspection,
+      inspectionFiles,
     };
   },
 };
@@ -200,7 +204,13 @@ export function carDetailExtras(car) {
   const hasInspectionSummary = ["partial", "completed"].includes(
     String(car?.inspection_summary_status ?? "").toLowerCase(),
   );
-  return { images: isPublished, inspection: isPublished && hasInspectionSummary };
+  // Upload Inspeksi: yang diambil hanya versi yang dipilih showroom.
+  const uploadMode = inspectionMode(car?.inspection_mode) === "upload";
+  return {
+    images: isPublished,
+    inspection: isPublished && !uploadMode && hasInspectionSummary,
+    inspectionFiles: isPublished && uploadMode && Number(car?.inspection_file_count ?? 0) > 0,
+  };
 }
 
 function normalizeSlug(value) {
