@@ -484,7 +484,7 @@ final class TaskCatalog
         ['request-095-information-to-consultation', 'Informasi diganti menjadi Konsultasi.', 'Permintaan 28 Desember 2026.'],
         ['request-096-booking-optional-visit-step', 'Tambah alur visit pilihan saat booking mobil.', 'Permintaan 28 Desember 2026.'],
         ['request-097-body-type-to-fuel-type', 'Jenis MPV, Citycar diganti menjadi Bahan Bakar: Bensin, Diesel, EV, Hybrid.', 'Permintaan 28 Desember 2026. Sudah dikerjakan: di katalog showroom versi HP, tombol jenis mobil (SUV, MPV, Hatchback, City Car, Lainnya) diganti tombol bahan bakar: Semua, Bensin, Diesel, EV, Hybrid. Diesel adalah mobil yang di form tertulis Solar, EV adalah Listrik. Keempat tombol selalu tampil; mobil yang belum diisi bahan bakarnya hanya muncul di Semua. Tombol Muat lebih banyak ikut menyaring bahan bakar, dan halaman Produk ikut memakai tombol bahan bakar.', 'done'],
-        ['request-098-car-price-shortcut-filter', 'Shortcut dan filter harga mobil.', 'Permintaan 28 Desember 2026.'],
+        ['request-098-car-price-shortcut-filter', 'Shortcut dan filter harga mobil.', 'Permintaan 28 Desember 2026. Sudah dikerjakan: di katalog showroom versi HP ada tombol pintas "< 200jt" di ujung baris tombol bahan bakar. Saat ditekan hanya mobil dengan harga di bawah Rp200.000.000 yang tampil (harga yang terlihat di kartu, termasuk harga promo; mobil seharga tepat 200 juta dan mobil tanpa harga tidak ikut). Bisa digabung dengan satu bahan bakar, dimatikan dengan diketuk lagi atau lewat Semua, dan Muat lebih banyak ikut menyaring.', 'done'],
         ['request-099-all-whatsapp-to-showroom', 'Semua WA diarahkan ke WA Showroom.', 'Permintaan 28 Desember 2026.'],
     ];
 

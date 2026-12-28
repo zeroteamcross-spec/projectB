@@ -8,6 +8,7 @@ import {
   MobileHomeSkeletonGrid,
 } from "../../buyer/components/buyerMobileHome.js";
 import { CAR_FUEL_TYPES, carFuelTypeLabel } from "../../../core/carFuelTypes.js";
+import { CATALOG_PRICE_SHORTCUT } from "../../../core/catalogPriceShortcut.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 
@@ -38,7 +39,7 @@ export function PublicMobileCatalog({
   canLoadMore = false,
   isLoadingMore = false,
   headerNav = null,
-  fuelTypes = null,
+  quickFilters = null,
   filterRow = null,
   actions = {},
 } = {}) {
@@ -58,16 +59,17 @@ export function PublicMobileCatalog({
     withFilter: !filterRow,
   }));
   if (filterRow) {
-    // Tombol bahan bakar ikut digeser dalam baris filter yang sama.
+    // Tombol saring cepat ikut digeser dalam baris filter yang sama.
     top.append(MobileHomeFilterRow({
       ...filterRow,
-      extra: fuelTypes ? fuelTypeRow({ ...fuelTypes, onSelect: actions.fuelType }) : null,
+      extra: quickFilters ? quickFilterRow({ ...quickFilters, onChange: actions.quickFilter }) : null,
       onOpenFilter: actions.openFilter,
     }));
-  } else if (fuelTypes) {
-    // Di HP banner slider diganti tombol bahan bakar (Bensin, Diesel, ...)
-    // yang langsung menyaring katalog; layar lebar tetap memakai slider.
-    top.append(fuelTypeRow({ ...fuelTypes, onSelect: actions.fuelType }));
+  } else if (quickFilters) {
+    // Di HP banner slider diganti tombol saring cepat (Bensin, Diesel, ...,
+    // < 200jt) yang langsung menyaring katalog; layar lebar tetap memakai
+    // slider.
+    top.append(quickFilterRow({ ...quickFilters, onChange: actions.quickFilter }));
   } else if (slider) {
     const sliderWrap = document.createElement("section");
     sliderWrap.className = "byrm-slider";
@@ -80,12 +82,16 @@ export function PublicMobileCatalog({
 
   // Favorit punya halaman sendiri (/buyer/favorites), jadi katalog tidak
   // lagi menampilkan cuplikan Mobil Favoritmu.
-  const activeFuelType = String(fuelTypes?.active ?? "");
+  const activeFuelType = String(quickFilters?.fuel ?? "");
+  const priceBelow = Boolean(quickFilters?.priceBelow);
+  // Judul mengikuti tombol yang menyala: "Mobil Bensin",
+  // "Mobil di bawah 200 juta", atau "Mobil Bensin di bawah 200 juta".
+  const quickTitle = activeFuelType || priceBelow
+    ? ["Mobil", carFuelTypeLabel(activeFuelType), priceBelow ? CATALOG_PRICE_SHORTCUT.title : ""].filter(Boolean).join(" ")
+    : "Koleksi Mobil";
   const catalog = MobileHomeSection({
     id: "pubm_catalog_section",
-    title: search || filterCount
-      ? "Hasil Pencarian"
-      : (activeFuelType ? `Mobil ${carFuelTypeLabel(activeFuelType)}` : "Koleksi Mobil"),
+    title: search || filterCount ? "Hasil Pencarian" : quickTitle,
   });
   catalog.querySelector(".byrm-section__head")?.append(sortControl({ sort, onSort: actions.sort }));
 
@@ -95,7 +101,7 @@ export function PublicMobileCatalog({
     catalog.append(MobileHomeSkeletonGrid(4));
   } else if (!cars.length) {
     catalog.append(MobileHomeEmpty(
-      search || filterCount || activeFuelType
+      search || filterCount || activeFuelType || priceBelow
         ? "Mobil tidak ditemukan. Ubah kata kunci atau filter untuk melihat mobil lainnya."
         : "Belum ada mobil di katalog showroom ini."
     ));
@@ -110,29 +116,52 @@ export function PublicMobileCatalog({
 }
 
 /**
- * Deretan tombol bahan bakar yang bisa digeser: "Semua", Bensin, Diesel,
- * EV, dan Hybrid (dulu tombol jenis mobil SUV, MPV, ...; diganti atas
- * permintaan pemilik 2026-12-28). Semuanya selalu tampil, juga bila
- * showroom belum punya mobil dengan bahan bakar itu.
+ * Deretan tombol saring cepat yang bisa digeser: "Semua", bahan bakar
+ * (Bensin, Diesel, EV, Hybrid; dulu jenis mobil SUV, MPV, ...) dan tombol
+ * pintas harga "< 200jt" (permintaan pemilik 2026-12-28, tugas 097 dan
+ * 098). Semuanya selalu tampil, juga bila showroom belum punya mobilnya.
+ * Satu bahan bakar bisa digabung dengan "< 200jt". Tombol yang menyala
+ * dimatikan dengan mengetuknya lagi; "Semua" mematikan keduanya.
  */
-function fuelTypeRow({ active = "", onSelect } = {}) {
+function quickFilterRow({ fuel = "", priceBelow = false, onChange } = {}) {
   const row = document.createElement("nav");
   row.id = "pubm_fuel_type_row";
   row.className = "byrm-types";
-  row.setAttribute("aria-label", "Filter bahan bakar");
+  row.setAttribute("aria-label", "Saring cepat bahan bakar dan harga");
 
   const options = [
-    { value: "", label: "Semua", icon: "list" },
-    ...CAR_FUEL_TYPES,
+    {
+      id: "pubm_fuel_type_semua",
+      label: "Semua",
+      icon: "list",
+      selected: !fuel && !priceBelow,
+      next: { fuel_type: "", price_below: "" },
+    },
+    ...CAR_FUEL_TYPES.map((type) => ({
+      id: `pubm_fuel_type_${type.value}`,
+      label: type.label,
+      icon: type.icon,
+      selected: type.value === fuel,
+      next: { fuel_type: type.value === fuel ? "" : type.value },
+    })),
+    {
+      id: "pubm_price_below_200jt",
+      label: CATALOG_PRICE_SHORTCUT.label,
+      ariaLabel: `Harga ${CATALOG_PRICE_SHORTCUT.title}`,
+      icon: "tag",
+      selected: priceBelow,
+      next: { price_below: priceBelow ? "" : CATALOG_PRICE_SHORTCUT.value },
+    },
   ];
 
   options.forEach((option) => {
-    const selected = option.value === active;
+    const selected = option.selected;
     const button = document.createElement("button");
     button.type = "button";
-    button.id = `pubm_fuel_type_${option.value || "semua"}`;
+    button.id = option.id;
     button.className = selected ? "byrm-type byrm-type--active" : "byrm-type";
     button.setAttribute("aria-pressed", selected ? "true" : "false");
+    if (option.ariaLabel) button.setAttribute("aria-label", option.ariaLabel);
     const icon = document.createElement("span");
     icon.className = "byrm-type__icon";
     icon.append(createIcon(option.icon));
@@ -140,7 +169,9 @@ function fuelTypeRow({ active = "", onSelect } = {}) {
     label.textContent = option.label;
     button.append(icon, label);
     button.addEventListener("click", () => {
-      if (!selected) onSelect?.(option.value);
+      // "Semua" yang sudah menyala tidak mengubah apa-apa.
+      if (selected && option.id === "pubm_fuel_type_semua") return;
+      onChange?.(option.next);
     });
     row.append(button);
   });

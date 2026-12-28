@@ -74,7 +74,7 @@ export const KONTEN_PRODUK = Object.freeze({
           poin: [
             "Pembeli bisa **mencari** berdasarkan merek, tipe, atau model mobil.",
             "Bisa **diurutkan**: terbaru, sedang promo, termurah, atau kilometer terendah.",
-            "Ada **saring cepat** per bahan bakar (Bensin, Diesel, EV, Hybrid) dan filter merek, transmisi, serta kisaran harga.",
+            "Ada **saring cepat** per bahan bakar (Bensin, Diesel, EV, Hybrid) dan tombol harga di bawah 200 juta, serta filter merek, transmisi, dan kisaran harga.",
             "Mobil yang sedang promo otomatis diberi **tanda Promo** beserta persentase potongannya.",
             "Pembeli yang sudah masuk bisa **menyimpan mobil favorit** dengan sekali ketuk.",
           ],

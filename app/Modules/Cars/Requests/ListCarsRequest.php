@@ -35,6 +35,8 @@ class ListCarsRequest extends FormRequest
             'body_type' => 'nullable|string|in:suv,mpv,hatchback,citycar,sedan,pickup,lainnya',
             // Tombol bahan bakar katalog (nilai sama dengan form mobil).
             'fuel_type' => 'nullable|string|in:bensin,solar,hybrid,listrik',
+            // Tombol pintas harga katalog ("< 200jt"): harga di bawah angka ini.
+            'price_below' => 'nullable|integer|min_value:1',
             'year' => 'nullable|integer|min_value:1900|max_value:2100',
         ];
     }

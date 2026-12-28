@@ -13,6 +13,7 @@ import { SliderBanner } from "../../../ui/composites/sliderBanner.js";
 import { SLIDER_IMAGE_PHONE } from "../../../ui/primitives/carPhotoUrl.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { publicCatalogService } from "../services/publicCatalogService.js";
+import { CATALOG_PRICE_SHORTCUT } from "../../../core/catalogPriceShortcut.js";
 import { publicCarDetailPreloadService } from "../services/publicCarDetailPreloadService.js";
 import { publicAffiliateTrackingService } from "../services/publicAffiliateTrackingService.js";
 import { publicContextService } from "../services/publicContextService.js";
@@ -251,9 +252,12 @@ function render(root, context, flags) {
       loadFailed,
       affiliateSlug,
       showroomSlug,
-      fuelTypes: useFuelTypes ? { active: String(filters.fuel_type ?? "") } : null,
-      // Baris filter (tombol bahan bakar + Filter) tampil di HP
-      // bersama tombol bahan bakar.
+      quickFilters: useFuelTypes ? {
+        fuel: String(filters.fuel_type ?? ""),
+        priceBelow: Number(filters.price_below || 0) === CATALOG_PRICE_SHORTCUT.value,
+      } : null,
+      // Baris filter (tombol saring cepat + Filter) tampil di HP
+      // bersama tombol saring cepat.
       filterRow: useFuelTypes ? mobileFilterRow(filters) : null,
     });
     return;
@@ -395,7 +399,7 @@ function renderMobileCatalog(root, context, flags, {
   loadFailed = false,
   affiliateSlug,
   showroomSlug,
-  fuelTypes = null,
+  quickFilters = null,
   filterRow = null,
 }) {
   const showroomData = activeContext?.showroom ?? null;
@@ -428,7 +432,7 @@ function renderMobileCatalog(root, context, flags, {
     sort: catalogState.quickFilter,
     canLoadMore,
     isLoadingMore: flags.isLoadingMore,
-    fuelTypes,
+    quickFilters,
     filterRow: filterRow ? {
       ...filterRow,
       selects: filterRow.selects.map((item) => ({
@@ -455,7 +459,8 @@ function renderMobileCatalog(root, context, flags, {
       login: () => router.navigate(publicLoginPath()),
       openCatalog: () => window.scrollTo({ top: 0, behavior: "smooth" }),
       search: (value) => publicCatalogState.setFilters({ ...filters, keyword: String(value ?? "").trim() }),
-      fuelType: (value) => publicCatalogState.setFilters({ ...filters, fuel_type: String(value ?? "") }),
+      // Tombol saring cepat: bahan bakar dan/atau harga < 200jt.
+      quickFilter: (next) => publicCatalogState.setFilters({ ...filters, ...next }),
       openFilter: () => publicCatalogState.setFilterOpen(true),
       sort: (value) => publicCatalogState.setQuickFilter(value),
       openCar,
@@ -1169,9 +1174,9 @@ function mergeCatalogForReturn(primary, cached, page) {
 
 function activeFilterCount(filters) {
   return Object.entries(filters).reduce((count, [key, value]) => {
-    // fuel_type sudah terlihat lewat tombol bahan bakar, jadi tidak dihitung
-    // di lencana tombol filter.
-    if (key === "keyword" || key === "brand_name" || key === "location_name" || key === "fuel_type") return count;
+    // fuel_type dan price_below sudah terlihat lewat tombol saring cepat,
+    // jadi tidak dihitung di lencana tombol filter.
+    if (key === "keyword" || key === "brand_name" || key === "location_name" || key === "fuel_type" || key === "price_below") return count;
     if (key === "brand_names" && Array.isArray(value)) return count + value.filter(Boolean).length;
     if (key === "location_names" && Array.isArray(value)) return count + value.filter(Boolean).length;
     return value !== "" && value !== null && value !== undefined ? count + 1 : count;
@@ -1235,7 +1240,7 @@ function buildFilterOptions(cars, locationMaster = null, meta = {}) {
 }
 
 /**
- * Baris filter di HP: hanya tombol bahan bakar dan tombol Filter (pil
+ * Baris filter di HP: hanya tombol saring cepat dan tombol Filter (pil
  * Merk/Tahun/Transmisi tidak ditampilkan atas permintaan). Semua filter
  * aktif dihitung di lencana tombol Filter.
  */
@@ -1311,6 +1316,7 @@ function applyLocalFilters(cars, filters = {}) {
   const minPrice = Number(filters.min_price_cash ?? 0);
   const maxPrice = Number(filters.max_price_cash ?? 0);
   const fuelType = String(filters.fuel_type ?? "").trim().toLowerCase();
+  const priceBelow = Number(filters.price_below ?? 0);
   const year = String(filters.year ?? "").trim();
 
   return marketableCars(cars).filter((car) => {
@@ -1333,6 +1339,9 @@ function applyLocalFilters(cars, filters = {}) {
     // Mobil tanpa bahan bakar tersimpan hanya tampil di "Semua", sama
     // dengan aturan di API.
     if (fuelType && String(car.fuel_type ?? "").trim().toLowerCase() !== fuelType) return false;
+    // Tombol "< 200jt": harga yang dilihat pembeli harus di bawah angka itu;
+    // mobil tanpa harga tidak ikut (sama dengan API).
+    if (priceBelow > 0 && !(price > 0 && price < priceBelow)) return false;
     return true;
   });
 }

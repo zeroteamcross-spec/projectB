@@ -16,6 +16,7 @@ export const publicManifest = {
         min_price_cash: "",
         max_price_cash: "",
         fuel_type: "",
+        price_below: "",
         year: "",
       },
       quickFilter: "newest",

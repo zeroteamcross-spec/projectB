@@ -428,6 +428,18 @@ class CarRepository
             $params['max_price_cash'] = (int) $filters['max_price_cash'];
         }
 
+        // Tombol pintas harga katalog ("< 200jt"): harga yang dilihat pembeli
+        // (harga promo bila lebih murah dari harga cash, selain itu harga
+        // cash) harus di bawah angka ini. Mobil tanpa harga tidak ikut.
+        // Angkanya ditulis langsung sebagai bilangan bulat (sudah di-cast),
+        // karena parameter teks dibanding dengan CASE tidak dianggap angka
+        // di SQLite.
+        if (isset($filters['price_below']) && $filters['price_below'] !== '') {
+            $conditions[] = 'price_cash > 0';
+            $conditions[] = '(CASE WHEN price_discount > 0 AND price_discount < price_cash THEN price_discount ELSE price_cash END) < '
+                . (int) $filters['price_below'];
+        }
+
         if (isset($filters['keyword']) && $filters['keyword'] !== '') {
             $conditions[] = '(brand_name LIKE :keyword OR model_name LIKE :keyword OR sub_model_name LIKE :keyword OR location_name LIKE :keyword)';
             $params['keyword'] = '%' . $filters['keyword'] . '%';

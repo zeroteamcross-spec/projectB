@@ -27,6 +27,22 @@ class CarBodyTypeFilterTest extends TestCase
         $this->brandOptionsUseMasterNamesFromAllCars();
         $this->brandNamesFilterRunsOnServer();
         $this->fuelTypeFilterRunsOnServer();
+        $this->priceBelowFilterUsesBuyerPrice();
+    }
+
+    private function priceBelowFilterUsesBuyerPrice(): void
+    {
+        // Tombol "< 200jt": harga promo dipakai bila lebih murah, harga
+        // tepat 200 juta tidak ikut, dan mobil tanpa harga tidak ikut.
+        $result = $this->service()->catalog(['price_below' => 200000000, 'limit' => 20]);
+        $names = array_map(static fn (array $car): string => $car['model_name'], $result['cars']);
+        sort($names);
+
+        $this->assertSame(['Avanza', 'Brio'], $names, 'Avanza 210 juta promo 195 juta ikut; Xpander tepat 200 juta dan Cortez tanpa harga tidak.');
+        $this->assertSame(2, $result['meta']['total']);
+
+        $both = $this->service()->catalog(['price_below' => 200000000, 'fuel_type' => 'listrik', 'limit' => 20]);
+        $this->assertSame(['Brio'], array_map(static fn (array $car): string => $car['model_name'], $both['cars']), 'Bisa digabung dengan bahan bakar.');
     }
 
     private function fuelTypeFilterRunsOnServer(): void
@@ -165,18 +181,19 @@ class CarBodyTypeFilterTest extends TestCase
         $stmt->execute(['json' => $brands]);
 
         $cars = [
-            [1, 'published', 'TOYOTA', 'Avanza', '2020-12-31', 'bensin'],
-            [2, 'published', 'Mitsubishi', 'Xpander', '2021-01-01', 'solar'],
-            [3, 'published', 'Honda', 'Brio', '2021-12-31', 'listrik'],
-            [4, 'view_sold', 'Wuling', 'Cortez', '2022-01-01', null],
-            [5, 'draft', 'Toyota', 'Fortuner', '2021-06-01', 'bensin'],
+            [1, 'published', 'TOYOTA', 'Avanza', '2020-12-31', 'bensin', 210000000, 195000000],
+            [2, 'published', 'Mitsubishi', 'Xpander', '2021-01-01', 'solar', 200000000, null],
+            [3, 'published', 'Honda', 'Brio', '2021-12-31', 'listrik', 150000000, null],
+            [4, 'view_sold', 'Wuling', 'Cortez', '2022-01-01', null, null, null],
+            [5, 'draft', 'Toyota', 'Fortuner', '2021-06-01', 'bensin', 100000000, null],
         ];
         $insert = $pdo->prepare("INSERT INTO cars
             (id, seller_user_id, showroom_id, listing_status, stock, brand_name, model_name,
-             has_service_book, key_count, inspection_summary_status, registration_date, fuel_type, created_at)
-            VALUES (:id, 7, NULL, :status, 1, :brand, :model, 0, 1, 'not_checked', :reg, :fuel, '2026-01-01 00:00:00')");
-        foreach ($cars as [$id, $status, $brand, $model, $reg, $fuel]) {
-            $insert->execute(['id' => $id, 'status' => $status, 'brand' => $brand, 'model' => $model, 'reg' => $reg, 'fuel' => $fuel]);
+             has_service_book, key_count, inspection_summary_status, registration_date, fuel_type,
+             price_cash, price_discount, created_at)
+            VALUES (:id, 7, NULL, :status, 1, :brand, :model, 0, 1, 'not_checked', :reg, :fuel, :cash, :discount, '2026-01-01 00:00:00')");
+        foreach ($cars as [$id, $status, $brand, $model, $reg, $fuel, $cash, $discount]) {
+            $insert->execute(['id' => $id, 'status' => $status, 'brand' => $brand, 'model' => $model, 'reg' => $reg, 'fuel' => $fuel, 'cash' => $cash, 'discount' => $discount]);
         }
 
         return new CarService(
