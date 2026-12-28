@@ -23,6 +23,7 @@ return static function (Router $router): void {
         $router->post('/assets/bank-icons', [MasterAssetController::class, 'uploadBankIcon']);
         $router->post('/assets/app-icons', [MasterAssetController::class, 'uploadAppIcon']);
         $router->post('/assets/app-favicons', [MasterAssetController::class, 'uploadAppFavicon']);
+        $router->post('/assets/app-share-images', [MasterAssetController::class, 'uploadAppShareImage']);
         $router->put('/{master_key}', [MasterDataController::class, 'upsert']);
         $router->patch('/{master_key}', [MasterDataController::class, 'upsert']);
     }, [AuthenticatedUserMiddleware::class]);

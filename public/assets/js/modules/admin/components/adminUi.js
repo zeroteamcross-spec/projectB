@@ -1040,6 +1040,31 @@ const ADMIN_UI_CSS = `
   .awc-tab-icon img { width: 100%; height: 100%; object-fit: contain; }
   .awc-tab-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .awc-preview .adu-card-head .adu-pill[hidden] { display: none; }
+  /* Meta halaman utama: gambar 1200 x 630, judul, deskripsi */
+  .awc-meta { display: grid; gap: 0.875rem; min-width: 0; padding-top: 1rem; border-top: 1px solid var(--adu-line); }
+  .awc-meta-head { display: grid; gap: 0.25rem; min-width: 0; }
+  .awc-meta-title { margin: 0; font-size: 0.9375rem; font-weight: 800; color: var(--adu-text); }
+  .awc-meta-note { margin: 0; font-size: 0.75rem; line-height: 1.5; color: var(--adu-muted); }
+  .awc-share-thumb {
+    display: grid; place-items: center; flex-shrink: 0; width: min(100%, 15rem); aspect-ratio: 1200 / 630; overflow: hidden;
+    border: 1px solid var(--adu-line); border-radius: 0.875rem; background: #ffffff; font-size: 1.75rem; color: #9ca3af;
+  }
+  .awc-share-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .awc-textarea { min-height: 5rem; resize: vertical; line-height: 1.5; }
+  .awc-counter { justify-self: end; font-variant-numeric: tabular-nums; }
+  .awc-wa { display: grid; gap: 0.375rem; max-width: 20rem; padding: 0.25rem 0.25rem 0.5rem; border-radius: 0.75rem; background: #d9fdd3; }
+  .awc-wa-card { display: grid; overflow: hidden; border-radius: 0.5rem; background: #cfe9c7; }
+  .awc-wa-image { aspect-ratio: 1200 / 630; overflow: hidden; background: #e5e7eb; }
+  .awc-wa-image[hidden] { display: none; }
+  .awc-wa-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .awc-wa-copy { display: grid; gap: 0.125rem; min-width: 0; padding: 0.5rem 0.625rem; }
+  .awc-wa-title { margin: 0; font-size: 0.8125rem; font-weight: 700; color: #111b21; overflow-wrap: anywhere; }
+  .awc-wa-desc {
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    margin: 0; font-size: 0.75rem; line-height: 1.4; color: #3b4a54; overflow-wrap: anywhere;
+  }
+  .awc-wa-domain { margin: 0; font-size: 0.6875rem; color: #667781; }
+  .awc-wa-link { margin: 0; padding: 0 0.375rem; font-size: 0.75rem; color: #027eb5; overflow-wrap: anywhere; }
   @container adu (min-width: 900px) {
     .awc-grid { grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 1fr); }
   }

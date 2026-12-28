@@ -10,6 +10,7 @@ use App\Core\Request;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\MasterData\Requests\UploadBankIconRequest;
 use App\Modules\MasterData\Requests\UploadAppIconRequest;
+use App\Modules\MasterData\Requests\UploadAppShareImageRequest;
 use App\Modules\MasterData\Services\MasterAssetService;
 
 class MasterAssetController extends Controller
@@ -51,5 +52,16 @@ class MasterAssetController extends Controller
         return JsonResponse::success([
             'asset' => $this->assets->storeAppFavicon($payload['icon'], $payload['mime_type']),
         ], 'Favicon berhasil diupload.', [], 201);
+    }
+
+    /** Gambar meta halaman utama (menu Meta, Konfigurasi WEB). */
+    public function uploadAppShareImage(Request $request): JsonResponse
+    {
+        AuthPolicy::requireAdmin($request->user());
+        $payload = (new UploadAppShareImageRequest($request))->validate();
+
+        return JsonResponse::success([
+            'asset' => $this->assets->storeAppShareImage($payload['image'], $payload['mime_type']),
+        ], 'Gambar meta berhasil diupload.', [], 201);
     }
 }

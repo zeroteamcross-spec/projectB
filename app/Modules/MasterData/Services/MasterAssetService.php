@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\MasterData\Services;
 
+use App\Infrastructure\Storage\GdImageTools;
+use App\Modules\Admin\Support\HomeShareMetadata;
 use RuntimeException;
 
 class MasterAssetService
@@ -293,6 +295,75 @@ class MasterAssetService
             'mime_type' => 'image/png',
             'width' => $size,
             'height' => $size,
+            'size' => is_file($path) ? filesize($path) : null,
+        ];
+    }
+
+    /**
+     * Gambar meta halaman utama (menu Meta, Konfigurasi WEB). Foto dari HP
+     * ditegakkan dulu, lalu bagian tengahnya dipotong ke bentuk 1200 x 630
+     * dan disimpan JPG (latar putih untuk bagian transparan): ukuran umum
+     * pratinjau link, dan JPG pasti ditampilkan aplikasi chat.
+     */
+    public function storeAppShareImage(array $file, string $mimeType): array
+    {
+        if (! function_exists('imagecreatetruecolor') || ! function_exists('imagejpeg')) {
+            throw new RuntimeException('Image processing extension is not available.');
+        }
+
+        $tmp = (string) $file['tmp_name'];
+        $sizeInfo = @getimagesize($tmp);
+        $pixels = is_array($sizeInfo) ? (int) $sizeInfo[0] * (int) $sizeInfo[1] : 0;
+        if ($pixels <= 0 || ! GdImageTools::hasMemoryForPixels($pixels * 2 + HomeShareMetadata::IMAGE_WIDTH * HomeShareMetadata::IMAGE_HEIGHT)) {
+            throw new RuntimeException('Share image is too large to process.');
+        }
+
+        $source = $this->createSourceImage($tmp, $mimeType);
+        if ($mimeType === 'image/jpeg') {
+            $source = GdImageTools::applyOrientation($source, GdImageTools::exifOrientation($tmp));
+        }
+
+        $width = HomeShareMetadata::IMAGE_WIDTH;
+        $height = HomeShareMetadata::IMAGE_HEIGHT;
+        $sourceWidth = imagesx($source);
+        $sourceHeight = imagesy($source);
+        // Potongan terbesar berbentuk 1200:630 di tengah gambar.
+        if ($sourceWidth * $height > $sourceHeight * $width) {
+            $cropHeight = $sourceHeight;
+            $cropWidth = (int) round($sourceHeight * $width / $height);
+        } else {
+            $cropWidth = $sourceWidth;
+            $cropHeight = (int) round($sourceWidth * $height / $width);
+        }
+        $sourceX = (int) floor(($sourceWidth - $cropWidth) / 2);
+        $sourceY = (int) floor(($sourceHeight - $cropHeight) / 2);
+
+        $target = imagecreatetruecolor($width, $height);
+        imagefill($target, 0, 0, imagecolorallocate($target, 255, 255, 255));
+        imagealphablending($target, true);
+        imagecopyresampled($target, $source, 0, 0, $sourceX, $sourceY, $width, $height, $cropWidth, $cropHeight);
+
+        $directory = base_path('public/uploads/master/apps');
+        if (! is_dir($directory) && ! mkdir($directory, 0775, true) && ! is_dir($directory)) {
+            throw new RuntimeException('Unable to create app share image directory.');
+        }
+
+        $fileName = basename(HomeShareMetadata::UPLOAD_PATH_PREFIX) . bin2hex(random_bytes(10)) . '.jpg';
+        $path = $directory . DIRECTORY_SEPARATOR . $fileName;
+        imageinterlace($target, true);
+        if (! imagejpeg($target, $path, 82)) {
+            throw new RuntimeException('Unable to store app share image.');
+        }
+
+        imagedestroy($source);
+        imagedestroy($target);
+
+        return [
+            'path' => '/uploads/master/apps/' . $fileName,
+            'file_name' => $fileName,
+            'mime_type' => 'image/jpeg',
+            'width' => $width,
+            'height' => $height,
             'size' => is_file($path) ? filesize($path) : null,
         ];
     }

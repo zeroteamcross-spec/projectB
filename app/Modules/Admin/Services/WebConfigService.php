@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Admin\Services;
 
 use App\Core\Exceptions\ValidationException;
+use App\Modules\Admin\Support\HomeShareMetadata;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\MasterData\Services\MasterDataService;
 
@@ -30,7 +31,24 @@ class WebConfigService
     {
         AuthPolicy::requireAdmin($user);
         $config = $this->normalizePayload($payload, $user);
-        $theme = $this->theme();
+        $theme = $this->themeWithConfig($this->theme(), $config);
+
+        $this->masters->upsert(self::MASTER_KEY, [
+            'display_name' => 'Konfigurasi WEB',
+            'data' => $theme,
+            'bump_version' => true,
+        ]);
+        $this->syncStaticHtmlMetadata($theme);
+
+        return [
+            'config' => $this->configFromTheme($theme),
+            'theme' => $theme,
+        ];
+    }
+
+    /** Tema tersimpan ditambah isian Konfigurasi WEB yang sudah diperiksa. */
+    private function themeWithConfig(array $theme, array $config): array
+    {
         $theme['brand'] = array_merge($theme['brand'] ?? [], [
             'appName' => $config['app_name'],
             'tagline' => $config['tagline'],
@@ -55,23 +73,31 @@ class WebConfigService
             }
         }
 
+        // Meta halaman utama (judul, deskripsi, gambar saat carlynk.id/
+        // dibagikan). Hanya isian yang dikirim yang diubah; kosong = dihapus.
+        if ($config['meta'] !== []) {
+            $share = is_array($theme[HomeShareMetadata::THEME_KEY] ?? null) ? $theme[HomeShareMetadata::THEME_KEY] : [];
+            foreach ($config['meta'] as $key => $value) {
+                if ($value === null) {
+                    unset($share[$key]);
+                } else {
+                    $share[$key] = $value;
+                }
+            }
+            if ($share === []) {
+                unset($theme[HomeShareMetadata::THEME_KEY]);
+            } else {
+                $theme[HomeShareMetadata::THEME_KEY] = $share;
+            }
+        }
+
         if ($config['landing_page_route_name'] !== null) {
             $theme['landingPage'] = array_merge($theme['landingPage'] ?? [], [
                 'routeName' => $config['landing_page_route_name'],
             ]);
         }
 
-        $this->masters->upsert(self::MASTER_KEY, [
-            'display_name' => 'Konfigurasi WEB',
-            'data' => $theme,
-            'bump_version' => true,
-        ]);
-        $this->syncStaticHtmlMetadata($theme);
-
-        return [
-            'config' => $this->configFromTheme($theme),
-            'theme' => $theme,
-        ];
+        return $theme;
     }
 
     public function theme(): array
@@ -92,6 +118,13 @@ class WebConfigService
         $iconUrl = $this->nullableString($payload['icon_url'] ?? null);
         $hasFavicon = array_key_exists('favicon_url', $payload);
         $faviconUrl = $hasFavicon ? $this->nullableString($payload['favicon_url'] ?? null) : null;
+        // Meta halaman utama: hanya kunci yang dikirim (payload => kunci tema).
+        $meta = [];
+        foreach (['meta_title' => 'title', 'meta_description' => 'description', 'meta_image_url' => 'imageUrl'] as $field => $themeKey) {
+            if (array_key_exists($field, $payload)) {
+                $meta[$themeKey] = HomeShareMetadata::line($payload[$field]);
+            }
+        }
         $hasLandingPage = array_key_exists('landing_page_route_name', $payload);
         $landingPageRouteName = $hasLandingPage ? $this->nullableString($payload['landing_page_route_name'] ?? null) : null;
 
@@ -110,6 +143,15 @@ class WebConfigService
         }
         if ($faviconUrl !== null && ! $this->isAllowedAssetUrl($faviconUrl)) {
             $errors['favicon_url'] = 'Path favicon harus berupa http(s), path upload, atau asset key aman.';
+        }
+        if (isset($meta['title']) && mb_strlen($meta['title']) > HomeShareMetadata::MAX_TITLE_LENGTH) {
+            $errors['meta_title'] = 'Judul meta maksimal ' . HomeShareMetadata::MAX_TITLE_LENGTH . ' karakter.';
+        }
+        if (isset($meta['description']) && mb_strlen($meta['description']) > HomeShareMetadata::MAX_DESCRIPTION_LENGTH) {
+            $errors['meta_description'] = 'Deskripsi meta maksimal ' . HomeShareMetadata::MAX_DESCRIPTION_LENGTH . ' karakter.';
+        }
+        if (isset($meta['imageUrl']) && ! HomeShareMetadata::isShareableImageUrl($meta['imageUrl'])) {
+            $errors['meta_image_url'] = 'Gambar meta harus berupa gambar JPG, PNG, atau WebP (bukan SVG).';
         }
         if ($landingPageRouteName !== null && ($user['role'] ?? null) !== 'super_admin') {
             $errors['landing_page_route_name'] = 'Landing page utama hanya dapat diubah oleh superadmin.';
@@ -130,12 +172,13 @@ class WebConfigService
             'tagline' => substr($tagline, 0, 180),
             'whatsapp_number' => $whatsapp,
             'landing_page_route_name' => $landingPageRouteName,
+            'meta' => $meta,
         ];
     }
 
     private function configFromTheme(array $theme): array
     {
-        return [
+        return HomeShareMetadata::config($theme) + [
             'icon_url' => $theme['brand']['iconUrl'] ?? $theme['brand']['logoMarkAsset'] ?? null,
             'favicon_url' => $theme['brand']['faviconUrl'] ?? null,
             'app_name' => $theme['brand']['appName'] ?? 'BeliMobil',

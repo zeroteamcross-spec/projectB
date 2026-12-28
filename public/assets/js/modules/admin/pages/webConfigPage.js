@@ -166,16 +166,38 @@ function livePreview(saved, draft) {
   whatsapp.className = "awc-preview-line";
   whatsapp.append(createIcon("whatsapp"), waNumber);
 
+  // Link carlynk.id/ saat dibagikan ke WhatsApp (menu Meta). Tanpa gambar
+  // meta, WhatsApp tidak menampilkan gambar (logonya SVG).
+  const shareImage = document.createElement("div");
+  shareImage.className = "awc-wa-image";
+  const shareTitle = textNode("p", "awc-wa-title", "");
+  const shareDescription = textNode("p", "awc-wa-desc", "");
+  const shareCopy = document.createElement("div");
+  shareCopy.className = "awc-wa-copy";
+  shareCopy.append(shareTitle, shareDescription, textNode("p", "awc-wa-domain", "carlynk.id"));
+  const shareCard = document.createElement("div");
+  shareCard.className = "awc-wa-card";
+  shareCard.append(shareImage, shareCopy);
+  const shareBubble = document.createElement("div");
+  shareBubble.id = "awc_preview_whatsapp";
+  shareBubble.className = "awc-wa";
+  shareBubble.append(shareCard, textNode("p", "awc-wa-link", "https://carlynk.id/"));
+
   body.append(
     previewBlock("Tab browser", tabBar),
     previewBlock("Header", brand),
     previewBlock("Tombol WhatsApp", whatsapp),
+    previewBlock("Link carlynk.id/ di WhatsApp", shareBubble),
   );
   card.append(body);
 
   let shownLogo = null;
   let shownFavicon = null;
+  let shownShareImage = null;
   const savedValues = {
+    meta_title: String(saved.meta_title ?? "").trim(),
+    meta_description: String(saved.meta_description ?? "").trim(),
+    meta_image_url: String(saved.meta_image_url ?? "").trim(),
     icon_url: String(saved.icon_url ?? "").trim(),
     favicon_url: String(saved.favicon_url ?? "").trim(),
     app_name: String(saved.app_name ?? brandConfig.appName ?? "").trim(),
@@ -198,9 +220,19 @@ function livePreview(saved, draft) {
       shownLogo = values.icon_url;
       renderIconPreview(headIcon, values.icon_url);
     }
+    // Isian Meta kosong = Nama Web dan Tagline, sama dengan server.
+    shareTitle.textContent = values.meta_title || name;
+    shareDescription.textContent = values.meta_description || values.tagline || "";
+    if (shownShareImage !== values.meta_image_url) {
+      shownShareImage = values.meta_image_url;
+      renderShareImagePreview(shareImage, values.meta_image_url, { placeholder: false });
+    }
     unsaved.hidden = Object.keys(savedValues).every((key) => savedValues[key] === String(values[key] ?? "").trim());
   };
   update({
+    meta_title: String(draft.meta_title ?? "").trim(),
+    meta_description: String(draft.meta_description ?? "").trim(),
+    meta_image_url: String(draft.meta_image_url ?? "").trim(),
     icon_url: String(draft.icon_url ?? "").trim(),
     favicon_url: String(draft.favicon_url ?? "").trim(),
     app_name: String(draft.app_name ?? brandConfig.appName ?? "").trim(),
@@ -247,6 +279,38 @@ function formSection(config, state, actions, onPreview = null) {
     control.addEventListener("change", () => renderIconPreview(drop.querySelector(".awc-icon"), control.value.trim()));
   });
 
+  // Meta halaman utama: judul, deskripsi, dan gambar saat carlynk.id/
+  // dibagikan. Kosong = Nama Web, Tagline, dan logo seperti sebelumnya.
+  const metaTitle = input("awc_meta_title", "meta_title", config.meta_title ?? "", "Kosong = memakai Nama Web / Aplikasi");
+  metaTitle.maxLength = META_TITLE_MAX;
+  const metaDescription = textarea("awc_meta_description", "meta_description", config.meta_description ?? "", "Kosong = memakai Tagline");
+  metaDescription.maxLength = META_DESCRIPTION_MAX;
+  const metaImageUrl = input("awc_meta_image_url", "meta_image_url", config.meta_image_url ?? "", "Kosong = tanpa gambar meta");
+  const metaDrop = uploadDropzone({
+    kind: "meta",
+    url: metaImageUrl.value,
+    uploading: state.uploading,
+    onFile: (nextFile) => actions.upload("meta", nextFile, collectPayload()),
+  });
+  metaImageUrl.addEventListener("change", () => renderShareImagePreview(metaDrop.querySelector(".awc-share-thumb"), metaImageUrl.value.trim()));
+  const metaFields = document.createElement("div");
+  metaFields.className = "adu-form-grid";
+  metaFields.append(
+    withCounter(labelWrap("Judul meta", metaTitle), metaTitle, META_TITLE_MAX),
+    withCounter(labelWrap("Deskripsi meta", metaDescription), metaDescription, META_DESCRIPTION_MAX),
+    labelWrap("Path gambar meta", metaImageUrl),
+  );
+  const meta = document.createElement("section");
+  meta.id = "awc_meta_section";
+  meta.className = "awc-meta";
+  const metaHead = document.createElement("div");
+  metaHead.className = "awc-meta-head";
+  metaHead.append(
+    textNode("p", "awc-meta-title", "Meta halaman utama"),
+    textNode("p", "awc-meta-note", "Tampil saat link carlynk.id/ dibagikan ke WhatsApp. Halaman lain tidak ikut berubah."),
+  );
+  meta.append(metaHead, metaDrop, metaFields);
+
   const fields = document.createElement("div");
   fields.className = "adu-form-grid is-2";
   const taglineField = labelWrap("Tagline", tagline);
@@ -260,7 +324,7 @@ function formSection(config, state, actions, onPreview = null) {
   );
   // Isian disimpan di state.draft supaya tidak hilang saat halaman digambar
   // ulang, dan pratinjau ikut berubah selagi mengetik.
-  [iconUrl, faviconUrl, appName, tagline, whatsapp].forEach((control) => {
+  [iconUrl, faviconUrl, appName, tagline, whatsapp, metaTitle, metaDescription, metaImageUrl].forEach((control) => {
     control.addEventListener("input", () => {
       const values = collectPayload();
       state.draft = values;
@@ -270,7 +334,7 @@ function formSection(config, state, actions, onPreview = null) {
 
   const body = document.createElement("div");
   body.className = "adu-card-body";
-  body.append(uploads, fields, actionRow(state));
+  body.append(uploads, fields, meta, actionRow(state));
   card.append(body);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -284,6 +348,9 @@ function formSection(config, state, actions, onPreview = null) {
       app_name: appName.value.trim(),
       tagline: tagline.value.trim(),
       whatsapp_number: whatsapp.value.trim(),
+      meta_title: metaTitle.value.trim(),
+      meta_description: metaDescription.value.trim(),
+      meta_image_url: metaImageUrl.value.trim(),
     };
   }
 
@@ -374,6 +441,9 @@ function validatePayload(payload) {
   if (!payload.tagline) return "Tagline wajib diisi.";
   if (!payload.whatsapp_number) return "Nomor Whatsapp Aplikasi wajib diisi.";
   if (!/^[0-9+()\-\s]{8,25}$/.test(payload.whatsapp_number)) return "Nomor Whatsapp Aplikasi tidak valid.";
+  if ((payload.meta_title ?? "").length > META_TITLE_MAX) return `Judul meta maksimal ${META_TITLE_MAX} karakter.`;
+  if ((payload.meta_description ?? "").length > META_DESCRIPTION_MAX) return `Deskripsi meta maksimal ${META_DESCRIPTION_MAX} karakter.`;
+  if (/\.svg(?:[?#].*)?$/i.test(payload.meta_image_url ?? "")) return "Gambar meta harus berupa JPG, PNG, atau WebP (bukan SVG).";
   return "";
 }
 
@@ -411,7 +481,21 @@ const UPLOADS = {
     title: "Upload Favicon",
     text: "Ikon kecil di tab browser. Dipotong persegi otomatis. SVG, PNG, JPG, atau WebP, maksimal 2 MB.",
   },
+  meta: {
+    key: "meta_image_url",
+    resource: "uploadShareImage",
+    label: "Gambar meta",
+    noun: "gambar meta",
+    idPrefix: "awc_meta_image",
+    title: "Upload Gambar Meta",
+    text: "Bagian tengahnya dipotong otomatis ke 1200 x 630 px. PNG, JPG, atau WebP, minimal 600 x 315 px, maksimal 5 MB.",
+    accept: "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp",
+  },
 };
+
+// Sama dengan HomeShareMetadata di server.
+const META_TITLE_MAX = 100;
+const META_DESCRIPTION_MAX = 300;
 
 function uploadDropzone({ kind, url, uploading, onFile }) {
   const target = UPLOADS[kind];
@@ -420,11 +504,16 @@ function uploadDropzone({ kind, url, uploading, onFile }) {
   section.className = `awc-drop is-${kind}`;
 
   const preview = document.createElement("div");
-  preview.className = kind === "favicon" ? "awc-icon is-favicon" : "awc-icon";
-  renderIconPreview(preview, url);
+  if (kind === "meta") {
+    preview.className = "awc-share-thumb";
+    renderShareImagePreview(preview, url);
+  } else {
+    preview.className = kind === "favicon" ? "awc-icon is-favicon" : "awc-icon";
+    renderIconPreview(preview, url);
+  }
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/jpeg,image/png,image/webp,image/svg+xml,.jpg,.jpeg,.png,.webp,.svg";
+  input.accept = target.accept ?? "image/jpeg,image/png,image/webp,image/svg+xml,.jpg,.jpeg,.png,.webp,.svg";
   input.className = "sr-only";
   input.id = `${target.idPrefix}_file_input`;
   input.addEventListener("change", () => onFile?.(input.files?.[0] ?? null));
@@ -465,6 +554,53 @@ function input(id, name, value, placeholder) {
   node.placeholder = placeholder;
   node.className = `${tw.form.control} adu-control`;
   return node;
+}
+
+function textarea(id, name, value, placeholder) {
+  const node = document.createElement("textarea");
+  node.id = id;
+  node.name = name;
+  node.value = value ?? "";
+  node.placeholder = placeholder;
+  node.rows = 3;
+  node.className = `${tw.form.control} adu-control awc-textarea`;
+  return node;
+}
+
+/** Penghitung karakter di bawah isian ("12/100"). */
+function withCounter(field, control, max) {
+  const counter = textNode("p", "adu-field-hint awc-counter", "");
+  const refresh = () => {
+    counter.textContent = `${control.value.length}/${max}`;
+  };
+  control.addEventListener("input", refresh);
+  refresh();
+  field.append(counter);
+  return field;
+}
+
+/**
+ * Gambar meta: tampil penuh dalam bentuk 1200 x 630. Tanpa gambar, kotak
+ * unggah menampilkan ikon gambar; pratinjau WhatsApp menyembunyikannya.
+ */
+function renderShareImagePreview(preview, url, { placeholder = true } = {}) {
+  if (!preview) return;
+  preview.replaceChildren();
+  const src = normalizeAssetUrl(url);
+  preview.hidden = !src && !placeholder;
+  if (!src) {
+    if (placeholder) preview.append(createIcon("image"));
+    return;
+  }
+  const image = document.createElement("img");
+  image.src = src;
+  image.alt = "Gambar meta";
+  image.addEventListener("error", () => {
+    preview.replaceChildren();
+    if (placeholder) preview.append(createIcon("image"));
+    else preview.hidden = true;
+  }, { once: true });
+  preview.append(image);
 }
 
 function labelWrap(label, control) {

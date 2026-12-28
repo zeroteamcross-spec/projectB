@@ -94,6 +94,15 @@ function serveSpaShell(string $basePath, string $publicPath, string $path): bool
         $isMainRegistrationPage = $normalizedPath === '/daftar-showroom'
             && $customDomainShowroomSlug === ''
             && isMainCarlynkHost();
+        // Halaman utama carlynk.id/: judul, deskripsi, dan gambar dari menu
+        // Meta Konfigurasi WEB saat link dibagikan (2026-12-28). Isian yang
+        // kosong tetap Nama Web, Tagline, dan logo. Halaman lain tidak ikut.
+        $isMainHomePage = $normalizedPath === '/'
+            && $customDomainShowroomSlug === ''
+            && isMainCarlynkHost();
+        if ($isMainHomePage && class_exists(\App\Modules\Admin\Support\HomeShareMetadata::class)) {
+            $metadata = array_merge($metadata, \App\Modules\Admin\Support\HomeShareMetadata::forPage($theme));
+        }
         if ($isMainRegistrationPage) {
             $metadata['app_name'] = 'carlynk.id';
             $metadata['tagline'] = 'Pendaftaran showroom Carlynk';
@@ -726,8 +735,17 @@ function injectPublicMetadata(string $html, array $metadata, ?string $tabTitleOv
         $html = upsertPublicHtmlMeta($html, 'name', 'twitter:image', $absoluteShareImageUrl);
     }
     if ($shareImageUrl !== '') {
-        // Foto mobil tampil besar di pratinjau, bukan kotak kecil.
+        // Foto mobil dan gambar Meta halaman utama tampil besar di
+        // pratinjau, bukan kotak kecil.
         $html = upsertPublicHtmlMeta($html, 'name', 'twitter:card', 'summary_large_image');
+    }
+    // Ukuran gambar Meta halaman utama sudah pasti (1200 x 630): disebutkan
+    // supaya pratinjau langsung tampil saat link pertama kali dibagikan.
+    $shareImageWidth = (string) ($metadata['share_image_width'] ?? '');
+    $shareImageHeight = (string) ($metadata['share_image_height'] ?? '');
+    if ($shareImageUrl !== '' && ctype_digit($shareImageWidth) && ctype_digit($shareImageHeight)) {
+        $html = upsertPublicHtmlMeta($html, 'property', 'og:image:width', $shareImageWidth);
+        $html = upsertPublicHtmlMeta($html, 'property', 'og:image:height', $shareImageHeight);
     }
 
     return $html;

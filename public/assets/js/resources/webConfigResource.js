@@ -29,4 +29,12 @@ export const webConfigResource = {
     const response = await apiClient.post("/master-data/assets/app-favicons", formData, options);
     return response.data?.asset ?? null;
   },
+
+  /** Gambar meta halaman utama (dipotong 1200 x 630 dan disimpan JPG di server). */
+  async uploadShareImage(file, options = {}) {
+    const formData = new FormData();
+    formData.append("image", file);
+    const response = await apiClient.post("/master-data/assets/app-share-images", formData, options);
+    return response.data?.asset ?? null;
+  },
 };
