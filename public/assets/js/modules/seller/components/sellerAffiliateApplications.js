@@ -9,6 +9,7 @@ import { formatDate } from "../../../utils/formatDate.js";
 import { affiliateApplicationService } from "../../affiliate/services/affiliateApplicationService.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
+import { fillSettingTile } from "./sellerAffiliateSettingTiles.js";
 import { menuTitleNode } from "../state/sellerMenuLabels.js";
 
 const MODAL_KEY = "slraf-application-modal";
@@ -22,16 +23,21 @@ const TABS = [
 /**
  * Bagian "Pendaftar Marketing" di menu Marketing dasbor showroom
  * (docs/RANCANGAN_MARKETING_DAFTAR_MANDIRI.md): link pendaftaran untuk
- * dibagikan, saklar buka/tutup pendaftaran, daftar pendaftar per status
- * (Menunggu, Disetujui, Ditolak), dan detail pendaftar dengan foto KTP serta
- * tombol Setujui dan Tolak.
+ * dibagikan, daftar pendaftar per status (Menunggu, Disetujui, Ditolak), dan
+ * detail pendaftar dengan foto KTP serta tombol Setujui dan Tolak.
+ *
+ * Saklar buka/tutup pendaftaran ada di baris pengaturan bawah Ringkasan
+ * (SellerAffiliateApplicationsOpenTile). Kartu pendaftar hanya tampil saat
+ * pendaftaran dibuka, atau saat ditutup tetapi masih ada pendaftar Menunggu
+ * yang perlu diproses.
  *
  * Halaman Marketing digambar ulang setiap ada perubahan data; bagian ini
- * memegang keadaannya sendiri dan satu elemen yang sama dipasang ulang,
- * supaya daftar, tab, dan isian di modal tidak hilang.
+ * memegang keadaannya sendiri dan elemen yang sama dipasang ulang, supaya
+ * daftar, tab, dan isian di modal tidak hilang.
  */
 const controller = {
   node: null,
+  tile: null,
   state: null,
   onApproved: null,
 };
@@ -49,7 +55,12 @@ export function SellerAffiliateApplicationsSection({ showroomSlug = "", focusPen
   if (focusPending && !state.focusHandled) {
     state.focusHandled = true;
     state.status = "pending";
-    requestAnimationFrame(() => controller.node?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    // Kartu baru tampil setelah pengaturannya termuat.
+    if (state.loaded) {
+      scrollToCard();
+    } else {
+      state.scrollOnLoad = true;
+    }
   }
   if (!state.loaded && !state.loading) {
     load();
@@ -58,10 +69,26 @@ export function SellerAffiliateApplicationsSection({ showroomSlug = "", focusPen
   return controller.node;
 }
 
+/**
+ * Petak saklar "Pendaftaran Marketing" untuk baris pengaturan. Panggil
+ * setelah SellerAffiliateApplicationsSection, yang menyiapkan keadaannya.
+ */
+export function SellerAffiliateApplicationsOpenTile() {
+  if (!controller.state) {
+    return null;
+  }
+  if (!controller.tile) {
+    controller.tile = document.createElement("div");
+  }
+  paintTile();
+  return controller.tile;
+}
+
 /** Halaman Marketing ditinggalkan: keadaan dibuang, data dimuat lagi saat dibuka. */
 export function disposeSellerAffiliateApplications() {
   closeApplicationModal();
   controller.node = null;
+  controller.tile = null;
   controller.state = null;
   controller.onApproved = null;
 }
@@ -78,8 +105,18 @@ function freshState() {
     toggling: false,
     showroomSlug: "",
     focusHandled: false,
+    scrollOnLoad: false,
+    refocus: false,
     modal: null,
   };
+}
+
+function scrollToCard() {
+  requestAnimationFrame(() => {
+    if (controller.node && !controller.node.hidden) {
+      controller.node.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
 }
 
 async function load({ fresh = false } = {}) {
@@ -109,7 +146,70 @@ async function load({ fresh = false } = {}) {
     if (controller.state === state) {
       state.loading = false;
       paint();
+      if (state.scrollOnLoad) {
+        state.scrollOnLoad = false;
+        scrollToCard();
+      }
     }
+  }
+}
+
+/** Kata "Marketing" mengikuti nama menu Marketing pilihan showroom (Master Menu). */
+function marketingWord() {
+  return menuTitleNode(appStore, "span", "", "seller.affiliates", "Marketing");
+}
+
+/** Kartu tampil saat pendaftaran dibuka, atau ditutup tapi masih ada yang menunggu. */
+function cardVisible(state) {
+  if (!state.loaded) {
+    return false;
+  }
+  if (!state.settings) {
+    return Boolean(state.error);
+  }
+  return Boolean(state.settings.is_open) || (state.counts.pending ?? 0) > 0;
+}
+
+function paintTile() {
+  const state = controller.state;
+  const tile = controller.tile;
+  if (!state || !tile) {
+    return;
+  }
+  const wantFocus = state.refocus || document.activeElement?.id === "slraf_applications_open_input";
+  const settings = state.settings;
+  const isOpen = Boolean(settings?.is_open);
+  let note = "Link pendaftaran aktif";
+  let tone = "";
+  if (!state.loaded) {
+    note = "Memuat pengaturan...";
+  } else if (!settings) {
+    note = "Pengaturan belum bisa dimuat";
+    tone = "warn";
+  } else if (!isOpen) {
+    note = "Link pendaftaran ditutup";
+  } else if (settings.closed_reason) {
+    note = "Dibuka, tapi link belum bisa dipakai";
+    tone = "warn";
+  }
+  fillSettingTile(tile, {
+    id: "slraf_applications_open_tile",
+    icon: "idCard",
+    title: ["Pendaftaran ", marketingWord()],
+    titleId: "slraf_applications_open_title",
+    inputId: "slraf_applications_open_input",
+    checked: isOpen,
+    disabled: !settings || state.toggling,
+    onChange: (checked) => toggleOpen(checked),
+    note,
+    noteId: "slraf_applications_open_note",
+    tone,
+  });
+  // Saklar yang sedang menyimpan terkunci; fokus kembali setelah terbuka lagi.
+  const input = document.getElementById("slraf_applications_open_input");
+  if (wantFocus && input && !input.disabled) {
+    input.focus();
+    state.refocus = false;
   }
 }
 
@@ -119,6 +219,14 @@ function paint() {
   if (!state || !wrap) {
     return;
   }
+  paintTile();
+
+  if (!cardVisible(state)) {
+    wrap.hidden = true;
+    wrap.replaceChildren();
+    return;
+  }
+  wrap.hidden = false;
 
   const pending = state.counts.pending ?? 0;
   const pill = pending > 0 ? ShowroomPill(`${pending} menunggu`, "warn") : null;
@@ -135,21 +243,14 @@ function paint() {
   card.dataset.ds = "seller.affiliates.applications";
   // Kata "Marketing" di judul dan keterangan kartu mengikuti nama menu
   // Marketing pilihan showroom (Master Menu). Tulisan lain di kartu tetap.
-  const marketingWord = () => menuTitleNode(appStore, "span", "", "seller.affiliates", "Marketing");
   card.querySelector(".slrs-sec-title")?.replaceChildren("Pendaftar ", marketingWord());
   card.querySelector(".slrs-sec-note")?.replaceChildren("Calon ", marketingWord(), " yang mendaftar sendiri lewat link pendaftaran showroom Anda.");
 
-  if (!state.loaded) {
-    const skeleton = element("div", "slraf-loading");
-    skeleton.setAttribute("aria-busy", "true");
-    skeleton.append(Skeleton({ lines: 3 }));
-    body.append(skeleton);
-    wrap.replaceChildren(card);
-    return;
-  }
-
-  if (state.settings) {
+  if (state.settings?.is_open) {
     body.append(linkBox(state));
+  }
+  if (state.settings) {
+    notices(state.settings).forEach(({ id, tone, text }) => body.append(message(id, tone, text)));
   }
   if (state.error) {
     body.append(message("slraf_applications_error", "error", state.error));
@@ -167,7 +268,7 @@ function linkBox(state) {
 
   const head = element("div", "slrafapp-link-head");
   const title = element("p", "slrafapp-link-title", "Link pendaftaran Marketing");
-  head.append(title, openSwitch(state));
+  head.append(title);
 
   const address = element("p", "slrafapp-link-url");
   address.id = "slraf_applications_link_url";
@@ -183,46 +284,29 @@ function linkBox(state) {
   actions.append(copy, share);
 
   box.append(head, address, actions, element("p", "slrafapp-note", "Bagikan link ini ke calon Marketing. Mereka mengisi data diri dan foto KTP, lalu Anda menyetujui atau menolaknya di sini."));
-
-  const notice = closedNotice(settings);
-  if (notice) {
-    box.append(message("slraf_applications_notice", notice.tone, notice.text));
-  }
   return box;
 }
 
-function closedNotice(settings) {
+/** Pemberitahuan di bawah link: alasan link belum bisa dipakai, batas penuh. */
+function notices(settings) {
+  const list = [];
   switch (settings.closed_reason) {
     case "closed_by_owner":
-      return { tone: "warn", text: "Pendaftaran sedang ditutup. Orang yang membuka link ini melihat pesan bahwa pendaftaran belum dibuka." };
+      list.push({ id: "slraf_applications_notice", tone: "warn", text: "Pendaftaran ditutup, link ini tidak menerima pendaftar baru. Pendaftar yang masih menunggu tetap bisa Anda proses." });
+      break;
     case "plan_without_marketing":
-      return { tone: "warn", text: "Paket showroom Anda belum termasuk Marketing, jadi link ini belum bisa dipakai mendaftar. Ganti paket untuk membuka pendaftaran." };
+      list.push({ id: "slraf_applications_notice", tone: "warn", text: "Paket showroom Anda belum termasuk Marketing, jadi link ini belum bisa dipakai mendaftar. Ganti paket untuk membuka pendaftaran." });
+      break;
     case "showroom_not_live":
-      return { tone: "warn", text: "Halaman showroom Anda belum tayang, jadi link ini belum bisa dipakai mendaftar." };
+      list.push({ id: "slraf_applications_notice", tone: "warn", text: "Halaman showroom Anda belum tayang, jadi link ini belum bisa dipakai mendaftar." });
+      break;
     default:
       break;
   }
-  if (settings.is_limit_full) {
-    return { tone: "warn", text: `Batas Marketing aktif paket Anda sudah penuh (${settings.marketing_limit}). Pendaftar tetap bisa masuk, tetapi baru bisa disetujui setelah ada tempat: nonaktifkan Marketing lain atau tambah Add-on Marketing.` };
+  if (settings.is_limit_full && (!settings.closed_reason || settings.closed_reason === "closed_by_owner")) {
+    list.push({ id: "slraf_applications_limit_notice", tone: "warn", text: `Batas Marketing aktif paket Anda sudah penuh (${settings.marketing_limit}). Pendaftar tetap bisa masuk, tetapi baru bisa disetujui setelah ada tempat: nonaktifkan Marketing lain atau tambah Add-on Marketing.` });
   }
-  return null;
-}
-
-function openSwitch(state) {
-  const label = document.createElement("label");
-  label.className = "slrafapp-switch";
-  label.htmlFor = "slraf_applications_open_input";
-  const input = document.createElement("input");
-  input.type = "checkbox";
-  input.id = "slraf_applications_open_input";
-  input.checked = Boolean(state.settings?.is_open);
-  input.disabled = state.toggling;
-  input.setAttribute("role", "switch");
-  input.addEventListener("change", () => toggleOpen(input.checked));
-  const track = element("span", "slrafapp-switch-track");
-  track.setAttribute("aria-hidden", "true");
-  label.append(input, track, element("span", "slrafapp-switch-text", input.checked ? "Pendaftaran dibuka" : "Pendaftaran ditutup"));
-  return label;
+  return list;
 }
 
 async function toggleOpen(isOpen) {
@@ -231,6 +315,7 @@ async function toggleOpen(isOpen) {
     return;
   }
   state.toggling = true;
+  state.refocus = document.activeElement?.id === "slraf_applications_open_input";
   paint();
   try {
     state.settings = await affiliateApplicationService.updateSettings(isOpen) ?? state.settings;
@@ -684,14 +769,7 @@ function ensureApplicationStyle() {
     .slrafapp-link-url > i { flex: none; color: var(--slrs-muted, #64748b); }
     .slrafapp-link-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
     .slrafapp-note { font-size: 0.75rem; line-height: 1.5; color: var(--slrs-muted, #64748b); }
-    .slrafapp-switch { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink, #0f172a); }
-    .slrafapp-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-    .slrafapp-switch-track { position: relative; flex: none; width: 2.5rem; height: 1.375rem; border-radius: 999px; background: #cbd5e1; transition: background 0.15s ease; }
-    .slrafapp-switch-track::after { content: ""; position: absolute; top: 0.1875rem; left: 0.1875rem; width: 1rem; height: 1rem; border-radius: 999px; background: #ffffff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25); transition: transform 0.15s ease; }
-    .slrafapp-switch input:checked + .slrafapp-switch-track { background: #16a34a; }
-    .slrafapp-switch input:checked + .slrafapp-switch-track::after { transform: translateX(1.125rem); }
-    .slrafapp-switch input:focus-visible + .slrafapp-switch-track { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
-    .slrafapp-switch input:disabled + .slrafapp-switch-track { opacity: 0.6; }
+
     .slrafapp-row-when { display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--slrs-muted, #64748b); }
     .slrafapp-row-when > i { font-size: 0.6875rem; }
     .slrafapp-modal { display: grid; gap: 1rem; }
