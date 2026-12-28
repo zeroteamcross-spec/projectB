@@ -408,6 +408,7 @@ class CarRepository
             'model_name',
             'location_name',
             'transmission',
+            'fuel_type',
             'document_type',
             'inspection_summary_status',
         ] as $field) {

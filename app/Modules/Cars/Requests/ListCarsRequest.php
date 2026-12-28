@@ -33,6 +33,8 @@ class ListCarsRequest extends FormRequest
             'max_price_cash' => 'nullable|integer',
             'keyword' => 'nullable|string|max:100',
             'body_type' => 'nullable|string|in:suv,mpv,hatchback,citycar,sedan,pickup,lainnya',
+            // Tombol bahan bakar katalog (nilai sama dengan form mobil).
+            'fuel_type' => 'nullable|string|in:bensin,solar,hybrid,listrik',
             'year' => 'nullable|integer|min_value:1900|max_value:2100',
         ];
     }

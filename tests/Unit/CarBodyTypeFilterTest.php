@@ -26,6 +26,25 @@ class CarBodyTypeFilterTest extends TestCase
         $this->yearFilterUsesRegistrationDate();
         $this->brandOptionsUseMasterNamesFromAllCars();
         $this->brandNamesFilterRunsOnServer();
+        $this->fuelTypeFilterRunsOnServer();
+    }
+
+    private function fuelTypeFilterRunsOnServer(): void
+    {
+        // Tombol bahan bakar katalog (Bensin, Diesel, EV, Hybrid) dipakai
+        // juga saat memuat halaman berikutnya, jadi server ikut menyaring.
+        $models = function (string $fuel): array {
+            $result = $this->service()->catalog(['fuel_type' => $fuel, 'limit' => 20]);
+            $names = array_map(static fn (array $car): string => $car['model_name'], $result['cars']);
+            sort($names);
+
+            return $names;
+        };
+
+        $this->assertSame(['Avanza'], $models('bensin'), 'Fortuner juga bensin tetapi masih draft.');
+        $this->assertSame(['Xpander'], $models('solar'));
+        $this->assertSame(['Brio'], $models('listrik'));
+        $this->assertSame([], $models('hybrid'), 'Cortez belum punya bahan bakar tersimpan.');
     }
 
     private function brandOptionsUseMasterNamesFromAllCars(): void
@@ -146,18 +165,18 @@ class CarBodyTypeFilterTest extends TestCase
         $stmt->execute(['json' => $brands]);
 
         $cars = [
-            [1, 'published', 'TOYOTA', 'Avanza', '2020-12-31'],
-            [2, 'published', 'Mitsubishi', 'Xpander', '2021-01-01'],
-            [3, 'published', 'Honda', 'Brio', '2021-12-31'],
-            [4, 'view_sold', 'Wuling', 'Cortez', '2022-01-01'],
-            [5, 'draft', 'Toyota', 'Fortuner', '2021-06-01'],
+            [1, 'published', 'TOYOTA', 'Avanza', '2020-12-31', 'bensin'],
+            [2, 'published', 'Mitsubishi', 'Xpander', '2021-01-01', 'solar'],
+            [3, 'published', 'Honda', 'Brio', '2021-12-31', 'listrik'],
+            [4, 'view_sold', 'Wuling', 'Cortez', '2022-01-01', null],
+            [5, 'draft', 'Toyota', 'Fortuner', '2021-06-01', 'bensin'],
         ];
         $insert = $pdo->prepare("INSERT INTO cars
             (id, seller_user_id, showroom_id, listing_status, stock, brand_name, model_name,
-             has_service_book, key_count, inspection_summary_status, registration_date, created_at)
-            VALUES (:id, 7, NULL, :status, 1, :brand, :model, 0, 1, 'not_checked', :reg, '2026-01-01 00:00:00')");
-        foreach ($cars as [$id, $status, $brand, $model, $reg]) {
-            $insert->execute(['id' => $id, 'status' => $status, 'brand' => $brand, 'model' => $model, 'reg' => $reg]);
+             has_service_book, key_count, inspection_summary_status, registration_date, fuel_type, created_at)
+            VALUES (:id, 7, NULL, :status, 1, :brand, :model, 0, 1, 'not_checked', :reg, :fuel, '2026-01-01 00:00:00')");
+        foreach ($cars as [$id, $status, $brand, $model, $reg, $fuel]) {
+            $insert->execute(['id' => $id, 'status' => $status, 'brand' => $brand, 'model' => $model, 'reg' => $reg, 'fuel' => $fuel]);
         }
 
         return new CarService(

@@ -15,7 +15,7 @@ export const publicManifest = {
         location_names: [],
         min_price_cash: "",
         max_price_cash: "",
-        body_type: "",
+        fuel_type: "",
         year: "",
       },
       quickFilter: "newest",

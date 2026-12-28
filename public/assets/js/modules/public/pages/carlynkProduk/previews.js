@@ -80,7 +80,7 @@ function katalogIsi({ warnaKepala = "linear-gradient(120deg,#0e5b63,#00808a)", a
     <div class="pv-katalog__badan">
       <div class="pv-cari">${ikon("cari")}Cari merk, tipe, atau model mobil</div>
       <div class="pv-chips">
-        <span class="pv-chip pv-chip--aktif">Semua</span><span class="pv-chip">SUV</span><span class="pv-chip">MPV</span><span class="pv-chip">Hatchback</span>
+        <span class="pv-chip pv-chip--aktif">Semua</span><span class="pv-chip">Bensin</span><span class="pv-chip">Diesel</span><span class="pv-chip">EV</span><span class="pv-chip">Hybrid</span>
       </div>
       <div class="pv-baris pv-baris--antara"><span class="pv-tebal" style="font-size:10.5px">Koleksi Mobil</span><span class="pv-kecil">Terbaru ›</span></div>
       <div class="pv-katalog__kisi">

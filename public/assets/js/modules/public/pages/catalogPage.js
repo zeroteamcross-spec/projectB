@@ -28,7 +28,6 @@ import { tw } from "../../../theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { PublicMobileCatalog } from "../components/publicMobileCatalog.js";
-import { CAR_BODY_TYPE_OTHER } from "../../../core/carBodyTypes.js";
 import { BuyerCapsuleNavLinks } from "../../buyer/components/buyerCapsuleFooterNav.js";
 import { EXAMPLE_CATALOG_PATH, isExampleCatalogPath, publicLoginPath } from "../../../layout/publicShell.js";
 import { brandConfig } from "../../../theme/brandConfig.js";
@@ -221,8 +220,8 @@ function render(root, context, flags) {
   const usesShowroomDesign = (isScopedRoute && !invalidAffiliateRoute && !invalidShowroomRoute) || isExampleRoute;
   // Katalog showroom/marketing di HP memakai tombol jenis mobil sebagai
   // pengganti banner slider, jadi slider-nya tidak perlu dibuat sama sekali.
-  const useBodyTypes = usesShowroomDesign && isMobileViewport();
-  const sliderNode = invalidAffiliateRoute || invalidShowroomRoute || useBodyTypes
+  const useFuelTypes = usesShowroomDesign && isMobileViewport();
+  const sliderNode = invalidAffiliateRoute || invalidShowroomRoute || useFuelTypes
     ? null
     : publicCatalogSliderNode(root, slidersBeforeRender, context, {
         isAffiliateRoute,
@@ -252,12 +251,10 @@ function render(root, context, flags) {
       loadFailed,
       affiliateSlug,
       showroomSlug,
-      bodyTypes: useBodyTypes
-        ? { active: String(filters.body_type ?? ""), counts: meta.body_type_counts ?? null }
-        : null,
-      // Baris filter (tombol jenis + Filter) tampil di HP
-      // bersama tombol jenis.
-      filterRow: useBodyTypes ? mobileFilterRow(filters) : null,
+      fuelTypes: useFuelTypes ? { active: String(filters.fuel_type ?? "") } : null,
+      // Baris filter (tombol bahan bakar + Filter) tampil di HP
+      // bersama tombol bahan bakar.
+      filterRow: useFuelTypes ? mobileFilterRow(filters) : null,
     });
     return;
   }
@@ -398,7 +395,7 @@ function renderMobileCatalog(root, context, flags, {
   loadFailed = false,
   affiliateSlug,
   showroomSlug,
-  bodyTypes = null,
+  fuelTypes = null,
   filterRow = null,
 }) {
   const showroomData = activeContext?.showroom ?? null;
@@ -431,7 +428,7 @@ function renderMobileCatalog(root, context, flags, {
     sort: catalogState.quickFilter,
     canLoadMore,
     isLoadingMore: flags.isLoadingMore,
-    bodyTypes,
+    fuelTypes,
     filterRow: filterRow ? {
       ...filterRow,
       selects: filterRow.selects.map((item) => ({
@@ -458,7 +455,7 @@ function renderMobileCatalog(root, context, flags, {
       login: () => router.navigate(publicLoginPath()),
       openCatalog: () => window.scrollTo({ top: 0, behavior: "smooth" }),
       search: (value) => publicCatalogState.setFilters({ ...filters, keyword: String(value ?? "").trim() }),
-      bodyType: (value) => publicCatalogState.setFilters({ ...filters, body_type: String(value ?? "") }),
+      fuelType: (value) => publicCatalogState.setFilters({ ...filters, fuel_type: String(value ?? "") }),
       openFilter: () => publicCatalogState.setFilterOpen(true),
       sort: (value) => publicCatalogState.setQuickFilter(value),
       openCar,
@@ -1172,9 +1169,9 @@ function mergeCatalogForReturn(primary, cached, page) {
 
 function activeFilterCount(filters) {
   return Object.entries(filters).reduce((count, [key, value]) => {
-    // body_type sudah terlihat lewat tombol jenis, jadi tidak dihitung di
-    // lencana tombol filter.
-    if (key === "keyword" || key === "brand_name" || key === "location_name" || key === "body_type") return count;
+    // fuel_type sudah terlihat lewat tombol bahan bakar, jadi tidak dihitung
+    // di lencana tombol filter.
+    if (key === "keyword" || key === "brand_name" || key === "location_name" || key === "fuel_type") return count;
     if (key === "brand_names" && Array.isArray(value)) return count + value.filter(Boolean).length;
     if (key === "location_names" && Array.isArray(value)) return count + value.filter(Boolean).length;
     return value !== "" && value !== null && value !== undefined ? count + 1 : count;
@@ -1238,7 +1235,7 @@ function buildFilterOptions(cars, locationMaster = null, meta = {}) {
 }
 
 /**
- * Baris filter di HP: hanya tombol jenis mobil dan tombol Filter (pil
+ * Baris filter di HP: hanya tombol bahan bakar dan tombol Filter (pil
  * Merk/Tahun/Transmisi tidak ditampilkan atas permintaan). Semua filter
  * aktif dihitung di lencana tombol Filter.
  */
@@ -1313,7 +1310,7 @@ function applyLocalFilters(cars, filters = {}) {
   const locations = selectedLocations(filters).map(locationFilterKey);
   const minPrice = Number(filters.min_price_cash ?? 0);
   const maxPrice = Number(filters.max_price_cash ?? 0);
-  const bodyType = String(filters.body_type ?? "").trim().toLowerCase();
+  const fuelType = String(filters.fuel_type ?? "").trim().toLowerCase();
   const year = String(filters.year ?? "").trim();
 
   return marketableCars(cars).filter((car) => {
@@ -1332,10 +1329,10 @@ function applyLocalFilters(cars, filters = {}) {
     if (locations.length > 0 && !locations.includes(locationFilterKey(car.location_name))) return false;
     if (minPrice > 0 && price < minPrice) return false;
     if (maxPrice > 0 && price > maxPrice) return false;
-    // Mobil tanpa jenis (model belum diberi jenis di master) = "lainnya",
-    // sama dengan aturan di API.
     if (year && carYear(car) !== year) return false;
-    if (bodyType && String(car.body_type || CAR_BODY_TYPE_OTHER).toLowerCase() !== bodyType) return false;
+    // Mobil tanpa bahan bakar tersimpan hanya tampil di "Semua", sama
+    // dengan aturan di API.
+    if (fuelType && String(car.fuel_type ?? "").trim().toLowerCase() !== fuelType) return false;
     return true;
   });
 }

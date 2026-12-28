@@ -7,7 +7,7 @@ import {
   MobileHomeSection,
   MobileHomeSkeletonGrid,
 } from "../../buyer/components/buyerMobileHome.js";
-import { CAR_BODY_TYPES, carBodyTypeLabel } from "../../../core/carBodyTypes.js";
+import { CAR_FUEL_TYPES, carFuelTypeLabel } from "../../../core/carFuelTypes.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
 
@@ -21,8 +21,8 @@ const SORT_OPTIONS = [
 /**
  * Katalog showroom/marketing versi HP (desain "UI Buyer Carlynk", halaman
  * Katalog): header hijau, kolom cari bulat, baris filter Merk/Tahun/
- * Transmisi, tombol jenis mobil, lalu kartu 2 kolom. Layar lebar tanpa
- * baris filter dan tombol jenis memakai slider seperti Home. Komponen ini
+ * Transmisi, tombol bahan bakar, lalu kartu 2 kolom. Layar lebar tanpa
+ * baris filter dan tombol bahan bakar memakai slider seperti Home. Komponen ini
  * hanya menggambar; data, filter, dan aksi tetap milik halaman katalog.
  */
 export function PublicMobileCatalog({
@@ -38,7 +38,7 @@ export function PublicMobileCatalog({
   canLoadMore = false,
   isLoadingMore = false,
   headerNav = null,
-  bodyTypes = null,
+  fuelTypes = null,
   filterRow = null,
   actions = {},
 } = {}) {
@@ -58,16 +58,16 @@ export function PublicMobileCatalog({
     withFilter: !filterRow,
   }));
   if (filterRow) {
-    // Tombol jenis mobil ikut digeser dalam baris filter yang sama.
+    // Tombol bahan bakar ikut digeser dalam baris filter yang sama.
     top.append(MobileHomeFilterRow({
       ...filterRow,
-      extra: bodyTypes ? bodyTypeRow({ ...bodyTypes, onSelect: actions.bodyType }) : null,
+      extra: fuelTypes ? fuelTypeRow({ ...fuelTypes, onSelect: actions.fuelType }) : null,
       onOpenFilter: actions.openFilter,
     }));
-  } else if (bodyTypes) {
-    // Di HP banner slider diganti tombol jenis mobil (SUV, MPV, ...) yang
-    // langsung menyaring katalog; layar lebar tetap memakai slider.
-    top.append(bodyTypeRow({ ...bodyTypes, onSelect: actions.bodyType }));
+  } else if (fuelTypes) {
+    // Di HP banner slider diganti tombol bahan bakar (Bensin, Diesel, ...)
+    // yang langsung menyaring katalog; layar lebar tetap memakai slider.
+    top.append(fuelTypeRow({ ...fuelTypes, onSelect: actions.fuelType }));
   } else if (slider) {
     const sliderWrap = document.createElement("section");
     sliderWrap.className = "byrm-slider";
@@ -80,12 +80,12 @@ export function PublicMobileCatalog({
 
   // Favorit punya halaman sendiri (/buyer/favorites), jadi katalog tidak
   // lagi menampilkan cuplikan Mobil Favoritmu.
-  const activeBodyType = String(bodyTypes?.active ?? "");
+  const activeFuelType = String(fuelTypes?.active ?? "");
   const catalog = MobileHomeSection({
     id: "pubm_catalog_section",
     title: search || filterCount
       ? "Hasil Pencarian"
-      : (activeBodyType ? `Mobil ${carBodyTypeLabel(activeBodyType)}` : "Koleksi Mobil"),
+      : (activeFuelType ? `Mobil ${carFuelTypeLabel(activeFuelType)}` : "Koleksi Mobil"),
   });
   catalog.querySelector(".byrm-section__head")?.append(sortControl({ sort, onSort: actions.sort }));
 
@@ -95,7 +95,7 @@ export function PublicMobileCatalog({
     catalog.append(MobileHomeSkeletonGrid(4));
   } else if (!cars.length) {
     catalog.append(MobileHomeEmpty(
-      search || filterCount || activeBodyType
+      search || filterCount || activeFuelType
         ? "Mobil tidak ditemukan. Ubah kata kunci atau filter untuk melihat mobil lainnya."
         : "Belum ada mobil di katalog showroom ini."
     ));
@@ -110,29 +110,27 @@ export function PublicMobileCatalog({
 }
 
 /**
- * Deretan tombol jenis mobil yang bisa digeser. "Semua" dan jenis utama
- * (SUV, MPV, Hatchback, City Car) selalu ada; jenis lain hanya tampil bila
- * showroom punya mobilnya (counts dari API), kecuali jenis yang sedang
- * aktif supaya tetap bisa dimatikan.
+ * Deretan tombol bahan bakar yang bisa digeser: "Semua", Bensin, Diesel,
+ * EV, dan Hybrid (dulu tombol jenis mobil SUV, MPV, ...; diganti atas
+ * permintaan pemilik 2026-12-28). Semuanya selalu tampil, juga bila
+ * showroom belum punya mobil dengan bahan bakar itu.
  */
-function bodyTypeRow({ active = "", counts = null, onSelect } = {}) {
+function fuelTypeRow({ active = "", onSelect } = {}) {
   const row = document.createElement("nav");
-  row.id = "pubm_body_type_row";
+  row.id = "pubm_fuel_type_row";
   row.className = "byrm-types";
-  row.setAttribute("aria-label", "Filter jenis mobil");
+  row.setAttribute("aria-label", "Filter bahan bakar");
 
   const options = [
     { value: "", label: "Semua", icon: "list" },
-    ...CAR_BODY_TYPES.filter((type) => (
-      type.always || type.value === active || !counts || Number(counts[type.value] ?? 0) > 0
-    )),
+    ...CAR_FUEL_TYPES,
   ];
 
   options.forEach((option) => {
     const selected = option.value === active;
     const button = document.createElement("button");
     button.type = "button";
-    button.id = `pubm_body_type_${option.value || "semua"}`;
+    button.id = `pubm_fuel_type_${option.value || "semua"}`;
     button.className = selected ? "byrm-type byrm-type--active" : "byrm-type";
     button.setAttribute("aria-pressed", selected ? "true" : "false");
     const icon = document.createElement("span");

@@ -40,7 +40,7 @@ export const publicCatalogState = {
       location_names: [],
       min_price_cash: "",
       max_price_cash: "",
-      body_type: "",
+      fuel_type: "",
       year: "",
     }, "public:filters-reset");
     appStore.patchState(`${BASE}.page`, 1, "public:page-reset");
