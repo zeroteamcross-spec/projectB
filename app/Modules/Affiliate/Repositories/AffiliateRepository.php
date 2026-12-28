@@ -155,6 +155,7 @@ class AffiliateRepository
                     u.name AS affiliate_name, u.email AS affiliate_email, u.phone_number AS affiliate_phone_number,
                     s.name AS seller_name, s.email AS seller_email, s.phone_number AS seller_phone_number,
                     sh.id AS showroom_id, sh.slug AS showroom_slug, sh.name AS showroom_name, sh.address AS showroom_address, sh.phone_number AS showroom_phone_number, sh.header_logo_url AS showroom_header_logo_url, sh.header_color AS showroom_header_color, sh.icon_url AS showroom_icon_url, sh.tab_title AS showroom_tab_title, sh.is_active AS showroom_is_active,
+                    sh.is_affiliate_chat_to_showroom AS showroom_is_affiliate_chat_to_showroom,
                     s.is_approved AS seller_is_approved
              FROM affiliates AS a
              INNER JOIN users AS u ON u.id = a.user_id
@@ -175,6 +176,36 @@ class AffiliateRepository
         $affiliate = $stmt->fetch();
 
         return $affiliate ?: null;
+    }
+
+    /**
+     * Saklar "Alihkan chat ke Showroom" di showroom utama pemilik, beserta
+     * nomor WhatsApp yang dipakai saat saklar menyala. Null = pemilik belum
+     * punya showroom.
+     */
+    public function findChatSettingForSeller(int $sellerUserId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT sh.id, sh.is_affiliate_chat_to_showroom, sh.phone_number, u.phone_number AS seller_phone_number
+             FROM showrooms AS sh
+             INNER JOIN users AS u ON u.id = sh.user_id
+             WHERE sh.user_id = :seller_user_id
+             AND sh.deleted_at IS NULL
+             ORDER BY sh.created_at ASC, sh.id ASC
+             LIMIT 1'
+        );
+        $stmt->execute(['seller_user_id' => $sellerUserId]);
+        $row = $stmt->fetch();
+
+        return $row ?: null;
+    }
+
+    public function setChatToShowroom(int $showroomId, bool $enabled): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE showrooms SET is_affiliate_chat_to_showroom = :enabled, updated_at = :updated_at WHERE id = :id'
+        );
+        $stmt->execute(['enabled' => $enabled ? 1 : 0, 'updated_at' => date('Y-m-d H:i:s'), 'id' => $showroomId]);
     }
 
     /** Pemilik showroom (users.id) dari slug showroom, atau null. */

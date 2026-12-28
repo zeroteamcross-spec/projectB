@@ -17,6 +17,7 @@ import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
 import { SellerAffiliateApplicationsSection, disposeSellerAffiliateApplications } from "../components/sellerAffiliateApplications.js";
+import { SellerAffiliateChatSection } from "../components/sellerAffiliateChatSetting.js";
 
 const RUNTIME_KEY = "sellerAffiliates";
 const MODAL_KEY = "slraf-affiliate-modal";
@@ -351,8 +352,14 @@ function render(root, context, actions) {
     layout.append(messageNode("slraf_marketing_limit_notice", "warn", limitNotice));
   }
 
+  layout.append(applyDesignHook(summarySection({ affiliates, counts, marketingLimit }), "seller.affiliates.summary"));
+  // "Alihkan chat ke Showroom": tampil setelah daftar marketing membawa
+  // pengaturannya (meta.chat_settings).
+  const chatSection = SellerAffiliateChatSection({ settings: listPayload.meta?.chat_settings ?? null });
+  if (chatSection) {
+    layout.append(chatSection);
+  }
   layout.append(
-    applyDesignHook(summarySection({ affiliates, counts, marketingLimit }), "seller.affiliates.summary"),
     // Pendaftar Marketing lewat link pendaftaran. ?applications=pending (dari
     // email dan pemberitahuan) langsung menggulir ke bagian ini.
     SellerAffiliateApplicationsSection({

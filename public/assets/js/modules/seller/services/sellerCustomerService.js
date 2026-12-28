@@ -55,10 +55,21 @@ export const sellerCustomerService = {
 
   /** Tujuan chat: marketing (bila lewat link marketing) atau nomor showroom. */
   targetLabel(contact) {
-    if (contact?.affiliate) {
+    // is_chat_target false: datang dari link marketing, tetapi chatnya
+    // dialihkan ke nomor showroom ("Alihkan chat ke Showroom").
+    if (contact?.affiliate && contact.affiliate.is_chat_target !== false) {
       const name = String(contact.affiliate.name ?? "").trim() || String(contact.affiliate.referral_code ?? "").trim();
       return name ? `Marketing ${name}` : "Marketing";
     }
     return "Nomor showroom";
+  },
+
+  /** Marketing yang membawa pembeli bila chatnya dialihkan ke showroom, atau "". */
+  referrerLabel(contact) {
+    if (!contact?.affiliate || contact.affiliate.is_chat_target !== false) {
+      return "";
+    }
+    const name = String(contact.affiliate.name ?? "").trim() || String(contact.affiliate.referral_code ?? "").trim();
+    return name ? `Marketing ${name}` : "Marketing";
   },
 };

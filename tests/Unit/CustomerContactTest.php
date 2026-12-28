@@ -34,6 +34,7 @@ class CustomerContactTest extends TestCase
         $this->directChatCreatesOneRowAndRepeatsUpdateIt();
         $this->chatThroughMarketingWithOwnNumberIsSeparateRow();
         $this->marketingThatCannotReceiveTheChatCountsAsShowroom();
+        $this->redirectedChatGoesToShowroomButKeepsTheMarketing();
         $this->unknownInactiveOrUnreachableShowroomIsRejected();
         $this->newContactsFromOneAddressAreLimited();
         $this->onlyTheOwnerCanListContacts();
@@ -119,6 +120,39 @@ class CustomerContactTest extends TestCase
         // Cabang tanpa nomor sendiri memakai nomor pemiliknya.
         $service->record($this->payload(['showroom_slug' => 'sinar-jaya-cabang']), '1.1.1.1');
         $this->assertSame('6281333334444', $this->rows($pdo)[1]['whatsapp_target']);
+    }
+
+    /**
+     * "Alihkan chat ke Showroom" menyala (keputusan 2026-12-28): chat masuk ke
+     * nomor showroom, tetapi tetap dicatat atas nama marketing yang membawa
+     * pembeli, juga untuk marketing yang tidak punya nomor sendiri.
+     */
+    private function redirectedChatGoesToShowroomButKeepsTheMarketing(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        $service->record($this->payload(['referral_code' => 'alih']), '1.1.1.1');
+        $rows = $this->rows($pdo);
+        $this->assertSame(1, count($rows));
+        $this->assertSame(12, (int) $rows[0]['affiliate_id'], 'Tetap milik marketing.');
+        $this->assertSame('6281211112222', $rows[0]['whatsapp_target'], 'Tujuan = nomor showroom.');
+
+        // Chat ulang langsung dari katalog showroom tidak menghapus marketingnya.
+        $service->record($this->payload(), '1.1.1.1');
+        $rows = $this->rows($pdo);
+        $this->assertSame(1, count($rows));
+        $this->assertSame(12, (int) $rows[0]['affiliate_id']);
+        $this->assertSame(2, (int) $rows[0]['contact_count']);
+
+        $service->record($this->payload(['customer_phone' => '081299990000', 'referral_code' => 'alihtanpanomor']), '1.1.1.1');
+        $this->assertSame(13, (int) ($this->rows($pdo)[1]['affiliate_id'] ?? 0), 'Marketing tanpa nomor sendiri juga tercatat.');
+
+        // Data Pelanggan membedakan chat yang dialihkan dari chat ke nomor marketing.
+        $service->record($this->payload(['customer_phone' => '081288880000', 'referral_code' => 'rohim']), '1.1.1.1');
+        $byPhone = array_column($service->listForShowroom(self::OWNER, 1)['contacts'], null, 'customer_phone');
+        $this->assertSame(false, $byPhone['6281234567890']['affiliate']['is_chat_target'] ?? null);
+        $this->assertSame('Alih Marketing', $byPhone['6281234567890']['affiliate']['name'] ?? null);
+        $this->assertSame(true, $byPhone['6281288880000']['affiliate']['is_chat_target'] ?? null);
     }
 
     private function unknownInactiveOrUnreachableShowroomIsRejected(): void
@@ -228,7 +262,7 @@ class CustomerContactTest extends TestCase
     private function make(): array
     {
         $pdo = $this->sqlite();
-        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone_number TEXT NULL)');
         $pdo->exec('CREATE TABLE affiliates (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, referral_code TEXT NOT NULL)');
         $pdo->exec('CREATE TABLE customer_contacts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -244,8 +278,8 @@ class CustomerContactTest extends TestCase
             updated_at TEXT NULL,
             UNIQUE (showroom_id, customer_phone, whatsapp_target)
         )');
-        $pdo->exec("INSERT INTO users (id, name) VALUES (70, 'Rohim Marketing')");
-        $pdo->exec("INSERT INTO affiliates (id, user_id, referral_code) VALUES (7, 70, 'rohim')");
+        $pdo->exec("INSERT INTO users (id, name, phone_number) VALUES (70, 'Rohim Marketing', '0857-4647-9996'), (71, 'Alih Marketing', '0838 1234 5678'), (72, 'Alih Tanpa Nomor', '')");
+        $pdo->exec("INSERT INTO affiliates (id, user_id, referral_code) VALUES (7, 70, 'rohim'), (12, 71, 'alih'), (13, 72, 'alihtanpanomor')");
 
         $showrooms = [
             'sinar-jaya' => ['id' => 1, 'user_id' => 10, 'phone_number' => '0812-1111-2222', 'seller_phone_number' => '0899 0000 0000', 'is_active' => 1],
@@ -259,6 +293,9 @@ class CustomerContactTest extends TestCase
             'tanpanomor' => ['id' => 8, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => ''],
             'lain' => ['id' => 9, 'seller_user_id' => 20, 'status' => 'active', 'affiliate_phone_number' => '0811 2222 3333'],
             'nonaktif' => ['id' => 11, 'seller_user_id' => 10, 'status' => 'inactive', 'affiliate_phone_number' => '0822 1111 0000'],
+            // Pemilik showroom ini menyalakan "Alihkan chat ke Showroom".
+            'alih' => ['id' => 12, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '0838 1234 5678', 'showroom_is_affiliate_chat_to_showroom' => 1],
+            'alihtanpanomor' => ['id' => 13, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '', 'showroom_is_affiliate_chat_to_showroom' => 1],
         ];
 
         $showroomRepository = new class ($pdo, $showrooms) extends ShowroomRepository {

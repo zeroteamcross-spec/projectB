@@ -214,6 +214,7 @@ Field:
 - `partner_id` bigint unsigned null, FK -> `partners.id` (on delete set null) -- Mitra Carlynk yang membawa showroom ini, dikunci saat pemilik menekan "Daftarkan showroom" (sejak 2026-12-22, patch `scripts/sql/20261222_partner_referrals.sql`)
 - `partner_referral_code_snapshot` varchar(30) null -- kode Mitra saat pendaftaran, disimpan apa adanya
 - `is_affiliate_application_open` tinyint(1) not null default 1 -- saklar pemilik untuk link pendaftaran Marketing `/affiliate/daftar/{slug}` (sejak 2026-12-28, patch `scripts/sql/20261228_affiliate_applications.sql`); 1 = dibuka
+- `is_affiliate_chat_to_showroom` tinyint(1) not null default 0 -- saklar pemilik "Alihkan chat ke Showroom" di menu Marketing (sejak 2026-12-28, patch `scripts/sql/20261228_affiliate_chat_to_showroom.sql`); 1 = pembeli dari link marketing chat ke WhatsApp showroom (`phone_number`, atau nomor pemilik bila kosong), nomor marketing tidak dikirim ke pembeli, dan chat tetap dicatat atas nama marketing di `customer_contacts.affiliate_id`. Dibaca dari showroom utama pemilik
 - `created_at` datetime not null
 - `updated_at` datetime null
 - `deleted_at` datetime null
@@ -1205,7 +1206,7 @@ Menyimpan nama dan nomor WhatsApp yang diisi pengunjung di popup "Chat dengan Sh
 Field:
 - `id` bigint unsigned, PK, auto increment
 - `showroom_id` bigint unsigned, FK -> `showrooms.id`, not null, ON DELETE CASCADE — showroom yang katalognya dibuka
-- `affiliate_id` bigint unsigned, FK -> `affiliates.id`, null, ON DELETE SET NULL — marketing tujuan chat; null = chat ke nomor showroom
+- `affiliate_id` bigint unsigned, FK -> `affiliates.id`, null, ON DELETE SET NULL — marketing yang membawa pembeli; null = chat langsung ke nomor showroom. Terisi walau `whatsapp_target` nomor showroom bila pemilik menyalakan `showrooms.is_affiliate_chat_to_showroom`, dan chat ulang langsung ke nomor showroom tidak menghapusnya
 - `customer_name` varchar(100) not null — nama terakhir yang diisi
 - `customer_phone` varchar(20) not null — nomor WhatsApp pelanggan, angka saja dalam format 62... (0812... dan +62 812... dianggap sama)
 - `whatsapp_target` varchar(20) not null — nomor WhatsApp tujuan chat (nomor marketing atau showroom), format 62..., ditentukan server

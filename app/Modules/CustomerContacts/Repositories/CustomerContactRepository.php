@@ -22,7 +22,7 @@ class CustomerContactRepository
     public function findByKey(int $showroomId, string $customerPhone, string $whatsappTarget): ?array
     {
         $stmt = $this->pdo->prepare(
-            'SELECT id, contact_count
+            'SELECT id, affiliate_id, contact_count
              FROM customer_contacts
              WHERE showroom_id = :showroom_id
              AND customer_phone = :customer_phone
@@ -109,7 +109,7 @@ class CustomerContactRepository
             'SELECT cc.id, cc.affiliate_id, cc.customer_name, cc.customer_phone, cc.whatsapp_target,
                     cc.contact_count, cc.last_contacted_at, cc.created_at,
                     a.referral_code AS affiliate_referral_code,
-                    au.name AS affiliate_name
+                    au.name AS affiliate_name, au.phone_number AS affiliate_phone_number
              FROM customer_contacts AS cc
              LEFT JOIN affiliates AS a ON a.id = cc.affiliate_id
              LEFT JOIN users AS au ON au.id = a.user_id

@@ -91,4 +91,6 @@ return static function (Router $router): void {
         $router->post('/{application_id}/reject', [AffiliateApplicationController::class, 'reject']);
     }, [AuthenticatedUserMiddleware::class]);
     $router->patch('/api/seller/affiliate-application-settings', [AffiliateApplicationController::class, 'updateSettings'], [AuthenticatedUserMiddleware::class]);
+    // Saklar "Alihkan chat ke Showroom" di menu Marketing, khusus pemilik.
+    $router->patch('/api/seller/affiliate-chat-settings', [AffiliateController::class, 'updateSellerChatSettings'], [AuthenticatedUserMiddleware::class]);
 };

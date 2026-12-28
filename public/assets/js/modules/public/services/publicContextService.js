@@ -276,6 +276,9 @@ export const publicContextService = {
       slug: result.referral_code ?? normalizedSlug,
       sellerUserId: Number(result.seller_user_id),
       contactWhatsapp: result.contact_whatsapp ?? result?.affiliate?.phone_number ?? result?.showroom?.phone_number ?? result?.seller?.phone_number ?? "",
+      // Pemilik menyalakan "Alihkan chat ke Showroom": contactWhatsapp sudah
+      // nomor showroom.
+      chatToShowroom: result.chat_to_showroom === true,
       profile: result.affiliate ?? null,
       seller: result.seller ?? null,
       showroom: result.showroom ?? null,
@@ -655,9 +658,14 @@ export const publicContextService = {
     // showroomSlug/referralCode dipakai untuk mencatat Data Pelanggan dari
     // popup "Chat dengan Showroom"; nomor tujuannya tetap ditentukan di atas.
     if (affiliate?.contactWhatsapp) {
+      // Chat yang dialihkan ke showroom tetap membawa referralCode, supaya
+      // Data Pelanggan mencatatnya atas nama marketing ini.
+      const showroomName = affiliate.showroom?.name ?? "";
       return {
         phone: affiliate.contactWhatsapp,
-        label: affiliate.profile?.name ? `Affiliate ${affiliate.profile.name}` : "Marketing",
+        label: affiliate.chatToShowroom
+          ? (showroomName ? `Showroom ${showroomName}` : "Showroom")
+          : (affiliate.profile?.name ? `Affiliate ${affiliate.profile.name}` : "Marketing"),
         showroomSlug: affiliate.showroom?.slug ?? "",
         referralCode: affiliate.slug ?? "",
       };

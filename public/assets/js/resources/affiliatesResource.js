@@ -40,6 +40,12 @@ export const affiliatesResource = {
     return response.data?.affiliate ?? null;
   },
 
+  // Saklar "Alihkan chat ke Showroom" di menu Marketing (khusus pemilik).
+  async sellerUpdateChatSettings(isChatToShowroom, options = {}) {
+    const response = await apiClient.patch("/seller/affiliate-chat-settings", { is_chat_to_showroom: Boolean(isChatToShowroom) }, options);
+    return response.data?.chat_settings ?? null;
+  },
+
   async sellerCheckSlugAvailability(slug, { ignoreAffiliateId = null, ...options } = {}) {
     const query = ignoreAffiliateId ? `?ignore_affiliate_id=${encodeURIComponent(ignoreAffiliateId)}` : "";
     const response = await apiClient.get(`/seller/affiliate-slugs/${encodeURIComponent(slug)}/availability${query}`, options);

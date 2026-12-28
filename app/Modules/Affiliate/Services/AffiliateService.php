@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Affiliate\Services;
 
+use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Infrastructure\Storage\StorageServiceInterface;
@@ -126,8 +127,62 @@ class AffiliateService
                 'total' => $this->repository->countBySeller($sellerUserId),
                 // Batas marketing aktif dari paket showroom; null = tanpa batas.
                 'marketing_limit' => $this->marketingLimit($sellerUserId),
+                // Saklar "Alihkan chat ke Showroom" di halaman Marketing.
+                'chat_settings' => $this->chatSettings($sellerUserId),
             ],
         ];
+    }
+
+    /**
+     * "Alihkan chat ke Showroom": menyala = pembeli dari link marketing chat
+     * ke WhatsApp showroom, bukan ke WhatsApp marketingnya. Hanya pemilik
+     * showroom yang bisa mengubahnya.
+     */
+    public function updateChatSettings(array $user, bool $chatToShowroom): array
+    {
+        if (($user['role'] ?? null) !== 'seller') {
+            throw new ForbiddenException('Hanya pemilik showroom yang bisa mengubah pengaturan chat Marketing.');
+        }
+
+        $sellerUserId = (int) $user['id'];
+        $setting = $this->repository->findChatSettingForSeller($sellerUserId);
+        if ($setting === null) {
+            throw new NotFoundException('Showroom tidak ditemukan.');
+        }
+
+        if ($chatToShowroom && self::showroomChatNumber($setting) === '') {
+            throw new ValidationException([
+                'is_chat_to_showroom' => 'Nomor WhatsApp showroom belum diisi. Isi dulu di Showroom Saya, lalu nyalakan lagi.',
+            ]);
+        }
+
+        $this->repository->setChatToShowroom((int) $setting['id'], $chatToShowroom);
+
+        return $this->chatSettings($sellerUserId);
+    }
+
+    /** null = pemilik belum punya showroom. */
+    private function chatSettings(int $sellerUserId): ?array
+    {
+        $setting = $this->repository->findChatSettingForSeller($sellerUserId);
+        if ($setting === null) {
+            return null;
+        }
+
+        $number = self::showroomChatNumber($setting);
+
+        return [
+            'is_chat_to_showroom' => (int) ($setting['is_affiliate_chat_to_showroom'] ?? 0) === 1,
+            'showroom_whatsapp' => $number !== '' ? $number : null,
+        ];
+    }
+
+    /** Nomor showroom, atau nomor pemilik bila showroom belum punya nomor. */
+    private static function showroomChatNumber(array $row): string
+    {
+        $showroom = trim((string) ($row['phone_number'] ?? $row['showroom_phone_number'] ?? ''));
+
+        return $showroom !== '' ? $showroom : trim((string) ($row['seller_phone_number'] ?? ''));
     }
 
     public function sellerDetail(array $user, int $affiliateId): array
@@ -420,6 +475,12 @@ class AffiliateService
             $normalized,
             $this->sellerUserIdForShowroomSlug($showroomSlug)
         );
+        $showroomNumber = $affiliate ? self::showroomChatNumber($affiliate) : '';
+        // Pemilik menyalakan "Alihkan chat ke Showroom": chat ke nomor
+        // showroom, dan nomor marketing tidak ikut dikirim ke pembeli.
+        $chatToShowroom = $affiliate !== null
+            && (int) ($affiliate['showroom_is_affiliate_chat_to_showroom'] ?? 0) === 1
+            && $showroomNumber !== '';
 
         return [
             'referral_code' => $normalized,
@@ -427,8 +488,9 @@ class AffiliateService
             'affiliate_id' => $affiliate ? (int) $affiliate['id'] : null,
             'seller_user_id' => $affiliate ? (int) $affiliate['seller_user_id'] : null,
             'contact_whatsapp' => $affiliate
-                ? ($affiliate['affiliate_phone_number'] ?: ($affiliate['showroom_phone_number'] ?: $affiliate['seller_phone_number']))
+                ? ($chatToShowroom ? $showroomNumber : ($affiliate['affiliate_phone_number'] ?: ($showroomNumber !== '' ? $showroomNumber : null)))
                 : null,
+            'chat_to_showroom' => $chatToShowroom,
             'affiliate' => $affiliate
                 ? [
                     'id' => (int) $affiliate['user_id'],
@@ -436,7 +498,7 @@ class AffiliateService
                     // nomor pribadi pemilik. Nomor untuk dihubungi ada di
                     // contact_whatsapp.
                     'name' => $affiliate['affiliate_name'] ?? null,
-                    'phone_number' => $affiliate['affiliate_phone_number'] ?? null,
+                    'phone_number' => $chatToShowroom ? null : ($affiliate['affiliate_phone_number'] ?? null),
                 ]
                 : null,
             'seller' => $affiliate

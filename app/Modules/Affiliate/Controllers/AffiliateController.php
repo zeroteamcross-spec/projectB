@@ -53,6 +53,15 @@ class AffiliateController extends Controller
         ], 'Daftar affiliate berhasil diambil.', $result['meta']);
     }
 
+    public function updateSellerChatSettings(Request $request): JsonResponse
+    {
+        $enabled = in_array($request->input('is_chat_to_showroom'), [true, 1, '1', 'true'], true);
+
+        return JsonResponse::success([
+            'chat_settings' => $this->service->updateChatSettings($this->user($request), $enabled),
+        ], $enabled ? 'Chat marketing dialihkan ke WhatsApp showroom.' : 'Chat marketing kembali ke WhatsApp marketing.');
+    }
+
     public function sellerDetail(Request $request): JsonResponse
     {
         $user = $this->user($request);

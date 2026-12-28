@@ -71,14 +71,19 @@ class CustomerContactService
             // URL marketing unik per showroom: cari di showroom ini saja.
             $affiliate = $this->affiliates->findPublicContextByReferralCode($referralCode, (int) ($showroom['user_id'] ?? 0));
             $affiliatePhone = $affiliate ? self::normalizePhone((string) ($affiliate['affiliate_phone_number'] ?? '')) : '';
-
-            // Marketing dihitung hanya bila aktif, menjual untuk pemilik showroom
-            // ini, dan chat memang menuju nomornya sendiri. Tanpa nomor sendiri,
-            // chat masuk ke nomor showroom dan dicatat sebagai chat ke showroom.
-            if ($affiliate
+            $sellsHere = $affiliate
                 && ($affiliate['status'] ?? null) === 'active'
-                && (int) ($affiliate['seller_user_id'] ?? 0) === (int) ($showroom['user_id'] ?? 0)
-                && $affiliatePhone !== '') {
+                && (int) ($affiliate['seller_user_id'] ?? 0) === (int) ($showroom['user_id'] ?? 0);
+
+            if ($sellsHere && $target !== '' && (int) ($affiliate['showroom_is_affiliate_chat_to_showroom'] ?? 0) === 1) {
+                // "Alihkan chat ke Showroom" menyala: chat ke nomor showroom,
+                // tetapi tetap dicatat atas nama marketing yang membawa pembeli.
+                $affiliateId = (int) $affiliate['id'];
+            } elseif ($sellsHere && $affiliatePhone !== '') {
+                // Marketing dihitung hanya bila aktif, menjual untuk pemilik
+                // showroom ini, dan chat memang menuju nomornya sendiri. Tanpa
+                // nomor sendiri, chat masuk ke nomor showroom dan dicatat
+                // sebagai chat ke showroom.
                 $affiliateId = (int) $affiliate['id'];
                 $target = $affiliatePhone;
             }
@@ -102,6 +107,11 @@ class CustomerContactService
 
         $existing = $this->contacts->findByKey($showroomId, $phone, $target);
         if ($existing) {
+            // Chat ulang langsung ke nomor showroom tidak menghapus marketing
+            // yang tercatat dari chat yang dialihkan sebelumnya.
+            if ($row['affiliate_id'] === null && ($existing['affiliate_id'] ?? null) !== null) {
+                $row['affiliate_id'] = (int) $existing['affiliate_id'];
+            }
             $this->contacts->recordRepeat((int) $existing['id'], $row);
 
             return;
@@ -184,6 +194,7 @@ class CustomerContactService
     private static function serialize(array $row): array
     {
         $affiliateId = $row['affiliate_id'] ?? null;
+        $affiliatePhone = self::normalizePhone((string) ($row['affiliate_phone_number'] ?? ''));
 
         return [
             'id' => (int) $row['id'],
@@ -197,6 +208,9 @@ class CustomerContactService
                 'id' => (int) $affiliateId,
                 'referral_code' => $row['affiliate_referral_code'] ?? null,
                 'name' => $row['affiliate_name'] ?? null,
+                // false = pembeli datang dari link marketing ini, tetapi chatnya
+                // dialihkan ke nomor showroom ("Alihkan chat ke Showroom").
+                'is_chat_target' => $affiliatePhone !== '' && $affiliatePhone === (string) $row['whatsapp_target'],
             ] : null,
         ];
     }

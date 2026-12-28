@@ -105,9 +105,12 @@ function customerRow(contact, onChat) {
   const target = el("div", `slrcust_target_${id}_section`, "slrcust-target");
   target.append(
     text("span", "slrcust-target-key", "Chat ke"),
-    ShowroomPill(sellerCustomerService.targetLabel(contact), contact?.affiliate ? "info" : "muted"),
+    ShowroomPill(sellerCustomerService.targetLabel(contact), contact?.affiliate && contact.affiliate.is_chat_target !== false ? "info" : "muted"),
     text("span", "slrcust-target-num slrcust-num", sellerCustomerService.displayPhone(contact?.whatsapp_target)),
   );
+  const referrer = sellerCustomerService.referrerLabel(contact);
+  const via = referrer ? el("div", `slrcust_via_${id}_section`, "slrcust-target") : null;
+  via?.append(text("span", "slrcust-target-key", "Dari"), ShowroomPill(referrer, "info"));
 
   const count = el("p", "", "slrcust-count");
   const countValue = text("span", "slrcust-num", countText(contact));
@@ -126,7 +129,7 @@ function customerRow(contact, onChat) {
     text("p", "slrcust-first slrcust-num", `Pertama: ${sellerCustomerService.formatDateTime(contact?.first_contacted_at)}`),
   );
 
-  meta.append(target, count, time);
+  meta.append(...[target, via, count, time].filter(Boolean));
 
   const action = el("div", "", "slrcust-act");
   action.append(chatButton(contact, name, onChat));
