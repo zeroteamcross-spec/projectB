@@ -9,6 +9,7 @@ import { formatDate } from "../../../utils/formatDate.js";
 import { affiliateApplicationService } from "../../affiliate/services/affiliateApplicationService.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 
 const MODAL_KEY = "slraf-application-modal";
 const STYLE_ID = "slrafapp_style";
@@ -132,6 +133,11 @@ function paint() {
     aside: pill,
   });
   card.dataset.ds = "seller.affiliates.applications";
+  // Kata "Marketing" di judul dan keterangan kartu mengikuti nama menu
+  // Marketing pilihan showroom (Master Menu). Tulisan lain di kartu tetap.
+  const marketingWord = () => menuTitleNode(appStore, "span", "", "seller.affiliates", "Marketing");
+  card.querySelector(".slrs-sec-title")?.replaceChildren("Pendaftar ", marketingWord());
+  card.querySelector(".slrs-sec-note")?.replaceChildren("Calon ", marketingWord(), " yang mendaftar sendiri lewat link pendaftaran showroom Anda.");
 
   if (!state.loaded) {
     const skeleton = element("div", "slraf-loading");
