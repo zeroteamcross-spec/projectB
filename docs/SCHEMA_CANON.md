@@ -1591,6 +1591,7 @@ Index:
 Catatan:
 - pendaftaran hanya diterima bila halaman showroom tayang (`PublicShowroomVisibility::isLive`), `showrooms.is_affiliate_application_open = 1`, dan paket showroom memuat Marketing (batas Marketing paket + Add-on Marketing bukan 0). Pesan untuk link yang ditutup: "Showroom ini belum membuka pendaftaran Marketing."
 - email yang sudah punya akun, atau yang masih punya pendaftaran `pending`, ditolak. Token verifikasi email dipakai sekali dalam transaksi yang sama dengan penyimpanan baris ini.
+- kode verifikasi email memakai `POST /api/auth/register/email-verification/send` dan `/confirm` milik Daftar Showroom; halaman Daftar Marketing mengirim `purpose=marketing` supaya email kodenya berjudul "Kode verifikasi email pendaftaran Marketing" (`email_logs.template_key` tetap `registration_email_code`).
 - paling banyak 10 pendaftaran per jaringan (IP) per jam.
 - Setujui: dalam satu transaksi dibuat akun `users` peran `affiliate_admin` (aktif, kata sandi pendaftar, alamat dari pendaftaran) dan baris `affiliates` dengan URL marketing pilihan pemilik, lalu baris ini diubah ke `approved` (`WHERE status = 'pending'`). Batas Marketing aktif paket tetap berlaku.
 - foto KTP pendaftar yang ditolak dihapus 30 hari sesudah `decided_at` (`ktp_path` dikosongkan, `ktp_deleted_at` diisi); pembersihan berjalan saat ada pendaftaran atau keputusan baru.

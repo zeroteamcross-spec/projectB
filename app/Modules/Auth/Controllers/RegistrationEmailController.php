@@ -12,6 +12,7 @@ use App\Modules\Auth\Requests\RegistrationEmailCodeSendRequest;
 use App\Modules\Auth\Services\AuthService;
 use App\Modules\Auth\Services\RegistrationEmailCodeConfirmThrottle;
 use App\Modules\Auth\Services\RegistrationEmailCodeSendThrottle;
+use App\Modules\Email\Services\RegistrationEmailCodeEmailService;
 
 /**
  * Tombol "Verifikasi" di kolom Email formulir Daftar Showroom (publik, tanpa
@@ -48,7 +49,10 @@ class RegistrationEmailController extends Controller
         }
 
         $reuse = in_array($payload['reuse_valid_code'] ?? false, [true, 1, '1'], true);
-        $result = $this->service->sendRegistrationEmailCode((string) $payload['email'], $reuse);
+        $purpose = ($payload['purpose'] ?? null) === RegistrationEmailCodeEmailService::PURPOSE_MARKETING
+            ? RegistrationEmailCodeEmailService::PURPOSE_MARKETING
+            : RegistrationEmailCodeEmailService::PURPOSE_SHOWROOM;
+        $result = $this->service->sendRegistrationEmailCode((string) $payload['email'], $reuse, $purpose);
 
         if (($result['reused'] ?? false) === true) {
             $message = 'Kode verifikasi sebelumnya masih berlaku. Masukkan kode dari email Anda.';

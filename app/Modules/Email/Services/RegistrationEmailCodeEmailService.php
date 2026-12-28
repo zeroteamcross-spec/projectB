@@ -11,7 +11,8 @@ use Throwable;
 
 /**
  * Email berisi kode 6 angka dari tombol "Verifikasi" di formulir Daftar
- * Showroom, dikirim sebelum akunnya dibuat.
+ * Showroom atau Daftar Marketing, dikirim sebelum akunnya dibuat. Kodenya
+ * sama; hanya kata-katanya yang mengikuti formulirnya ($purpose).
  *
  * Emailnya ke alamat yang belum terbukti milik pengirim formulir, jadi isinya
  * tidak memuat apa pun yang diketik di formulir (nama, nama showroom):
@@ -23,6 +24,15 @@ class RegistrationEmailCodeEmailService
     public const TEMPLATE_KEY = 'registration_email_code';
 
     public const SUBJECT = 'Kode verifikasi email pendaftaran showroom';
+
+    public const MARKETING_SUBJECT = 'Kode verifikasi email pendaftaran Marketing';
+
+    public const PURPOSE_SHOWROOM = 'showroom';
+
+    /** Formulir Daftar Marketing (marketing.carlynk.id/affiliate/daftar/{showroom}). */
+    public const PURPOSE_MARKETING = 'marketing';
+
+    public const PURPOSES = [self::PURPOSE_SHOWROOM, self::PURPOSE_MARKETING];
 
     private EmailDispatchService $dispatcher;
 
@@ -37,9 +47,10 @@ class RegistrationEmailCodeEmailService
     /**
      * @return array{status: string, log_id: int|null, error: string|null}
      */
-    public function sendCode(string $email, string $code, string $expiresAt, int $ttlMinutes, int $codeId): array
+    public function sendCode(string $email, string $code, string $expiresAt, int $ttlMinutes, int $codeId, string $purpose = self::PURPOSE_SHOWROOM): array
     {
         $email = trim($email);
+        $marketing = $purpose === self::PURPOSE_MARKETING;
 
         if ($email === '') {
             return ['status' => 'skipped', 'log_id' => null, 'error' => 'Email tujuan kosong.'];
@@ -50,7 +61,9 @@ class RegistrationEmailCodeEmailService
 
         [$text, $html] = $layout->render([
             'paragraphs' => [
-                sprintf('Masukkan kode di bawah ini di formulir pendaftaran showroom %s untuk memverifikasi email Anda.', $brand),
+                $marketing
+                    ? sprintf('Masukkan kode di bawah ini di formulir pendaftaran Marketing showroom di %s untuk memverifikasi email Anda.', $brand)
+                    : sprintf('Masukkan kode di bawah ini di formulir pendaftaran showroom %s untuk memverifikasi email Anda.', $brand),
             ],
             'rows' => [
                 'Kode verifikasi' => $code,
@@ -60,11 +73,13 @@ class RegistrationEmailCodeEmailService
                 sprintf('Kode ini berlaku %d menit dan hanya bisa dipakai sekali.', $ttlMinutes),
                 'Jangan berikan kode ini kepada siapa pun, termasuk orang yang mengaku dari ' . $brand . '.',
             ],
-            'note' => 'Jika Anda tidak sedang mendaftarkan showroom, abaikan email ini. Tanpa kode ini, email Anda tidak bisa dipakai mendaftar.',
+            'note' => $marketing
+                ? 'Jika Anda tidak sedang mendaftar menjadi Marketing showroom, abaikan email ini. Tanpa kode ini, email Anda tidak bisa dipakai mendaftar.'
+                : 'Jika Anda tidak sedang mendaftarkan showroom, abaikan email ini. Tanpa kode ini, email Anda tidak bisa dipakai mendaftar.',
         ]);
 
         try {
-            $message = new MailMessage($email, '', self::SUBJECT, $text, $html);
+            $message = new MailMessage($email, '', $marketing ? self::MARKETING_SUBJECT : self::SUBJECT, $text, $html);
         } catch (Throwable $exception) {
             error_log(sprintf('[email] %s untuk kode #%d tidak dibuat: %s', self::TEMPLATE_KEY, $codeId, $exception->getMessage()));
 

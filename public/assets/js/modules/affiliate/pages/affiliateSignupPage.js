@@ -260,6 +260,7 @@ export function AffiliateSignupPage() {
         email,
         code: currentState.emailCode?.email === email ? currentState.emailCode : null,
         notice,
+        purpose: "marketing",
         onCodeSent: (code) => {
           currentState.emailCode = { email, ...code };
         },
@@ -289,7 +290,7 @@ export function AffiliateSignupPage() {
       setFieldError(emailField, "");
       paintEmail();
       try {
-        const result = await registrationEmailService.send(email, { reuseValidCode: true });
+        const result = await registrationEmailService.send(email, { reuseValidCode: true, purpose: "marketing" });
         const ttlMinutes = Number(result.state?.code_ttl_minutes) || 30;
         currentState.emailCode = {
           email,

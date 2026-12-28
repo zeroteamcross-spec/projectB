@@ -27,9 +27,11 @@ const MODAL_KEY = "registration-email-code";
  *   onCodeSent?(code: { sent: boolean, resendAt: number, expiresAt: number, ttlMinutes: number }): void,
  *   onLimitReached?(message: string): void,
  *   onDismiss?(): void,
- * }} options
+ *   purpose?: string,
+ * }} options purpose: diteruskan ke registrationEmailService.send() saat
+ *   "Kirim ulang kode" ("marketing" untuk Daftar Marketing).
  */
-export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVerified, onCodeSent = null, onLimitReached = null, onDismiss = null }) {
+export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVerified, onCodeSent = null, onLimitReached = null, onDismiss = null, purpose = "" }) {
   ensureEmailVerificationStyles();
 
   const local = {
@@ -227,7 +229,7 @@ export function openRegistrationEmailCodeDialog({ email, code, notice = "", onVe
     paint();
 
     try {
-      const result = await registrationEmailService.send(email);
+      const result = await registrationEmailService.send(email, { purpose });
       applySent(result.state);
       local.warning = result.state?.sent === false ? result.message : "";
       if (local.sent) {

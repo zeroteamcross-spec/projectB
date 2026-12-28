@@ -69,7 +69,7 @@ class RegistrationEmailVerificationService
      * -- juga di tab atau perangkat lain, dan juga saat batas harian sudah
      * tercapai. Kode baru hanya lewat "Kirim ulang kode" (tanpa flag ini).
      */
-    public function send(string $email, bool $reuseValidCode = false): array
+    public function send(string $email, bool $reuseValidCode = false, string $purpose = RegistrationEmailCodeEmailService::PURPOSE_SHOWROOM): array
     {
         $email = self::normalizeEmail($email);
         $now = time();
@@ -136,7 +136,7 @@ class RegistrationEmailVerificationService
 
         return [
             'email' => $email,
-            'sent' => $this->deliver($email, $code, $expiresAt, $codeId),
+            'sent' => $this->deliver($email, $code, $expiresAt, $codeId, $purpose),
             'code_length' => self::CODE_LENGTH,
             'code_ttl_minutes' => intdiv(self::CODE_TTL_SECONDS, 60),
             'code_expires_at' => $expiresAt,
@@ -229,14 +229,14 @@ class RegistrationEmailVerificationService
         }
     }
 
-    private function deliver(string $email, string $code, string $expiresAt, int $codeId): bool
+    private function deliver(string $email, string $code, string $expiresAt, int $codeId, string $purpose): bool
     {
         if ($this->emails === null) {
             return false;
         }
 
         try {
-            $result = $this->emails->sendCode($email, $code, $expiresAt, intdiv(self::CODE_TTL_SECONDS, 60), $codeId);
+            $result = $this->emails->sendCode($email, $code, $expiresAt, intdiv(self::CODE_TTL_SECONDS, 60), $codeId, $purpose);
         } catch (Throwable $exception) {
             error_log(sprintf('[email] kode verifikasi pendaftaran #%d gagal dikirim: %s', $codeId, $exception->getMessage()));
 

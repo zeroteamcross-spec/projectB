@@ -39,6 +39,7 @@ class RegistrationEmailVerificationTest extends TestCase
     {
         $this->codeGoesOnlyToAnEmailThatCanRegister();
         $this->codeEmailCarriesNothingTypedInTheForm();
+        $this->marketingSignupCodeEmailSpeaksOfMarketing();
         $this->resendWaitsForTheCooldownAndRevokesTheOldCode();
         $this->oneEmailGetsAtMostFiveCodesADay();
         $this->verifyButtonReusesAValidCodeWithoutANewEmail();
@@ -98,6 +99,29 @@ class RegistrationEmailVerificationTest extends TestCase
 
         $this->assertTrue(strpos($body, 'Halo Bapak/Ibu') !== false, 'No name from the form in the greeting.');
         $this->assertTrue(strpos($body, 'Toko Jaya Motor') === false);
+    }
+
+    /**
+     * Daftar Marketing (2026-12-28) memakai kode yang sama, tetapi emailnya
+     * berbicara tentang pendaftaran Marketing, bukan showroom.
+     */
+    private function marketingSignupCodeEmailSpeaksOfMarketing(): void
+    {
+        [$pdo, $auth, $mailer] = $this->make();
+        $auth->sendRegistrationEmailCode('calon@contoh.id', true, RegistrationEmailCodeEmailService::PURPOSE_MARKETING);
+        $message = $mailer->sent[0];
+        $body = $message->textBody() . $message->htmlBody();
+
+        $this->assertSame(RegistrationEmailCodeEmailService::MARKETING_SUBJECT, $message->subject());
+        $this->assertTrue(strpos($body, 'formulir pendaftaran Marketing showroom') !== false, 'The body names the Marketing form.');
+        $this->assertTrue(strpos($body, 'mendaftar menjadi Marketing showroom') !== false);
+        $this->assertTrue(stripos($body, 'mendaftarkan showroom') === false, 'No showroom-signup wording.');
+        $this->assertSame(1, count($mailer->sent));
+        $this->assertSame(RegistrationEmailCodeEmailService::TEMPLATE_KEY, $pdo->query('SELECT template_key FROM email_logs LIMIT 1')->fetchColumn());
+
+        // Tanpa purpose tetap kata-kata Daftar Showroom.
+        $auth->sendRegistrationEmailCode('pemilik@contoh.id');
+        $this->assertSame(RegistrationEmailCodeEmailService::SUBJECT, $mailer->sent[1]->subject());
     }
 
     private function resendWaitsForTheCooldownAndRevokesTheOldCode(): void

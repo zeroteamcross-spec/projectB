@@ -11,6 +11,7 @@ use App\Modules\Auth\Repositories\AuthTokenRepository;
 use App\Modules\Auth\Repositories\AuthUserRepository;
 use App\Modules\Auth\Policies\AuthPolicy;
 use App\Modules\Auth\Support\BuyerOriginShowroom;
+use App\Modules\Email\Services\RegistrationEmailCodeEmailService;
 use App\Modules\Email\Services\ShowroomRegistrationEmailService;
 use App\Modules\Partners\Services\PartnerService;
 use App\Modules\Showrooms\Repositories\ShowroomRepository;
@@ -235,7 +236,11 @@ class AuthService
      * registrationEmailAvailability(). $reuseValidCode: lihat
      * RegistrationEmailVerificationService::send().
      */
-    public function sendRegistrationEmailCode(string $email, bool $reuseValidCode = false): array
+    /**
+     * $purpose memilih kata-kata email kodenya: 'showroom' (Daftar Showroom)
+     * atau 'marketing' (Daftar Marketing). Aturan kode dan token sama.
+     */
+    public function sendRegistrationEmailCode(string $email, bool $reuseValidCode = false, string $purpose = RegistrationEmailCodeEmailService::PURPOSE_SHOWROOM): array
     {
         $email = trim($email);
         $availability = $this->registrationEmailAvailability($email);
@@ -249,7 +254,7 @@ class AuthService
             ]);
         }
 
-        return $this->registrationEmailService()->send($email, $reuseValidCode);
+        return $this->registrationEmailService()->send($email, $reuseValidCode, $purpose);
     }
 
     public function confirmRegistrationEmailCode(string $email, string $code): array
