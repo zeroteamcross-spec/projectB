@@ -18,6 +18,7 @@ import { SellerCarInspectionPage } from "./pages/carInspectionPage.js";
 import { SellerInspectionPage } from "./pages/inspectionPage.js";
 import { SellerMasterInspectionPage } from "./pages/masterInspectionPage.js";
 import { SellerMasterMenuPage } from "./pages/masterMenuPage.js";
+import { SellerWaGatewayPage } from "./pages/waGatewayPage.js";
 import { SellerSlidersPage } from "./pages/slidersPage.js";
 import { SellerSliderLivePreviewPage } from "./pages/sliderLivePreviewPage.js";
 import { SLIDER_LIVE_PREVIEW_PATH } from "./services/sliderLivePreviewFrame.js";
@@ -331,6 +332,27 @@ export const sellerRoutes = [
     ownerOnly: true,
     page: SellerMasterMenuPage,
     workingStateKey: "sellerMasterMenu",
+    preload: {
+      snapshot: [],
+      working: [
+        {
+          key: "showroom",
+          loader: ({ signal }) => activeShowroom.resolveMine({ signal }).catch(() => null),
+        },
+      ],
+    },
+  },
+  {
+    // WA Gateway (khusus pemilik showroom): sambungkan nomor WhatsApp
+    // showroom lewat QR WAHA untuk notifikasi alur transaksi. Paket tanpa
+    // WA Gateway melihat halaman terkunci. Statusnya dimuat halaman sendiri.
+    name: "seller.wa-gateway",
+    path: "/seller/wa-gateway",
+    shell: "app",
+    role: "seller",
+    ownerOnly: true,
+    page: SellerWaGatewayPage,
+    workingStateKey: "sellerWaGateway",
     preload: {
       snapshot: [],
       working: [

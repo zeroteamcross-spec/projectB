@@ -10,6 +10,7 @@ import {
 } from "../../../utils/planBillingOptions.js";
 import { recommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { customDomainText, planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
+import { planAllowsWaGateway, waGatewayText } from "../../../utils/planWaGateway.js";
 
 /**
  * Kartu satu paket di Master Harga, seperti kartu Master Paket appdigital:
@@ -201,6 +202,10 @@ export function AdminMasterPricingCard({ plan = {}, actions = null, usage = null
   const domainBox = limitBox("globe", "Domain Custom", customDomainText(planAllowsCustomDomain(plan)));
   domainBox.classList.add("col-span-2");
   limits.append(domainBox);
+  const waBox = limitBox("whatsapp", "WA Gateway", waGatewayText(planAllowsWaGateway(plan)));
+  waBox.id = `${id || "admstpr_plan_card"}_wa_gateway_box`;
+  waBox.classList.add("col-span-2");
+  limits.append(waBox);
   // Add-on Slider boleh dibeli semua paket (tanpa centang), jadi selalu disebut.
   const addonTypes = [
     plan.allows_listing_addon ? "Listing" : "",

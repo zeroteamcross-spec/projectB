@@ -9,6 +9,7 @@ use App\Modules\Showrooms\Controllers\ShowroomAddonController;
 use App\Modules\Showrooms\Controllers\ShowroomController;
 use App\Modules\Showrooms\Controllers\ShowroomCronController;
 use App\Modules\Showrooms\Controllers\ShowroomMenuLabelController;
+use App\Modules\Showrooms\Controllers\ShowroomWaGatewayController;
 
 return static function (Router $router): void {
     $router->get(
@@ -83,6 +84,13 @@ return static function (Router $router): void {
         // Master Menu: nama menu pilihan showroom (hanya pemilik, lihat
         // ShowroomMenuLabelService). Dibaca lewat menu_labels di data showroom.
         $router->put('/{id}/mine/menu-labels', [ShowroomMenuLabelController::class, 'update']);
+        // WA Gateway: sambungkan nomor WhatsApp showroom lewat QR WAHA (hanya
+        // pemilik, hanya paket yang dicentang di Master Harga; lihat
+        // ShowroomWaGatewayService).
+        $router->get('/{id}/mine/wa-gateway', [ShowroomWaGatewayController::class, 'show']);
+        $router->post('/{id}/mine/wa-gateway/connect', [ShowroomWaGatewayController::class, 'connect']);
+        $router->get('/{id}/mine/wa-gateway/qr', [ShowroomWaGatewayController::class, 'qr']);
+        $router->delete('/{id}/mine/wa-gateway', [ShowroomWaGatewayController::class, 'disconnect']);
 
         // Domain custom (backlog #7): owner mendaftarkan & cek DNS lewat
         // ".../mine/...", admin mengaktifkan lewat ".../{id}/custom-domain/activate"

@@ -11,6 +11,8 @@ import {
   SELLER_MASTER_MENU_KEY,
   SELLER_MASTER_MENU_ROUTE,
   SELLER_SHOWROOM_GROUP_KEY,
+  SELLER_WA_GATEWAY_KEY,
+  SELLER_WA_GATEWAY_ROUTE,
   currentHiddenMenus,
   currentMenuLabels,
   withMenuLabels,
@@ -46,6 +48,7 @@ const SELLER_LINKS = [
   { key: "seller.inspection", href: "/seller/inspection", label: "Inspeksi", icon: "clipboard" },
   { key: "seller.master_inspection", href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard" },
   { key: SELLER_MASTER_MENU_KEY, href: SELLER_MASTER_MENU_ROUTE, label: "Master Menu", icon: "sitemap" },
+  { key: SELLER_WA_GATEWAY_KEY, href: SELLER_WA_GATEWAY_ROUTE, label: "WA Gateway", icon: "whatsapp" },
   { key: "seller.affiliates", href: "/seller/affiliates", label: "Marketing", icon: "affiliate" },
   { key: "seller.affiliate_commissions", href: "/seller/affiliate-commissions", label: "Komisi Marketing", icon: "commission" },
   { key: "seller.transactions", href: "/seller/transactions", label: "Transaksi", icon: "transaction" },
@@ -548,7 +551,7 @@ function getSidebarLinksForRole(role, store, fallbackLinks) {
     tree.push({ key: "seller.master_inspection", href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard", children: [] });
   }
   if (normalizedRole === "seller" && role === "seller") {
-    return withMasterMenuItem(tree);
+    return withWaGatewayItem(withMasterMenuItem(tree));
   }
 
   return tree;
@@ -575,6 +578,34 @@ function withMasterMenuItem(tree) {
   const group = tree[groupIndex];
   const children = [...(group.children ?? [])];
   const after = children.findIndex((child) => normalizeHref(child.href) === "/seller/master-inspection");
+  children.splice(after < 0 ? children.length : after + 1, 0, item);
+  return tree.map((link, index) => (index === groupIndex ? { ...group, children } : link));
+}
+
+/**
+ * WA Gateway (2026-12-28) ada di grup Showroom Management walau belum
+ * ditambahkan di Master Sidebar Admin: diletakkan sesudah Master Menu, atau
+ * di akhir grup; tanpa grup itu, di akhir daftar. Hanya pemilik showroom
+ * (staf tidak melihatnya). Paket tanpa WA Gateway tetap melihat menunya,
+ * tetapi halamannya terkunci.
+ */
+function withWaGatewayItem(tree) {
+  const isWaGateway = (link) => link?.key === SELLER_WA_GATEWAY_KEY
+    || normalizeHref(link?.href) === SELLER_WA_GATEWAY_ROUTE;
+  if (tree.some((link) => isWaGateway(link) || (link.children ?? []).some(isWaGateway))) {
+    return tree;
+  }
+
+  const item = { key: SELLER_WA_GATEWAY_KEY, href: SELLER_WA_GATEWAY_ROUTE, label: "WA Gateway", icon: "whatsapp", children: [] };
+  const groupIndex = tree.findIndex((link) => link.key === SELLER_SHOWROOM_GROUP_KEY);
+  if (groupIndex < 0) {
+    return [...tree, item];
+  }
+
+  const group = tree[groupIndex];
+  const children = [...(group.children ?? [])];
+  const after = children.findIndex((child) => child.key === SELLER_MASTER_MENU_KEY
+    || normalizeHref(child.href) === SELLER_MASTER_MENU_ROUTE);
   children.splice(after < 0 ? children.length : after + 1, 0, item);
   return tree.map((link, index) => (index === groupIndex ? { ...group, children } : link));
 }

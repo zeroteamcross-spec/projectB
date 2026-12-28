@@ -166,6 +166,32 @@ export const showroomsResource = {
     };
   },
 
+  // WA Gateway (ShowroomWaGatewayController): status nomor WhatsApp
+  // showroom, siapkan QR, QR terbaru, dan putuskan. Status:
+  // { configured, allowed, plan_name, status, phone, name }.
+  async waGateway(showroomId, options = {}) {
+    const response = await apiClient.get(`/showrooms/${encodeURIComponent(showroomId)}/mine/wa-gateway`, options);
+    return response.data?.wa_gateway ?? null;
+  },
+
+  async waGatewayConnect(showroomId, options = {}) {
+    const response = await apiClient.post(`/showrooms/${encodeURIComponent(showroomId)}/mine/wa-gateway/connect`, {}, options);
+    return response.data?.wa_gateway ?? null;
+  },
+
+  async waGatewayQr(showroomId, options = {}) {
+    const response = await apiClient.get(`/showrooms/${encodeURIComponent(showroomId)}/mine/wa-gateway/qr`, options);
+    return {
+      gateway: response.data?.wa_gateway ?? null,
+      qr: typeof response.data?.qr === "string" && response.data.qr.startsWith("data:image/png;base64,") ? response.data.qr : null,
+    };
+  },
+
+  async waGatewayDisconnect(showroomId, options = {}) {
+    const response = await apiClient.delete(`/showrooms/${encodeURIComponent(showroomId)}/mine/wa-gateway`, options);
+    return response.data?.wa_gateway ?? null;
+  },
+
   async uploadBrandingIconFor(showroomId, file, options = {}) {
     const formData = new FormData();
     formData.append("icon", file);

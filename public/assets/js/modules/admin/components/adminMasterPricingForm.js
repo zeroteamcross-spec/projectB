@@ -27,6 +27,7 @@ import {
 } from "../../../utils/billingCycle.js";
 import { MAX_RECOMMENDED_LABEL_LENGTH, normalizeRecommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
+import { planAllowsWaGateway } from "../../../utils/planWaGateway.js";
 import {
   MAX_BILLING_OPTION_BADGE_LENGTH,
   MAX_BILLING_OPTION_LABEL_LENGTH,
@@ -197,6 +198,7 @@ export function AdminMasterPricingForm({
   // sudah ada tetap disimpan apa adanya (lihat onSubmit di bawah).
   const marketingLimit = marketingLimitField(draft.marketing_limit);
   const customDomain = customDomainField(draft);
+  const waGateway = waGatewayField(draft);
   const addons = addonField(draft);
 
   const featuresWrap = document.createElement("label");
@@ -251,7 +253,7 @@ export function AdminMasterPricingForm({
     bagian("admstpr_form_identity_section", "tag", "Nama & tampilan", "Hanya paket aktif yang bisa dipilih showroom.", kisi(nameBox, status.wrap, displayOrderBox, recommendedWrap, badgeBox, recommendedLabelBox, descriptionWrap)),
     bagian("admstpr_form_price_section", "money", "Harga paket & perpanjangan", "Harga normal per bulan menjadi acuan semua harga di paket ini dan tidak tampil.", durations.wrap),
     bagian("admstpr_form_partner_commission_section", "money", "Komisi Mitra Carlynk", "Dibayar sekali ke Mitra, dari pembayaran pertama showroom yang mendaftar lewat link Mitra. Add-on tidak dihitung.", commissionEditor.wrap),
-    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain, addons),
+    bagian("admstpr_form_limit_section", "gauge", "Batas paket", "", kisi(listingLimit.wrap, staffLimit.wrap), marketingLimit.wrap, customDomain, waGateway, addons),
     bagian("admstpr_form_features_section", "list", "Isi paket", "Setiap baris tampil sebagai satu poin bercentang di kartu.", featuresWrap),
   );
   recommendedWrap.classList.add("md:min-h-10", "md:self-end");
@@ -312,6 +314,7 @@ export function AdminMasterPricingForm({
       allows_multi_branch: Boolean(draft.allows_multi_branch),
       marketing_limit: marketingLimit.value(),
       allows_custom_domain: formData.get("allows_custom_domain") === "on",
+      allows_wa_gateway: formData.get("allows_wa_gateway") === "on",
       allows_listing_addon: formData.get("allows_listing_addon") === "on",
       allows_marketing_addon: formData.get("allows_marketing_addon") === "on",
       listing_limit: (() => {
@@ -397,6 +400,34 @@ function customDomainField(plan) {
   hint.id = "admstpr_plan_custom_domain_hint";
   hint.className = "block pl-6 text-[11px] font-medium leading-5 text-gray-500";
   hint.textContent = "Showroom bisa memakai domain sendiri. Tanpa centang, domainnya tidak bisa didaftarkan dan domain yang sudah aktif berhenti. Perubahan berlaku untuk showroom yang memilih paket ini setelahnya.";
+  input.setAttribute("aria-describedby", hint.id);
+  wrap.append(label, hint);
+  return wrap;
+}
+
+/**
+ * "Termasuk WA Gateway" (2026-12-28): showroom di paket ini bisa
+ * menyambungkan nomor WhatsApp sendiri untuk notifikasi alur transaksi.
+ * Berbeda dengan Domain Custom, berlaku langsung untuk semua showroom di
+ * paket ini (tidak disalin ke showroom).
+ */
+function waGatewayField(plan) {
+  const wrap = document.createElement("div");
+  wrap.id = "admstpr_plan_wa_gateway_field";
+  wrap.className = "grid gap-1";
+  const label = document.createElement("label");
+  label.className = "flex items-center gap-2 text-xs font-semibold text-gray-700";
+  const input = document.createElement("input");
+  input.id = "admstpr_plan_wa_gateway_input";
+  input.name = "allows_wa_gateway";
+  input.type = "checkbox";
+  input.checked = planAllowsWaGateway(plan);
+  input.className = "h-4 w-4 rounded border-[var(--pb-form-border)]";
+  label.append(input, document.createTextNode("Termasuk WA Gateway"));
+  const hint = document.createElement("span");
+  hint.id = "admstpr_plan_wa_gateway_hint";
+  hint.className = "block pl-6 text-[11px] font-medium leading-5 text-gray-500";
+  hint.textContent = "Showroom bisa menyambungkan nomor WhatsApp sendiri untuk notifikasi alur transaksi. Perubahan langsung berlaku untuk semua showroom di paket ini.";
   input.setAttribute("aria-describedby", hint.id);
   wrap.append(label, hint);
   return wrap;

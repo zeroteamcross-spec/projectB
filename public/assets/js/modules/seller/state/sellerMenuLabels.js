@@ -23,6 +23,9 @@ export const SELLER_MENU_LABEL_MAX = 40;
 export const SELLER_MASTER_MENU_KEY = "seller.master_menu";
 export const SELLER_MASTER_MENU_ROUTE = "/seller/master-menu";
 export const SELLER_SHOWROOM_GROUP_KEY = "seller.group_showroom";
+// WA Gateway (2026-12-28): sambungkan nomor WhatsApp showroom lewat QR.
+export const SELLER_WA_GATEWAY_KEY = "seller.wa_gateway";
+export const SELLER_WA_GATEWAY_ROUTE = "/seller/wa-gateway";
 export const SELLER_INSPECTION_MENU_KEY = "seller.inspection";
 export const SELLER_MASTER_INSPECTION_MENU_KEY = "seller.master_inspection";
 

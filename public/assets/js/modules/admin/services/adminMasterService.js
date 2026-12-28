@@ -1,5 +1,6 @@
 import { normalizeRecommendedLabel } from "../../../utils/planRecommendedLabel.js";
 import { planAllowsCustomDomain } from "../../../utils/planCustomDomain.js";
+import { planAllowsWaGateway } from "../../../utils/planWaGateway.js";
 import { normalizeCarBodyType } from "../../../core/carBodyTypes.js";
 import { masterDataResource } from "../../../resources/masterDataResource.js";
 import { iconRegistry } from "../../../theme/iconRegistry.js";
@@ -712,6 +713,8 @@ function normalizePlans(plans = []) {
       allows_multi_branch: Boolean(plan.allows_multi_branch),
       // "Termasuk Domain Custom"; paket lama tanpa kolom ini termasuk.
       allows_custom_domain: planAllowsCustomDomain(plan),
+      // "Termasuk WA Gateway"; paket lama tanpa kolom ini tidak termasuk.
+      allows_wa_gateway: planAllowsWaGateway(plan),
       staff_limit: normalizeStaffLimit(plan.staff_limit),
       // "Batasi jumlah marketing": null = tanpa batas (utils/marketingLimit.js).
       marketing_limit: normalizeMarketingLimit(plan.marketing_limit),
@@ -969,6 +972,7 @@ function createEmptyPlan() {
     listing_limit: null,
     allows_multi_branch: false,
     allows_custom_domain: true,
+    allows_wa_gateway: false,
     allows_listing_addon: false,
     allows_marketing_addon: false,
     staff_limit: 0,
