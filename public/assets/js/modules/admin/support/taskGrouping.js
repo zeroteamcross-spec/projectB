@@ -102,11 +102,20 @@ export function groupTasks(tasks = []) {
 
   return groups.map((group) => ({
     ...group,
+    // Yang sudah dikerjakan tampil paling atas; selebihnya urutan aslinya.
+    tasks: doneFirst(group.tasks),
     total: group.tasks.length,
     pending: group.tasks.filter((task) => (task.work_status || "pending") === "pending").length,
     done: group.tasks.filter((task) => task.work_status === "done").length,
     sip: group.tasks.filter((task) => task.status === "sip").length,
   }));
+}
+
+function doneFirst(tasks) {
+  return tasks
+    .map((task, index) => ({ task, index, rank: task.work_status === "done" ? 0 : 1 }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((item) => item.task);
 }
 
 export function taskGroupFor(task = {}) {
