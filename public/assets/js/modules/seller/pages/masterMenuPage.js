@@ -229,8 +229,8 @@ function menuCard(outline, state, actions, showroom) {
     icon: "sitemap",
     title: "Nama menu",
     note: showroomName
-      ? `Berlaku untuk showroom ${showroomName}. Kosongkan isian untuk memakai nama awal.`
-      : "Kosongkan isian untuk memakai nama awal.",
+      ? `Berlaku untuk showroom ${showroomName}. Ubah nama di isian, lalu simpan.`
+      : "Ubah nama di isian, lalu simpan.",
   });
 
   const list = node("div", "slrmm_menu_list", "slrmm-list");
@@ -270,16 +270,17 @@ function menuRow(link, state, actions, { isGroup = false } = {}) {
   tile.setAttribute("aria-hidden", "true");
   tile.append(createIcon(isGroup ? "sitemap" : (link.icon || "sort")));
 
+  // Isian langsung berisi nama yang sedang dipakai: nama pilihan showroom,
+  // atau nama awal bila belum diganti. Grup diberi tanda kecil "Nama grup".
   const field = node("div", "", "slrmm-field");
-  const top = node("div", "", "slrmm-top");
-  const label = document.createElement("label");
-  label.className = "slrmm-label";
-  label.htmlFor = `slrmm_input_${id}`;
-  label.textContent = isGroup ? `Nama grup · awalnya ${original}` : `Awalnya ${original}`;
-  const count = node("span", `slrmm_count_${id}`, "slrmm-count");
-  top.append(label, count);
+  if (isGroup) {
+    const label = document.createElement("label");
+    label.className = "slrmm-label";
+    label.htmlFor = `slrmm_input_${id}`;
+    label.textContent = "Nama grup";
+    field.append(label);
+  }
 
-  const control = node("div", "", "slrmm-control");
   const input = document.createElement("input");
   input.type = "text";
   input.id = `slrmm_input_${id}`;
@@ -287,10 +288,16 @@ function menuRow(link, state, actions, { isGroup = false } = {}) {
   input.maxLength = SELLER_MENU_LABEL_MAX;
   input.autocomplete = "off";
   input.placeholder = original;
-  input.value = state.draft[link.key] ?? "";
+  input.value = state.draft[link.key] ?? original;
   input.disabled = state.busy;
   input.dataset.menuKey = link.key;
   input.dataset.original = original;
+  if (!isGroup) {
+    input.setAttribute("aria-label", `Nama menu ${original}`);
+  }
+
+  const meta = node("div", "", "slrmm-meta");
+  const count = node("span", `slrmm_count_${id}`, "slrmm-count");
 
   const reset = document.createElement("button");
   reset.type = "button";
@@ -306,7 +313,8 @@ function menuRow(link, state, actions, { isGroup = false } = {}) {
   const paint = () => {
     const length = input.value.length;
     count.textContent = `${length}/${SELLER_MENU_LABEL_MAX}`;
-    reset.hidden = !input.value.trim();
+    const current = cleanMenuLabel(input.value);
+    reset.hidden = current === "" || current === original;
   };
   input.addEventListener("input", () => {
     actions.type(link.key, input.value);
@@ -320,16 +328,16 @@ function menuRow(link, state, actions, { isGroup = false } = {}) {
     }
   });
   reset.addEventListener("click", () => {
-    input.value = "";
-    actions.type(link.key, "");
+    input.value = original;
+    actions.type(link.key, original);
     error.hidden = true;
     paint();
     input.focus();
   });
   paint();
 
-  control.append(input, reset);
-  field.append(top, control, error);
+  meta.append(reset, count);
+  field.append(input, meta, error);
   row.append(tile, field);
   return row;
 }
@@ -487,17 +495,15 @@ function ensureMasterMenuStyle() {
     .slrmm-children { display: grid; gap: 0.5rem; padding-left: 0.75rem; border-left: 2px solid var(--slrs-line); margin-left: 1rem; }
     .slrmm-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.75rem; }
     .slrmm-icon {
-      display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-top: 1.125rem; border-radius: 0.75rem;
+      display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.75rem;
       background: var(--slrs-tint); color: var(--slrs-ink); font-size: 0.875rem;
     }
-    .slrmm-row.is-group .slrmm-icon { background: var(--pb-surface-card, #ffffff); }
+    .slrmm-row.is-group .slrmm-icon { margin-top: 1.375rem; background: var(--pb-surface-card, #ffffff); }
     .slrmm-field { display: grid; gap: 0.25rem; min-width: 0; }
-    .slrmm-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; min-width: 0; }
-    .slrmm-label { min-width: 0; overflow-wrap: anywhere; font-size: 0.75rem; font-weight: 500; color: var(--slrs-muted); }
-    .slrmm-row.is-group .slrmm-label { font-weight: 600; color: var(--pb-text-strong, #1c1917); }
-    .slrmm-count { flex: none; font-size: 0.6875rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
-    .slrmm-control { display: grid; gap: 0.25rem; justify-items: start; }
-    .slrmm-control input { font-size: 0.875rem; }
+    .slrmm-field input { min-height: 2.25rem; font-size: 0.875rem; }
+    .slrmm-label { min-width: 0; font-size: 0.75rem; line-height: 1.125rem; font-weight: 600; color: var(--pb-text-strong, #1c1917); }
+    .slrmm-meta { display: flex; align-items: center; gap: 0.5rem; min-width: 0; min-height: 1rem; }
+    .slrmm-count { margin-left: auto; flex: none; font-size: 0.6875rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
     .slrmm-reset {
       padding: 0; border: 0; background: none; cursor: pointer; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink);
     }
