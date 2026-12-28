@@ -16,10 +16,15 @@ import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../c
 import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
-import { createSellerAffiliateSalesReport } from "../components/sellerAffiliateSalesReport.js";
+import { SellerPageTabs, createSellerAffiliateSalesReport } from "../components/sellerAffiliateSalesReport.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
 const RUNTIME_KEY = "sellerAffiliateCommissions";
+// Dua tab halaman: Report Penjualan (bawaan) dan Aturan Komisi (?tab=aturan).
+// Modal aturan (mode=...) selalu berada di tab Aturan Komisi.
+const PAGE_PATH = "/seller/affiliate-commissions";
+const RULES_TAB = "aturan";
+const RULES_PATH = `${PAGE_PATH}?tab=${RULES_TAB}`;
 const COMMISSION_MODAL_KEY = "slrafc-commission-modal";
 const DEFAULT_RUNTIME = {
   globalSaving: false,
@@ -85,7 +90,10 @@ export function SellerAffiliateCommissionsPage() {
     },
     closeDetail() {
       runtimeReset();
-      currentContext?.router?.navigate("/seller/affiliate-commissions");
+      currentContext?.router?.navigate(RULES_PATH);
+    },
+    switchTab(tab) {
+      currentContext?.router?.navigate(tab === RULES_TAB ? RULES_PATH : PAGE_PATH);
     },
     applyFilters(nextFilters) {
       setRuntime({
@@ -122,7 +130,7 @@ export function SellerAffiliateCommissionsPage() {
         syncCommissionSnapshot();
         setRuntime({ globalSaving: false, globalError: "", globalPending: null });
         showToast("Aturan komisi umum berhasil disimpan.", { type: "success" });
-        currentContext?.router?.navigate("/seller/affiliate-commissions");
+        currentContext?.router?.navigate(RULES_PATH);
       } catch (error) {
         const message = apiErrorMessage(error, "Aturan komisi umum gagal disimpan.");
         setRuntime({
@@ -243,23 +251,38 @@ function render(root, context, actions, salesReport = null) {
   const availableCars = sellerAffiliateCommissionService.eligibleCars(cars, overrides, routeQuery.rule_id ?? "");
   const rulesLoading = !rulesHydratedAt && !(snapshotPayload?.global_rule || snapshotPayload?.overrides?.length);
 
+  const tab = activeTab(routeQuery, salesReport);
   const frame = node("section", "slrafc_page", "slrs slraf slrafc");
   frame.dataset.ds = "seller.commissions.page";
-  frame.append(pageHead(context.router, actions));
-  if (salesReport?.node) {
-    frame.append(salesReport.node);
-  }
-  frame.append(applyDesignHook(summarySection({ summary, globalRule, actions }), "seller.commissions.summary"));
+  frame.dataset.tab = tab;
+  frame.append(
+    pageHead(context.router, actions, tab === "report" ? salesReport?.downloadButton : null),
+    SellerPageTabs({
+      id: "slrafc_tabs",
+      label: "Isi halaman Komisi",
+      active: tab,
+      tabs: [
+        { key: "report", label: "Report Penjualan", icon: "chart" },
+        { key: RULES_TAB, label: "Aturan Komisi", icon: "commission" },
+      ],
+      onChange: (next) => actions.switchTab(next),
+    }),
+  );
 
-  const layout = node("div", "slrafc_content_section", "slraf-stack");
-  layout.append(applyDesignHook(overridesSection({
-    overrides: filteredOverrides,
-    allOverrides: overrides,
-    query,
-    loading: rulesLoading,
-    actions,
-  }), "seller.commissions.overrides"));
-  frame.append(layout);
+  if (tab === "report") {
+    frame.append(salesReport.node);
+  } else {
+    frame.append(applyDesignHook(summarySection({ summary, globalRule, actions }), "seller.commissions.summary"));
+    const layout = node("div", "slrafc_content_section", "slraf-stack");
+    layout.append(applyDesignHook(overridesSection({
+      overrides: filteredOverrides,
+      allOverrides: overrides,
+      query,
+      loading: rulesLoading,
+      actions,
+    }), "seller.commissions.overrides"));
+    frame.append(layout);
+  }
 
   root.replaceChildren(frame);
   restoreFocus(root, focus);
@@ -283,7 +306,15 @@ function render(root, context, actions, salesReport = null) {
   }
 }
 
-function pageHead(router, actions) {
+function activeTab(query, salesReport) {
+  if (!salesReport?.node || query?.tab === RULES_TAB || query?.mode || query?.rule_id) {
+    return RULES_TAB;
+  }
+  return "report";
+}
+
+/** Tombol kanan atas mengikuti tab: Unduh Excel di Report, Tambah aturan di Aturan Komisi. */
+function pageHead(router, actions, reportAction = null) {
   const wrap = node("div", "slrafc_header", "slraf-head");
   wrap.dataset.ds = "seller.commissions.hero";
 
@@ -301,7 +332,7 @@ function pageHead(router, actions) {
     menuTitleNode(appStore, "h1", "slrs-title", "seller.affiliate_commissions", "Komisi Marketing"),
   );
 
-  wrap.append(header, createOverrideButton(() => actions.createOverride()));
+  wrap.append(header, reportAction ?? createOverrideButton(() => actions.createOverride()));
   return wrap;
 }
 
@@ -712,7 +743,7 @@ async function refreshWorkingState(context, selectedRuleId = null) {
 
   const ruleId = selectedRuleId ?? context?.query?.rule_id ?? null;
   if (ruleId && !rules.overrides?.some((rule) => Number(rule.id) === Number(ruleId))) {
-    context?.router?.navigate("/seller/affiliate-commissions");
+    context?.router?.navigate(RULES_PATH);
   }
 }
 
@@ -766,8 +797,8 @@ function buildPath({ ruleId = "", mode = "" } = {}) {
     params.set("mode", mode);
   }
 
-  const query = params.toString();
-  return query ? `/seller/affiliate-commissions?${query}` : "/seller/affiliate-commissions";
+  params.set("tab", RULES_TAB);
+  return `${PAGE_PATH}?${params.toString()}`;
 }
 
 function modeFromQuery(query) {

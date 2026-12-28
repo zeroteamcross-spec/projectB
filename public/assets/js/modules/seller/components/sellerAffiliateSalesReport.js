@@ -8,10 +8,10 @@ import { formatDateOnly } from "../../../utils/formatDate.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 import { xlsxBlob } from "../../../utils/xlsxWorkbook.js";
 import { downloadBlobFile } from "../../transactions/paymentDownload.js";
-import { menuLabel, menuTitleNode } from "../state/sellerMenuLabels.js";
+import { menuLabel } from "../state/sellerMenuLabels.js";
 import { sellerState } from "../state/sellerState.js";
-import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
-import { SellerListPager, SellerStatTiles } from "./sellerStatTiles.js";
+import { ShowroomPill } from "./sellerShowroomView.js";
+import { SellerListPager } from "./sellerStatTiles.js";
 
 const STYLE_ID = "slrafr_sales_report_style";
 const MARKETING_KEY = "seller.affiliates";
@@ -34,19 +34,21 @@ const STATUS_VIEW = {
 };
 
 /**
- * Report Penjualan Marketing di atas halaman Komisi Marketing: kartu
- * ringkasan berwarna, tabel per Marketing, dan daftar transaksi dari link
- * Marketing, dengan saringan periode dan Marketing serta unduh Excel.
+ * Tab "Report Penjualan" di Komisi Marketing, satu kartu:
+ * saringan periode + Marketing, 4 angka ringkasan sebaris, lalu tab
+ * "Per Marketing" / "Transaksi" (satu tampil, bukan ditumpuk).
  * Terjual dihitung saat pelunasan; Booking saat Booking Fee dibayar.
  *
- * Satu node dipakai ulang di setiap render halaman (halaman membuat ulang
- * isinya setiap ada perubahan store), jadi pilihan saringan tidak hilang.
+ * node: kartu report. downloadButton: tombol Unduh Excel untuk kepala
+ * halaman. Keduanya dipakai ulang di setiap render halaman supaya saringan
+ * dan data tidak hilang.
  */
 export function createSellerAffiliateSalesReport({ router = null } = {}) {
   ensureStyle();
   const state = {
     period: "this_month",
     affiliateId: "",
+    view: "affiliates",
     loading: true,
     error: "",
     report: null,
@@ -56,19 +58,26 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
   let controller = null;
   let sequence = 0;
 
-  const { card, body } = ShowroomSectionCard({
-    id: "slrafr_section",
-    icon: "chart",
-    title: "Report Penjualan Marketing",
-  });
+  const card = node("section", "slrafr_section", "slrs-card slrafr");
   card.dataset.ds = "seller.commissions.salesReport";
-  card.classList.add("slrafr");
-  card.querySelector(".slrs-sec-title")?.replaceChildren("Report Penjualan ", menuTitleNode(appStore, "span", "", MARKETING_KEY, "Marketing"));
-
   const tools = node("div", "slrafr_filter_section", "slrafr-tools");
-  const content = node("div", "slrafr_content_section", "slrafr-content");
-  content.setAttribute("aria-live", "polite");
-  body.append(tools, content);
+  const kpis = node("div", "slrafr_summary_stats", "slrafr-kpis");
+  kpis.setAttribute("aria-live", "polite");
+  const tabs = node("div", "slrafr_view_tabs", "slrafr-subtabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Isi report");
+  const panel = node("div", "slrafr_content_section", "slrafr-panel");
+  panel.setAttribute("role", "tabpanel");
+  card.append(tools, kpis, tabs, panel);
+
+  const downloadButton = Button({
+    id: "slrafr_download_button",
+    label: "Unduh Excel",
+    variant: "netral",
+    onClick: () => downloadReport(state.report),
+  });
+  downloadButton.classList.add("slraf-main-btn", "slrafr-download");
+  downloadButton.prepend(createIcon("download", { className: "h-4 w-4" }));
 
   const load = async () => {
     controller?.abort();
@@ -104,40 +113,52 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
   };
 
   function paint() {
+    downloadButton.disabled = state.loading || !state.report;
     tools.replaceChildren(...filterTools(state, {
       onPeriod: (period) => setFilter({ period }),
       onAffiliate: (affiliateId) => setFilter({ affiliateId }),
-      onDownload: () => downloadReport(state.report),
     }));
+    card.classList.toggle("is-busy", state.loading && Boolean(state.report));
 
     if (state.loading && !state.report) {
-      content.replaceChildren(loadingBlock());
+      kpis.replaceChildren(...[0, 1, 2, 3].map(() => textNode("span", "slrafr-skel is-kpi", "")));
+      tabs.replaceChildren();
+      panel.replaceChildren(textNode("span", "slrafr-skel", ""), textNode("span", "slrafr-skel", ""));
       return;
     }
-    if (state.error) {
-      const retry = Button({ id: "slrafr_retry_button", label: "Coba lagi", variant: "netral", onClick: () => load() });
-      const box = node("div", "slrafr_error_section", "slrafr-error");
-      box.append(textNode("p", "", state.error), retry);
-      content.replaceChildren(box);
+    if (state.error && !state.report) {
+      kpis.replaceChildren();
+      tabs.replaceChildren();
+      panel.replaceChildren(errorBlock(state.error, load));
       return;
     }
 
     const report = state.report ?? emptyReport();
-    content.classList.toggle("is-busy", state.loading);
-    content.replaceChildren(
-      summaryTiles(report),
-      affiliateTable(report, {
-        selectedId: state.affiliateId,
-        onPick: (id) => setFilter({ affiliateId: String(id) }),
-      }),
-      transactionList(report, {
+    kpis.replaceChildren(...summaryTiles(report));
+    const affiliates = Array.isArray(report.affiliates) ? report.affiliates : [];
+    const transactions = Array.isArray(report.transactions) ? report.transactions : [];
+    tabs.replaceChildren(
+      viewTab("affiliates", `Per ${marketingText()}`, affiliates.length, state.view, (view) => { state.view = view; paint(); }),
+      viewTab("transactions", "Transaksi", transactions.length, state.view, (view) => { state.view = view; paint(); }),
+    );
+    if (state.error) {
+      panel.replaceChildren(errorBlock(state.error, load));
+      return;
+    }
+    panel.setAttribute("aria-labelledby", `slrafr_view_${state.view}`);
+    panel.replaceChildren(state.view === "transactions"
+      ? transactionList(transactions, {
         page: state.page,
         perPage: state.perPage,
         onOpen: (id) => router?.navigate(`/seller/transactions/${encodeURIComponent(id)}`),
         onPage: (page) => { state.page = page; paint(); },
         onPerPage: (perPage) => { state.page = 1; state.perPage = perPage; paint(); },
-      }),
-    );
+      })
+      : affiliateTable(affiliates, report.summary ?? {}, {
+        selectedId: state.affiliateId,
+        // Klik satu Marketing: saring ke Marketing itu dan lihat transaksinya.
+        onPick: (id) => setFilter({ affiliateId: String(id), view: "transactions" }),
+      }));
   }
 
   paint();
@@ -145,6 +166,7 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
 
   return {
     node: card,
+    downloadButton,
     reload: load,
     dispose() {
       controller?.abort();
@@ -153,10 +175,40 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
   };
 }
 
+/**
+ * Tab utama halaman Komisi Marketing: Report Penjualan | Aturan Komisi.
+ * tabs: [{ key, label, icon }]
+ */
+export function SellerPageTabs({ id = "slrafc_tabs", tabs = [], active = "", label = "", onChange = null } = {}) {
+  ensureStyle();
+  const bar = node("div", id, "slrafr-tabs");
+  bar.setAttribute("role", "tablist");
+  if (label) {
+    bar.setAttribute("aria-label", label);
+  }
+  tabs.forEach((tab) => {
+    const selected = tab.key === active;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = `${id}_${tab.key}`;
+    button.className = selected ? "slrafr-tab is-active" : "slrafr-tab";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", selected ? "true" : "false");
+    button.append(createIcon(tab.icon || "chart", { className: "h-4 w-4" }), textNode("span", "", tab.label));
+    button.addEventListener("click", () => {
+      if (!selected) {
+        onChange?.(tab.key);
+      }
+    });
+    bar.append(button);
+  });
+  return bar;
+}
+
 /* ---------- Saringan ---------- */
 
-function filterTools(state, { onPeriod, onAffiliate, onDownload }) {
-  const chips = node("div", "slrafr_period_filter_section", "slraf-chips slrafr-periods");
+function filterTools(state, { onPeriod, onAffiliate }) {
+  const chips = node("div", "slrafr_period_filter_section", "slrafr-periods");
   chips.setAttribute("role", "group");
   chips.setAttribute("aria-label", "Periode report");
   SALES_REPORT_PERIODS.forEach(([value, label]) => {
@@ -164,7 +216,7 @@ function filterTools(state, { onPeriod, onAffiliate, onDownload }) {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.id = `slrafr_period_${value}`;
-    chip.className = active ? "slraf-chip is-active" : "slraf-chip";
+    chip.className = active ? "slrafr-period is-active" : "slrafr-period";
     chip.setAttribute("aria-pressed", active ? "true" : "false");
     chip.textContent = label;
     chip.addEventListener("click", () => {
@@ -175,12 +227,31 @@ function filterTools(state, { onPeriod, onAffiliate, onDownload }) {
     chips.append(chip);
   });
 
+  const periodWrap = document.createElement("label");
+  periodWrap.className = "slrafr-select slrafr-period-select";
+  const periodIcon = createIcon("calendar", { className: "h-4 w-4" });
+  periodIcon.setAttribute("aria-hidden", "true");
+  const periodSelect = document.createElement("select");
+  periodSelect.id = "slrafr_period_select";
+  periodSelect.setAttribute("aria-label", "Periode report");
+  SALES_REPORT_PERIODS.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    option.selected = state.period === value;
+    periodSelect.append(option);
+  });
+  periodSelect.addEventListener("change", () => onPeriod(periodSelect.value));
+  periodWrap.append(periodIcon, periodSelect, selectChevron());
+
   const word = marketingText();
   const selectWrap = document.createElement("label");
-  selectWrap.className = "slraf-select slrafr-select";
-  selectWrap.append(document.createTextNode(word));
+  selectWrap.className = "slrafr-select";
+  const icon = createIcon("affiliate", { className: "h-4 w-4" });
+  icon.setAttribute("aria-hidden", "true");
   const select = document.createElement("select");
   select.id = "slrafr_affiliate_filter";
+  select.setAttribute("aria-label", `Saring ${word}`);
   const options = [["", `Semua ${word}`], ...(state.report?.affiliate_options ?? []).map((item) => [
     String(item.id),
     item.status === "active" ? item.name : `${item.name} (nonaktif)`,
@@ -196,61 +267,77 @@ function filterTools(state, { onPeriod, onAffiliate, onDownload }) {
     select.append(option);
   });
   select.addEventListener("change", () => onAffiliate(select.value));
-  selectWrap.append(select);
+  selectWrap.append(icon, select, selectChevron());
 
-  const download = Button({
-    id: "slrafr_download_button",
-    label: "Unduh Excel",
-    variant: "netral",
-    disabled: state.loading || !state.report,
-    onClick: onDownload,
-  });
-  download.classList.add("slrafr-download");
-  download.prepend(createIcon("download", { className: "h-4 w-4" }));
-
-  const side = node("div", "slrafr_filter_side", "slrafr-side");
-  side.append(selectWrap, download);
-  return [chips, side];
+  return [chips, periodWrap, selectWrap];
 }
 
 /* ---------- Ringkasan ---------- */
 
 function summaryTiles(report) {
   const summary = report.summary ?? {};
-  const period = periodLabel(report);
-  return SellerStatTiles({
-    id: "slrafr_summary_stats",
-    ds: "seller.commissions.salesReport.summary",
-    items: [
-      { id: "slrafr_summary_value", tone: "main", icon: "money", label: "Nilai penjualan", value: formatCurrency(summary.sales_value ?? 0), help: period },
-      { id: "slrafr_summary_sold", tone: "green", icon: "circleCheck", label: "Terjual", value: count(summary.sold_count), help: "unit lunas" },
-      { id: "slrafr_summary_booking", tone: "orange", icon: "transaction", label: "Booking", value: count(summary.booking_count), help: "Booking Fee dibayar" },
-      { id: "slrafr_summary_commission", tone: "indigo", icon: "commission", label: "Komisi", value: formatCurrency(summary.commission_amount ?? 0), help: "dari unit terjual" },
-    ],
+  return [
+    kpiTile({ id: "slrafr_summary_value", tone: "main", icon: "money", label: "Nilai penjualan", value: formatCurrency(summary.sales_value ?? 0), help: periodRange(report) || "Semua waktu", money: true }),
+    kpiTile({ id: "slrafr_summary_sold", tone: "green", icon: "circleCheck", label: "Terjual", value: count(summary.sold_count), help: "unit lunas" }),
+    kpiTile({ id: "slrafr_summary_booking", tone: "orange", icon: "transaction", label: "Booking", value: count(summary.booking_count), help: "Booking Fee dibayar" }),
+    kpiTile({ id: "slrafr_summary_commission", tone: "indigo", icon: "commission", label: "Komisi", value: formatCurrency(summary.commission_amount ?? 0), help: "dari unit terjual", money: true }),
+  ];
+}
+
+function kpiTile({ id, tone, icon, label, value, help, money = false }) {
+  const tile = node("div", id, "slrafr-kpi");
+  tile.dataset.tone = tone;
+  if (money) {
+    tile.dataset.money = "true";
+  }
+  const head = textNode("p", "slrafr-kpi-label", "");
+  const badge = textNode("span", "slrafr-kpi-icon", "");
+  badge.setAttribute("aria-hidden", "true");
+  badge.append(createIcon(icon));
+  head.append(badge, textNode("span", "", label));
+  const valueNode = textNode("p", "slrafr-kpi-value", value);
+  valueNode.title = value;
+  // Ukuran huruf mengikuti panjang angka supaya Rupiah utuh di kartu sempit.
+  valueNode.style.setProperty("--chars", String(Math.max(4, String(value).length)));
+  tile.append(head, valueNode, textNode("p", "slrafr-kpi-help", help));
+  return tile;
+}
+
+function viewTab(key, label, total, active, onChange) {
+  const selected = key === active;
+  const tab = document.createElement("button");
+  tab.type = "button";
+  tab.id = `slrafr_view_${key}`;
+  tab.className = selected ? "slrafr-subtab is-active" : "slrafr-subtab";
+  tab.setAttribute("role", "tab");
+  tab.setAttribute("aria-selected", selected ? "true" : "false");
+  tab.append(textNode("span", "", label), textNode("span", "slrafr-subtab-count", count(total)));
+  tab.addEventListener("click", () => {
+    if (!selected) {
+      onChange(key);
+    }
   });
+  return tab;
 }
 
 /* ---------- Per Marketing ---------- */
 
-function affiliateTable(report, { selectedId, onPick }) {
+function affiliateTable(rows, summary, { selectedId, onPick }) {
   const word = marketingText();
-  const wrap = node("section", "slrafr_affiliates_section", "slrafr-block");
-  wrap.append(textNode("h3", "slrafr-block-title", `Per ${word}`));
-  const rows = Array.isArray(report.affiliates) ? report.affiliates : [];
   if (!rows.length) {
-    wrap.append(emptyLine("slrafr_affiliates_empty", `Belum ada ${word} di showroom ini.`));
-    return wrap;
+    return emptyBlock("slrafr_affiliates_empty", "affiliate", `Belum ada ${word}`, `${word} yang Anda tambahkan tampil di sini beserta penjualannya.`);
   }
 
+  const totalValue = Math.max(0, Number(summary.sales_value ?? 0));
   const table = node("div", "slrafr_affiliates_table", "slrafr-table");
   table.setAttribute("role", "table");
   table.setAttribute("aria-label", `Penjualan per ${word}`);
   const head = node("div", "", "slrafr-trow slrafr-thead");
   head.setAttribute("role", "row");
   [word, "Terjual", "Nilai penjualan", "Booking", "Komisi"].forEach((label) => {
-    const cell = textNode("span", "", label);
-    cell.setAttribute("role", "columnheader");
-    head.append(cell);
+    const cellNode = textNode("span", "", label);
+    cellNode.setAttribute("role", "columnheader");
+    head.append(cellNode);
   });
   table.append(head);
 
@@ -262,17 +349,26 @@ function affiliateTable(report, { selectedId, onPick }) {
     line.setAttribute("role", "row");
     const picked = String(row.id) === String(selectedId ?? "");
     line.setAttribute("aria-pressed", picked ? "true" : "false");
-    line.title = picked ? "" : `Lihat transaksi ${row.name}`;
-    if (!picked) {
-      line.addEventListener("click", () => onPick(row.id));
-    }
+    line.title = `Lihat transaksi ${row.name}`;
+    line.addEventListener("click", () => onPick(row.id));
 
+    const share = totalValue > 0 ? Math.round((Number(row.sales_value ?? 0) / totalValue) * 100) : 0;
     const name = node("span", "", "slrafr-name");
     name.setAttribute("role", "cell");
-    name.append(textNode("span", "slrafr-avatar", initial(row.name)), textNode("span", "slrafr-name-text", row.name));
+    const who = node("span", "", "slrafr-who");
+    who.append(textNode("span", "slrafr-name-text", row.name));
     if (row.status !== "active") {
-      name.append(ShowroomPill("Nonaktif", "muted"));
+      who.append(ShowroomPill("Nonaktif", "muted"));
     }
+    const bar = node("span", "", "slrafr-share");
+    bar.setAttribute("aria-label", `${share}% dari nilai penjualan`);
+    const fill = textNode("span", "slrafr-share-fill", "");
+    fill.style.width = `${share}%`;
+    bar.append(fill);
+    const copy = node("span", "", "slrafr-name-copy");
+    copy.append(who, bar);
+    name.append(textNode("span", "slrafr-avatar", initial(row.name)), copy);
+
     line.append(
       name,
       cell("Terjual", count(row.sold_count)),
@@ -283,36 +379,35 @@ function affiliateTable(report, { selectedId, onPick }) {
     table.append(line);
   });
 
-  wrap.append(table);
-  return wrap;
+  return table;
 }
 
 function cell(label, value, extra = "") {
-  const node = document.createElement("span");
-  node.className = `slrafr-cell ${extra}`.trim();
-  node.setAttribute("role", "cell");
-  node.dataset.label = label;
-  node.textContent = value;
-  return node;
+  const element = document.createElement("span");
+  element.className = `slrafr-cell ${extra}`.trim();
+  element.setAttribute("role", "cell");
+  element.dataset.label = label;
+  element.textContent = value;
+  return element;
 }
 
 /* ---------- Transaksi ---------- */
 
-function transactionList(report, { page, perPage, onOpen, onPage, onPerPage }) {
-  const wrap = node("section", "slrafr_transactions_section", "slrafr-block");
-  const transactions = Array.isArray(report.transactions) ? report.transactions : [];
-  const title = textNode("h3", "slrafr-block-title", "Transaksi");
-  title.append(textNode("span", "slrafr-block-count", count(transactions.length)));
-  wrap.append(title);
+function transactionList(transactions, { page, perPage, onOpen, onPage, onPerPage }) {
   if (!transactions.length) {
-    wrap.append(emptyLine("slrafr_transactions_empty", `Belum ada mobil terjual atau booking dari link ${marketingText()} di periode ini.`));
-    return wrap;
+    return emptyBlock("slrafr_transactions_empty", "transaction", "Belum ada transaksi", `Mobil terjual dan booking dari link ${marketingText()} di periode ini tampil di sini.`);
   }
 
+  const wrap = node("div", "slrafr_transactions_section", "slrafr-tx-wrap");
   const size = Math.max(1, perPage);
   const pages = Math.max(1, Math.ceil(transactions.length / size));
   const current = Math.min(Math.max(1, page), pages);
   const list = node("div", "slrafr_transactions_list", "slrafr-tx-list");
+  // Kepala kolom hanya tampil saat kartu cukup lebar.
+  const head = node("div", "", "slrafr-tx-head");
+  head.setAttribute("aria-hidden", "true");
+  ["Mobil", marketingText(), "Tanggal", "Status", "Harga · Komisi"].forEach((label) => head.append(textNode("span", "", label)));
+  list.append(head);
   transactions.slice((current - 1) * size, current * size).forEach((item) => list.append(transactionRow(item, onOpen)));
   wrap.append(list);
 
@@ -340,24 +435,54 @@ function transactionRow(item, onOpen) {
   row.addEventListener("click", () => onOpen(item.id));
 
   const [label, tone] = STATUS_VIEW[item.transaction_status] ?? ["-", "muted"];
-  const top = node("span", "", "slrafr-tx-top");
-  top.append(textNode("span", "slrafr-tx-car", item.car_label || "Mobil"), ShowroomPill(label, tone));
+  const main = node("span", "", "slrafr-tx-main");
+  main.append(
+    textNode("span", "slrafr-tx-car", item.car_label || "Mobil"),
+    textNode("span", "slrafr-tx-code", item.transaction_code || `#${item.id}`),
+  );
 
-  const meta = [
-    item.transaction_code || `#${item.id}`,
-    item.affiliate_name,
-    item.sold_in_period && item.sold_at ? `Terjual ${formatDateOnly(item.sold_at)}` : "",
-    item.booked_in_period && item.booked_at ? `Booking ${formatDateOnly(item.booked_at)}` : "",
-  ].filter(Boolean).join(" · ");
+  const who = textNode("span", "slrafr-tx-who", item.affiliate_name || "-");
+  const status = node("span", "", "slrafr-tx-status");
+  status.append(ShowroomPill(label, tone));
+
+  const date = item.sold_in_period && item.sold_at
+    ? `Terjual ${formatDateOnly(item.sold_at)}`
+    : (item.booked_at ? `Booking ${formatDateOnly(item.booked_at)}` : "-");
+  const when = textNode("span", "slrafr-tx-date", date);
 
   const money = node("span", "", "slrafr-tx-money");
   money.append(textNode("span", "slrafr-tx-price", formatCurrency(item.car_price ?? 0)));
-  if (item.sold_in_period) {
-    money.append(textNode("span", "slrafr-tx-commission", `Komisi ${formatCurrency(item.commission_amount ?? 0)}`));
+  money.append(textNode("span", "slrafr-tx-commission", item.sold_in_period ? `Komisi ${formatCurrency(item.commission_amount ?? 0)}` : "Belum ada komisi"));
+  if (!item.sold_in_period) {
+    money.lastChild.classList.add("is-none");
   }
 
-  row.append(top, textNode("span", "slrafr-tx-meta", meta), money);
+  const meta = node("span", "", "slrafr-tx-meta");
+  meta.append(who, when);
+  row.append(main, meta, status, money);
   return row;
+}
+
+function selectChevron() {
+  const chevron = createIcon("chevron-down", { className: "slrafr-chevron h-3 w-3" });
+  chevron.setAttribute("aria-hidden", "true");
+  return chevron;
+}
+
+function errorBlock(message, retry) {
+  const box = node("div", "slrafr_error_section", "slrafr-error");
+  const button = Button({ id: "slrafr_retry_button", label: "Coba lagi", variant: "netral", onClick: () => retry() });
+  box.append(textNode("p", "", message), button);
+  return box;
+}
+
+function emptyBlock(id, icon, title, text) {
+  const box = node("div", id, "slrafr-empty");
+  const badge = textNode("span", "slrafr-empty-icon", "");
+  badge.setAttribute("aria-hidden", "true");
+  badge.append(createIcon(icon));
+  box.append(badge, textNode("p", "slrafr-empty-title", title), textNode("p", "slrafr-empty-text", text));
+  return box;
 }
 
 /* ---------- Unduh Excel ---------- */
@@ -466,7 +591,11 @@ function periodRange(report) {
   }
   const end = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) - 1);
   const pad = (value) => String(value).padStart(2, "0");
-  return `${formatDateOnly(from)} – ${formatDateOnly(`${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`)}`;
+  const last = formatDateOnly(`${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}`);
+  const first = formatDateOnly(from);
+  // "1 Des – 31 Des 2026" bila tahunnya sama.
+  const sameYear = String(from).slice(0, 4) === String(end.getFullYear());
+  return `${sameYear ? first.replace(/\s\d{4}$/, "") : first} – ${last}`;
 }
 
 function emptyReport() {
@@ -483,19 +612,6 @@ function count(value) {
 
 function initial(name) {
   return String(name ?? "?").trim().charAt(0).toUpperCase() || "?";
-}
-
-function loadingBlock() {
-  const box = node("div", "slrafr_loading_section", "slrafr-loading");
-  box.setAttribute("aria-busy", "true");
-  box.append(textNode("span", "slrafr-skel is-tall", ""), textNode("span", "slrafr-skel", ""), textNode("span", "slrafr-skel", ""));
-  return box;
-}
-
-function emptyLine(id, text) {
-  const line = textNode("p", "slrafr-empty", text);
-  line.id = id;
-  return line;
 }
 
 function node(tagName, id, className) {
@@ -525,62 +641,149 @@ function ensureStyle() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    .slrafr-tools { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem; min-width: 0; }
-    .slrafr-side { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; min-width: 0; }
-    .slrafr-select { min-width: 11rem; }
-    .slrafr-download { white-space: nowrap; }
-    .slrafr-content { display: grid; gap: 1.25rem; min-width: 0; margin-top: 1rem; transition: opacity 160ms ease; }
-    .slrafr-content.is-busy { opacity: 0.55; pointer-events: none; }
-    .slrafr-block { display: grid; gap: 0.5rem; min-width: 0; }
-    .slrafr-block-title { display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: 0.875rem; font-weight: 700; color: var(--slrs-ink, #111827); }
-    .slrafr-block-count { min-width: 1.5rem; padding: 0 0.45rem; border-radius: 999px; background: var(--slrs-soft, #f3f4f6); font-size: 0.6875rem; line-height: 1.25rem; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
-    .slrafr-empty { margin: 0; padding: 0.875rem 1rem; border: 1px dashed var(--slrs-line, #e5e7eb); border-radius: 0.75rem; font-size: 0.8125rem; color: var(--slrs-muted, #6b7280); }
-    .slrafr-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: 0.75rem; background: #fef2f2; color: #991b1b; font-size: 0.8125rem; }
-    .slrafr-error p { margin: 0; }
-    .slrafr-loading { display: grid; gap: 0.75rem; }
-    .slrafr-skel { display: block; height: 3rem; border-radius: 0.75rem; background: linear-gradient(90deg, #f3f4f6, #e5e7eb, #f3f4f6); background-size: 200% 100%; animation: slrafrShine 1.2s ease-in-out infinite; }
-    .slrafr-skel.is-tall { height: 7rem; }
-    @keyframes slrafrShine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+    /* Tab utama halaman: Report Penjualan | Aturan Komisi */
+    .slrafr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.25rem; min-width: 0; padding: 0.3125rem; border: 1px solid var(--slrs-line, #e7dccd); border-radius: 999px; background: var(--pb-surface-card, #ffffff); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    .slrafr-tab { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.75rem; padding: 0.5rem 1.25rem; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--slrs-muted, #6f665e); cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+    .slrafr-tab:hover { color: var(--slrs-ink, #0b4f6c); background: var(--slrs-tint, #eef6fa); }
+    .slrafr-tab.is-active { background: var(--slrs-c, #1e81b0); color: #ffffff; box-shadow: 0 8px 18px -10px var(--slrs-c, #1e81b0); cursor: default; }
+    .slrafr-tab:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    @container slrs (min-width: 640px) {
+      .slrafr-tabs { justify-self: start; grid-auto-columns: auto; }
+    }
 
-    .slrafr-table { display: grid; min-width: 0; border: 1px solid var(--slrs-line, #e5e7eb); border-radius: 0.875rem; overflow: hidden; container: slrafr-table / inline-size; }
-    .slrafr-trow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem; align-items: center; width: 100%; padding: 0.75rem 0.875rem; border: 0; border-top: 1px solid var(--slrs-line, #e5e7eb); background: #ffffff; font: inherit; text-align: left; color: var(--slrs-ink, #111827); }
+    /* Kartu report */
+    .slrafr { display: grid; gap: 1rem; min-width: 0; padding: 1rem; container: slrafr / inline-size; }
+    .slrafr.is-busy .slrafr-kpis, .slrafr.is-busy .slrafr-panel { opacity: 0.55; pointer-events: none; }
+    .slrafr-kpis, .slrafr-panel { transition: opacity 160ms ease; }
+    .slrafr-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.625rem; min-width: 0; }
+    .slrafr-periods { display: flex; gap: 0.25rem; min-width: 0; max-width: 100%; padding: 0.25rem; overflow-x: auto; border-radius: 999px; background: var(--slrs-soft, #faf4ed); scrollbar-width: none; }
+    .slrafr-periods::-webkit-scrollbar { display: none; }
+    .slrafr-period { flex: none; min-height: 2.25rem; padding: 0.375rem 0.875rem; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 0.8125rem; font-weight: 500; color: var(--slrs-muted, #6f665e); cursor: pointer; white-space: nowrap; transition: background-color 140ms ease, color 140ms ease; }
+    .slrafr-period:hover { color: var(--slrs-ink, #0b4f6c); }
+    .slrafr-period.is-active { background: #ffffff; color: var(--slrs-ink, #0b4f6c); font-weight: 700; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); cursor: default; }
+    .slrafr-period:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 1px; }
+    .slrafr-select { position: relative; display: flex; align-items: center; min-width: 0; flex: 0 1 15rem; }
+    .slrafr-select > i { position: absolute; left: 0.875rem; color: var(--slrs-muted, #6f665e); pointer-events: none; }
+    .slrafr-select > i.slrafr-chevron { left: auto; right: 0.875rem; width: auto; height: auto; font-size: 0.6875rem; }
+    .slrafr-select select { -webkit-appearance: none; appearance: none; width: 100%; min-height: 2.75rem; padding: 0.5rem 2rem 0.5rem 2.25rem; text-overflow: ellipsis; border: 1px solid var(--pb-form-border, #e7dccd); border-radius: 999px; background-color: var(--pb-form-input-bg, #ffffff); font: inherit; font-size: 0.8125rem; font-weight: 600; color: var(--pb-text, #1c1917); }
+    .slrafr-select select:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slrafr-download { white-space: nowrap; }
+    .slrafr-tools { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 0.5rem; }
+    .slrafr-periods { display: none; }
+    .slrafr-select { flex: none; }
+    @container slrafr (max-width: 20rem) {
+      .slrafr-tools { grid-template-columns: minmax(0, 1fr); }
+    }
+    @container slrafr (min-width: 34rem) {
+      .slrafr-tools { display: flex; }
+      .slrafr-periods { display: flex; }
+      .slrafr-period-select { display: none; }
+      .slrafr-select { flex: 0 1 15rem; }
+    }
+
+    /* 4 angka ringkasan. Sempit: kartu Rupiah selebar baris, Terjual dan
+       Booking berdampingan. Lebar: keempatnya sebaris. */
+    .slrafr-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.625rem; min-width: 0; }
+    .slrafr-kpi { position: relative; isolation: isolate; overflow: hidden; display: grid; align-content: start; gap: 0.25rem; min-width: 0; padding: 0.875rem 1rem; border-radius: 1rem; color: #ffffff; background: linear-gradient(135deg, var(--k1) 0%, var(--k2) 100%); box-shadow: 0 14px 26px -20px var(--k1); container-type: inline-size; }
+    .slrafr-kpi::before { content: ""; position: absolute; z-index: -1; top: -4rem; right: -3rem; width: 9rem; height: 9rem; border-radius: 999px; background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%); }
+    .slrafr-kpi[data-tone="main"] { --k1: var(--slrs-c, #1e81b0); --k2: var(--slrs-c2, #0b5d7f); }
+    .slrafr-kpi[data-tone="green"] { --k1: #047857; --k2: #0f766e; }
+    .slrafr-kpi[data-tone="orange"] { --k1: #c2410c; --k2: #e11d48; }
+    .slrafr-kpi[data-tone="indigo"] { --k1: #4338ca; --k2: #7c3aed; }
+    .slrafr-kpi p { margin: 0; }
+    .slrafr-kpi-label { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.75rem; font-weight: 600; line-height: 1.3; }
+    .slrafr-kpi-icon { flex: none; display: grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 0.5rem; background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); font-size: 0.75rem; }
+    .slrafr-kpi-value { margin-top: 0.25rem !important; font-size: clamp(0.8125rem, calc(100cqi / (var(--chars, 10) * 0.62)), 1.75rem); line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .slrafr-kpi-help { font-size: 0.6875rem; line-height: 1.35; color: rgba(255, 255, 255, 0.9); }
+    .slrafr-kpi[data-money] { grid-column: 1 / -1; }
+    @container slrafr (min-width: 52rem) {
+      .slrafr-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
+      .slrafr-kpi { padding: 1rem 1.125rem; }
+      .slrafr-kpi[data-money] { grid-column: auto; }
+    }
+
+    /* Tab isi: Per Marketing | Transaksi */
+    .slrafr-subtabs { display: flex; gap: 1.25rem; min-width: 0; margin-top: 0.25rem; border-bottom: 1px solid var(--slrs-line, #e7dccd); overflow-x: auto; scrollbar-width: none; }
+    .slrafr-subtabs:empty { display: none; }
+    .slrafr-subtab { flex: none; display: inline-flex; align-items: center; gap: 0.5rem; margin-bottom: -1px; padding: 0.625rem 0.125rem; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--slrs-muted, #6f665e); cursor: pointer; white-space: nowrap; }
+    .slrafr-subtab:hover { color: var(--slrs-ink, #0b4f6c); }
+    .slrafr-subtab.is-active { border-bottom-color: var(--slrs-c, #1e81b0); color: var(--slrs-ink, #0b4f6c); cursor: default; }
+    .slrafr-subtab:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; border-radius: 0.25rem; }
+    .slrafr-subtab-count { min-width: 1.375rem; padding: 0 0.4rem; border-radius: 999px; background: var(--slrs-soft, #faf4ed); font-size: 0.6875rem; line-height: 1.25rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+    .slrafr-subtab.is-active .slrafr-subtab-count { background: var(--slrs-tint, #eef6fa); }
+    .slrafr-panel { display: grid; gap: 0.75rem; min-width: 0; }
+
+    .slrafr-skel { display: block; height: 3.25rem; border-radius: 0.875rem; background: linear-gradient(90deg, #f3f4f6, #e5e7eb, #f3f4f6); background-size: 200% 100%; animation: slrafrShine 1.2s ease-in-out infinite; }
+    .slrafr-skel.is-kpi { height: 5.75rem; border-radius: 1rem; }
+    @keyframes slrafrShine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+    .slrafr-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem 1rem; border-radius: 0.875rem; background: #fef2f2; color: #991b1b; font-size: 0.8125rem; }
+    .slrafr-error p { margin: 0; }
+    .slrafr-empty { display: grid; justify-items: center; gap: 0.375rem; padding: 2rem 1rem; text-align: center; }
+    .slrafr-empty p { margin: 0; }
+    .slrafr-empty-icon { display: grid; place-items: center; width: 3rem; height: 3rem; margin-bottom: 0.25rem; border-radius: 999px; background: var(--slrs-tint, #eef6fa); color: var(--slrs-ink, #0b4f6c); font-size: 1.125rem; }
+    .slrafr-empty-title { font-size: 0.9375rem; font-weight: 700; color: var(--pb-text, #1c1917); }
+    .slrafr-empty-text { max-width: 26rem; font-size: 0.8125rem; color: var(--slrs-muted, #6f665e); }
+
+    /* Tabel per Marketing */
+    .slrafr-table { display: grid; min-width: 0; }
+    .slrafr-trow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.375rem 0.75rem; align-items: center; width: 100%; padding: 0.875rem 0.25rem; border: 0; border-bottom: 1px solid var(--slrs-line, #e7dccd); background: transparent; font: inherit; text-align: left; color: var(--pb-text, #1c1917); }
     .slrafr-thead { display: none; }
-    .slrafr-table > .slrafr-trow:nth-child(2) { border-top: 0; }
-    button.slrafr-tbody { cursor: pointer; transition: background-color 140ms ease; }
-    button.slrafr-tbody:hover { background: var(--slrs-tint, #f0fdf4); }
+    button.slrafr-tbody { cursor: pointer; border-radius: 0; transition: background-color 140ms ease; }
+    button.slrafr-tbody:last-child { border-bottom: 0; }
+    button.slrafr-tbody:hover { background: var(--slrs-tint, #eef6fa); }
     button.slrafr-tbody:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: -2px; }
-    button.slrafr-tbody[aria-pressed="true"] { background: var(--slrs-tint, #f0fdf4); cursor: default; box-shadow: inset 3px 0 0 var(--slrs-c, #0f9f7a); }
-    .slrafr-name { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-weight: 600; font-size: 0.875rem; }
-    .slrafr-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .slrafr-avatar { display: grid; flex: none; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 999px; background: var(--slrs-c, #0f9f7a); color: #ffffff; font-size: 0.75rem; font-weight: 700; }
+    button.slrafr-tbody[aria-pressed="true"] { background: var(--slrs-tint, #eef6fa); box-shadow: inset 3px 0 0 var(--slrs-c, #1e81b0); }
+    .slrafr-name { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.625rem; min-width: 0; }
+    .slrafr-name-copy { display: grid; gap: 0.375rem; flex: 1 1 auto; min-width: 0; }
+    .slrafr-who { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+    .slrafr-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 700; }
+    .slrafr-avatar { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 999px; background: linear-gradient(135deg, var(--slrs-c, #1e81b0), var(--slrs-c2, #0b5d7f)); color: #ffffff; font-size: 0.8125rem; font-weight: 700; }
+    .slrafr-share { display: block; height: 0.3125rem; max-width: 14rem; overflow: hidden; border-radius: 999px; background: var(--slrs-soft, #faf4ed); }
+    .slrafr-share-fill { display: block; height: 100%; min-width: 0; border-radius: inherit; background: var(--slrs-c, #1e81b0); }
     .slrafr-cell { font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-    .slrafr-cell::before { content: attr(data-label); margin-right: 0.375rem; color: var(--slrs-muted, #6b7280); font-weight: 400; }
+    .slrafr-cell::before { content: attr(data-label) " "; color: var(--slrs-muted, #6f665e); font-weight: 400; }
     .slrafr-cell.is-strong { font-weight: 700; }
-    @container slrafr-table (min-width: 40rem) {
-      .slrafr-trow { grid-template-columns: minmax(10rem, 2fr) minmax(4rem, 0.7fr) minmax(8rem, 1.4fr) minmax(4rem, 0.7fr) minmax(7rem, 1.2fr); }
-      .slrafr-thead { display: grid; background: var(--slrs-soft, #f9fafb); font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted, #6b7280); }
+    @container slrafr (min-width: 44rem) {
+      .slrafr-trow { grid-template-columns: minmax(12rem, 2.2fr) minmax(4.5rem, 0.7fr) minmax(9rem, 1.3fr) minmax(4.5rem, 0.7fr) minmax(8rem, 1.1fr); padding: 0.75rem 0.75rem; }
+      .slrafr-thead { display: grid; padding-top: 0.5rem; padding-bottom: 0.5rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.02em; color: var(--slrs-muted, #6f665e); }
       .slrafr-thead > :not(:first-child), .slrafr-cell { text-align: right; }
       .slrafr-name { grid-column: auto; }
       .slrafr-cell::before { content: none; }
-      .slrafr-table > .slrafr-trow:nth-child(2) { border-top: 1px solid var(--slrs-line, #e5e7eb); }
     }
 
-    .slrafr-tx-list { display: grid; min-width: 0; border: 1px solid var(--slrs-line, #e5e7eb); border-radius: 0.875rem; overflow: hidden; }
-    .slrafr-tx { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem; width: 100%; padding: 0.75rem 0.875rem; border: 0; border-top: 1px solid var(--slrs-line, #e5e7eb); background: #ffffff; font: inherit; text-align: left; color: var(--slrs-ink, #111827); cursor: pointer; transition: background-color 140ms ease; }
-    .slrafr-tx:first-child { border-top: 0; }
-    .slrafr-tx:hover { background: var(--slrs-tint, #f0fdf4); }
+    /* Daftar transaksi */
+    .slrafr-tx-wrap { display: grid; gap: 0.25rem; min-width: 0; }
+    .slrafr-tx-list { display: grid; min-width: 0; }
+    .slrafr-tx-head { display: none; }
+    .slrafr-tx { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem 0.75rem; align-items: center; width: 100%; padding: 0.875rem 0.25rem; border: 0; border-bottom: 1px solid var(--slrs-line, #e7dccd); background: transparent; font: inherit; text-align: left; color: var(--pb-text, #1c1917); cursor: pointer; transition: background-color 140ms ease; }
+    .slrafr-tx:last-child { border-bottom: 0; }
+    .slrafr-tx:hover { background: var(--slrs-tint, #eef6fa); }
     .slrafr-tx:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: -2px; }
-    .slrafr-tx-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
-    .slrafr-tx-car { min-width: 0; font-size: 0.875rem; font-weight: 600; }
-    .slrafr-tx-meta { grid-column: 1; min-width: 0; font-size: 0.75rem; color: var(--slrs-muted, #6b7280); }
-    .slrafr-tx-money { grid-column: 2; grid-row: 1 / span 2; display: grid; justify-items: end; align-content: center; gap: 0.125rem; font-variant-numeric: tabular-nums; }
-    .slrafr-tx-price { font-size: 0.875rem; font-weight: 700; }
-    .slrafr-tx-commission { font-size: 0.75rem; font-weight: 600; color: #047857; }
-    @media (max-width: 30rem) {
-      .slrafr-side { width: 100%; }
-      .slrafr-select { flex: 1 1 10rem; }
-      .slrafr-tx { grid-template-columns: minmax(0, 1fr); }
-      .slrafr-tx-money { grid-column: 1; grid-row: auto; justify-items: start; grid-auto-flow: column; gap: 0.75rem; align-items: baseline; }
+    .slrafr-tx-main { grid-column: 1; grid-row: 1; display: grid; gap: 0.125rem; min-width: 0; }
+    .slrafr-tx-car { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.875rem; font-weight: 700; }
+    .slrafr-tx-code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.6875rem; color: var(--slrs-muted, #6f665e); font-variant-numeric: tabular-nums; }
+    .slrafr-tx-status { grid-column: 2; grid-row: 1; justify-self: end; }
+    .slrafr-tx-meta { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 0 0.5rem; min-width: 0; font-size: 0.75rem; color: var(--slrs-muted, #6f665e); }
+    .slrafr-tx-meta > :first-child { font-weight: 600; color: var(--pb-text, #1c1917); }
+    .slrafr-tx-money { grid-column: 2; grid-row: 2; display: grid; justify-items: end; gap: 0.0625rem; font-variant-numeric: tabular-nums; }
+    .slrafr-tx-price { font-size: 0.875rem; font-weight: 700; white-space: nowrap; }
+    .slrafr-tx-commission { font-size: 0.6875rem; font-weight: 600; color: #047857; white-space: nowrap; }
+    .slrafr-tx-commission.is-none { font-weight: 400; color: var(--slrs-muted, #6f665e); }
+    @container slrafr (min-width: 44rem) {
+      .slrafr-tx-head, .slrafr-tx { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(7.5rem, 1fr) 6.5rem minmax(9.5rem, 1fr); padding: 0.75rem; }
+      .slrafr-tx-head { display: grid; gap: 0.75rem; padding-top: 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--slrs-line, #e7dccd); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.02em; color: var(--slrs-muted, #6f665e); }
+      .slrafr-tx-head > :last-child { text-align: right; }
+      .slrafr-tx-meta { display: contents; }
+      .slrafr-tx-main, .slrafr-tx-meta > *, .slrafr-tx-status, .slrafr-tx-money { grid-column: auto; grid-row: auto; }
+      .slrafr-tx-meta > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
+      .slrafr-tx-meta > :last-child { color: var(--slrs-muted, #6f665e); }
+      .slrafr-tx-status { justify-self: start; }
+    }
+
+    /* Tab Aturan Komisi: 4 angka ringkasan sebaris di layar lebar */
+    @container slrs (min-width: 860px) {
+      #slrafc_summary_stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      #slrafc_summary_stats .slrst-tile[data-tone="main"] { grid-column: auto; }
     }
     @media (prefers-reduced-motion: reduce) { .slrafr-skel { animation: none; } }
   `;

@@ -53,7 +53,7 @@ const TASKS = [
     key: "commissions",
     title: "Atur komisi",
     description: "Besar komisi marketing, untuk semua mobil atau per mobil.",
-    route: "/seller/affiliate-commissions",
+    route: "/seller/affiliate-commissions?tab=aturan",
     icon: "commission",
     accent: "from-[var(--pb-success)] to-[var(--pb-brand-primary)]",
     // Semua tombol di sini cuma pindah halaman, jadi seragam biru netral.

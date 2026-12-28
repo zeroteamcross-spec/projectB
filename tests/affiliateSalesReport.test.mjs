@@ -68,7 +68,7 @@ test("report penjualan: 3 sheet, total, dan nama file", () => {
   const sheets = salesReportWorkbook(report, { marketing: "Sales", showroom: "Sinar Jaya" });
   assert.deepEqual(sheets.map((sheet) => sheet.name), ["Ringkasan", "Per Sales", "Transaksi"]);
   assert.equal(sheets[0].title[0], "Report Penjualan Sales");
-  assert.match(sheets[0].title[1], /^Sinar Jaya · Periode: Bulan ini \(1 Des 2026 – 31 Des 2026\)$/);
+  assert.match(sheets[0].title[1], /^Sinar Jaya · Periode: Bulan ini \(1 Des – 31 Des 2026\)$/);
   assert.deepEqual(sheets[1].rows[1], ["Dodi", "Nonaktif", 0, 0, 2, 0]);
   assert.deepEqual(sheets[1].rows.at(-1).cells, ["Total", "", 2, 300000000, 3, 3000000]);
   assert.deepEqual(sheets[2].rows[1].slice(3), ["Dipesan", "20 Des 2026", "", 90000000, ""]);
