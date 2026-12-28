@@ -293,7 +293,7 @@ class TransactionRepository
 
         $dealDate = self::DEAL_DATE;
         $rowsStmt = $this->pdo->prepare(
-            "SELECT t.transaction_status, t.car_price, t.created_at, {$dealDate} AS deal_at
+            "SELECT t.transaction_status, t.car_price, t.created_at, t.affiliate_id, {$dealDate} AS deal_at
              FROM transactions AS t {$where}
                AND (t.created_at >= :since_created OR {$dealDate} >= :since_deal)"
         );

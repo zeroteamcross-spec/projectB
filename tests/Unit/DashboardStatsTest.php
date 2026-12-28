@@ -23,7 +23,8 @@ class DashboardStatsTest extends TestCase
 
         $pdo->exec('CREATE TABLE transactions (
             id INTEGER PRIMARY KEY, seller_user_id INTEGER, buyer_user_id INTEGER, car_id INTEGER, car_price INTEGER,
-            transaction_status TEXT, paid_at TEXT NULL, completion_paid_at TEXT NULL, created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL
+            transaction_status TEXT, paid_at TEXT NULL, completion_paid_at TEXT NULL, created_at TEXT, updated_at TEXT NULL, deleted_at TEXT NULL,
+            affiliate_id INTEGER NULL
         )');
         $insert = $pdo->prepare('INSERT INTO transactions (seller_user_id, buyer_user_id, car_id, car_price, transaction_status, paid_at, created_at, updated_at, deleted_at)
             VALUES (?, 1, 1, ?, ?, ?, ?, NULL, ?)');
@@ -41,6 +42,7 @@ class DashboardStatsTest extends TestCase
         $this->assertSame(['dp_paid' => 1, 'expired' => 1, 'pending_payment' => 1], $this->sorted($stats['status_counts']));
         // Transaksi Maret di luar rentang grafik; transaksi terhapus dan milik seller lain tidak ikut.
         $this->assertSame(2, count($stats['rows']));
+        $this->assertSame(true, array_key_exists('affiliate_id', $stats['rows'][0]));
 
         $pdo->exec('CREATE TABLE cars (
             id INTEGER PRIMARY KEY, seller_user_id INTEGER, showroom_id INTEGER, brand_name TEXT,

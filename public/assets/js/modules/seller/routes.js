@@ -227,7 +227,7 @@ export const sellerRoutes = [
     page: SellerAffiliateCommissionsPage,
     workingStateKey: "sellerAffiliateCommissions",
     preload: {
-      snapshot: ["affiliateCommissionRules", "cars"],
+      snapshot: ["affiliateCommissionRules", "cars", "showroom"],
       working: [
         {
           key: "rules",

@@ -16,6 +16,7 @@ import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../c
 import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
+import { createSellerAffiliateSalesReport } from "../components/sellerAffiliateSalesReport.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
 const RUNTIME_KEY = "sellerAffiliateCommissions";
@@ -59,8 +60,11 @@ export function SellerAffiliateCommissionsPage() {
   let root = null;
   let unsubscribe = null;
   let currentContext = null;
+  // Report Penjualan Marketing: satu node untuk seluruh umur halaman, dipasang
+  // ulang di setiap render supaya saringan dan datanya tidak hilang.
+  let salesReport = null;
 
-  const rerender = () => render(root, currentContext, actions);
+  const rerender = () => render(root, currentContext, actions, salesReport);
 
   const actions = {
     openGlobalRule() {
@@ -164,6 +168,8 @@ export function SellerAffiliateCommissionsPage() {
       currentContext = context;
       ensureRuntime();
       root = document.createElement("div");
+      salesReport?.dispose();
+      salesReport = createSellerAffiliateSalesReport({ router: context?.router });
       rerender();
       return root;
     },
@@ -185,13 +191,15 @@ export function SellerAffiliateCommissionsPage() {
     },
     dispose() {
       closeCommissionModal();
+      salesReport?.dispose();
+      salesReport = null;
       unsubscribe = null;
       appStore.destroyRuntimeState(RUNTIME_KEY);
     },
   });
 }
 
-function render(root, context, actions) {
+function render(root, context, actions, salesReport = null) {
   if (!root || !context) {
     return;
   }
@@ -237,10 +245,11 @@ function render(root, context, actions) {
 
   const frame = node("section", "slrafc_page", "slrs slraf slrafc");
   frame.dataset.ds = "seller.commissions.page";
-  frame.append(
-    pageHead(context.router, actions),
-    applyDesignHook(summarySection({ summary, globalRule, actions }), "seller.commissions.summary"),
-  );
+  frame.append(pageHead(context.router, actions));
+  if (salesReport?.node) {
+    frame.append(salesReport.node);
+  }
+  frame.append(applyDesignHook(summarySection({ summary, globalRule, actions }), "seller.commissions.summary"));
 
   const layout = node("div", "slrafc_content_section", "slraf-stack");
   layout.append(applyDesignHook(overridesSection({

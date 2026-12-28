@@ -68,6 +68,19 @@ export const affiliatesResource = {
     };
   },
 
+  /** Report Penjualan Marketing: period = this_month | last_month | last_30_days | this_year | all. */
+  async sellerSalesReport(params = {}, options = {}) {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([key, value]) => {
+      if (value !== "" && value !== null && value !== undefined) {
+        query.set(key, String(value));
+      }
+    });
+    const suffix = query.toString() ? `?${query.toString()}` : "";
+    const response = await apiClient.get(`/seller/affiliate-sales-report${suffix}`, options);
+    return response.data?.report ?? null;
+  },
+
   async sellerUpsertGlobalCommissionRule(payload = {}, options = {}) {
     const response = await apiClient.patch("/seller/affiliate-commission-rules/global", payload, options);
     return response.data?.rule ?? null;

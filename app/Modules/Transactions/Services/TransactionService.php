@@ -1985,7 +1985,8 @@ class TransactionService
      * Statistik grafik Dashboard showroom.
      * - monthly: per bulan (N bulan terakhir, termasuk bulan berjalan) jumlah
      *   booking dibuat, jumlah deal (Lunas: paid/completed) menurut tanggal
-     *   pelunasan, dan nilai deal (jumlah car_price).
+     *   pelunasan, dan nilai deal (jumlah car_price). affiliate_deals /
+     *   affiliate_deal_value: bagian deal yang datang dari link Marketing.
      * - statuses: komposisi seluruh transaksi per kelompok status.
      */
     public function dashboardStats(array $user, int $months = 6): array
@@ -2001,7 +2002,7 @@ class TransactionService
         $monthly = [];
         for ($i = 0; $i < $months; $i++) {
             $key = date('Y-m', strtotime(date('Y-m-01', $firstMonth) . ' +' . $i . ' months'));
-            $monthly[$key] = ['month' => $key, 'bookings' => 0, 'deals' => 0, 'deal_value' => 0];
+            $monthly[$key] = ['month' => $key, 'bookings' => 0, 'deals' => 0, 'deal_value' => 0, 'affiliate_deals' => 0, 'affiliate_deal_value' => 0];
         }
 
         foreach ($data['rows'] as $row) {
@@ -2018,6 +2019,10 @@ class TransactionService
             if (isset($monthly[$dealKey])) {
                 $monthly[$dealKey]['deals']++;
                 $monthly[$dealKey]['deal_value'] += (int) ($row['car_price'] ?? 0);
+                if (! empty($row['affiliate_id'])) {
+                    $monthly[$dealKey]['affiliate_deals']++;
+                    $monthly[$dealKey]['affiliate_deal_value'] += (int) ($row['car_price'] ?? 0);
+                }
             }
         }
 

@@ -35,7 +35,12 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 }
 
-export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null, animate = false } = {}) {
+/**
+ * marketingWord: () => Node nama Marketing pilihan showroom (Master Menu).
+ * onOpenSalesReport: kartu hijau "Penjualan Marketing bulan ini" bisa diklik
+ * ke Report Penjualan Marketing (hanya pemilik showroom).
+ */
+export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null, animate = false, marketingWord = null, onOpenSalesReport = null } = {}) {
   ensureStyle();
   ANIMATE = Boolean(animate) && !prefersReducedMotion();
   const section = document.createElement("section");
@@ -58,7 +63,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
 
   // Kartu angka di atas, grafik di bawahnya.
   section.append(
-    kpiRow(monthly, carStats),
+    kpiRow(monthly, carStats, { marketingWord, onOpenSalesReport }),
     chartSlider([
       {
         key: "trend",
@@ -325,7 +330,7 @@ function statusSlide(statuses, total) {
 
 /* ---------- KPI ---------- */
 
-function kpiRow(monthly, carStats) {
+function kpiRow(monthly, carStats, { marketingWord = null, onOpenSalesReport = null } = {}) {
   const current = monthly[monthly.length - 1] ?? {};
   const previous = monthly[monthly.length - 2] ?? null;
   const prevLabel = previous ? MONTHS[monthIndex(previous.month)] : "";
@@ -336,14 +341,16 @@ function kpiRow(monthly, carStats) {
   row.id = "slr_dash_kpi_section";
   row.className = "grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4";
   row.append(
+    // Hijau: penjualan (pelunasan) dari link Marketing bulan ini.
     kpiTile({
       key: "value",
       icon: "money",
-      label: "Nilai penjualan bulan ini",
-      value: formatCurrency(current.deal_value ?? 0),
-      compactValue: `Rp ${compactRupiah(current.deal_value ?? 0)}`,
-      count: { to: Number(current.deal_value ?? 0), format: (v) => formatCurrency(v), compact: (v) => `Rp ${compactRupiah(v)}` },
-      delta: previous ? deltaInfo(current.deal_value, previous.deal_value, prevLabel) : null,
+      label: salesLabel(marketingWord),
+      value: formatCurrency(current.affiliate_deal_value ?? 0),
+      compactValue: `Rp ${compactRupiah(current.affiliate_deal_value ?? 0)}`,
+      count: { to: Number(current.affiliate_deal_value ?? 0), format: (v) => formatCurrency(v), compact: (v) => `Rp ${compactRupiah(v)}` },
+      delta: previous ? deltaInfo(current.affiliate_deal_value, previous.affiliate_deal_value, prevLabel) : null,
+      onClick: onOpenSalesReport,
     }),
     kpiTile({
       key: "deals",
@@ -373,10 +380,22 @@ function kpiRow(monthly, carStats) {
   return row;
 }
 
-function kpiTile({ key, icon, label, value, compactValue = "", delta = null, note = "", count = null }) {
-  const tile = document.createElement("section");
+function salesLabel(marketingWord) {
+  const label = document.createDocumentFragment();
+  const word = typeof marketingWord === "function" ? marketingWord() : null;
+  label.append("Penjualan ", word instanceof Node ? word : "Marketing", " bulan ini");
+  return label;
+}
+
+function kpiTile({ key, icon, label, value, compactValue = "", delta = null, note = "", count = null, onClick = null }) {
+  const clickable = typeof onClick === "function";
+  const tile = document.createElement(clickable ? "button" : "section");
   tile.id = `slr_dash_kpi_${key}`;
-  tile.className = `slr-dash-card slr-kpi slr-kpi-${key} grid min-w-0 content-start gap-2 p-4`;
+  tile.className = `slr-dash-card slr-kpi slr-kpi-${key} grid min-w-0 content-start gap-2 p-4${clickable ? " slr-kpi-link w-full text-left" : ""}`;
+  if (clickable) {
+    tile.type = "button";
+    tile.addEventListener("click", () => onClick());
+  }
   const deco = document.createElement("span");
   deco.className = "slr-kpi-deco";
   deco.setAttribute("aria-hidden", "true");
@@ -385,7 +404,11 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
 
   const head = document.createElement("div");
   head.className = "flex min-w-0 items-center justify-between gap-2";
-  head.append(textNode("p", "min-w-0 text-xs font-semibold leading-5 text-gray-500", label));
+  const labelNode = textNode("p", "min-w-0 text-xs font-semibold leading-5 text-gray-500", typeof label === "string" ? label : "");
+  if (label instanceof Node) {
+    labelNode.append(label);
+  }
+  head.append(labelNode);
   const badge = document.createElement("span");
   badge.className = "slr-dash-kpi-icon grid h-8 w-8 shrink-0 place-items-center rounded-lg";
   badge.append(createIcon(icon, { className: "h-4 w-4" }));
@@ -395,7 +418,9 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
   valueNode.className = "min-w-0 truncate text-lg font-bold tracking-tight text-gray-950 sm:text-2xl";
   valueNode.title = value;
   if (compactValue && compactValue !== value) {
-    valueNode.append(textNode("span", "sm:hidden", compactValue), textNode("span", "hidden sm:inline", value));
+    // Angka singkat (Rp 430 jt) bila kartu sempit, angka lengkap bila muat
+    // (diatur lebar kartu, bukan lebar layar: 4 kartu sebaris di desktop juga sempit).
+    valueNode.append(textNode("span", "slr-kpi-short", compactValue), textNode("span", "slr-kpi-full", value));
   } else {
     valueNode.textContent = value;
   }
@@ -417,6 +442,11 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
     tile.append(line);
   } else if (note) {
     tile.append(textNode("p", "text-[11px] leading-4 text-gray-500", note));
+  }
+  if (clickable) {
+    const more = textNode("p", "slr-kpi-more inline-flex items-center gap-1 text-[11px] font-semibold leading-4", "Lihat report");
+    more.append(createIcon("chevronRight", { className: "h-3 w-3" }));
+    tile.append(more);
   }
   return tile;
 }
@@ -913,8 +943,8 @@ function emptyNote(text) {
 
 /** Angka KPI naik dari 0 ke nilai akhir (sekali, saat data pertama tampil). */
 function countUp(node, { to, format, compact = null }) {
-  const full = node.querySelector(".hidden") ?? null;
-  const short = full ? node.querySelector(".sm\\:hidden") : null;
+  const full = node.querySelector(".slr-kpi-full") ?? null;
+  const short = full ? node.querySelector(".slr-kpi-short") : null;
   const paint = (value) => {
     if (full && short) {
       full.textContent = format(value);
@@ -1080,6 +1110,15 @@ function ensureStyle() {
     .slr-dash-card.slr-kpi { position: relative; isolation: isolate; overflow: hidden; border: 0; border-radius: 1rem; color: #ffffff; background: var(--slr-kpi-bg); box-shadow: none; transition: transform 200ms ease; }
     .slr-dash-card.slr-kpi::after { content: ""; position: absolute; right: -2rem; top: -2rem; z-index: -1; width: 6.5rem; height: 6.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.12); }
     .slr-dash-card.slr-kpi:hover { transform: translateY(-2px); }
+    .slr-dash-card.slr-kpi { container-type: inline-size; }
+    .slr-kpi-full { display: none; }
+    @container (min-width: 17.5rem) {
+      .slr-kpi-short { display: none; }
+      .slr-kpi-full { display: inline; }
+    }
+    .slr-kpi-link { cursor: pointer; font: inherit; }
+    .slr-kpi-link:focus-visible { outline: 3px solid rgba(15, 159, 122, 0.45); outline-offset: 2px; }
+    .slr-kpi-more { color: #ffffff; opacity: 0.95; }
     .slr-kpi-deco { position: absolute; right: 0.75rem; bottom: 0.5rem; z-index: -1; width: 3rem; height: 3rem; color: rgba(255, 255, 255, 0.14); }
     .slr-kpi .text-gray-500 { color: rgba(255, 255, 255, 0.88); }
     .slr-kpi .text-gray-950 { color: #ffffff; }

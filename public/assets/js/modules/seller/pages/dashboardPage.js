@@ -5,7 +5,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { detectLogoTone, knownLogoTone } from "../../../theme/logoTone.js";
 import { sellerDashboardService } from "../services/sellerDashboardService.js";
 import { sellerState } from "../state/sellerState.js";
-import { menuTitleNode } from "../state/sellerMenuLabels.js";
+import { isMenuHidden, menuTitleNode } from "../state/sellerMenuLabels.js";
 import { SellerTaskLauncher } from "../components/sellerTaskLauncher.js";
 import { SellerDashboardAnalytics } from "../components/sellerDashboardAnalytics.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
@@ -96,6 +96,9 @@ function render(root, router, notFound, analytics = {}) {
   }
 
   const role = appStore.get("auth.user.role", "") || appStore.get("auth.role", "");
+  // Kartu hijau membuka Report Penjualan Marketing (Komisi Marketing): hanya
+  // pemilik showroom, dan selama menu Komisi Marketing tidak disembunyikan.
+  const canOpenSalesReport = role === "seller" && !isMenuHidden(appStore, "seller.affiliate_commissions");
   const parts = [
     {
       slot: "hero",
@@ -104,13 +107,15 @@ function render(root, router, notFound, analytics = {}) {
     },
     {
       slot: "analytics",
-      key: JSON.stringify([analytics.state, analytics.version ?? 0]),
+      key: JSON.stringify([analytics.state, analytics.version ?? 0, canOpenSalesReport]),
       build: () => applyDesignHook(SellerDashboardAnalytics({
         transactionStats: analytics.transactionStats,
         carStats: analytics.carStats,
         state: analytics.state,
         animate: analytics.animate,
         onRetry: analytics.onRetry,
+        marketingWord: () => menuTitleNode(appStore, "span", "", "seller.affiliates", "Marketing"),
+        onOpenSalesReport: canOpenSalesReport ? () => router?.navigate("/seller/affiliate-commissions") : null,
       }), "seller.dashboard.analytics"),
     },
     {
