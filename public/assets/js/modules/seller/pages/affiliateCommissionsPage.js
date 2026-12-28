@@ -16,15 +16,30 @@ import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../c
 import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
-import { SellerPageTabs, createSellerAffiliateSalesReport } from "../components/sellerAffiliateSalesReport.js";
+import {
+  SellerPageTabs,
+  createReportFilters,
+  createSellerAffiliateSalesReport,
+  marketingReportFileName,
+  marketingText,
+} from "../components/sellerAffiliateSalesReport.js";
+import { createSellerAffiliateClickReport, marketingReportWorkbook } from "../components/sellerAffiliateClickReport.js";
+import { xlsxBlob } from "../../../utils/xlsxWorkbook.js";
+import { downloadBlobFile } from "../../transactions/paymentDownload.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
 const RUNTIME_KEY = "sellerAffiliateCommissions";
-// Dua tab halaman: Report Penjualan (bawaan) dan Aturan Komisi (?tab=aturan).
-// Modal aturan (mode=...) selalu berada di tab Aturan Komisi.
+// Tiga tab halaman: Report Penjualan (bawaan), Report Klik (?tab=klik), dan
+// Aturan Komisi (?tab=aturan). Modal aturan (mode=...) selalu berada di tab
+// Aturan Komisi.
 const PAGE_PATH = "/seller/affiliate-commissions";
 const RULES_TAB = "aturan";
 const RULES_PATH = `${PAGE_PATH}?tab=${RULES_TAB}`;
+const CLICKS_TAB = "klik";
+const CLICKS_PATH = `${PAGE_PATH}?tab=${CLICKS_TAB}`;
+// Pindah tab = navigasi baru (halaman dibuat ulang oleh router), jadi
+// periode + Marketing yang dipilih dibawa ke halaman berikutnya.
+let carriedFilters = null;
 const COMMISSION_MODAL_KEY = "slrafc-commission-modal";
 const DEFAULT_RUNTIME = {
   globalSaving: false,
@@ -65,11 +80,12 @@ export function SellerAffiliateCommissionsPage() {
   let root = null;
   let unsubscribe = null;
   let currentContext = null;
-  // Report Penjualan Marketing: satu node untuk seluruh umur halaman, dipasang
-  // ulang di setiap render supaya saringan dan datanya tidak hilang.
-  let salesReport = null;
+  // Report Penjualan dan Report Klik: satu node masing-masing untuk seluruh
+  // umur halaman, dipasang ulang di setiap render supaya saringan dan datanya
+  // tidak hilang. Saringan periode + Marketing dipakai bersama.
+  let reports = null;
 
-  const rerender = () => render(root, currentContext, actions, salesReport);
+  const rerender = () => render(root, currentContext, actions, reports);
 
   const actions = {
     openGlobalRule() {
@@ -93,7 +109,8 @@ export function SellerAffiliateCommissionsPage() {
       currentContext?.router?.navigate(RULES_PATH);
     },
     switchTab(tab) {
-      currentContext?.router?.navigate(tab === RULES_TAB ? RULES_PATH : PAGE_PATH);
+      carriedFilters = reports ? { values: reports.filters.get(), at: Date.now() } : null;
+      currentContext?.router?.navigate(tab === RULES_TAB ? RULES_PATH : (tab === CLICKS_TAB ? CLICKS_PATH : PAGE_PATH));
     },
     applyFilters(nextFilters) {
       setRuntime({
@@ -176,8 +193,8 @@ export function SellerAffiliateCommissionsPage() {
       currentContext = context;
       ensureRuntime();
       root = document.createElement("div");
-      salesReport?.dispose();
-      salesReport = createSellerAffiliateSalesReport({ router: context?.router });
+      disposeReports(reports);
+      reports = createReports(context?.router);
       rerender();
       return root;
     },
@@ -199,15 +216,58 @@ export function SellerAffiliateCommissionsPage() {
     },
     dispose() {
       closeCommissionModal();
-      salesReport?.dispose();
-      salesReport = null;
+      disposeReports(reports);
+      reports = null;
       unsubscribe = null;
       appStore.destroyRuntimeState(RUNTIME_KEY);
     },
   });
 }
 
-function render(root, context, actions, salesReport = null) {
+function createReports(router) {
+  const carried = carriedFilters && Date.now() - carriedFilters.at < 10000 ? carriedFilters.values : {};
+  carriedFilters = null;
+  const filters = createReportFilters(carried);
+  const sales = createSellerAffiliateSalesReport({ router, filters });
+  const clicks = createSellerAffiliateClickReport({ filters });
+  const downloadButton = Button({
+    id: "slrafr_download_button",
+    label: "Unduh Excel",
+    variant: "netral",
+    onClick: () => downloadReports(downloadButton, sales, clicks),
+  });
+  downloadButton.classList.add("slraf-main-btn", "slrafr-download");
+  downloadButton.prepend(createIcon("download", { className: "h-4 w-4" }));
+  return { filters, sales, clicks, downloadButton };
+}
+
+function disposeReports(reports) {
+  reports?.sales.dispose();
+  reports?.clicks.dispose();
+}
+
+/** Satu file Excel: Report Penjualan + Report Klik untuk saringan yang dipilih. */
+async function downloadReports(button, sales, clicks) {
+  if (button.disabled) {
+    return;
+  }
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try {
+    const [salesData, clickData] = await Promise.all([sales.ensureReport(), clicks.ensureReport()]);
+    const marketing = marketingText();
+    const showroom = sellerState.snapshot("showroom", null)?.name ?? "";
+    const blob = xlsxBlob(marketingReportWorkbook(salesData, clickData, { marketing, showroom }));
+    downloadBlobFile(blob, marketingReportFileName(salesData, marketing));
+  } catch (error) {
+    showToast("File Excel gagal dibuat. Coba lagi.", { type: "error" });
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+}
+
+function render(root, context, actions, reports = null) {
   if (!root || !context) {
     return;
   }
@@ -251,26 +311,30 @@ function render(root, context, actions, salesReport = null) {
   const availableCars = sellerAffiliateCommissionService.eligibleCars(cars, overrides, routeQuery.rule_id ?? "");
   const rulesLoading = !rulesHydratedAt && !(snapshotPayload?.global_rule || snapshotPayload?.overrides?.length);
 
-  const tab = activeTab(routeQuery, salesReport);
+  const tab = activeTab(routeQuery, reports);
   const frame = node("section", "slrafc_page", "slrs slraf slrafc");
   frame.dataset.ds = "seller.commissions.page";
   frame.dataset.tab = tab;
   frame.append(
-    pageHead(context.router, actions, tab === "report" ? salesReport?.downloadButton : null),
+    pageHead(context.router, actions, tab === RULES_TAB ? null : reports?.downloadButton),
     SellerPageTabs({
       id: "slrafc_tabs",
       label: "Isi halaman Komisi",
       active: tab,
       tabs: [
         { key: "report", label: "Report Penjualan", icon: "chart" },
+        { key: CLICKS_TAB, label: "Report Klik", icon: "link" },
         { key: RULES_TAB, label: "Aturan Komisi", icon: "commission" },
       ],
       onChange: (next) => actions.switchTab(next),
     }),
   );
 
-  if (tab === "report") {
-    frame.append(salesReport.node);
+  if (tab === "report" || tab === CLICKS_TAB) {
+    const report = tab === CLICKS_TAB ? reports.clicks : reports.sales;
+    frame.append(report.node);
+    // Muat ulang bila periode/Marketing diganti di tab report lainnya.
+    report.activate();
   } else {
     frame.append(applyDesignHook(summarySection({ summary, globalRule, actions }), "seller.commissions.summary"));
     const layout = node("div", "slrafc_content_section", "slraf-stack");
@@ -306,14 +370,14 @@ function render(root, context, actions, salesReport = null) {
   }
 }
 
-function activeTab(query, salesReport) {
-  if (!salesReport?.node || query?.tab === RULES_TAB || query?.mode || query?.rule_id) {
+function activeTab(query, reports) {
+  if (!reports?.sales || query?.tab === RULES_TAB || query?.mode || query?.rule_id) {
     return RULES_TAB;
   }
-  return "report";
+  return query?.tab === CLICKS_TAB ? CLICKS_TAB : "report";
 }
 
-/** Tombol kanan atas mengikuti tab: Unduh Excel di Report, Tambah aturan di Aturan Komisi. */
+/** Tombol kanan atas mengikuti tab: Unduh Excel di kedua Report, Tambah aturan di Aturan Komisi. */
 function pageHead(router, actions, reportAction = null) {
   const wrap = node("div", "slrafc_header", "slraf-head");
   wrap.dataset.ds = "seller.commissions.hero";

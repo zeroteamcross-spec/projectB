@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Core\Router;
 use App\Modules\Affiliate\Controllers\AffiliateApplicationController;
 use App\Modules\Affiliate\Controllers\AffiliateController;
+use App\Modules\Affiliate\Controllers\AffiliateClickReportController;
 use App\Modules\Affiliate\Controllers\AffiliateSalesReportController;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
 
@@ -50,6 +51,7 @@ return static function (Router $router): void {
 
     // Report Penjualan Marketing (Komisi Marketing + kartu Dashboard).
     $router->get('/api/seller/affiliate-sales-report', [AffiliateSalesReportController::class, 'seller'], [AuthenticatedUserMiddleware::class]);
+    $router->get('/api/seller/affiliate-click-report', [AffiliateClickReportController::class, 'seller'], [AuthenticatedUserMiddleware::class]);
 
     $router->group('/api/seller/affiliate-slugs', static function (Router $router): void {
         $router->get('/{slug}/availability', [AffiliateController::class, 'sellerCheckAvailability']);

@@ -147,6 +147,16 @@ final class AffiliateSalesReport
         ];
     }
 
+    /** Pilihan saringan Marketing: semua Marketing showroom, termasuk yang nonaktif. */
+    public static function affiliateOptions(array $affiliates): array
+    {
+        return array_map(static fn (array $row): array => [
+            'id' => (int) $row['id'],
+            'name' => self::name($row['name'] ?? null, (int) $row['id']),
+            'status' => (string) ($row['status'] ?? 'active'),
+        ], $affiliates);
+    }
+
     private static function name(mixed $name, int $id): string
     {
         $text = trim((string) ($name ?? ''));

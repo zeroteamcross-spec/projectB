@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { inflateRawSync } from "node:zlib";
 
 import { buildXlsxWorkbook, columnName } from "../public/assets/js/utils/xlsxWorkbook.js";
-import { salesReportFileName, salesReportWorkbook } from "../public/assets/js/modules/seller/components/sellerAffiliateSalesReport.js";
+import { marketingReportFileName, salesReportWorkbook } from "../public/assets/js/modules/seller/components/sellerAffiliateSalesReport.js";
+import {
+  clickReportWorkbook,
+  dateTime,
+  marketingReportWorkbook,
+  niceMax,
+  percent,
+  pointLabel,
+} from "../public/assets/js/modules/seller/components/sellerAffiliateClickReport.js";
 
 // Membaca zip STORE hasil buildXlsxWorkbook lewat direktori pusatnya.
 function unzip(bytes) {
@@ -75,6 +83,55 @@ test("report penjualan: 3 sheet, total, dan nama file", () => {
   assert.equal(sheets[2].rows[0][3], "Terjual");
   // Bisa dijadikan file sungguhan.
   assert.ok(buildXlsxWorkbook(sheets).length > 1000);
-  assert.equal(salesReportFileName(report, "Sales", new Date(2026, 11, 28)), "report-penjualan-sales-bulan-ini-20261228.xlsx");
-  assert.equal(salesReportFileName({ period: { key: "all" } }, "Tim Jual", new Date(2026, 0, 5)), "report-penjualan-tim-jual-semua-20260105.xlsx");
+  assert.equal(marketingReportFileName(report, "Sales", new Date(2026, 11, 28)), "report-sales-bulan-ini-20261228.xlsx");
+  assert.equal(marketingReportFileName({ period: { key: "all" } }, "Tim Jual", new Date(2026, 0, 5)), "report-tim-jual-semua-20260105.xlsx");
+});
+
+const clickReport = {
+  period: { key: "this_month", label: "Bulan ini", from: "2026-12-01 00:00:00", to: "2027-01-01 00:00:00" },
+  summary: { visitors: 8, page_views: 10, booking_count: 3, conversion_rate: 37.5 },
+  series: { unit: "day", points: [{ key: "2026-12-01", visitors: 0 }, { key: "2026-12-02", visitors: 5 }, { key: "2026-12-03", visitors: 3 }] },
+  affiliates: [
+    { id: 1, name: "Budi", status: "active", visitors: 5, page_views: 7, booking_count: 1, conversion_rate: 20, last_clicked_at: "2026-12-07 08:05:00" },
+    { id: 6, name: "Eka", status: "active", visitors: 0, page_views: 0, booking_count: 0, conversion_rate: null, last_clicked_at: null },
+  ],
+  cars: [{ car_id: 1, car_label: "Toyota Avanza", listing_status: "sold", deleted: false, visitors: 3, form_visitors: 1 }, { car_id: 2, car_label: "Honda Jazz", listing_status: "published", deleted: true, visitors: 1, form_visitors: 0 }],
+  recent: [{ id: 7, clicked_at: "2026-12-20 08:00:00", affiliate_name: "Ani", page_kind: "booking", car_id: 1, car_label: "Toyota Avanza" }],
+};
+
+test("report klik: 4 sheet, konversi pakai koma", () => {
+  const sheets = clickReportWorkbook(clickReport, { marketing: "Sales", showroom: "Sinar Jaya" });
+  assert.deepEqual(sheets.map((sheet) => sheet.name), ["Klik per Sales", "Klik per Hari", "Mobil Diklik", "Klik Terbaru"]);
+  assert.equal(sheets[0].title[0], "Report Klik Sales");
+  assert.deepEqual(sheets[0].rows[0], ["Budi", "Aktif", 5, 7, 1, "20%", "7 Des 2026, 08.05"]);
+  assert.deepEqual(sheets[0].rows[1].slice(5), ["-", ""]);
+  assert.deepEqual(sheets[0].rows.at(-1).cells, ["Total", "", 8, 10, 3, "37,5%", ""]);
+  assert.deepEqual(sheets[1].rows.at(-1).cells, ["Total", 8]);
+  assert.deepEqual(sheets[1].rows[1], ["2 Des 2026", 5]);
+  assert.deepEqual(sheets[2].rows, [["Toyota Avanza", "Terjual", 3, 1], ["Honda Jazz", "Dihapus", 1, 0]]);
+  assert.deepEqual(sheets[3].rows[0], ["20 Des 2026, 08.00", "Ani", "Form booking", "Toyota Avanza"]);
+  assert.equal(clickReportWorkbook({ ...clickReport, series: { unit: "month", points: [] } })[1].name, "Klik per Bulan");
+});
+
+test("unduh Excel: penjualan + klik dalam satu file", () => {
+  const sales = { period: clickReport.period, summary: { sales_value: 1, sold_count: 1, booking_count: 3, commission_amount: 0 }, affiliates: [], transactions: [] };
+  const sheets = marketingReportWorkbook(sales, clickReport, { marketing: "Marketing", showroom: "Sinar Jaya" });
+  assert.deepEqual(sheets.map((sheet) => sheet.name), ["Ringkasan", "Per Marketing", "Transaksi", "Klik per Marketing", "Klik per Hari", "Mobil Diklik", "Klik Terbaru"]);
+  assert.equal(sheets[0].title[0], "Report Marketing");
+  assert.deepEqual(sheets[0].rows.slice(4), [["Klik (pengunjung unik per hari)", 8], ["Halaman dibuka", 10], ["Konversi klik jadi booking", "37,5%"]]);
+  const files = unzip(buildXlsxWorkbook(sheets));
+  assert.equal(Object.keys(files).filter((name) => name.startsWith("xl/worksheets/")).length, 7);
+});
+
+test("report klik: format angka, tanggal, dan sumbu", () => {
+  assert.equal(percent(37.5), "37,5%");
+  assert.equal(percent(100), "100%");
+  assert.equal(percent(0), "0%");
+  assert.equal(percent(null), "-");
+  assert.deepEqual([0, 1, 3, 4, 7, 12, 45, 101].map(niceMax), [1, 1, 4, 4, 10, 20, 50, 200]);
+  assert.equal(pointLabel("2026-12-05"), "5 Des");
+  assert.equal(pointLabel("2026-12-05", false, true, true), "Sab, 5 Des 2026");
+  assert.equal(pointLabel("2026-08", true), "Agu 2026");
+  assert.equal(pointLabel("2026-08", true, false, false, true), "Agu");
+  assert.equal(dateTime("2026-12-28 10:05:00"), "28 Des 2026, 10.05");
 });

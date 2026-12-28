@@ -70,14 +70,13 @@ export const affiliatesResource = {
 
   /** Report Penjualan Marketing: period = this_month | last_month | last_30_days | this_year | all. */
   async sellerSalesReport(params = {}, options = {}) {
-    const query = new URLSearchParams();
-    Object.entries(params ?? {}).forEach(([key, value]) => {
-      if (value !== "" && value !== null && value !== undefined) {
-        query.set(key, String(value));
-      }
-    });
-    const suffix = query.toString() ? `?${query.toString()}` : "";
-    const response = await apiClient.get(`/seller/affiliate-sales-report${suffix}`, options);
+    const response = await apiClient.get(`/seller/affiliate-sales-report${reportQuery(params)}`, options);
+    return response.data?.report ?? null;
+  },
+
+  /** Report Klik Marketing (pengunjung unik per hari); saringan sama dengan Report Penjualan. */
+  async sellerClickReport(params = {}, options = {}) {
+    const response = await apiClient.get(`/seller/affiliate-click-report${reportQuery(params)}`, options);
     return response.data?.report ?? null;
   },
 
@@ -101,3 +100,14 @@ export const affiliatesResource = {
     return response.data?.click ?? null;
   },
 };
+
+function reportQuery(params = {}) {
+  const query = new URLSearchParams();
+  Object.entries(params ?? {}).forEach(([key, value]) => {
+    if (value !== "" && value !== null && value !== undefined) {
+      query.set(key, String(value));
+    }
+  });
+  const text = query.toString();
+  return text ? `?${text}` : "";
+}

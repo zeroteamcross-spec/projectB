@@ -1,15 +1,11 @@
 import { appStore } from "../../../state/store.js";
 import { affiliatesResource } from "../../../resources/affiliatesResource.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDateOnly } from "../../../utils/formatDate.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
-import { xlsxBlob } from "../../../utils/xlsxWorkbook.js";
-import { downloadBlobFile } from "../../transactions/paymentDownload.js";
 import { menuLabel } from "../state/sellerMenuLabels.js";
-import { sellerState } from "../state/sellerState.js";
 import { ShowroomPill } from "./sellerShowroomView.js";
 import { SellerListPager } from "./sellerStatTiles.js";
 
@@ -34,29 +30,111 @@ const STATUS_VIEW = {
 };
 
 /**
+ * Saringan periode + Marketing yang dipakai bersama tab Report Penjualan dan
+ * Report Klik: pindah tab tetap memakai periode dan Marketing yang sama.
+ */
+export function createReportFilters(initial = {}) {
+  const value = { period: "this_month", affiliateId: "", ...initial };
+  return {
+    get: () => ({ ...value }),
+    set(patch = {}) {
+      Object.assign(value, patch);
+    },
+    key: () => `${value.period}|${value.affiliateId}`,
+  };
+}
+
+/**
+ * Pemuat data report bersama: hanya hasil permintaan terakhir yang dipakai,
+ * ensure() menunggu data untuk saringan yang sedang dipilih (Unduh Excel).
+ */
+export function createReportLoader({ filters, fetch, onChange, errorText = "Report belum bisa dimuat." }) {
+  const state = { loading: false, error: "", report: null, key: "", loadingKey: "" };
+  let controller = null;
+  let sequence = 0;
+  let pending = null;
+
+  const load = () => {
+    controller?.abort();
+    controller = typeof AbortController === "function" ? new AbortController() : null;
+    const ticket = ++sequence;
+    const key = filters.key();
+    const { period, affiliateId } = filters.get();
+    state.loading = true;
+    state.loadingKey = key;
+    state.error = "";
+    onChange();
+    pending = fetch({ period, affiliate_id: affiliateId }, controller ? { signal: controller.signal } : {})
+      .then((report) => {
+        if (ticket === sequence) {
+          state.report = report;
+          state.key = key;
+          state.loading = false;
+          onChange({ fresh: true });
+        }
+        return report;
+      }, (error) => {
+        if (ticket === sequence && error?.name !== "AbortError") {
+          state.loading = false;
+          state.error = apiErrorMessage(error, errorText);
+          onChange();
+        }
+        throw error;
+      });
+    pending.catch(() => {});
+    return pending;
+  };
+
+  return {
+    state,
+    load,
+    /** Muat bila belum ada data untuk saringan sekarang. */
+    activate() {
+      if (!state.loading && (state.key !== filters.key() || (!state.report && !state.error))) {
+        load();
+      }
+    },
+    async ensure() {
+      if (state.report && state.key === filters.key() && !state.loading) {
+        return state.report;
+      }
+      return state.loading && pending && state.loadingKey === filters.key() ? pending : load();
+    },
+    dispose() {
+      controller?.abort();
+      sequence += 1;
+    },
+  };
+}
+
+/**
  * Tab "Report Penjualan" di Komisi Marketing, satu kartu:
  * saringan periode + Marketing, 4 angka ringkasan sebaris, lalu tab
  * "Per Marketing" / "Transaksi" (satu tampil, bukan ditumpuk).
  * Terjual dihitung saat pelunasan; Booking saat Booking Fee dibayar.
  *
- * node: kartu report. downloadButton: tombol Unduh Excel untuk kepala
- * halaman. Keduanya dipakai ulang di setiap render halaman supaya saringan
- * dan data tidak hilang.
+ * node: kartu report, dipakai ulang di setiap render halaman supaya
+ * saringan dan data tidak hilang. activate(): muat ulang bila saringan
+ * diganti di tab lain. ensureReport(): data untuk Unduh Excel.
  */
-export function createSellerAffiliateSalesReport({ router = null } = {}) {
+export function createSellerAffiliateSalesReport({ router = null, filters = createReportFilters() } = {}) {
   ensureStyle();
   const state = {
-    period: "this_month",
-    affiliateId: "",
     view: "affiliates",
-    loading: true,
-    error: "",
-    report: null,
     page: 1,
     perPage: 10,
   };
-  let controller = null;
-  let sequence = 0;
+  const loader = createReportLoader({
+    filters,
+    fetch: (params, options) => affiliatesResource.sellerSalesReport(params, options),
+    errorText: "Report penjualan belum bisa dimuat.",
+    onChange: ({ fresh = false } = {}) => {
+      if (fresh) {
+        state.page = 1;
+      }
+      paint();
+    },
+  });
 
   const card = node("section", "slrafr_section", "slrs-card slrafr");
   card.dataset.ds = "seller.commissions.salesReport";
@@ -70,70 +148,34 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
   panel.setAttribute("role", "tabpanel");
   card.append(tools, kpis, tabs, panel);
 
-  const downloadButton = Button({
-    id: "slrafr_download_button",
-    label: "Unduh Excel",
-    variant: "netral",
-    onClick: () => downloadReport(state.report),
-  });
-  downloadButton.classList.add("slraf-main-btn", "slrafr-download");
-  downloadButton.prepend(createIcon("download", { className: "h-4 w-4" }));
-
-  const load = async () => {
-    controller?.abort();
-    controller = typeof AbortController === "function" ? new AbortController() : null;
-    const ticket = ++sequence;
-    state.loading = true;
-    state.error = "";
-    paint();
-    try {
-      const report = await affiliatesResource.sellerSalesReport({
-        period: state.period,
-        affiliate_id: state.affiliateId,
-      }, controller ? { signal: controller.signal } : {});
-      if (ticket !== sequence) {
-        return;
-      }
-      state.report = report;
-      state.loading = false;
-      state.page = 1;
-    } catch (error) {
-      if (ticket !== sequence || error?.name === "AbortError") {
-        return;
-      }
-      state.loading = false;
-      state.error = apiErrorMessage(error, "Report penjualan belum bisa dimuat.");
-    }
-    paint();
-  };
-
+  const load = () => loader.load();
   const setFilter = (patch) => {
-    Object.assign(state, patch);
+    filters.set(patch);
     load();
   };
 
   function paint() {
-    downloadButton.disabled = state.loading || !state.report;
-    tools.replaceChildren(...filterTools(state, {
+    const { loading, error, report: loaded } = loader.state;
+    tools.replaceChildren(...filterTools({ ...filters.get(), report: loaded }, {
       onPeriod: (period) => setFilter({ period }),
       onAffiliate: (affiliateId) => setFilter({ affiliateId }),
     }));
-    card.classList.toggle("is-busy", state.loading && Boolean(state.report));
+    card.classList.toggle("is-busy", loading && Boolean(loaded));
 
-    if (state.loading && !state.report) {
+    if (loading && !loaded) {
       kpis.replaceChildren(...[0, 1, 2, 3].map(() => textNode("span", "slrafr-skel is-kpi", "")));
       tabs.replaceChildren();
       panel.replaceChildren(textNode("span", "slrafr-skel", ""), textNode("span", "slrafr-skel", ""));
       return;
     }
-    if (state.error && !state.report) {
+    if (error && !loaded) {
       kpis.replaceChildren();
       tabs.replaceChildren();
-      panel.replaceChildren(errorBlock(state.error, load));
+      panel.replaceChildren(errorBlock(error, load));
       return;
     }
 
-    const report = state.report ?? emptyReport();
+    const report = loaded ?? emptyReport();
     kpis.replaceChildren(...summaryTiles(report));
     const affiliates = Array.isArray(report.affiliates) ? report.affiliates : [];
     const transactions = Array.isArray(report.transactions) ? report.transactions : [];
@@ -141,8 +183,8 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
       viewTab("affiliates", `Per ${marketingText()}`, affiliates.length, state.view, (view) => { state.view = view; paint(); }),
       viewTab("transactions", "Transaksi", transactions.length, state.view, (view) => { state.view = view; paint(); }),
     );
-    if (state.error) {
-      panel.replaceChildren(errorBlock(state.error, load));
+    if (error) {
+      panel.replaceChildren(errorBlock(error, load));
       return;
     }
     panel.setAttribute("aria-labelledby", `slrafr_view_${state.view}`);
@@ -155,9 +197,12 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
         onPerPage: (perPage) => { state.page = 1; state.perPage = perPage; paint(); },
       })
       : affiliateTable(affiliates, report.summary ?? {}, {
-        selectedId: state.affiliateId,
+        selectedId: filters.get().affiliateId,
         // Klik satu Marketing: saring ke Marketing itu dan lihat transaksinya.
-        onPick: (id) => setFilter({ affiliateId: String(id), view: "transactions" }),
+        onPick: (id) => {
+          state.view = "transactions";
+          setFilter({ affiliateId: String(id) });
+        },
       }));
   }
 
@@ -166,17 +211,15 @@ export function createSellerAffiliateSalesReport({ router = null } = {}) {
 
   return {
     node: card,
-    downloadButton,
     reload: load,
-    dispose() {
-      controller?.abort();
-      sequence += 1;
-    },
+    activate: () => loader.activate(),
+    ensureReport: () => loader.ensure(),
+    dispose: () => loader.dispose(),
   };
 }
 
 /**
- * Tab utama halaman Komisi Marketing: Report Penjualan | Aturan Komisi.
+ * Tab utama halaman Komisi Marketing: Report Penjualan | Report Klik | Aturan Komisi.
  * tabs: [{ key, label, icon }]
  */
 export function SellerPageTabs({ id = "slrafc_tabs", tabs = [], active = "", label = "", onChange = null } = {}) {
@@ -207,7 +250,8 @@ export function SellerPageTabs({ id = "slrafc_tabs", tabs = [], active = "", lab
 
 /* ---------- Saringan ---------- */
 
-function filterTools(state, { onPeriod, onAffiliate }) {
+/** state: { period, affiliateId, report } (report.affiliate_options untuk pilihan Marketing). */
+export function filterTools(state, { onPeriod, onAffiliate }) {
   const chips = node("div", "slrafr_period_filter_section", "slrafr-periods");
   chips.setAttribute("role", "group");
   chips.setAttribute("aria-label", "Periode report");
@@ -284,7 +328,7 @@ function summaryTiles(report) {
   ];
 }
 
-function kpiTile({ id, tone, icon, label, value, help, money = false }) {
+export function kpiTile({ id, tone, icon, label, value, help, money = false }) {
   const tile = node("div", id, "slrafr-kpi");
   tile.dataset.tone = tone;
   if (money) {
@@ -303,7 +347,7 @@ function kpiTile({ id, tone, icon, label, value, help, money = false }) {
   return tile;
 }
 
-function viewTab(key, label, total, active, onChange) {
+export function viewTab(key, label, total, active, onChange) {
   const selected = key === active;
   const tab = document.createElement("button");
   tab.type = "button";
@@ -382,7 +426,7 @@ function affiliateTable(rows, summary, { selectedId, onPick }) {
   return table;
 }
 
-function cell(label, value, extra = "") {
+export function cell(label, value, extra = "") {
   const element = document.createElement("span");
   element.className = `slrafr-cell ${extra}`.trim();
   element.setAttribute("role", "cell");
@@ -463,20 +507,20 @@ function transactionRow(item, onOpen) {
   return row;
 }
 
-function selectChevron() {
+export function selectChevron() {
   const chevron = createIcon("chevron-down", { className: "slrafr-chevron h-3 w-3" });
   chevron.setAttribute("aria-hidden", "true");
   return chevron;
 }
 
-function errorBlock(message, retry) {
+export function errorBlock(message, retry) {
   const box = node("div", "slrafr_error_section", "slrafr-error");
   const button = Button({ id: "slrafr_retry_button", label: "Coba lagi", variant: "netral", onClick: () => retry() });
   box.append(textNode("p", "", message), button);
   return box;
 }
 
-function emptyBlock(id, icon, title, text) {
+export function emptyBlock(id, icon, title, text) {
   const box = node("div", id, "slrafr-empty");
   const badge = textNode("span", "slrafr-empty-icon", "");
   badge.setAttribute("aria-hidden", "true");
@@ -550,35 +594,22 @@ export function salesReportWorkbook(report, { marketing = "Marketing", showroom 
   ];
 }
 
-function downloadReport(report) {
-  if (!report) {
-    return;
-  }
-  try {
-    const marketing = marketingText();
-    const showroom = sellerState.snapshot("showroom", null)?.name ?? "";
-    const blob = xlsxBlob(salesReportWorkbook(report, { marketing, showroom }));
-    downloadBlobFile(blob, salesReportFileName(report, marketing));
-  } catch (error) {
-    showToast("File Excel gagal dibuat. Coba lagi.", { type: "error" });
-  }
-}
-
-export function salesReportFileName(report, marketing = "Marketing", now = new Date()) {
+/** Satu file Excel berisi Report Penjualan dan Report Klik. */
+export function marketingReportFileName(report, marketing = "Marketing", now = new Date()) {
   const slug = (value) => String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const pad = (value) => String(value).padStart(2, "0");
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-  return `report-penjualan-${slug(marketing) || "marketing"}-${slug(periodLabel(report)) || "periode"}-${stamp}.xlsx`;
+  return `report-${slug(marketing) || "marketing"}-${slug(periodLabel(report)) || "periode"}-${stamp}.xlsx`;
 }
 
 /* ---------- Bantuan ---------- */
 
-function periodLabel(report) {
+export function periodLabel(report) {
   const key = report?.period?.key;
   return report?.period?.label || (SALES_REPORT_PERIODS.find(([value]) => value === key)?.[1] ?? "Bulan ini");
 }
 
-function periodRange(report) {
+export function periodRange(report) {
   const from = report?.period?.from;
   const to = report?.period?.to;
   if (!from || !to) {
@@ -602,19 +633,19 @@ function emptyReport() {
   return { summary: {}, affiliates: [], transactions: [], affiliate_options: [] };
 }
 
-function marketingText() {
+export function marketingText() {
   return menuLabel(appStore, MARKETING_KEY, "Marketing");
 }
 
-function count(value) {
+export function count(value) {
   return Number(value ?? 0).toLocaleString("id-ID");
 }
 
-function initial(name) {
+export function initial(name) {
   return String(name ?? "?").trim().charAt(0).toUpperCase() || "?";
 }
 
-function node(tagName, id, className) {
+export function node(tagName, id, className) {
   const element = document.createElement(tagName);
   if (id) {
     element.id = id;
@@ -625,7 +656,7 @@ function node(tagName, id, className) {
   return element;
 }
 
-function textNode(tagName, className, text) {
+export function textNode(tagName, className, text) {
   const element = document.createElement(tagName);
   if (className) {
     element.className = className;
@@ -641,14 +672,20 @@ function ensureStyle() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    /* Tab utama halaman: Report Penjualan | Aturan Komisi */
-    .slrafr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.25rem; min-width: 0; padding: 0.3125rem; border: 1px solid var(--slrs-line, #e7dccd); border-radius: 999px; background: var(--pb-surface-card, #ffffff); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    /* Tab utama halaman: Report Penjualan | Report Klik | Aturan Komisi.
+       Lebar tab mengikuti teksnya; layar sempit tanpa ikon supaya ketiganya muat. */
+    .slrafr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 0.25rem; min-width: 0; padding: 0.3125rem; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--slrs-line, #e7dccd); border-radius: 999px; background: var(--pb-surface-card, #ffffff); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    .slrafr-tabs::-webkit-scrollbar { display: none; }
     .slrafr-tab { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.75rem; padding: 0.5rem 1.25rem; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--slrs-muted, #6f665e); cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
     .slrafr-tab:hover { color: var(--slrs-ink, #0b4f6c); background: var(--slrs-tint, #eef6fa); }
     .slrafr-tab.is-active { background: var(--slrs-c, #1e81b0); color: #ffffff; box-shadow: 0 8px 18px -10px var(--slrs-c, #1e81b0); cursor: default; }
     .slrafr-tab:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    @container slrs (max-width: 30rem) {
+      .slrafr-tab { gap: 0.375rem; padding: 0.5rem 0.625rem; font-size: 0.8125rem; }
+      .slrafr-tab > i { display: none !important; }
+    }
     @container slrs (min-width: 640px) {
-      .slrafr-tabs { justify-self: start; grid-auto-columns: auto; }
+      .slrafr-tabs { justify-self: start; }
     }
 
     /* Kartu report */
@@ -668,6 +705,7 @@ function ensureStyle() {
     .slrafr-select select { -webkit-appearance: none; appearance: none; width: 100%; min-height: 2.75rem; padding: 0.5rem 2rem 0.5rem 2.25rem; text-overflow: ellipsis; border: 1px solid var(--pb-form-border, #e7dccd); border-radius: 999px; background-color: var(--pb-form-input-bg, #ffffff); font: inherit; font-size: 0.8125rem; font-weight: 600; color: var(--pb-text, #1c1917); }
     .slrafr-select select:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
     .slrafr-download { white-space: nowrap; }
+    .slrafr-download:disabled { opacity: 0.7; cursor: progress; }
     .slrafr-tools { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 0.5rem; }
     .slrafr-periods { display: none; }
     .slrafr-select { flex: none; }
@@ -712,6 +750,15 @@ function ensureStyle() {
     .slrafr-subtab-count { min-width: 1.375rem; padding: 0 0.4rem; border-radius: 999px; background: var(--slrs-soft, #faf4ed); font-size: 0.6875rem; line-height: 1.25rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
     .slrafr-subtab.is-active .slrafr-subtab-count { background: var(--slrs-tint, #eef6fa); }
     .slrafr-panel { display: grid; gap: 0.75rem; min-width: 0; }
+    @container slrafr (max-width: 26rem) {
+      .slrafr-subtabs { gap: 0.875rem; }
+      .slrafr-subtab { gap: 0.375rem; font-size: 0.8125rem; }
+    }
+    /* HP kecil (360px): angka di tab disembunyikan supaya ketiga tab muat. */
+    @container slrafr (max-width: 19.5rem) {
+      .slrafr-subtabs { gap: 0.75rem; }
+      .slrafr-subtab-count { display: none; }
+    }
 
     .slrafr-skel { display: block; height: 3.25rem; border-radius: 0.875rem; background: linear-gradient(90deg, #f3f4f6, #e5e7eb, #f3f4f6); background-size: 200% 100%; animation: slrafrShine 1.2s ease-in-out infinite; }
     .slrafr-skel.is-kpi { height: 5.75rem; border-radius: 1rem; }

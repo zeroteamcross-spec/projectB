@@ -37,11 +37,7 @@ class AffiliateSalesReportService
         $rows = $this->reports->transactions($sellerUserId, $period['from'], $period['to'], $affiliateId);
         $report = AffiliateSalesReport::build($period, $affiliates, $rows, $affiliateId);
         // Pilihan filter Marketing: semua Marketing showroom, termasuk yang nonaktif.
-        $report['affiliate_options'] = array_map(static fn (array $row): array => [
-            'id' => (int) $row['id'],
-            'name' => trim((string) ($row['name'] ?? '')) !== '' ? trim((string) $row['name']) : 'Marketing #' . (int) $row['id'],
-            'status' => (string) ($row['status'] ?? 'active'),
-        ], $affiliates);
+        $report['affiliate_options'] = AffiliateSalesReport::affiliateOptions($affiliates);
 
         return $report;
     }
