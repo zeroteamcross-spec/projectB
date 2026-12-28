@@ -155,7 +155,11 @@ export const KONTEN = Object.freeze({
     ],
   },
 
+  // tampil: false = bagian tidak dipasang di halaman (isi tetap disimpan
+  // supaya mudah ditampilkan lagi). Disembunyikan atas permintaan pemilik
+  // produk 2026-12-28, bersama pita Our Partner.
   testimoni: {
+    tampil: false,
     judul: "Review Jujur Pengguna Carlynk",
     bintang: 5,
     slides: [
@@ -177,6 +181,7 @@ export const KONTEN = Object.freeze({
   },
 
   partner: {
+    tampil: false,
     label: "Our Partner",
     latar: `${ASET}bg-partner.jpg`,
     // Kacunk Motor tidak punya berkas logo. Di file desain namanya memang

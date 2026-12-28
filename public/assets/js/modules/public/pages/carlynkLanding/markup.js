@@ -135,8 +135,8 @@ function kenapa() {
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id="ck_kenapa_emas" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#f1ddb1"/>
-        <stop offset="1" stop-color="#a6875a"/>
+        <stop offset="0" stop-color="#e6c891"/>
+        <stop offset="1" stop-color="#a8763a"/>
       </linearGradient>
       <linearGradient id="ck_kenapa_teal" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#8fe1e6"/>
@@ -212,6 +212,9 @@ function ikonKenapa(nama) {
 
 function testimoni() {
   const t = KONTEN.testimoni;
+  if (t.tampil === false) {
+    return "";
+  }
   const slides = t.slides.map((slide) => slide.map(kartuTestimoni).join("")).join("|");
 
   return `
@@ -241,6 +244,9 @@ function kartuTestimoni(kartu) {
 
 function partner() {
   const p = KONTEN.partner;
+  if (p.tampil === false) {
+    return "";
+  }
 
   return `
 <section class="ck-partner" style="--ck-latar:url('${p.latar}')">

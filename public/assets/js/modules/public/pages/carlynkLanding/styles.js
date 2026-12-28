@@ -22,7 +22,9 @@ export const KELAS_AKTIF = "carlynk-landing-active";
 const ID_GAYA = "carlynk_landing_style";
 
 // Motif bintang samar di latar "Kenapa Harus Carlynk.id?" (satu ubin 74 px).
-const POLA_BINTANG = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="74" height="74" viewBox="0 0 74 74"><g fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="1.2"><rect x="24" y="24" width="26" height="26"/><rect x="24" y="24" width="26" height="26" transform="rotate(45 37 37)"/><circle cx="37" cy="37" r="7"/></g></svg>')}")`;
+// Velg mobil samar di latar Kenapa Carlynk (pilihan pemilik 2026-12-28,
+// pengganti pola bintik-bintik): dua velg lima palang beda ukuran per ubin.
+const POLA_VELG = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="170" height="170" viewBox="0 0 170 170"><g fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="1.2"><circle cx="42" cy="42" r="26"/><circle cx="42" cy="42" r="20.3"/><circle cx="42" cy="42" r="5.2"/><path d="M42.0 35.8L42.0 23.3M47.9 40.1L59.8 36.2M45.7 47.0L53.0 57.1M38.3 47.0L31.0 57.1M36.1 40.1L24.2 36.2"/><circle cx="128" cy="128" r="18"/><circle cx="128" cy="128" r="14.0"/><circle cx="128" cy="128" r="3.6"/><path d="M128.0 123.7L128.0 115.0M132.1 126.7L140.3 124.0M130.5 131.5L135.6 138.5M125.5 131.5L120.4 138.5M123.9 126.7L115.7 124.0"/></g><g fill="#fff" fill-opacity=".05"><circle cx="128" cy="40" r="1.6"/><circle cx="40" cy="128" r="1.6"/></g></svg>')}")`;
 // Motif yang sama untuk latar terang "Menu & Fitur": garis teal, ubin 88 px.
 const POLA_BINTANG_TEAL = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="88" height="88" viewBox="0 0 88 88"><g fill="none" stroke="#006069" stroke-opacity=".08" stroke-width="1"><rect x="28" y="28" width="32" height="32"/><rect x="28" y="28" width="32" height="32" transform="rotate(45 44 44)"/></g></svg>')}")`;
 
@@ -31,9 +33,11 @@ const CSS = `
   --ck-teal:#004950;
   --ck-teal-judul:#006069;
   --ck-teal-terang:#00707a;
-  --ck-emas:#b09b77;
-  --ck-emas-tombol:#bda67e;
-  --ck-emas-band:#9a886a;
+  /* Emas sama dengan mymasjeed.id (permintaan pemilik 2026-12-28): tulisan
+     #a8763a, tombol #b88a52 (disorot #a67a45), kilau #d9a860/#f3d7a0. */
+  --ck-emas:#a8763a;
+  --ck-emas-tombol:#b88a52;
+  --ck-emas-band:#a8763a;
   --ck-langit-1:#f3fafc;
   --ck-langit-2:#eaf5f9;
   --ck-kartu:#fbfdfe;
@@ -85,8 +89,8 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   cursor:pointer;white-space:nowrap;
 }
 #carlynk_landing_root .ck-tombol:active{transform:translateY(1px)}
-#carlynk_landing_root .ck-tombol--emas{background:var(--ck-emas-tombol);color:#fff;box-shadow:0 10px 26px rgba(176,155,119,.34)}
-#carlynk_landing_root .ck-tombol--emas:hover{background:#c9b28a;box-shadow:0 16px 36px rgba(176,155,119,.46)}
+#carlynk_landing_root .ck-tombol--emas{background:var(--ck-emas-tombol);color:#fff;box-shadow:0 10px 26px rgba(184,138,82,.34)}
+#carlynk_landing_root .ck-tombol--emas:hover{background:#a67a45;box-shadow:0 16px 36px rgba(184,138,82,.46)}
 #carlynk_landing_root .ck-tombol--abu{background:var(--ck-abu);color:#5c5c5c}
 #carlynk_landing_root .ck-tombol--abu:hover{background:#dcdcdc;color:#3f3f3f}
 #carlynk_landing_root .ck-tombol--teal{background:var(--ck-teal);color:#fff;box-shadow:0 10px 26px rgba(0,73,80,.3)}
@@ -137,7 +141,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-hero{
   position:relative;isolation:isolate;
   background:
-    radial-gradient(40% 62% at 100% 40%,rgba(189,166,126,.45),rgba(189,166,126,0) 70%),
+    radial-gradient(40% 62% at 100% 40%,rgba(189,156,110,.45),rgba(189,156,110,0) 70%),
     linear-gradient(118deg,#e2f0f4 0%,#c8e2e9 52%,#acd2dc 100%);
   padding:calc(var(--ck-nav) + clamp(40px,5vw,72px)) 0 clamp(48px,6vw,88px);
 }
@@ -166,7 +170,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 @media (prefers-reduced-motion:no-preference){
   @supports ((-webkit-background-clip:text) or (background-clip:text)){
     #carlynk_landing_root .ck-hero h1 .ck-emas{
-      background:linear-gradient(105deg,var(--ck-emas) 43%,#d3bb88 47%,#f3e0b2,#d3bb88 53%,var(--ck-emas) 57%) 100% 0/250% 100% no-repeat;
+      background:linear-gradient(105deg,var(--ck-emas) 43%,#d9a860 47%,#f3d7a0,#d9a860 53%,var(--ck-emas) 57%) 100% 0/250% 100% no-repeat;
       -webkit-background-clip:text;background-clip:text;
       color:transparent;-webkit-text-fill-color:transparent;
       animation:ck-kilau-emas 5.5s ease-in-out 1.4s infinite;
@@ -258,7 +262,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   position:relative;isolation:isolate;overflow-x:hidden;overflow-x:clip;
   background:
     radial-gradient(60% 45% at 100% 0%,rgba(0,112,122,.08),transparent 70%),
-    radial-gradient(50% 40% at 0% 100%,rgba(176,155,119,.12),transparent 70%),
+    radial-gradient(50% 40% at 0% 100%,rgba(189,156,110,.12),transparent 70%),
     linear-gradient(180deg,#f4f9f9,#edf4f4);
   padding:clamp(56px,7vw,96px) 0;
 }
@@ -268,7 +272,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   mask-image:radial-gradient(70% 60% at 50% 0%,#000 0%,transparent 75%);
 }
 #carlynk_landing_root .ck-menu h2{text-align:center}
-#carlynk_landing_root .ck-menu__garis{display:block;width:56px;height:4px;border-radius:4px;margin:20px auto 0;background:linear-gradient(90deg,#9a886a,#dcc9a4,#9a886a)}
+#carlynk_landing_root .ck-menu__garis{display:block;width:56px;height:4px;border-radius:4px;margin:20px auto 0;background:linear-gradient(90deg,#a8763a,#e6c891,#a8763a)}
 #carlynk_landing_root .ck-menu__kisi{
   display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(32px,6vw,96px);
   margin-top:clamp(40px,5vw,64px);
@@ -291,8 +295,8 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   background:radial-gradient(circle,rgba(0,112,122,.2) 0%,rgba(0,112,122,.07) 40%,transparent 68%);
 }
 #carlynk_landing_root .ck-menu__panggung::after{
-  width:calc(var(--ck-ponsel) * 1.4);border:1px solid rgba(176,155,119,.38);
-  box-shadow:0 0 0 36px rgba(255,255,255,.35),0 0 0 37px rgba(176,155,119,.18);
+  width:calc(var(--ck-ponsel) * 1.4);border:1px solid rgba(189,156,110,.38);
+  box-shadow:0 0 0 36px rgba(255,255,255,.35),0 0 0 37px rgba(189,156,110,.18);
 }
 #carlynk_landing_root .ck-menu__apung{transform-style:preserve-3d;animation:ck-menu-apung 7s ease-in-out infinite}
 /* Ponsel miring ke kanan; kursor di atas bagian ini menggeser --ck-rx/--ck-ry
@@ -364,7 +368,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 /* Sapuan emas saat disorot. Emasnya lebih tua dari tombol supaya teks
    putih di atasnya tetap terbaca. */
 #carlynk_landing_root .ck-menu__item::after{
-  content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#76633f,#8a7550 55%,#94805a);
+  content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#94672f,#a8763a 55%,#b07f45);
   transform:scaleX(0);transform-origin:left center;transition:transform .45s cubic-bezier(.2,.7,.2,1);
 }
 #carlynk_landing_root .ck-menu__ikon{
@@ -377,7 +381,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-menu__teks b{display:block;font-size:15.5px;font-weight:700;color:var(--ck-tinta);transition:color .3s}
 #carlynk_landing_root .ck-menu__teks small{display:block;margin-top:2px;font-size:13.5px;line-height:1.45;color:var(--ck-tinta-lembut);transition:color .3s}
 #carlynk_landing_root .ck-menu__paket{
-  flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;color:#6f5a36;background:#f6eedf;
+  flex:none;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;color:#8a6a22;background:#f6efe3;
   transition:color .24s,background .24s;
 }
 #carlynk_landing_root .ck-menu__panah{
@@ -388,15 +392,15 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
   #carlynk_landing_root .ck-menu__item:hover::after{transform:scaleX(1)}
   #carlynk_landing_root .ck-menu__item:hover .ck-menu__teks b,
   #carlynk_landing_root .ck-menu__item:hover .ck-menu__teks small{color:#fff}
-  #carlynk_landing_root .ck-menu__item:hover .ck-menu__ikon{color:#76633f;background:#fff;box-shadow:0 6px 14px -8px rgba(60,40,10,.5)}
-  #carlynk_landing_root .ck-menu__item:hover .ck-menu__paket{color:#5f4c2c;background:#fff}
+  #carlynk_landing_root .ck-menu__item:hover .ck-menu__ikon{color:#94672f;background:#fff;box-shadow:0 6px 14px -8px rgba(60,40,10,.5)}
+  #carlynk_landing_root .ck-menu__item:hover .ck-menu__paket{color:#94672f;background:#fff}
   #carlynk_landing_root .ck-menu__item:hover .ck-menu__panah{stroke:#fff;transform:translateX(3px)}
 }
 /* Fitur yang layarnya sedang tampil di ponsel (hanya saat ponselnya ada).
    Ruang di bawah tombol memperpanjang lajurnya sedikit lagi, supaya
    ponselnya masih menempel saat fitur terakhir terpilih. */
 @media (min-width:901px){
-  #carlynk_landing_root .ck-menu__item.is-aktif{border-color:rgba(176,155,119,.75)}
+  #carlynk_landing_root .ck-menu__item.is-aktif{border-color:rgba(189,156,110,.75)}
   /* Lajur daftar sengaja lebih panjang dari daftarnya (dulu diisi tombol
      "Lihat Semua Fitur", ~50px + jaraknya): tanpa itu kisi ini berakhir
      lebih cepat dan ponsel yang menempel sudah terdorong naik ke bawah
@@ -408,7 +412,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 @keyframes ck-menu-apung{50%{transform:translateY(-10px)}}
 
 /* --- Kenapa Carlynk ----------------------------------------------------
-   Latar teal gelap bermotif bintang samar yang memudar ke bawah, judul di
+   Latar teal gelap bermotif velg samar yang memudar ke bawah, judul di
    tengah dengan garis emas pendek, lalu enam kartu gelap dua lajur. */
 #carlynk_landing_root .ck-kenapa{
   position:relative;overflow:hidden;isolation:isolate;color:#fff;
@@ -417,14 +421,14 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 }
 #carlynk_landing_root .ck-kenapa::before{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  background:${POLA_BINTANG} center top/74px 74px repeat;
+  background:${POLA_VELG} center top/170px 170px repeat;
   -webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 45%,transparent 85%);
   mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.55) 45%,transparent 85%);
 }
 #carlynk_landing_root .ck-kenapa h2{color:#fff;text-align:center}
 #carlynk_landing_root .ck-kenapa__garis{
   display:block;width:48px;height:3px;border-radius:3px;margin:18px auto 0;
-  background:linear-gradient(90deg,#b08c55,#e2c48e,#b08c55);
+  background:linear-gradient(90deg,#a8763a,#e6c891,#a8763a);
 }
 #carlynk_landing_root .ck-kenapa__kisi{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;
@@ -447,20 +451,20 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
    Fitur. Ujung kanannya sedikit lebih tua dari kartu Menu karena teks
    kecil di sini memanjang sampai sisi kanan; teks putih tetap terbaca. */
 #carlynk_landing_root .ck-kenapa__kartu::after{
-  content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#76633f,#7f6b48 55%,#8a7550);
+  content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#94672f,#a8763a 55%,#b07f45);
   transform:scaleX(0);transform-origin:left center;transition:transform .45s cubic-bezier(.2,.7,.2,1);
 }
 #carlynk_landing_root .ck-kenapa__ikon{
   flex:none;display:grid;place-items:center;width:56px;height:56px;border-radius:14px;
   background:linear-gradient(150deg,rgba(255,255,255,.1),rgba(255,255,255,.02));
-  border:1px solid rgba(214,188,138,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
+  border:1px solid rgba(217,180,124,.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
   transition:background .3s,border-color .3s,box-shadow .3s;
 }
 #carlynk_landing_root .ck-kenapa__ikon svg{display:block;width:44px;height:44px}
 #carlynk_landing_root .ck-kenapa__kartu h3{color:#fff;font-size:clamp(17px,1.45vw,20px);font-weight:800;line-height:1.25}
 #carlynk_landing_root .ck-kenapa__kartu p{margin-top:7px;font-size:clamp(13.5px,1.05vw,15px);line-height:1.55;color:rgba(255,255,255,.74);transition:color .3s}
 @media (hover:hover){
-  #carlynk_landing_root .ck-kenapa__kartu:hover{border-color:rgba(226,196,142,.6);box-shadow:0 18px 40px rgba(0,0,0,.22)}
+  #carlynk_landing_root .ck-kenapa__kartu:hover{border-color:rgba(230,200,145,.6);box-shadow:0 18px 40px rgba(0,0,0,.22)}
   #carlynk_landing_root .ck-kenapa__kartu:hover::after{transform:scaleX(1)}
   #carlynk_landing_root .ck-kenapa__kartu:hover p{color:#fff}
   /* Kotak ikon tetap gelap supaya ikon emas-teal tidak tenggelam di atas emas. */
@@ -477,7 +481,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 #carlynk_landing_root .ck-testimoni__latar{position:absolute;inset:0;z-index:0;pointer-events:none}
 #carlynk_landing_root .ck-testimoni__latar svg{position:absolute;fill:var(--ck-emas);opacity:.22}
 #carlynk_landing_root .ck-testimoni__kartu{
-  position:relative;background:var(--ck-kartu);border:1px solid rgba(176,155,119,.4);
+  position:relative;background:var(--ck-kartu);border:1px solid rgba(189,156,110,.4);
   border-radius:14px;padding:70px 26px 28px;text-align:center;
   box-shadow:0 14px 34px rgba(0,73,80,.05);margin-top:56px;
 }
@@ -512,7 +516,7 @@ body.${KELAS_AKTIF}{background:#f3fafc;overflow-x:clip}
 /* --- Harga paket aktif ------------------------------------------------ */
 #carlynk_landing_root .ck-harga{padding:clamp(56px,7vw,96px) 0;background:linear-gradient(145deg,#003f46,#00636b 60%,#004950);color:#fff}
 #carlynk_landing_root .ck-harga__kepala{text-align:center;max-width:650px;margin:0 auto 30px}
-#carlynk_landing_root .ck-harga__kepala p{font-size:12px;font-weight:800;letter-spacing:.17em;color:#e7d1a9}
+#carlynk_landing_root .ck-harga__kepala p{font-size:12px;font-weight:800;letter-spacing:.17em;color:#e6c891}
 #carlynk_landing_root .ck-harga__kepala h2{margin:10px 0;color:#fff}
 #carlynk_landing_root .ck-harga__kepala span{font-size:14px;line-height:1.7;color:#d7f0f1}
 #carlynk_landing_root .ck-harga__kisi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px;align-items:stretch}
@@ -633,7 +637,7 @@ ${gayaKartuHarga("#carlynk_landing_root")}
     --ck-hero-bawah:44px;
     padding-bottom:var(--ck-hero-bawah);
     background:
-      radial-gradient(70% 30% at 100% 62%,rgba(189,166,126,.42),rgba(189,166,126,0) 70%),
+      radial-gradient(70% 30% at 100% 62%,rgba(189,156,110,.42),rgba(189,156,110,0) 70%),
       linear-gradient(180deg,#e2f0f4 0%,#c8e2e9 55%,#acd2dc 100%);
   }
   #carlynk_landing_root .ck-hero::before{

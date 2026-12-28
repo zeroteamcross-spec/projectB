@@ -48,3 +48,16 @@ test("the section replaces the old feature cards, keeps the #fitur target and ha
     assert.ok(ids.includes(ref), `#${ref} is defined on the landing`);
   }
 });
+
+// 2026-12-28: bagian testimoni dan pita Our Partner disembunyikan atas
+// permintaan pemilik produk; isinya tetap ada di content.js.
+test("landing hides the testimonial section and the partner band", () => {
+  const markup = landingMarkup({ rute: bangunRute(), plans: [] });
+  assert.equal(KONTEN.testimoni.tampil, false);
+  assert.equal(KONTEN.partner.tampil, false);
+  assert.ok(!markup.includes("ck-testimoni"), "Tidak ada bagian testimoni.");
+  assert.ok(!markup.includes("ck-partner"), "Tidak ada pita Our Partner.");
+  assert.ok(!markup.includes(KONTEN.testimoni.judul));
+  assert.ok(markup.includes("ck-hero") && markup.includes("ck-harga"), "Bagian lain tetap ada.");
+  assert.ok(KONTEN.testimoni.slides.length > 0 && KONTEN.partner.logo.length > 0, "Isinya tetap tersimpan.");
+});
