@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/utils/formatDate.js"],
+  "sourcesContent": ["/**\r\n * Tanggal saja (\"28 Des 2026\"), untuk tanggal tanpa jam seperti tanggal\r\n * pelunasan, serah terima, dan batas cair komisi. \"YYYY-MM-DD...\" dibaca\r\n * sebagai tanggal kalender, tidak digeser zona waktu.\r\n */\r\nexport function formatDateOnly(value) {\r\n  if (!value) {\r\n    return \"-\";\r\n  }\r\n\r\n  const match = String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\r\n  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(value);\r\n  if (Number.isNaN(date.getTime())) {\r\n    return \"-\";\r\n  }\r\n\r\n  return new Intl.DateTimeFormat(\"id-ID\", { dateStyle: \"medium\" }).format(date);\r\n}\r\n\r\nexport function formatDate(value) {\r\n  if (!value) {\r\n    return \"-\";\r\n  }\r\n\r\n  return new Intl.DateTimeFormat(\"id-ID\", {\r\n    dateStyle: \"medium\",\r\n    timeStyle: \"short\",\r\n  }).format(new Date(value));\r\n}\r\n"],
+  "mappings": "AAKO,SAASA,EAAeC,EAAO,CACpC,GAAI,CAACA,EACH,MAAO,IAGT,IAAMC,EAAQ,OAAOD,CAAK,EAAE,MAAM,0BAA0B,EACtDE,EAAOD,EAAQ,IAAI,KAAK,OAAOA,EAAM,CAAC,CAAC,EAAG,OAAOA,EAAM,CAAC,CAAC,EAAI,EAAG,OAAOA,EAAM,CAAC,CAAC,CAAC,EAAI,IAAI,KAAKD,CAAK,EACxG,OAAI,OAAO,MAAME,EAAK,QAAQ,CAAC,EACtB,IAGF,IAAI,KAAK,eAAe,QAAS,CAAE,UAAW,QAAS,CAAC,EAAE,OAAOA,CAAI,CAC9E,CAEO,SAASC,EAAWH,EAAO,CAChC,OAAKA,EAIE,IAAI,KAAK,eAAe,QAAS,CACtC,UAAW,SACX,UAAW,OACb,CAAC,EAAE,OAAO,IAAI,KAAKA,CAAK,CAAC,EANhB,GAOX",
+  "names": ["formatDateOnly", "value", "match", "date", "formatDate"]
+}
