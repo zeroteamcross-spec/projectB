@@ -18,6 +18,7 @@ use App\Modules\Affiliate\Services\AffiliateApplicationService;
 use App\Modules\Affiliate\Services\AffiliateService;
 use App\Modules\Auth\Repositories\RegistrationEmailCodeRepository;
 use App\Modules\Auth\Services\RegistrationEmailVerificationService;
+use App\Modules\Showrooms\Repositories\ShowroomMenuLabelRepository;
 use PDO;
 use Tests\TestCase;
 
@@ -55,6 +56,16 @@ class AffiliateApplicationTest extends TestCase
         $this->assertSame(true, $open['is_open']);
         $this->assertSame('Focus Motor', $open['showroom']['name']);
         $this->assertSame(false, array_key_exists('owner_email', $open['showroom']), 'Email pemilik tidak ikut ke halaman publik.');
+        $this->assertSame(null, $open['showroom']['marketing_label'], 'Belum ada nama menu pilihan: halaman memakai "Marketing".');
+
+        // Master Menu: nama menu Marketing pilihan showroom ikut ke halaman Daftar Marketing.
+        $pdo->exec("INSERT INTO showroom_menu_labels (showroom_id, menu_key, label, created_at) VALUES
+            (100, 'seller.affiliates', 'Tim Sales', '2026-12-28 10:00:00'),
+            (100, 'seller.cars', 'Mobil Kami', '2026-12-28 10:00:00'),
+            (200, 'seller.affiliates', 'Agen', '2026-12-28 10:00:00')");
+        $this->assertSame('Tim Sales', $service->publicShowroom('focus-motor')['showroom']['marketing_label']);
+        $this->assertSame('Agen', $service->publicShowroom('showroom-lain')['showroom']['marketing_label'], 'Setiap showroom memakai namanya sendiri.');
+        $pdo->exec('DELETE FROM showroom_menu_labels');
 
         $pdo->exec('UPDATE showrooms SET selected_plan_marketing_limit = 0 WHERE id = 100');
         $this->assertSame(false, $service->publicShowroom('focus-motor')['is_open'], 'Paket tanpa Marketing: pendaftaran tertutup.');
@@ -290,6 +301,10 @@ class AffiliateApplicationTest extends TestCase
             decided_by_user_id INTEGER NULL, decided_at TEXT NULL, user_id INTEGER NULL, affiliate_id INTEGER NULL,
             created_at TEXT NOT NULL, updated_at TEXT NULL, deleted_at TEXT NULL
         )");
+        $pdo->exec('CREATE TABLE showroom_menu_labels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER NOT NULL, menu_key TEXT NOT NULL,
+            label TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NULL, UNIQUE (showroom_id, menu_key)
+        )');
         $pdo->exec('CREATE TABLE registration_email_codes (
             id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT, code_hash TEXT, attempt_count INTEGER DEFAULT 0,
             expires_at TEXT, verified_at TEXT NULL, token_hash TEXT NULL UNIQUE, token_expires_at TEXT NULL,
@@ -315,7 +330,10 @@ class AffiliateApplicationTest extends TestCase
             new AffiliateApplicationRepository($pdo),
             $affiliates,
             new RegistrationEmailVerificationService(new RegistrationEmailCodeRepository($pdo)),
-            $storage
+            $storage,
+            null,
+            null,
+            new ShowroomMenuLabelRepository($pdo)
         );
 
         return [$pdo, $service];

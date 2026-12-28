@@ -14,6 +14,7 @@ use App\Modules\Affiliate\Repositories\AffiliateApplicationRepository;
 use App\Modules\Auth\Services\RegistrationEmailVerificationService;
 use App\Modules\Email\Services\AffiliateApplicationEmailService;
 use App\Modules\Notifications\Services\NotificationService;
+use App\Modules\Showrooms\Repositories\ShowroomMenuLabelRepository;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use PDO;
 use Throwable;
@@ -61,6 +62,10 @@ class AffiliateApplicationService
 
     private ?NotificationService $notifications;
 
+    // Nama menu Marketing pilihan showroom (Master Menu), untuk judul halaman
+    // Daftar Marketing.
+    private ?ShowroomMenuLabelRepository $menuLabels;
+
     public function __construct(
         PDO $pdo,
         AffiliateApplicationRepository $applications,
@@ -68,7 +73,8 @@ class AffiliateApplicationService
         RegistrationEmailVerificationService $emailVerification,
         StorageServiceInterface $storage,
         ?AffiliateApplicationEmailService $emails = null,
-        ?NotificationService $notifications = null
+        ?NotificationService $notifications = null,
+        ?ShowroomMenuLabelRepository $menuLabels = null
     ) {
         $this->pdo = $pdo;
         $this->applications = $applications;
@@ -77,6 +83,7 @@ class AffiliateApplicationService
         $this->storage = $storage;
         $this->emails = $emails;
         $this->notifications = $notifications;
+        $this->menuLabels = $menuLabels;
     }
 
     /**
@@ -92,8 +99,13 @@ class AffiliateApplicationService
 
         $isOpen = $this->closedReason($showroom) === null;
 
+        // marketing_label: nama menu Marketing pilihan showroom di Master Menu
+        // (null = "Marketing"); dipakai judul dan kalimat pembuka halaman.
+        $payload = AffiliateApplicationMapper::publicShowroom($showroom);
+        $payload['marketing_label'] = $this->menuLabels?->labelFor((int) $showroom['id'], 'seller.affiliates');
+
         return [
-            'showroom' => AffiliateApplicationMapper::publicShowroom($showroom),
+            'showroom' => $payload,
             'is_open' => $isOpen,
             'message' => $isOpen ? null : self::CLOSED_MESSAGE,
         ];

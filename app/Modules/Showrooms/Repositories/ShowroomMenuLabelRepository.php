@@ -35,6 +35,16 @@ class ShowroomMenuLabelRepository
         return $labels;
     }
 
+    /** Nama pilihan showroom untuk satu menu; null = nama awal. */
+    public function labelFor(int $showroomId, string $menuKey): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT label FROM showroom_menu_labels WHERE showroom_id = :showroom_id AND menu_key = :menu_key LIMIT 1');
+        $stmt->execute(['showroom_id' => $showroomId, 'menu_key' => $menuKey]);
+        $label = $stmt->fetchColumn();
+
+        return is_string($label) && trim($label) !== '' ? $label : null;
+    }
+
     /**
      * Mengganti semua nama menu showroom ini dengan $labels dalam satu
      * transaksi. $labels kosong = semua menu kembali ke nama awal.

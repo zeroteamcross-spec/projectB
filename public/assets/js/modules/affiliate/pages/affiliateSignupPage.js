@@ -171,6 +171,7 @@ export function AffiliateSignupPage() {
 
   function formPanel(currentState, { onSubmit }) {
     const showroomName = currentState.showroom?.name || "showroom ini";
+    const marketingWord = marketingLabel(currentState.showroom);
     const section = document.createElement("section");
     section.id = "affiliate_signup_panel";
     section.className = "grid min-w-0 gap-6";
@@ -345,8 +346,8 @@ export function AffiliateSignupPage() {
     section.append(
       authHeading({
         id: "affiliate_signup_title",
-        title: "Daftar Marketing",
-        subtitle: `Isi data Anda untuk menjadi Marketing ${showroomName}. Showroom akan memeriksa pendaftaran Anda, hasilnya dikirim ke email.`,
+        title: `Daftar ${marketingWord}`,
+        subtitle: `Isi data Anda untuk menjadi ${marketingWord} ${showroomName}. Showroom akan memeriksa pendaftaran Anda, hasilnya dikirim ke email.`,
       }),
       form,
       loginHint(),
@@ -562,6 +563,14 @@ function textAreaField({ id, name, label, placeholder }) {
   return wrap;
 }
 
+/**
+ * Nama menu Marketing pilihan showroom (Master Menu, marketing_label dari
+ * server) untuk judul dan kalimat pembuka. Tanpa nama pilihan: "Marketing".
+ */
+function marketingLabel(showroom) {
+  return String(showroom?.marketing_label ?? "").replace(/\s+/g, " ").trim() || "Marketing";
+}
+
 function consentCheckbox(showroomName) {
   const wrap = document.createElement("div");
   wrap.className = "pbauth-field";
@@ -597,7 +606,8 @@ function loadingPanel() {
   section.id = "affiliate_signup_loading";
   section.className = "grid min-w-0 gap-4";
   section.setAttribute("aria-busy", "true");
-  section.append(authHeading({ title: "Daftar Marketing", subtitle: "Memuat halaman pendaftaran..." }));
+  // Nama menu Marketing showroom belum diketahui saat memuat: judul netral.
+  section.append(authHeading({ title: "Daftar", subtitle: "Memuat halaman pendaftaran..." }));
   return section;
 }
 

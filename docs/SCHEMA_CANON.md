@@ -1600,7 +1600,7 @@ Catatan:
 - email: ke pemilik saat ada pendaftar baru (`affiliate_application_owner_new`), tanda terima ke pendaftar (`affiliate_application_received`), hasil keputusan (`affiliate_application_approved` / `affiliate_application_rejected`); `email_logs.source_type = 'affiliate_application'`.
 - notifikasi `affiliate_application_new` ke pemilik showroom (`source_type = 'affiliate_application'`, tautan `/seller/affiliates?applications=pending`).
 - endpoint:
-  - publik: `GET /api/affiliate-applications/showrooms/{slug}`, `POST /api/affiliate-applications` (multipart: `showroom_slug`, `name`, `address`, `phone_number`, `email`, `password`, `email_verification_token`, `consent`, `ktp` jpg/png/webp maks. 5 MB)
+  - publik: `GET /api/affiliate-applications/showrooms/{slug}` (`showroom.marketing_label` = nama menu Marketing pilihan showroom dari `showroom_menu_labels` kunci `seller.affiliates`, null = "Marketing"; dipakai judul dan kalimat pembuka halaman Daftar Marketing), `POST /api/affiliate-applications` (multipart: `showroom_slug`, `name`, `address`, `phone_number`, `email`, `password`, `email_verification_token`, `consent`, `ktp` jpg/png/webp maks. 5 MB)
   - pemilik showroom: `GET /api/seller/affiliate-applications` (`status`, `limit`, `offset`), `GET /api/seller/affiliate-applications/{id}`, `GET /api/seller/affiliate-applications/{id}/ktp`, `POST /api/seller/affiliate-applications/{id}/approve` (`referral_code`), `POST /api/seller/affiliate-applications/{id}/reject` (`reason`), `PATCH /api/seller/affiliate-application-settings` (`is_open`)
 - jawaban API tidak pernah membawa `password_hash` maupun `ktp_path`.
 - patch: `scripts/sql/20261228_affiliate_applications.sql`.
@@ -1625,7 +1625,7 @@ Index:
 
 Catatan:
 - showroom tanpa baris memakai nama dari Master Sidebar. Nama kosong tidak disimpan.
-- nama baru dipakai di menu samping dasbor showroom (pemilik dan staf showroom itu) dan di judul halaman menu itu; tombol dan teks lain di halaman tetap memakai nama awal.
+- nama baru dipakai di menu samping dasbor showroom (pemilik dan staf showroom itu) dan di judul halaman menu itu; tombol dan teks lain di halaman tetap memakai nama awal. Nama menu Marketing (`seller.affiliates`) juga dipakai judul dan keterangan kartu Pendaftar di halaman Marketing, serta judul dan kalimat pembuka halaman publik Daftar Marketing (`marketing_label`, lihat 4.39).
 - "Master Menu" (`seller.master_menu`, `/seller/master-menu`) tampil di grup Showroom Management walau belum ada di Master Sidebar; hanya pemilik showroom yang bisa membukanya.
 - kunci tidak dicocokkan dengan isi Master Sidebar saat disimpan (Admin bisa mengubah menu kapan saja); nama untuk menu yang sedang tidak tampil tetap disimpan. Kunci harus berbentuk `seller.<huruf_kecil_angka_garis_bawah>`; paling banyak 60 nama per showroom.
 - endpoint: `PUT /api/showrooms/{id}/mine/menu-labels` (`labels`: objek kunci menu => nama; objek kosong = semua kembali ke nama awal), hanya pemilik showroom itu dan admin. Simpan mengganti semua baris showroom itu dalam satu transaksi.
