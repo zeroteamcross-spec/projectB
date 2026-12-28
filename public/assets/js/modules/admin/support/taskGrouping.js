@@ -65,6 +65,14 @@ const GROUP_DEFINITIONS = [
     numbers: [29, 30, 32, 34, 35, 37, 51, 56],
     keywords: ["mobil", "katalog", "listing", "foto mobil", "lokasi katalog"],
   },
+  {
+    // Daftar baru dari pemilik produk (28 Desember 2026): satu kelompok supaya
+    // urutannya sama dengan daftar aslinya.
+    key: "requests-2026-12-28",
+    label: "Permintaan 28 Desember 2026",
+    numbers: Array.from({ length: 23 }, (_, index) => 77 + index),
+    keywords: [],
+  },
 ];
 
 const GROUP_BY_NUMBER = new Map(

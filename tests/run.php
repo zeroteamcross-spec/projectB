@@ -90,6 +90,7 @@ $tests = [
     Tests\Unit\AffiliateApplicationTest::class,
     Tests\Unit\ShowroomMenuLabelTest::class,
     Tests\Unit\WebConfigShareMetaTest::class,
+    Tests\Unit\TaskCatalogRequests20261228Test::class,
     Tests\Unit\PlanCustomDomainTest::class,
     Tests\Unit\SubscriptionPaymentMethodSwitchTest::class,
     Tests\Unit\SubscriptionQrisPaymentTest::class,

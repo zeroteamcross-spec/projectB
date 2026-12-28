@@ -456,6 +456,37 @@ final class TaskCatalog
 
     public const ADMIN_CARS_BULK_SHOWROOM_TRANSFER_TASK_DESCRIPTION = 'Pada halaman admin/cars, tambahkan checkbox pada setiap baris listing agar beberapa mobil dapat dipilih untuk dipindahkan sekaligus ke showroom lain. Tampilkan aksi massal setelah ada pilihan dan minta konfirmasi dengan ringkasan mobil, showroom asal, serta showroom tujuan; gunakan nama showroom, bukan ID. Sebelum implementasi, konfirmasi apakah satu batch boleh berisi mobil dari beberapa showroom asal dan apakah seluruh mobil dalam batch harus menuju showroom tujuan yang sama. Belum ada gambar referensi.';
 
+    /**
+     * Daftar tugas baru 28 Desember 2026 (tugas 001-076 diarsipkan hari itu
+     * atas permintaan pemilik produk). Satu baris dari daftar pemilik = satu
+     * tugas, urutannya sama: [task_key, judul, keterangan].
+     */
+    public const REQUESTS_2026_12_28 = [
+        ['request-077-seller-inspection-menu-hidden', 'Menu Inspeksi dihilangkan.', 'Permintaan 28 Desember 2026.'],
+        ['request-078-report-affiliate-sales', 'Menu Report: Report Penjualan dari Affiliate.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
+        ['request-079-report-clicks-per-affiliate', 'Menu Report: Per klik per affiliate.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
+        ['request-080-report-booking-fee-paid', 'Menu Report: Yang bayar booking fee.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
+        ['request-081-report-shared', 'Menu Report: Yang di-share.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
+        ['request-082-report-paid-off', 'Menu Report: Yang sudah dilunasi.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
+        ['request-083-report-flow-steps', 'Menu Report: Sesuai alur: visit, booking fee, pelunasan cash/DP, pengiriman unit, dan pencairan fee.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
+        ['request-084-flow-step-notifications', 'Notif setiap ada alur yang dilalui, misal klik, visit, booking fee, dll.', 'Permintaan 28 Desember 2026.'],
+        ['request-085-affiliate-form-bank-account', 'Form affiliate: Bank, Norek, dan atas nama.', 'Permintaan 28 Desember 2026.'],
+        ['request-086-summary-card-colors', 'Hijau: Listing, Biru: Leads (klik), Orange: Booking, Ungu: Pelunasan, satu warna lagi: Total Komisi Affiliate, satu warna lagi: Total Visit.', 'Permintaan 28 Desember 2026.'],
+        ['request-087-summary-infographic-details', 'Di bagian bawah rincian dari data yang di atas (infografis).', 'Permintaan 28 Desember 2026.'],
+        ['request-088-marketing-affiliate', 'Marketing - Affiliate.', 'Permintaan 28 Desember 2026.'],
+        ['request-089-inspection-certificate-upload', 'Upload file sertifikat inspeksi.', 'Permintaan 28 Desember 2026.'],
+        ['request-090-status-follows-new-report', 'Status disesuaikan dengan report yang baru.', 'Permintaan 28 Desember 2026.'],
+        ['request-091-buyer-journey-new-flow', 'Perjalanan pembeli disesuaikan dengan alur baru.', 'Permintaan 28 Desember 2026.'],
+        ['request-092-affiliate-fee-payout-14-workdays', 'Maksimal 14 hari kerja pencairan fee/komisi affiliate sejak pelunasan.', 'Permintaan 28 Desember 2026.'],
+        ['request-093-customer-names-per-affiliate', 'Data nama pelanggan per akun affiliate.', 'Permintaan 28 Desember 2026.'],
+        ['request-094-car-type-ev-hybrid', 'Jenis mobil: EV dan Hybrid.', 'Permintaan 28 Desember 2026.'],
+        ['request-095-information-to-consultation', 'Informasi diganti menjadi Konsultasi.', 'Permintaan 28 Desember 2026.'],
+        ['request-096-booking-optional-visit-step', 'Tambah alur visit pilihan saat booking mobil.', 'Permintaan 28 Desember 2026.'],
+        ['request-097-body-type-to-fuel-type', 'Jenis MPV, Citycar diganti menjadi Bahan Bakar: Bensin, Diesel, EV, Hybrid.', 'Permintaan 28 Desember 2026.'],
+        ['request-098-car-price-shortcut-filter', 'Shortcut dan filter harga mobil.', 'Permintaan 28 Desember 2026.'],
+        ['request-099-all-whatsapp-to-showroom', 'Semua WA diarahkan ke WA Showroom.', 'Permintaan 28 Desember 2026.'],
+    ];
+
     public const SELLER_CARS_BRAND_SEARCH_TASK_KEY = 'request-076-seller-cars-brand-search';
 
     public const SELLER_CARS_BRAND_SEARCH_TASK_TITLE = 'Tambahkan pencarian pada pilihan Merek Mobil di seller/cars.';

@@ -592,6 +592,13 @@ class TaskRepository
                 'work_status' => 'done',
                 'created_at' => '2026-11-16 00:00:00',
             ],
+            ...array_map(static fn (array $task): array => [
+                'task_key' => $task[0],
+                'title' => $task[1],
+                'description' => $task[2],
+                'status' => 'open',
+                'created_at' => '2026-12-28 00:00:00',
+            ], TaskCatalog::REQUESTS_2026_12_28),
         ];
     }
 
