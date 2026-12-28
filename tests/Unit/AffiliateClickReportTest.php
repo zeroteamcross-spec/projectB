@@ -24,7 +24,7 @@ class AffiliateClickReportTest extends TestCase
     {
         $this->pages();
 
-        $pdo = $this->seed();
+        $pdo = self::seed();
         $service = new AffiliateClickReportService(new AffiliateClickReportRepository($pdo), new AffiliateSalesReportRepository($pdo));
         $seller = ['id' => 7, 'role' => 'seller'];
         $now = strtotime('2026-12-28 12:00:00');
@@ -106,7 +106,8 @@ class AffiliateClickReportTest extends TestCase
         return [$row['visitors'], $row['page_views'], $row['booking_count'], $row['conversion_rate']];
     }
 
-    private function seed(): PDO
+    /** Data uji bersama (juga dipakai AffiliateMarketingSummaryTest). */
+    public static function seed(): PDO
     {
         $pdo = new PDO('sqlite::memory:');
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -155,9 +156,12 @@ class AffiliateClickReportTest extends TestCase
             [2, 'TRX-2', 7, 2, 'dp', 'dp_paid', '2026-12-21 10:00:00', '2026-12-21 09:00:00'],
             [3, 'TRX-3', 7, 2, 'dp', 'returned', '2026-12-22 10:00:00', '2026-12-22 09:00:00'],
             [4, 'TRX-4', 8, 5, 'dp', 'dp_paid', '2026-12-06 10:00:00', '2026-12-06 09:00:00'],
+            [5, 'TRX-5', 7, 1, 'full', 'paid', '2026-12-15 10:00:00', '2026-12-15 09:00:00'],
         ] as $row) {
             $insert->execute($row);
         }
+
+        $pdo->exec("INSERT INTO affiliate_commission_ledgers (transaction_id, entry_type, commission_amount, ledger_status) VALUES (5, 'accrual', 1000000, 'accrued')");
 
         $base = 'https://carlynk.id/sinar-jaya';
         $click = $pdo->prepare('INSERT INTO affiliate_click_logs (id, affiliate_id, clicked_at, ip_address, user_agent, landing_url, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');

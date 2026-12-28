@@ -74,6 +74,12 @@ export const affiliatesResource = {
     return response.data?.report ?? null;
   },
 
+  /** Kartu Dashboard showroom (Ringkasan Marketing) untuk satu periode + pembandingnya. */
+  async sellerMarketingSummary(params = {}, options = {}) {
+    const response = await apiClient.get(`/seller/marketing-summary${reportQuery(params)}`, options);
+    return response.data?.summary ?? null;
+  },
+
   /** Report Klik Marketing (pengunjung unik per hari); saringan sama dengan Report Penjualan. */
   async sellerClickReport(params = {}, options = {}) {
     const response = await apiClient.get(`/seller/affiliate-click-report${reportQuery(params)}`, options);

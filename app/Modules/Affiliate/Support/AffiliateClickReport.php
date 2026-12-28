@@ -55,6 +55,22 @@ final class AffiliateClickReport
         return ['kind' => 'other', 'car_id' => null];
     }
 
+    /**
+     * Angka ringkas untuk Dashboard: klik (pengunjung unik per hari per
+     * Marketing) dan semua halaman yang dibuka.
+     *
+     * @return array{visitors: int, page_views: int}
+     */
+    public static function totals(array $clicks): array
+    {
+        $seen = [];
+        foreach ($clicks as $index => $row) {
+            $seen[(int) ($row['affiliate_id'] ?? 0) . '|' . substr((string) ($row['clicked_at'] ?? ''), 0, 10) . '|' . self::visitorKey($row, (int) $index)] = true;
+        }
+
+        return ['visitors' => count($seen), 'page_views' => count($clicks)];
+    }
+
     /** Id mobil yang dibuka di daftar klik. */
     public static function carIds(array $clicks): array
     {

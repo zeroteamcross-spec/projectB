@@ -15,6 +15,8 @@ final class AffiliateSalesReport
 {
     public const PERIODS = ['this_month', 'last_month', 'last_30_days', 'this_year', 'all'];
 
+    private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
     private const PERIOD_LABELS = [
         'this_month' => 'Bulan ini',
         'last_month' => 'Bulan lalu',
@@ -42,6 +44,32 @@ final class AffiliateSalesReport
             'label' => self::PERIOD_LABELS[$key],
             'from' => $from === null ? null : date('Y-m-d H:i:s', $from),
             'to' => $to === null ? null : date('Y-m-d H:i:s', $to),
+        ];
+    }
+
+    /**
+     * Periode pembanding untuk naik/turun di Dashboard: bulan sebelumnya,
+     * 30 hari sebelumnya, atau tahun lalu. "Semua" tidak punya pembanding.
+     */
+    public static function previousPeriod(string $key, ?int $now = null): ?array
+    {
+        $now ??= time();
+        $current = self::period($key, $now);
+        if ($current['from'] === null) {
+            return null;
+        }
+        $from = strtotime((string) $current['from']);
+        [$start, $end, $label] = match ($current['key']) {
+            'this_month', 'last_month' => [strtotime('-1 month', $from), $from, self::MONTHS[(int) date('n', strtotime('-1 month', $from)) - 1]],
+            'last_30_days' => [strtotime('-30 days', $from), $from, '30 hari sebelumnya'],
+            default => [strtotime('-1 year', $from), $from, date('Y', strtotime('-1 year', $from))],
+        };
+
+        return [
+            'key' => 'previous_' . $current['key'],
+            'label' => $label,
+            'from' => date('Y-m-d H:i:s', $start),
+            'to' => date('Y-m-d H:i:s', $end),
         ];
     }
 

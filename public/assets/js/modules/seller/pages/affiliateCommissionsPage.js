@@ -17,6 +17,7 @@ import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.j
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import {
+  SALES_REPORT_PERIODS,
   SellerPageTabs,
   createReportFilters,
   createSellerAffiliateSalesReport,
@@ -194,7 +195,7 @@ export function SellerAffiliateCommissionsPage() {
       ensureRuntime();
       root = document.createElement("div");
       disposeReports(reports);
-      reports = createReports(context?.router);
+      reports = createReports(context?.router, liveHashQuery().period);
       rerender();
       return root;
     },
@@ -224,8 +225,10 @@ export function SellerAffiliateCommissionsPage() {
   });
 }
 
-function createReports(router) {
-  const carried = carriedFilters && Date.now() - carriedFilters.at < 10000 ? carriedFilters.values : {};
+function createReports(router, period = "") {
+  // Dari kartu Dashboard: ?period=... ikut periode yang dipilih di sana.
+  const fromLink = SALES_REPORT_PERIODS.some(([key]) => key === period) ? { period } : {};
+  const carried = carriedFilters && Date.now() - carriedFilters.at < 10000 ? carriedFilters.values : fromLink;
   carriedFilters = null;
   const filters = createReportFilters(carried);
   const sales = createSellerAffiliateSalesReport({ router, filters });

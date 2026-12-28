@@ -40,7 +40,7 @@ function prefersReducedMotion() {
  * onOpenSalesReport: kartu hijau "Penjualan Marketing bulan ini" bisa diklik
  * ke Report Penjualan Marketing (hanya pemilik showroom).
  */
-export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null, animate = false, marketingWord = null, onOpenSalesReport = null } = {}) {
+export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null, animate = false, marketingWord = null, onOpenSalesReport = null, hideKpis = false } = {}) {
   ensureStyle();
   ANIMATE = Boolean(animate) && !prefersReducedMotion();
   const section = document.createElement("section");
@@ -48,7 +48,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   section.className = `slr-dash grid min-w-0 gap-5${ANIMATE ? " slr-anim" : ""}`;
 
   if (state === "loading") {
-    section.append(skeleton());
+    section.append(skeleton({ kpis: !hideKpis }));
     return section;
   }
 
@@ -61,9 +61,12 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   const statuses = transactionStats.statuses ?? {};
   const total = Number(transactionStats.total ?? 0);
 
-  // Kartu angka di atas, grafik di bawahnya.
+  // Kartu angka di atas, grafik di bawahnya. Pemilik showroom memakai kartu
+  // Ringkasan Marketing (SellerMarketingKpis) di atas bagian ini.
+  if (!hideKpis) {
+    section.append(kpiRow(monthly, carStats, { marketingWord, onOpenSalesReport }));
+  }
   section.append(
-    kpiRow(monthly, carStats, { marketingWord, onOpenSalesReport }),
     chartSlider([
       {
         key: "trend",
@@ -380,6 +383,117 @@ function kpiRow(monthly, carStats, { marketingWord = null, onOpenSalesReport = n
   return row;
 }
 
+/* ---------- Ringkasan Marketing (tugas 086) ---------- */
+
+export const MARKETING_SUMMARY_PERIODS = Object.freeze([
+  ["this_month", "Bulan ini"],
+  ["last_month", "Bulan lalu"],
+  ["last_30_days", "30 hari"],
+  ["this_year", "Tahun ini"],
+  ["all", "Semua"],
+]);
+
+/**
+ * 6 kartu Dashboard pemilik showroom, semuanya dari link Marketing kecuali
+ * Listing: hijau Listing, biru Leads (klik), orange Booking, ungu Pelunasan,
+ * kuning emas Total Komisi, merah muda Total Visit. Periode bawaan 1 bulan
+ * (Bulan ini), dibandingkan dengan periode sebelumnya.
+ *
+ * links: { listing, leads, bookings, paidOff, commission, visits } -> fungsi
+ * buka halaman (null = kartu tidak bisa diklik).
+ */
+export function SellerMarketingKpis({ summary = null, carStats = null, state = "loading", period = "this_month", busy = false, onPeriod = null, onRetry = null, animate = false, marketingWord = null, links = {} } = {}) {
+  ensureStyle();
+  ANIMATE = Boolean(animate) && !prefersReducedMotion();
+  const section = document.createElement("section");
+  section.id = "slr_dash_marketing_section";
+  section.className = `slr-dash slr-mkt grid min-w-0 gap-3${ANIMATE ? " slr-anim" : ""}${busy ? " is-busy" : ""}`;
+  section.setAttribute("aria-busy", state === "loading" || busy ? "true" : "false");
+
+  const word = typeof marketingWord === "function" ? marketingWord() : null;
+  const head = document.createElement("div");
+  head.className = "flex min-w-0 flex-wrap items-center justify-between gap-2";
+  const title = textNode("h2", "slr-mkt-title min-w-0 text-sm font-bold text-gray-950 sm:text-base", "");
+  title.append("Ringkasan ", word instanceof Node ? word.cloneNode(true) : "Marketing");
+  head.append(title, periodSelect(period, onPeriod));
+  section.append(head);
+
+  if (state === "loading") {
+    const grid = document.createElement("div");
+    grid.className = "slr-mkt-grid grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3";
+    for (let i = 0; i < 6; i += 1) {
+      grid.append(block("h-[7.25rem]"));
+    }
+    section.append(grid);
+    return section;
+  }
+  if (state === "error" || !summary) {
+    section.append(errorCard(onRetry, "Ringkasan Marketing belum bisa dimuat."));
+    return section;
+  }
+
+  const current = summary.current ?? {};
+  const previous = summary.previous ?? null;
+  const prevLabel = summary.previous_period?.label ?? "";
+  const delta = (key) => (previous ? deltaInfo(current[key], previous[key], prevLabel) : null);
+  const statuses = carStats?.statuses ?? null;
+  const stockTotal = statuses ? Number(statuses.published ?? 0) + Number(statuses.reserved ?? 0) + Number(statuses.draft ?? 0) : null;
+  const money = (key) => ({
+    value: formatCurrency(current[key] ?? 0),
+    compactValue: `Rp ${compactRupiah(current[key] ?? 0)}`,
+    count: { to: Number(current[key] ?? 0), format: (v) => formatCurrency(v), compact: (v) => `Rp ${compactRupiah(v)}` },
+  });
+  const plain = (key) => ({ value: number(current[key]), count: { to: Number(current[key] ?? 0), format: (v) => number(v) } });
+  const commissionLabel = document.createDocumentFragment();
+  commissionLabel.append("Total Komisi ", word instanceof Node ? word.cloneNode(true) : "Marketing");
+
+  const grid = document.createElement("div");
+  grid.id = "slr_dash_kpi_section";
+  grid.className = "slr-mkt-grid grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-3";
+  grid.append(
+    kpiTile({
+      key: "listing",
+      icon: "car",
+      label: "Listing",
+      value: statuses ? number(statuses.published) : "-",
+      count: statuses ? { to: Number(statuses.published ?? 0), format: (v) => number(v) } : null,
+      note: stockTotal === null ? "Data stok belum tersedia" : `tayang, dari ${number(stockTotal)} mobil di stok`,
+      onClick: links.listing,
+      chevron: true,
+    }),
+    kpiTile({ key: "leads", icon: "link", label: "Leads (klik)", ...plain("leads"), sub: "pengunjung unik per hari", delta: delta("leads"), onClick: links.leads, chevron: true }),
+    kpiTile({ key: "bookings", icon: "transaction", label: "Booking", ...plain("booking_count"), sub: "Booking Fee dibayar", delta: delta("booking_count"), onClick: links.bookings, chevron: true }),
+    kpiTile({ key: "paidoff", icon: "circleCheck", label: "Pelunasan", ...money("paid_off_value"), sub: `${number(current.paid_off_count)} unit lunas`, delta: delta("paid_off_value"), onClick: links.paidOff, chevron: true }),
+    kpiTile({ key: "commission", icon: "commission", label: commissionLabel, ...money("commission_amount"), sub: "dari unit lunas", delta: delta("commission_amount"), onClick: links.commission, chevron: true }),
+    kpiTile({ key: "visits", icon: "eye", label: "Total Visit", ...plain("visits"), sub: "link yang dibuka pembeli", delta: delta("visits"), onClick: links.visits, chevron: true }),
+  );
+  section.append(grid);
+  grid.querySelectorAll(".slr-dash-card").forEach((node, index) => node.style.setProperty("--slr-delay", `${index * 60}ms`));
+  return section;
+}
+
+function periodSelect(period, onPeriod) {
+  const wrap = document.createElement("label");
+  wrap.className = "slr-mkt-period";
+  const icon = createIcon("calendar", { className: "h-3.5 w-3.5" });
+  icon.setAttribute("aria-hidden", "true");
+  const select = document.createElement("select");
+  select.id = "slr_dash_period_select";
+  select.setAttribute("aria-label", "Periode ringkasan");
+  MARKETING_SUMMARY_PERIODS.forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    option.selected = value === period;
+    select.append(option);
+  });
+  select.addEventListener("change", () => onPeriod?.(select.value));
+  const chevron = createIcon("chevron-down", { className: "slr-mkt-chevron h-3 w-3" });
+  chevron.setAttribute("aria-hidden", "true");
+  wrap.append(icon, select, chevron);
+  return wrap;
+}
+
 function salesLabel(marketingWord) {
   const label = document.createDocumentFragment();
   const word = typeof marketingWord === "function" ? marketingWord() : null;
@@ -387,7 +501,7 @@ function salesLabel(marketingWord) {
   return label;
 }
 
-function kpiTile({ key, icon, label, value, compactValue = "", delta = null, note = "", count = null, onClick = null }) {
+function kpiTile({ key, icon, label, value, compactValue = "", delta = null, note = "", sub = "", count = null, onClick = null, chevron = false }) {
   const clickable = typeof onClick === "function";
   const tile = document.createElement(clickable ? "button" : "section");
   tile.id = `slr_dash_kpi_${key}`;
@@ -407,6 +521,11 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
   const labelNode = textNode("p", "min-w-0 text-xs font-semibold leading-5 text-gray-500", typeof label === "string" ? label : "");
   if (label instanceof Node) {
     labelNode.append(label);
+  }
+  if (clickable && chevron) {
+    // Penanda kartu bisa dibuka, tanpa teks "Lihat report" berulang di setiap kartu.
+    tile.setAttribute("aria-label", `${labelNode.textContent}: buka rinciannya`);
+    labelNode.append(createIcon("chevronRight", { className: "slr-kpi-go ml-1 inline h-2.5 w-2.5" }));
   }
   head.append(labelNode);
   const badge = document.createElement("span");
@@ -428,6 +547,9 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
   if (ANIMATE && count && count.to > 0) {
     countUp(valueNode, count);
   }
+  if (sub) {
+    tile.append(textNode("p", "slr-kpi-sub min-w-0 text-[11px] font-semibold leading-4", sub));
+  }
 
   if (delta) {
     const line = document.createElement("p");
@@ -443,7 +565,7 @@ function kpiTile({ key, icon, label, value, compactValue = "", delta = null, not
   } else if (note) {
     tile.append(textNode("p", "text-[11px] leading-4 text-gray-500", note));
   }
-  if (clickable) {
+  if (clickable && !chevron) {
     const more = textNode("p", "slr-kpi-more inline-flex items-center gap-1 text-[11px] font-semibold leading-4", "Lihat report");
     more.append(createIcon("chevronRight", { className: "h-3 w-3" }));
     tile.append(more);
@@ -893,17 +1015,20 @@ function dataTable(caption, headers, rows) {
   return table;
 }
 
-function skeleton() {
+function skeleton({ kpis = true } = {}) {
   const wrap = document.createElement("div");
   wrap.id = "slr_dash_loading";
   wrap.className = "grid gap-5";
   wrap.setAttribute("aria-busy", "true");
-  const kpi = document.createElement("div");
-  kpi.className = "grid grid-cols-2 gap-3 xl:grid-cols-4";
-  for (let i = 0; i < 4; i += 1) {
-    kpi.append(block("h-[6.5rem]"));
+  if (kpis) {
+    const kpi = document.createElement("div");
+    kpi.className = "grid grid-cols-2 gap-3 xl:grid-cols-4";
+    for (let i = 0; i < 4; i += 1) {
+      kpi.append(block("h-[6.5rem]"));
+    }
+    wrap.append(kpi);
   }
-  wrap.append(kpi, block("h-72"));
+  wrap.append(block("h-72"));
   return wrap;
 }
 
@@ -913,7 +1038,7 @@ function block(size) {
   return node;
 }
 
-function errorCard(onRetry) {
+function errorCard(onRetry, text = "Statistik dashboard belum bisa dimuat.") {
   const node = document.createElement("section");
   node.id = "slr_dash_error";
   node.className = "slr-dash-card flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-gray-600";
@@ -921,7 +1046,7 @@ function errorCard(onRetry) {
   message.className = "flex items-center gap-2";
   const icon = createIcon("triangleWarning", { className: "h-4 w-4 shrink-0" });
   icon.style.color = COLOR.critical;
-  message.append(icon, document.createTextNode("Statistik dashboard belum bisa dimuat."));
+  message.append(icon, document.createTextNode(text));
   node.append(message);
   if (typeof onRetry === "function") {
     const button = document.createElement("button");
@@ -1128,6 +1253,20 @@ function ensureStyle() {
     .slr-kpi-deals { --slr-kpi-bg: #3567e0; }
     .slr-kpi-bookings { --slr-kpi-bg: #ec5a3c; }
     .slr-kpi-published { --slr-kpi-bg: #7c4ddb; }
+    /* Ringkasan Marketing (tugas 086) */
+    .slr-kpi-listing { --slr-kpi-bg: #0f9f7a; }
+    .slr-kpi-leads { --slr-kpi-bg: #3567e0; }
+    .slr-kpi-paidoff { --slr-kpi-bg: #7c4ddb; }
+    .slr-kpi-commission { --slr-kpi-bg: #a16207; }
+    .slr-kpi-visits { --slr-kpi-bg: #db2777; }
+    .slr-kpi-sub { color: rgba(255, 255, 255, 0.92); }
+    .slr-kpi-go { opacity: 0.85; vertical-align: middle; }
+    .slr-mkt.is-busy .slr-mkt-grid { opacity: 0.55; pointer-events: none; transition: opacity 160ms ease; }
+    .slr-mkt-period { position: relative; display: inline-flex; align-items: center; }
+    .slr-mkt-period > i { position: absolute; left: 0.75rem; color: #6b7280; pointer-events: none; }
+    .slr-mkt-period > i.slr-mkt-chevron { left: auto; right: 0.75rem; width: auto; height: auto; font-size: 0.625rem; }
+    .slr-mkt-period select { -webkit-appearance: none; appearance: none; min-height: 2.25rem; padding: 0.375rem 1.875rem 0.375rem 2rem; border: 1px solid var(--pb-form-border, #e5e7eb); border-radius: 999px; background-color: #ffffff; font: inherit; font-size: 0.8125rem; font-weight: 600; color: #1f2937; cursor: pointer; }
+    .slr-mkt-period select:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
     @media (prefers-reduced-motion: reduce) {
       .slr-anim *, .slr-anim-intro * { animation: none !important; transition: none !important; }
     }

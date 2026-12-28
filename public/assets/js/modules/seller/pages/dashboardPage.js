@@ -7,7 +7,8 @@ import { sellerDashboardService } from "../services/sellerDashboardService.js";
 import { sellerState } from "../state/sellerState.js";
 import { isMenuHidden, menuTitleNode } from "../state/sellerMenuLabels.js";
 import { SellerTaskLauncher } from "../components/sellerTaskLauncher.js";
-import { SellerDashboardAnalytics } from "../components/sellerDashboardAnalytics.js";
+import { SellerDashboardAnalytics, SellerMarketingKpis } from "../components/sellerDashboardAnalytics.js";
+import { affiliatesResource } from "../../../resources/affiliatesResource.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { transactionsResource } from "../../../resources/transactionsResource.js";
 import { carsResource } from "../../../resources/carsResource.js";
@@ -17,6 +18,36 @@ export function SellerDashboardPage({ notFound = false } = {}) {
   let unsubscribe = null;
   let controller = null;
   const analytics = { state: "loading", transactionStats: null, carStats: null, animate: false, version: 0 };
+  // Ringkasan Marketing (6 kartu) hanya untuk pemilik showroom; periode
+  // bawaan 1 bulan (Bulan ini). Ganti periode hanya memuat ulang kartu ini.
+  const marketing = { state: "loading", summary: null, period: "this_month", busy: false, animate: false, version: 0 };
+  let marketingController = null;
+
+  const loadMarketing = (router, period = marketing.period) => {
+    marketingController?.abort();
+    marketingController = new AbortController();
+    const { signal } = marketingController;
+    marketing.period = period;
+    marketing.busy = Boolean(marketing.summary);
+    if (!marketing.summary) {
+      marketing.state = "loading";
+    }
+    marketing.version += 1;
+    render(root, router, notFound, analytics, marketing);
+    affiliatesResource.sellerMarketingSummary({ period }, { signal }).catch(() => null).then((summary) => {
+      if (signal.aborted) {
+        return;
+      }
+      marketing.summary = summary ?? marketing.summary;
+      marketing.state = marketing.summary ? "ready" : "error";
+      marketing.busy = false;
+      marketing.animate = !marketing.animated && Boolean(summary);
+      marketing.animated = marketing.animated || Boolean(summary);
+      marketing.version += 1;
+      render(root, router, notFound, analytics, marketing);
+      marketing.animate = false;
+    });
+  };
 
   // Statistik grafik dimuat di halaman (bukan preload rute) supaya tidak
   // dibuang saat hidrasi berikutnya dimulai.
@@ -25,7 +56,10 @@ export function SellerDashboardPage({ notFound = false } = {}) {
     controller = new AbortController();
     const { signal } = controller;
     analytics.state = "loading";
-    render(root, router, notFound, analytics);
+    render(root, router, notFound, analytics, marketing);
+    if (isOwner()) {
+      loadMarketing(router);
+    }
     Promise.all([
       transactionsResource.stats({ signal }).catch(() => null),
       carsResource.sellerStats({ signal }).catch(() => null),
@@ -39,37 +73,60 @@ export function SellerDashboardPage({ notFound = false } = {}) {
       analytics.animate = true;
       analytics.version = (analytics.version ?? 0) + 1;
       analytics.onRetry = () => loadStats(router);
-      render(root, router, notFound, analytics);
+      render(root, router, notFound, analytics, marketing);
       analytics.animate = false;
     });
   };
+  marketing.onPeriod = (router, period) => loadMarketing(router, period);
 
   return createPageLifecycle({
     mount({ router }) {
       root = document.createElement("div");
-      render(root, router, notFound, analytics);
+      render(root, router, notFound, analytics, marketing);
       return root;
     },
     hydrate({ router }) {
-      render(root, router, notFound, analytics);
+      render(root, router, notFound, analytics, marketing);
     },
     bindEvents({ router }) {
-      unsubscribe = appStore.subscribe(() => render(root, router, notFound, analytics));
+      unsubscribe = appStore.subscribe(() => render(root, router, notFound, analytics, marketing));
       loadStats(router);
       return () => {
         controller?.abort();
+        marketingController?.abort();
         unsubscribe?.();
       };
     },
     dispose() {
       controller?.abort();
+      marketingController?.abort();
       controller = null;
+      marketingController = null;
       unsubscribe = null;
     },
   });
 }
 
-function render(root, router, notFound, analytics = {}) {
+function isOwner() {
+  return (appStore.get("auth.user.role", "") || appStore.get("auth.role", "")) === "seller";
+}
+
+/** Kartu Ringkasan Marketing membuka halaman rinciannya, memakai periode yang sama. */
+function marketingLinks(router, period) {
+  const report = !isMenuHidden(appStore, "seller.affiliate_commissions");
+  const open = (path) => () => router?.navigate(path);
+  const query = `period=${encodeURIComponent(period)}`;
+  return {
+    listing: isMenuHidden(appStore, "seller.cars") ? null : open("/seller/cars"),
+    leads: report ? open(`/seller/affiliate-commissions?tab=klik&${query}`) : null,
+    visits: report ? open(`/seller/affiliate-commissions?tab=klik&${query}`) : null,
+    bookings: report ? open(`/seller/affiliate-commissions?${query}`) : null,
+    paidOff: report ? open(`/seller/affiliate-commissions?${query}`) : null,
+    commission: report ? open(`/seller/affiliate-commissions?${query}`) : null,
+  };
+}
+
+function render(root, router, notFound, analytics = {}, marketing = null) {
   if (!root) {
     return;
   }
@@ -99,23 +156,42 @@ function render(root, router, notFound, analytics = {}) {
   // Kartu hijau membuka Report Penjualan Marketing (Komisi Marketing): hanya
   // pemilik showroom, dan selama menu Komisi Marketing tidak disembunyikan.
   const canOpenSalesReport = role === "seller" && !isMenuHidden(appStore, "seller.affiliate_commissions");
+  const owner = role === "seller" && Boolean(marketing);
+  const marketingWord = () => menuTitleNode(appStore, "span", "", "seller.affiliates", "Marketing");
   const parts = [
     {
       slot: "hero",
       key: JSON.stringify([notFound, summary.showroomName, summary.showroomReady, showroom?.header_logo_url ?? ""]),
       build: () => sellerHero({ router, summary, showroom, notFound }),
     },
+    ...(owner ? [{
+      slot: "marketing",
+      key: JSON.stringify([marketing.state, marketing.version, analytics.version ?? 0, canOpenSalesReport, isMenuHidden(appStore, "seller.cars")]),
+      build: () => applyDesignHook(SellerMarketingKpis({
+        summary: marketing.summary,
+        carStats: analytics.carStats,
+        state: marketing.state,
+        period: marketing.period,
+        busy: marketing.busy,
+        animate: marketing.animate,
+        marketingWord,
+        onPeriod: (period) => marketing.onPeriod(router, period),
+        onRetry: () => marketing.onPeriod(router, marketing.period),
+        links: marketingLinks(router, marketing.period),
+      }), "seller.dashboard.marketing"),
+    }] : []),
     {
       slot: "analytics",
-      key: JSON.stringify([analytics.state, analytics.version ?? 0, canOpenSalesReport]),
+      key: JSON.stringify([analytics.state, analytics.version ?? 0, canOpenSalesReport, owner]),
       build: () => applyDesignHook(SellerDashboardAnalytics({
         transactionStats: analytics.transactionStats,
         carStats: analytics.carStats,
         state: analytics.state,
         animate: analytics.animate,
         onRetry: analytics.onRetry,
-        marketingWord: () => menuTitleNode(appStore, "span", "", "seller.affiliates", "Marketing"),
+        marketingWord,
         onOpenSalesReport: canOpenSalesReport ? () => router?.navigate("/seller/affiliate-commissions") : null,
+        hideKpis: owner,
       }), "seller.dashboard.analytics"),
     },
     {
