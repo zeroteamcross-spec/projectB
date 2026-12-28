@@ -135,6 +135,7 @@ const TYPE_LABELS = {
   addon_payment_confirmed: "Add-on",
   addon_payment_rejected: "Add-on",
   subscription_limit_reduced: "Langganan",
+  affiliate_application_new: "Pendaftar Marketing",
 };
 
 function typeBadge(item, flat = false) {

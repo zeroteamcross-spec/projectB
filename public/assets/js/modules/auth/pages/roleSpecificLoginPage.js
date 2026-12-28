@@ -257,6 +257,15 @@ function loginPanel({ config, isSubmitting, error, notice = "", fieldErrors, ide
     authHeading({ title: config.title, hidden: true }),
     loginForm({ config, isSubmitting, error, notice, fieldErrors, identifier, onSubmit, google, onForgotPassword }),
   );
+  // Calon Marketing mendaftar lewat link pendaftaran dari showroom
+  // (/affiliate/daftar/{showroom}), bukan dari halaman ini.
+  if (config.slug === "affiliate") {
+    const hint = document.createElement("p");
+    hint.id = "role_login_affiliate_signup_hint";
+    hint.className = "text-center text-sm leading-relaxed text-slate-500";
+    hint.textContent = "Belum punya akun? Minta link pendaftaran Marketing ke showroom Anda.";
+    section.append(hint);
+  }
   return section;
 }
 

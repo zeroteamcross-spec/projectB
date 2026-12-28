@@ -140,12 +140,79 @@ class AffiliateService
 
     public function createManaged(array $user, array $data): array
     {
+        $affiliateId = $this->createManagedAccount($user, [
+            'name' => $data['name'] ?? '',
+            'phone_number' => $data['phone_number'] ?? '',
+            'email' => $data['email'] ?? '',
+            'password_hash' => password_hash((string) $data['password'], PASSWORD_DEFAULT),
+            'address' => null,
+            'referral_code' => $data['referral_code'] ?? '',
+            'status' => $data['status'] ?? 'active',
+        ]);
+
+        return AffiliateMapper::affiliate($this->requireAffiliate($affiliateId));
+    }
+
+    /**
+     * Pendaftar Marketing disetujui pemilik showroom
+     * (AffiliateApplicationService::approve()): akunnya dibuat aktif dengan
+     * aturan yang sama seperti Tambah Marketing -- email unik, URL marketing
+     * unik di showroom ini, dan batas Marketing paket. Kata sandi pilihan
+     * pendaftar dipakai apa adanya (sudah berupa hash). $insideTransaction
+     * dipanggil dengan (user_id, affiliate_id) di dalam transaksi yang sama,
+     * supaya status pendaftarannya ikut batal bila akun gagal dibuat.
+     */
+    public function createFromApplication(array $owner, array $application, string $referralCode, callable $insideTransaction): array
+    {
+        $affiliateId = $this->createManagedAccount($owner, [
+            'name' => $application['name'] ?? '',
+            'phone_number' => $application['phone_number'] ?? '',
+            'email' => $application['email'] ?? '',
+            'password_hash' => (string) ($application['password_hash'] ?? ''),
+            'address' => $application['address'] ?? null,
+            'referral_code' => $referralCode,
+            'status' => 'active',
+        ], $insideTransaction);
+
+        return AffiliateMapper::affiliate($this->requireAffiliate($affiliateId));
+    }
+
+    /**
+     * Batas Marketing aktif showroom ini (paket + Add-on Marketing); null =
+     * tanpa batas. Dipakai halaman Daftar Marketing untuk menutup pendaftaran
+     * bila paketnya tidak membolehkan Marketing sama sekali.
+     */
+    public function marketingLimitForSeller(int $sellerUserId): ?int
+    {
+        return $this->marketingLimit($sellerUserId);
+    }
+
+    /** Jumlah Marketing aktif showroom ini. */
+    public function activeMarketingCount(int $sellerUserId): int
+    {
+        return $this->repository->countActiveBySeller($sellerUserId);
+    }
+
+    /** Email sudah dipakai akun lain di Carlynk (aturan satu email satu akun). */
+    public function emailTaken(string $email): bool
+    {
+        return $this->repository->emailExists(strtolower(trim($email)));
+    }
+
+    /** URL marketing sudah dipakai Marketing lain di showroom ini. */
+    public function referralCodeTaken(int $sellerUserId, string $referralCode): bool
+    {
+        return $this->repository->referralCodeTakenInShowroom($sellerUserId, $this->normalizeCode($referralCode));
+    }
+
+    private function createManagedAccount(array $user, array $account, ?callable $insideTransaction = null): int
+    {
         $sellerUserId = (int) $user['id'];
         AffiliatePolicy::ensureCanCreate($user, $sellerUserId);
 
-        $referralCode = $this->normalizeCode((string) ($data['referral_code'] ?? ''));
+        $referralCode = $this->normalizeCode((string) ($account['referral_code'] ?? ''));
         $this->assertReferralCodeFormat($referralCode);
-        $email = strtolower(trim((string) ($data['email'] ?? '')));
+        $email = strtolower(trim((string) ($account['email'] ?? '')));
 
         // URL marketing cukup unik di showroom ini: tautannya selalu membawa
         // nama showroom (carlynk.id/{showroom}/{kode}).
@@ -162,7 +229,7 @@ class AffiliateService
         }
 
         $now = date('Y-m-d H:i:s');
-        $status = ($data['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
+        $status = ($account['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
 
         if ($status === 'active') {
             $this->ensureMarketingQuotaAvailable($user, $sellerUserId);
@@ -172,11 +239,11 @@ class AffiliateService
             $this->pdo->beginTransaction();
             $affiliateUserId = $this->repository->createAffiliateUser([
                 'role' => 'affiliate_admin',
-                'name' => trim((string) ($data['name'] ?? '')),
-                'phone_number' => trim((string) ($data['phone_number'] ?? '')),
+                'name' => trim((string) ($account['name'] ?? '')),
+                'phone_number' => trim((string) ($account['phone_number'] ?? '')),
                 'email' => $email,
-                'password_hash' => password_hash((string) $data['password'], PASSWORD_DEFAULT),
-                'address' => null,
+                'password_hash' => (string) $account['password_hash'],
+                'address' => $account['address'] ?? null,
                 'account_status' => $status === 'active' ? 'active' : 'suspended',
                 'is_approved' => 1,
                 'created_at' => $now,
@@ -193,6 +260,10 @@ class AffiliateService
                 'status' => $status,
                 'created_at' => $now,
             ]);
+
+            if ($insideTransaction !== null) {
+                $insideTransaction($affiliateUserId, $affiliateId);
+            }
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
@@ -202,7 +273,7 @@ class AffiliateService
             throw $exception;
         }
 
-        return AffiliateMapper::affiliate($this->requireAffiliate($affiliateId));
+        return $affiliateId;
     }
 
     public function updateManaged(array $user, int $affiliateId, array $data): array

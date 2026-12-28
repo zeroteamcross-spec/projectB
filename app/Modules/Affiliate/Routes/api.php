@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Router;
+use App\Modules\Affiliate\Controllers\AffiliateApplicationController;
 use App\Modules\Affiliate\Controllers\AffiliateController;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
 
@@ -73,4 +74,21 @@ return static function (Router $router): void {
     $router->group('/api/admin/affiliate-ledgers', static function (Router $router): void {
         $router->get('', [AffiliateController::class, 'adminLedgers']);
     }, [AuthenticatedUserMiddleware::class]);
+
+    // Pendaftaran Marketing mandiri (docs/RANCANGAN_MARKETING_DAFTAR_MANDIRI.md).
+    // Publik: halaman Daftar Marketing sebuah showroom dan kirim formulirnya.
+    // Kode verifikasi email memakai /api/auth/register/email-verification/*.
+    $router->get('/api/affiliate-applications/showrooms/{slug}', [AffiliateApplicationController::class, 'showroom']);
+    $router->post('/api/affiliate-applications', [AffiliateApplicationController::class, 'submit']);
+
+    // Pemilik showroom: pendaftar, keputusan, dan saklar pendaftaran. Peran
+    // dicek di service; foto KTP juga terbuka untuk Admin Carlynk.
+    $router->group('/api/seller/affiliate-applications', static function (Router $router): void {
+        $router->get('', [AffiliateApplicationController::class, 'index']);
+        $router->get('/{application_id}', [AffiliateApplicationController::class, 'show']);
+        $router->get('/{application_id}/ktp', [AffiliateApplicationController::class, 'ktp']);
+        $router->post('/{application_id}/approve', [AffiliateApplicationController::class, 'approve']);
+        $router->post('/{application_id}/reject', [AffiliateApplicationController::class, 'reject']);
+    }, [AuthenticatedUserMiddleware::class]);
+    $router->patch('/api/seller/affiliate-application-settings', [AffiliateApplicationController::class, 'updateSettings'], [AuthenticatedUserMiddleware::class]);
 };

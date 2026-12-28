@@ -52,6 +52,9 @@ class NotificationService
         'partner_commission_accrued',
         'partner_showroom_registered',
         'partner_payout_transferred',
+        // Pendaftaran Marketing mandiri: ada pendaftar baru untuk pemilik
+        // showroom (AffiliateApplicationService::submit()).
+        'affiliate_application_new',
     ];
 
     private const ICON_KEYS = [
@@ -372,6 +375,36 @@ class NotificationService
      * confirmSubscriptionPayment()/rejectSubscriptionPayment() tidak pernah
      * dipanggil kalau tidak ada yang sadar ada yang perlu ditinjau.
      */
+    /**
+     * Pendaftar Marketing baru lewat link pendaftaran showroom: pemberitahuan
+     * ke pemilik showroom itu, sekali per pendaftaran.
+     */
+    public function createAffiliateApplicationSubmittedNotification(array $application): ?array
+    {
+        $applicationId = (int) ($application['id'] ?? 0);
+        $ownerId = (int) ($application['seller_user_id'] ?? 0);
+        if ($applicationId <= 0 || $ownerId <= 0) {
+            return null;
+        }
+
+        $name = trim((string) ($application['name'] ?? ''));
+
+        return $this->createOnce([
+            'user_id' => $ownerId,
+            'role' => 'seller',
+            'showroom_id' => isset($application['showroom_id']) ? (int) $application['showroom_id'] : null,
+            'type' => 'affiliate_application_new',
+            'title' => 'Pendaftar Marketing Baru',
+            'body' => sprintf('%s mendaftar menjadi Marketing showroom Anda. Periksa datanya, lalu setujui atau tolak.', $name !== '' ? $name : 'Seseorang'),
+            'data' => ['affiliate_application_id' => $applicationId],
+            'link_url' => '/seller/affiliates?applications=pending',
+            'icon_key' => 'system',
+            'priority' => 'normal',
+            'source_type' => 'affiliate_application',
+            'source_id' => (string) $applicationId,
+        ]);
+    }
+
     public function createSubscriptionProofSubmittedNotification(array $showroom): array
     {
         $showroomId = (int) ($showroom['id'] ?? 0);

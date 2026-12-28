@@ -85,6 +85,7 @@ $tests = [
     Tests\Unit\PlanBillingOptionsTest::class,
     Tests\Unit\PricingPlanMasterTest::class,
     Tests\Unit\MarketingLimitTest::class,
+    Tests\Unit\AffiliateApplicationTest::class,
     Tests\Unit\PlanCustomDomainTest::class,
     Tests\Unit\SubscriptionPaymentMethodSwitchTest::class,
     Tests\Unit\SubscriptionQrisPaymentTest::class,

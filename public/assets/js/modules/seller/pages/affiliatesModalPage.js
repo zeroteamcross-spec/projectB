@@ -15,6 +15,7 @@ import { sellerState } from "../state/sellerState.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
+import { SellerAffiliateApplicationsSection, disposeSellerAffiliateApplications } from "../components/sellerAffiliateApplications.js";
 
 const RUNTIME_KEY = "sellerAffiliates";
 const MODAL_KEY = "slraf-affiliate-modal";
@@ -295,6 +296,7 @@ export function SellerAffiliatesModalPage() {
     },
     dispose() {
       closeAffiliateModal();
+      disposeSellerAffiliateApplications();
       clearAffiliateFormDraft();
       unsubscribe = null;
       appStore.destroyRuntimeState(RUNTIME_KEY);
@@ -350,6 +352,16 @@ function render(root, context, actions) {
 
   layout.append(
     applyDesignHook(summarySection({ affiliates, counts, marketingLimit }), "seller.affiliates.summary"),
+    // Pendaftar Marketing lewat link pendaftaran. ?applications=pending (dari
+    // email dan pemberitahuan) langsung menggulir ke bagian ini.
+    SellerAffiliateApplicationsSection({
+      showroomSlug,
+      focusPending: context.query.applications === "pending",
+      onApproved: (affiliate) => {
+        upsertAffiliate(affiliate);
+        syncAffiliateSnapshot();
+      },
+    }),
     applyDesignHook(listSection({
       affiliates: statusAffiliates,
       counts,

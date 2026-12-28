@@ -58,6 +58,8 @@ const BUYER_PUBLIC_ROUTE_NAMES = Object.freeze([
   // kolom HP.
   "auth.login.affiliate",
   "auth.google-login.affiliate",
+  // Daftar Marketing lewat link pendaftaran showroom.
+  "affiliate.signup",
 ]);
 
 const listeners = new Set();

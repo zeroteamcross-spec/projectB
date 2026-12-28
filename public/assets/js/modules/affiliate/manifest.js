@@ -3,7 +3,8 @@ import { AffiliateDashboardPage } from "./pages/dashboardPage.js";
 
 export const affiliateManifest = {
   name: "affiliate",
-  roles: ["affiliate_admin"],
+  // "public": halaman Daftar Marketing dibuka tamu.
+  roles: ["public", "affiliate_admin"],
   stateNamespace: "modules.affiliate",
   initialState: {},
   routes: affiliateRoutes,

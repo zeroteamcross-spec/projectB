@@ -319,7 +319,8 @@ function isShowroomRegisterPath(path) {
 /** Halaman Mitra Carlynk: akun dan formulir daftarnya. */
 function isPartnerPath(path) {
   const value = String(path ?? "");
-  return value === "/mitra" || value.startsWith("/mitra/");
+  // Daftar Marketing (/affiliate/daftar/{slug}) juga membawa logo showroom sendiri.
+  return value === "/mitra" || value.startsWith("/mitra/") || value.startsWith("/affiliate/daftar/");
 }
 
 function isLoginPath(path) {

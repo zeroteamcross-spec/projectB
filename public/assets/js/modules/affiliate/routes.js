@@ -7,8 +7,23 @@ import { AffiliateCarsPage } from "./pages/carsPage.js";
 import { AffiliateDashboardPage } from "./pages/dashboardPage.js";
 import { AffiliateLedgerPage } from "./pages/ledgerPage.js";
 import { AffiliateSettlementsPage } from "./pages/settlementsPage.js";
+import { lazyPage } from "../../core/lazyPage.js";
+
+const AffiliateSignupPage = lazyPage(() => import("./pages/affiliateSignupPage.js"), "AffiliateSignupPage");
 
 export const affiliateRoutes = [
+  // Daftar Marketing lewat link pendaftaran showroom (tamu, di host
+  // Marketing). Kodenya diunduh saat dibuka; tampil di kolom HP
+  // (layout/mobileFrame.js).
+  {
+    name: "affiliate.signup",
+    path: "/affiliate/daftar/:slug",
+    shell: "public",
+    role: "public",
+    page: AffiliateSignupPage,
+    load: AffiliateSignupPage.load,
+    workingStateKey: null,
+  },
   {
     name: "affiliate.cars",
     path: "/affiliate/cars",

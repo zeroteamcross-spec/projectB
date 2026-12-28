@@ -125,6 +125,7 @@ Daftar tabel inti untuk `projectB`:
 38. `partner_commission_rules`
 39. `partner_commission_ledgers`
 40. `partner_payouts`
+41. `affiliate_applications`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -211,6 +212,7 @@ Field:
 - `header_color` varchar(7) null -- warna header showroom format `#rrggbb`; null = warna bawaan
 - `partner_id` bigint unsigned null, FK -> `partners.id` (on delete set null) -- Mitra Carlynk yang membawa showroom ini, dikunci saat pemilik menekan "Daftarkan showroom" (sejak 2026-12-22, patch `scripts/sql/20261222_partner_referrals.sql`)
 - `partner_referral_code_snapshot` varchar(30) null -- kode Mitra saat pendaftaran, disimpan apa adanya
+- `is_affiliate_application_open` tinyint(1) not null default 1 -- saklar pemilik untuk link pendaftaran Marketing `/affiliate/daftar/{slug}` (sejak 2026-12-28, patch `scripts/sql/20261228_affiliate_applications.sql`); 1 = dibuka
 - `created_at` datetime not null
 - `updated_at` datetime null
 - `deleted_at` datetime null
@@ -1552,6 +1554,56 @@ Catatan:
 
 ---
 
+## 4.39 `affiliate_applications`
+
+Tujuan:
+Pendaftaran Marketing mandiri. Calon Marketing mengisi formulir di link pendaftaran showroom (`marketing.carlynk.id/affiliate/daftar/{slug}`), lalu pemilik showroom menyetujui atau menolaknya di menu Marketing. Rancangan: `docs/RANCANGAN_MARKETING_DAFTAR_MANDIRI.md`.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `seller_user_id` bigint unsigned not null, FK -> `users.id` -- pemilik showroom yang memutuskan
+- `showroom_id` bigint unsigned not null, FK -> `showrooms.id` -- showroom dari link pendaftaran
+- `name` varchar(200) not null
+- `address` varchar(255) not null -- disalin ke `users.address` saat disetujui
+- `phone_number` varchar(25) not null -- nomor WA
+- `email` varchar(100) not null -- huruf kecil; sudah diverifikasi dengan kode 6 angka (`registration_email_codes`)
+- `password_hash` varchar(255) null -- kata sandi pilihan pendaftar; dipindah ke `users.password_hash` saat disetujui lalu dikosongkan
+- `ktp_path` varchar(255) null -- foto KTP di penyimpanan privat (`affiliate-applications/{id}/...`), disimpan sebagai WebP
+- `ktp_deleted_at` datetime null -- saat foto KTP pendaftar yang ditolak dihapus otomatis
+- `email_verified_at` datetime not null
+- `consented_at` datetime not null -- saat pendaftar mencentang persetujuan pemakaian data dan KTP
+- `status` enum('pending','approved','rejected') not null default 'pending'
+- `rejection_reason` varchar(255) null -- dikirim ke email pendaftar
+- `decided_by_user_id` bigint unsigned null, FK -> `users.id`
+- `decided_at` datetime null
+- `user_id` bigint unsigned null, FK -> `users.id` -- akun Marketing yang dibuat saat disetujui
+- `affiliate_id` bigint unsigned null, FK -> `affiliates.id` -- baris Marketing yang dibuat saat disetujui
+- `created_at` datetime not null
+- `updated_at` datetime null
+- `deleted_at` datetime null
+
+Index:
+- index on (`seller_user_id`, `status`)
+- index on `email`
+- index on (`status`, `decided_at`)
+
+Catatan:
+- pendaftaran hanya diterima bila halaman showroom tayang (`PublicShowroomVisibility::isLive`), `showrooms.is_affiliate_application_open = 1`, dan paket showroom memuat Marketing (batas Marketing paket + Add-on Marketing bukan 0). Pesan untuk link yang ditutup: "Showroom ini belum membuka pendaftaran Marketing."
+- email yang sudah punya akun, atau yang masih punya pendaftaran `pending`, ditolak. Token verifikasi email dipakai sekali dalam transaksi yang sama dengan penyimpanan baris ini.
+- paling banyak 10 pendaftaran per jaringan (IP) per jam.
+- Setujui: dalam satu transaksi dibuat akun `users` peran `affiliate_admin` (aktif, kata sandi pendaftar, alamat dari pendaftaran) dan baris `affiliates` dengan URL marketing pilihan pemilik, lalu baris ini diubah ke `approved` (`WHERE status = 'pending'`). Batas Marketing aktif paket tetap berlaku.
+- foto KTP pendaftar yang ditolak dihapus 30 hari sesudah `decided_at` (`ktp_path` dikosongkan, `ktp_deleted_at` diisi); pembersihan berjalan saat ada pendaftaran atau keputusan baru.
+- foto KTP hanya dibuka lewat `GET /api/seller/affiliate-applications/{id}/ktp` untuk pemilik showroom itu dan admin; alamat langsung `/storage/uploads/affiliate-applications/...` dijawab 404.
+- email: ke pemilik saat ada pendaftar baru (`affiliate_application_owner_new`), tanda terima ke pendaftar (`affiliate_application_received`), hasil keputusan (`affiliate_application_approved` / `affiliate_application_rejected`); `email_logs.source_type = 'affiliate_application'`.
+- notifikasi `affiliate_application_new` ke pemilik showroom (`source_type = 'affiliate_application'`, tautan `/seller/affiliates?applications=pending`).
+- endpoint:
+  - publik: `GET /api/affiliate-applications/showrooms/{slug}`, `POST /api/affiliate-applications` (multipart: `showroom_slug`, `name`, `address`, `phone_number`, `email`, `password`, `email_verification_token`, `consent`, `ktp` jpg/png/webp maks. 5 MB)
+  - pemilik showroom: `GET /api/seller/affiliate-applications` (`status`, `limit`, `offset`), `GET /api/seller/affiliate-applications/{id}`, `GET /api/seller/affiliate-applications/{id}/ktp`, `POST /api/seller/affiliate-applications/{id}/approve` (`referral_code`), `POST /api/seller/affiliate-applications/{id}/reject` (`reason`), `PATCH /api/seller/affiliate-application-settings` (`is_open`)
+- jawaban API tidak pernah membawa `password_hash` maupun `ktp_path`.
+- patch: `scripts/sql/20261228_affiliate_applications.sql`.
+
+---
+
 ## 5. Mapping dari Struktur Lama ke Canon Baru
 
 ### 5.1 `Users` lama
@@ -1794,6 +1846,7 @@ Keterangan: `done` menampilkan badge `Sudah Dikerjakan`; status ini tidak mengon
 - `settlement_paid`
 - `security_alert`
 - `system_message`
+- `affiliate_application_new`
 
 ### 6.15 Notification priority
 - `low`
