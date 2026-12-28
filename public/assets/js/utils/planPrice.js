@@ -75,8 +75,9 @@ export function planPriceForShowroom(plan = {}, { hasPaidBefore = false } = {}) 
 
 /**
  * Kalimat penjelas harga pembayaran pertama ("Harga promo untuk pembayaran
- * pertama. Perpanjangan Rp 600.000 /6 bulan."), atau "" kalau perpanjangannya
- * sama dengan harga ini.
+ * pertama. Harga normal Rp 1.200.000"), atau "" kalau perpanjangannya sama
+ * dengan harga ini. Harga normal = harga normal x durasi opsi
+ * (renewal_base_price); paket lama tanpa angka itu memakai harga coretnya.
  */
 export function firstPaymentNote(plan = {}, { hasPaidBefore = false } = {}) {
   const view = planPriceView(plan);
@@ -87,11 +88,9 @@ export function firstPaymentNote(plan = {}, { hasPaidBefore = false } = {}) {
   if (hasPaidBefore) {
     return `${promoPrice ? "Harga promo" : "Harga"} ${formatCurrency(view.price)} hanya untuk pembayaran pertama showroom yang belum pernah berlangganan.`;
   }
-  const period = plan?.billing_period ? ` ${plan.billing_period}` : "";
-  const discount = view.renewalDiscountPercent > 0 && view.renewalPrice < view.renewalBasePrice
-    ? ` (diskon ${String(view.renewalDiscountPercent).replace(".", ",")}% dari ${formatCurrency(view.renewalBasePrice)})`
-    : "";
-  return `${promoPrice ? "Harga promo" : "Harga ini"} untuk pembayaran pertama. Perpanjangan ${formatCurrency(view.renewalPrice)}${period}${discount}.`;
+  const first = `${promoPrice ? "Harga promo" : "Harga ini"} untuk pembayaran pertama.`;
+  const normal = view.renewalBasePrice ?? view.originalPrice;
+  return normal ? `${first} Harga normal ${formatCurrency(normal)}` : first;
 }
 
 /**

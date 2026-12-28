@@ -67,7 +67,7 @@ test("diskon untuk semua pembayaran tetap berlaku untuk showroom lama", () => {
 
 test("keterangan promo pembayaran pertama", () => {
   const plan = { price: 600000, original_price: 1000000, discount_first_payment_only: true, billing_period: "/6 bulan" };
-  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 1.000.000 /6 bulan.");
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Harga normal Rp 1.000.000");
   assert.equal(rp(firstPaymentNote(plan, { hasPaidBefore: true })), "Harga promo Rp 600.000 hanya untuk pembayaran pertama showroom yang belum pernah berlangganan.");
   assert.equal(firstPaymentNote({ ...plan, discount_first_payment_only: false }), "");
   assert.equal(firstPaymentNote({ price: 500000 }), "");
@@ -76,7 +76,7 @@ test("keterangan promo pembayaran pertama", () => {
 test("keterangan promo dengan diskon perpanjangan", () => {
   const plan = { price: 600000, original_price: 1000000, discount_first_payment_only: true, renewal_discount_percent: 12.5, billing_period: "/6 bulan" };
   assert.equal(planPriceView(plan).renewalPrice, 875000);
-  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 875.000 /6 bulan (diskon 12,5% dari Rp 1.000.000).");
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Harga normal Rp 1.000.000");
 });
 
 test("promo perpanjangan opsi harga: perpanjangan dari harga normal x durasi, bukan harga coret", () => {
@@ -85,7 +85,8 @@ test("promo perpanjangan opsi harga: perpanjangan dari harga normal x durasi, bu
   assert.equal(view.firstPaymentOnly, true);
   assert.equal(view.renewalBasePrice, 3000000);
   assert.equal(view.renewalPrice, 2700000);
-  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 2.700.000 /6 bulan (diskon 10% dari Rp 3.000.000).");
+  // Harga normal = harga normal x durasi, bukan harga coret opsi.
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Harga normal Rp 3.000.000");
   // Showroom yang sudah pernah membayar langsung membayar harga perpanjangannya.
   assert.equal(planPriceForShowroom(plan, { hasPaidBefore: true }).payNow, 2700000);
   // Promo tanpa harga coret pun tetap promo kalau ada harga normal perpanjangan.
@@ -97,7 +98,7 @@ test("opsi tanpa centang Promo: harga opsi sekali, perpanjangan harga normal", (
   const view = planPriceView(plan);
   assert.equal(view.firstPaymentOnly, true);
   assert.equal(view.renewalPrice, 600000);
-  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Perpanjangan Rp 600.000 /6 bulan.");
+  assert.equal(rp(firstPaymentNote(plan)), "Harga promo untuk pembayaran pertama. Harga normal Rp 600.000");
   assert.equal(planPriceForShowroom(plan, { hasPaidBefore: true }).payNow, 600000, "A showroom that paid before pays the renewal price.");
   // Diskon perpanjangan tidak berlaku tanpa centang, walau angkanya masih ada.
   assert.equal(planPriceView({ ...plan, renewal_discount_percent: 10 }).renewalPrice, 600000);

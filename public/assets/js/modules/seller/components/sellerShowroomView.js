@@ -484,7 +484,8 @@ export function ensureShowroomPageStyle() {
     .slrs i { line-height: 1; }
     .slrs-view { display: grid; gap: 1rem; min-width: 0; }
     .slrs-head { display: grid; gap: 0.25rem; }
-    .slrs-crumb { font-size: 0.75rem; font-weight: 500; color: var(--slrs-muted); }
+    /* Teks "Home / ..." di atas judul disembunyikan di semua halaman showroom. */
+    .slrs-crumb { display: none; }
     .slrs-crumb-link {
       padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--slrs-ink);
     }

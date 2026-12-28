@@ -404,7 +404,8 @@ function ensureStyle() {
     }
     .slrp i { line-height: 1; }
     .slrp-head { display: grid; gap: 0.25rem; }
-    .slrp-crumb { font-size: 0.75rem; font-weight: 700; color: var(--slrp-muted); }
+    /* Teks "Home / Profil" disembunyikan, sama seperti halaman showroom lain. */
+    .slrp-crumb { display: none; }
     .slrp-title { font-size: 1.5rem; line-height: 1.2; font-weight: 900; }
     .slrp-sub { font-size: 0.8125rem; font-weight: 500; color: var(--slrp-muted); }
     .slrp-card {
