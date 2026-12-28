@@ -151,6 +151,13 @@ export const showroomsResource = {
     return response.data?.showroom ?? null;
   },
 
+  // Master Menu: semua nama menu pilihan showroom ({ kunci menu: nama });
+  // objek kosong = semua menu kembali ke nama awal.
+  async updateMenuLabels(showroomId, labels = {}, options = {}) {
+    const response = await apiClient.put(`/showrooms/${encodeURIComponent(showroomId)}/mine/menu-labels`, { labels }, options);
+    return response.data?.menu_labels ?? {};
+  },
+
   async uploadBrandingIconFor(showroomId, file, options = {}) {
     const formData = new FormData();
     formData.append("icon", file);

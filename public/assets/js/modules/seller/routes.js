@@ -17,6 +17,7 @@ import { SellerCarImagesPage } from "./pages/carImagesPage.js";
 import { SellerCarInspectionPage } from "./pages/carInspectionPage.js";
 import { SellerInspectionPage } from "./pages/inspectionPage.js";
 import { SellerMasterInspectionPage } from "./pages/masterInspectionPage.js";
+import { SellerMasterMenuPage } from "./pages/masterMenuPage.js";
 import { SellerSlidersPage } from "./pages/slidersPage.js";
 import { SellerSliderLivePreviewPage } from "./pages/sliderLivePreviewPage.js";
 import { SLIDER_LIVE_PREVIEW_PATH } from "./services/sliderLivePreviewFrame.js";
@@ -315,6 +316,27 @@ export const sellerRoutes = [
               ? slidersResource.mineList(showroom.id, { signal })
               : { sliders: [], limit: null })
             .catch(() => ({ sliders: [], limit: null, loadFailed: true })),
+        },
+      ],
+    },
+  },
+  {
+    // Master Menu (khusus pemilik showroom): nama sendiri untuk menu dan
+    // grup menu samping showroom ini. Daftar menunya dari Master Sidebar
+    // yang dimuat di latar; halaman menunggu sendiri bila belum datang.
+    name: "seller.master-menu",
+    path: "/seller/master-menu",
+    shell: "app",
+    role: "seller",
+    ownerOnly: true,
+    page: SellerMasterMenuPage,
+    workingStateKey: "sellerMasterMenu",
+    preload: {
+      snapshot: [],
+      working: [
+        {
+          key: "showroom",
+          loader: ({ signal }) => activeShowroom.resolveMine({ signal }).catch(() => null),
         },
       ],
     },

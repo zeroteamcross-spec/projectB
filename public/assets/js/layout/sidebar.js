@@ -7,6 +7,13 @@ import { uiStore } from "../state/uiStore.js";
 import { designStudioV2MenuItem, isDesignStudioV2Allowed } from "../modules/designStudioV2/accessGuard.js";
 import { navigateToOwnShowroom, hasOwnShowroomLink } from "./ownShowroomLink.js";
 import { sellerShowroomIconUrl, sellerShowroomLogoUrl } from "./sellerHeaderColorSync.js";
+import {
+  SELLER_MASTER_MENU_KEY,
+  SELLER_MASTER_MENU_ROUTE,
+  SELLER_SHOWROOM_GROUP_KEY,
+  currentMenuLabels,
+  withMenuLabels,
+} from "../modules/seller/state/sellerMenuLabels.js";
 import { ensureSidebarStyle, sidebarGroupTone } from "./sidebarStyle.js";
 
 /**
@@ -26,18 +33,21 @@ const BUYER_LINKS = [
   { href: "/profile", label: "Profil Saya", icon: "user" },
 ];
 
+// Menu bawaan bila Master Sidebar kosong. key = kunci item Master Sidebar,
+// supaya nama pilihan showroom (Master Menu) tetap berlaku di sini.
 const SELLER_LINKS = [
-  { href: "/seller", label: "Dashboard Showroom", icon: "dashboard" },
-  { href: "/profile", label: "Profil Saya", icon: "user" },
-  { href: "/seller/showroom", label: "Showroom Saya", icon: "showroom" },
-  { href: "/seller/sliders", label: "Slider", icon: "image" },
-  { href: "/seller/cars", label: "Katalog", icon: "car" },
-  { href: "/seller/inspection", label: "Inspeksi", icon: "clipboard" },
-  { href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard" },
-  { href: "/seller/affiliates", label: "Marketing", icon: "affiliate" },
-  { href: "/seller/affiliate-commissions", label: "Komisi Marketing", icon: "commission" },
-  { href: "/seller/transactions", label: "Transaksi", icon: "transaction" },
-  { href: "/seller/customers", label: "Data Pelanggan", icon: "addressBook" },
+  { key: "seller.dashboard", href: "/seller", label: "Dashboard Showroom", icon: "dashboard" },
+  { key: "seller.profile", href: "/profile", label: "Profil Saya", icon: "user" },
+  { key: "seller.showroom", href: "/seller/showroom", label: "Showroom Saya", icon: "showroom" },
+  { key: "seller.sliders", href: "/seller/sliders", label: "Slider", icon: "image" },
+  { key: "seller.cars", href: "/seller/cars", label: "Katalog", icon: "car" },
+  { key: "seller.inspection", href: "/seller/inspection", label: "Inspeksi", icon: "clipboard" },
+  { key: "seller.master_inspection", href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard" },
+  { key: SELLER_MASTER_MENU_KEY, href: SELLER_MASTER_MENU_ROUTE, label: "Master Menu", icon: "sitemap" },
+  { key: "seller.affiliates", href: "/seller/affiliates", label: "Marketing", icon: "affiliate" },
+  { key: "seller.affiliate_commissions", href: "/seller/affiliate-commissions", label: "Komisi Marketing", icon: "commission" },
+  { key: "seller.transactions", href: "/seller/transactions", label: "Transaksi", icon: "transaction" },
+  { key: "seller.customers", href: "/seller/customers", label: "Data Pelanggan", icon: "addressBook" },
 ];
 
 /**
@@ -47,12 +57,12 @@ const SELLER_LINKS = [
  * tertentu, tidak pernah melihat pemilih cabang atau menu pemilik.
  */
 const STAFF_LINKS = [
-  { href: "/seller", label: "Dashboard Showroom", icon: "dashboard" },
-  { href: "/profile", label: "Profil Saya", icon: "user" },
-  { href: "/seller/showroom", label: "Showroom Saya", icon: "showroom" },
-  { href: "/seller/cars", label: "Katalog", icon: "car" },
-  { href: "/seller/inspection", label: "Inspeksi", icon: "clipboard" },
-  { href: "/seller/transactions", label: "Transaksi", icon: "transaction" },
+  { key: "seller.dashboard", href: "/seller", label: "Dashboard Showroom", icon: "dashboard" },
+  { key: "seller.profile", href: "/profile", label: "Profil Saya", icon: "user" },
+  { key: "seller.showroom", href: "/seller/showroom", label: "Showroom Saya", icon: "showroom" },
+  { key: "seller.cars", href: "/seller/cars", label: "Katalog", icon: "car" },
+  { key: "seller.inspection", href: "/seller/inspection", label: "Inspeksi", icon: "clipboard" },
+  { key: "seller.transactions", href: "/seller/transactions", label: "Transaksi", icon: "transaction" },
 ];
 
 const ADMIN_LINKS = [
@@ -352,6 +362,11 @@ function renderLinks(nav, store, options = {}) {
   }
 
   let links = hideSellerStaffMenu(getSidebarLinksForRole(role, store, fallbackLinks), role);
+  if (role === "seller" || role === "seller_staff") {
+    // Nama menu dan grup pilihan showroom (Master Menu). Ikut di signature
+    // di bawah, jadi menu digambar ulang begitu namanya berubah.
+    links = withMenuLabels(links, currentMenuLabels(store));
+  }
 
   if (userRealRole === "super_admin") {
     links = SUPER_ADMIN_LINKS;
@@ -527,10 +542,54 @@ function getSidebarLinksForRole(role, store, fallbackLinks) {
   if (normalizedRole === "seller" && role === "seller"
     && !tree.some((item) => String(item.href ?? "") === "/seller/master-inspection"
       || (item.children ?? []).some((child) => String(child.href ?? "") === "/seller/master-inspection"))) {
-    tree.push({ href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard", children: [] });
+    tree.push({ key: "seller.master_inspection", href: "/seller/master-inspection", label: "Master Inspeksi", icon: "clipboard", children: [] });
+  }
+  if (normalizedRole === "seller" && role === "seller") {
+    return withMasterMenuItem(tree);
   }
 
   return tree;
+}
+
+/**
+ * Master Menu (2026-12-28) ada di grup Showroom Management walau belum
+ * ditambahkan di Master Sidebar Admin: diletakkan sesudah Master Inspeksi,
+ * atau di akhir grup. Bila grup itu tidak ada, menu tampil di akhir daftar.
+ */
+function withMasterMenuItem(tree) {
+  const isMasterMenu = (link) => link?.key === SELLER_MASTER_MENU_KEY
+    || normalizeHref(link?.href) === SELLER_MASTER_MENU_ROUTE;
+  if (tree.some((link) => isMasterMenu(link) || (link.children ?? []).some(isMasterMenu))) {
+    return tree;
+  }
+
+  const item = { key: SELLER_MASTER_MENU_KEY, href: SELLER_MASTER_MENU_ROUTE, label: "Master Menu", icon: "sitemap", children: [] };
+  const groupIndex = tree.findIndex((link) => link.key === SELLER_SHOWROOM_GROUP_KEY);
+  if (groupIndex < 0) {
+    return [...tree, item];
+  }
+
+  const group = tree[groupIndex];
+  const children = [...(group.children ?? [])];
+  const after = children.findIndex((child) => normalizeHref(child.href) === "/seller/master-inspection");
+  children.splice(after < 0 ? children.length : after + 1, 0, item);
+  return tree.map((link, index) => (index === groupIndex ? { ...group, children } : link));
+}
+
+/**
+ * Menu showroom seperti yang tampil untuk pemilik, dengan nama awal (belum
+ * memakai nama pilihan showroom). Dipakai halaman Master Menu. null selama
+ * Master Sidebar belum datang (dimuat di latar, lihat preloadPlans).
+ */
+export function sellerMenuOutline(store) {
+  const loaded = store?.get("working.adminMaster.sidebar.data", null)
+    ?? store?.get("snapshot.seller.masterSidebar", null)
+    ?? store?.get("snapshot.admin.masterSidebar", null);
+  if (!loaded) {
+    return null;
+  }
+
+  return simplifySidebarLinks(hideSellerStaffMenu(getSidebarLinksForRole("seller", store, SELLER_LINKS), "seller"));
 }
 
 function normalizeSidebarRole(role) {
@@ -599,11 +658,13 @@ function buildSidebarTree(items) {
 
   const topLevel = sortItems(byParent.get("") ?? []);
   return topLevel.map((item) => ({
+    key: item.key,
     href: item.route || "#",
     label: item.label,
     icon: item.icon || "sort",
     isParent: Boolean(item.is_parent),
     children: sortItems(byParent.get(item.key) ?? []).map((child) => ({
+      key: child.key,
       href: child.route || "#",
       label: child.label,
       icon: child.icon || "sort",

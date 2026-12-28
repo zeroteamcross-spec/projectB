@@ -2,6 +2,7 @@ import { apiErrorMessage } from "../../../core/apiClient.js";
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { carsResource } from "../../../resources/carsResource.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { syncBusinessListing, syncBusinessTransaction } from "../../../state/sync/businessStatusSync.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
@@ -226,10 +227,10 @@ function catalogLayout(root, router) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => router?.navigate("/seller"));
-  crumb.append(home, document.createTextNode(" / Katalog"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.cars", "Katalog"));
   header.append(
     crumb,
-    textNode("h1", "slrs-title", "Katalog"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.cars", "Katalog"),
   );
   head.append(header, buttonWithIcon({ id: "slrc_add_car_button", label: "Tambah mobil", icon: "plus", onClick: () => view.openCreate?.() }));
 

@@ -126,6 +126,7 @@ Daftar tabel inti untuk `projectB`:
 39. `partner_commission_ledgers`
 40. `partner_payouts`
 41. `affiliate_applications`
+42. `showroom_menu_labels`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1603,6 +1604,33 @@ Catatan:
   - pemilik showroom: `GET /api/seller/affiliate-applications` (`status`, `limit`, `offset`), `GET /api/seller/affiliate-applications/{id}`, `GET /api/seller/affiliate-applications/{id}/ktp`, `POST /api/seller/affiliate-applications/{id}/approve` (`referral_code`), `POST /api/seller/affiliate-applications/{id}/reject` (`reason`), `PATCH /api/seller/affiliate-application-settings` (`is_open`)
 - jawaban API tidak pernah membawa `password_hash` maupun `ktp_path`.
 - patch: `scripts/sql/20261228_affiliate_applications.sql`.
+
+---
+
+## 4.40 `showroom_menu_labels`
+
+Tujuan:
+Master Menu di dasbor showroom (sejak 2026-12-28): pemilik showroom memberi nama sendiri untuk menu dan grup di menu samping dasbornya. Hanya nama; menu apa saja yang ada, urutan, dan ikonnya tetap dari Master Sidebar Admin (`master_data` kunci `app.sidebar`). Setiap showroom (cabang) bisa berbeda.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned not null, FK -> `showrooms.id` (on delete cascade)
+- `menu_key` varchar(80) not null -- kunci item Master Sidebar peran seller, mis. `seller.cars`, `seller.group_showroom`
+- `label` varchar(40) not null -- nama pilihan showroom, paling panjang 40 huruf, spasi berlebih dirapikan
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- unique (`showroom_id`, `menu_key`)
+
+Catatan:
+- showroom tanpa baris memakai nama dari Master Sidebar. Nama kosong tidak disimpan.
+- nama baru dipakai di menu samping dasbor showroom (pemilik dan staf showroom itu) dan di judul halaman menu itu; tombol dan teks lain di halaman tetap memakai nama awal.
+- "Master Menu" (`seller.master_menu`, `/seller/master-menu`) tampil di grup Showroom Management walau belum ada di Master Sidebar; hanya pemilik showroom yang bisa membukanya.
+- kunci tidak dicocokkan dengan isi Master Sidebar saat disimpan (Admin bisa mengubah menu kapan saja); nama untuk menu yang sedang tidak tampil tetap disimpan. Kunci harus berbentuk `seller.<huruf_kecil_angka_garis_bawah>`; paling banyak 60 nama per showroom.
+- endpoint: `PUT /api/showrooms/{id}/mine/menu-labels` (`labels`: objek kunci menu => nama; objek kosong = semua kembali ke nama awal), hanya pemilik showroom itu dan admin. Simpan mengganti semua baris showroom itu dalam satu transaksi.
+- nama yang tersimpan ikut di data showroom milik sendiri sebagai `menu_labels` (`GET /api/showrooms/me`, `GET /api/showrooms/mine`, `GET /api/showrooms/{id}/mine`).
+- patch: `scripts/sql/20261228_showroom_menu_labels.sql`.
 
 ---
 

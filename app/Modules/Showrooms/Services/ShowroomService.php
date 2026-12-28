@@ -78,6 +78,10 @@ class ShowroomService
 
     private ?PartnerCommissionService $partnerCommissions;
 
+    // Master Menu: nama menu pilihan showroom, ikut di data showroom milik
+    // sendiri (mine(), mineList(), mineById()) sebagai menu_labels.
+    private ?ShowroomMenuLabelService $menuLabels;
+
     /** Alamat pendaftaran yang pembayarannya kedaluwarsa boleh dipakai pendaftar lain. */
     private RegistrationSlugReleaseService $slugRelease;
 
@@ -103,7 +107,8 @@ class ShowroomService
         ?SubscriptionPaymentEmailService $subscriptionEmails = null,
         ?ShowroomAddonService $addons = null,
         ?ShowroomLimitEnforcer $limits = null,
-        ?PartnerCommissionService $partnerCommissions = null
+        ?PartnerCommissionService $partnerCommissions = null,
+        ?ShowroomMenuLabelService $menuLabels = null
     ) {
         $this->showrooms = $showrooms;
         $this->masterData = $masterData;
@@ -116,6 +121,7 @@ class ShowroomService
         $this->addons = $addons;
         $this->limits = $limits;
         $this->partnerCommissions = $partnerCommissions;
+        $this->menuLabels = $menuLabels;
         $this->slugRelease = new RegistrationSlugReleaseService($showrooms);
     }
 
@@ -130,7 +136,7 @@ class ShowroomService
             throw new NotFoundException('Showroom belum tersedia.');
         }
 
-        return $this->serializeShowroom($showroom);
+        return $this->serializeOwnedShowroom($showroom);
     }
 
     /**
@@ -147,11 +153,11 @@ class ShowroomService
         if (($user['role'] ?? null) === 'seller_staff') {
             $showroom = $this->showrooms->findById((int) ($user['staff_showroom_id'] ?? 0));
 
-            return $showroom ? [$this->serializeShowroom($showroom)] : [];
+            return $showroom ? [$this->serializeOwnedShowroom($showroom)] : [];
         }
 
         return array_map(
-            fn (array $showroom): array => $this->serializeShowroom($showroom),
+            fn (array $showroom): array => $this->serializeOwnedShowroom($showroom),
             $this->showrooms->findAllByUserId((int) $user['id'])
         );
     }
@@ -238,7 +244,7 @@ class ShowroomService
 
         ShowroomPolicy::ensureOwnedOrStaffAssigned($showroom, $user);
 
-        return $this->serializeShowroom($showroom);
+        return $this->serializeOwnedShowroom($showroom);
     }
 
     /**
@@ -2127,6 +2133,21 @@ class ShowroomService
         if (! in_array(($user['role'] ?? null), ['seller', 'super_admin', 'seller_staff'], true)) {
             throw new ForbiddenException('Hanya seller yang dapat mengelola showroom.');
         }
+    }
+
+    /**
+     * Data showroom untuk pemilik dan stafnya sendiri: sama dengan
+     * serializeShowroom() ditambah menu_labels (nama menu pilihan showroom
+     * dari Master Menu; objek kosong = semua nama awal).
+     */
+    private function serializeOwnedShowroom(array $showroom): array
+    {
+        $payload = $this->serializeShowroom($showroom);
+        if ($this->menuLabels !== null) {
+            $payload['menu_labels'] = (object) $this->menuLabels->labelsFor((int) $showroom['id']);
+        }
+
+        return $payload;
     }
 
     private function serializeShowroom(array $showroom): array

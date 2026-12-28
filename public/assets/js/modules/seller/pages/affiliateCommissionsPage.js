@@ -1,5 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { carsResource } from "../../../resources/carsResource.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
@@ -285,10 +286,10 @@ function pageHead(router, actions) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => router?.navigate("/seller"));
-  crumb.append(home, document.createTextNode(" / Komisi Marketing"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.affiliate_commissions", "Komisi Marketing"));
   header.append(
     crumb,
-    textNode("h1", "slrs-title", "Komisi Marketing"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.affiliate_commissions", "Komisi Marketing"),
   );
 
   wrap.append(header, createOverrideButton(() => actions.createOverride()));

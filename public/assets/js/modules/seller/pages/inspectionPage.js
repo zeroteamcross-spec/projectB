@@ -1,6 +1,7 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { inspectionsResource } from "../../../resources/inspectionsResource.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
@@ -164,10 +165,10 @@ function pageHeader(router) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => router?.navigate("/seller"));
-  crumb.append(home, document.createTextNode(" / Inspeksi"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.inspection", "Inspeksi"));
   header.append(
     crumb,
-    textNode("h1", "slrs-title", "Inspeksi Kendaraan"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.inspection", "Inspeksi Kendaraan"),
   );
   return header;
 }

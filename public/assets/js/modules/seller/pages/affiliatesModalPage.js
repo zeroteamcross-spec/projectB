@@ -1,6 +1,7 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { phoneNumberError } from "../../../utils/contactNumber.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
@@ -551,10 +552,10 @@ function pageHead(router, actions) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => router?.navigate("/seller"));
-  crumb.append(home, document.createTextNode(" / Marketing"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.affiliates", "Marketing"));
   header.append(
     crumb,
-    textNode("h1", "slrs-title", "Marketing"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.affiliates", "Marketing"),
   );
 
   wrap.append(header, createButton(actions.createNew));

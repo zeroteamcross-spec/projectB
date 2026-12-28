@@ -1,4 +1,6 @@
 import { Button } from "../../../ui/primitives/button.js";
+import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { hostForRole } from "../../../core/roleHosts.js";
@@ -60,11 +62,11 @@ export function ShowroomPageHeader({ onHome = null } = {}) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => onHome?.());
-  crumb.append(home, document.createTextNode(" / Showroom Saya"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.showroom", "Showroom Saya"));
 
   header.append(
     crumb,
-    text("h1", "slrs-title", "Showroom Saya"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.showroom", "Showroom Saya"),
   );
   return header;
 }

@@ -1,5 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { inspectionsResource } from "../../../resources/inspectionsResource.js";
 import { activeShowroom } from "../state/activeShowroom.js";
 import { Button } from "../../../ui/primitives/button.js";
@@ -294,10 +295,10 @@ function pageHeader(router, actions, showroom) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => router?.navigate("/seller"));
-  crumb.append(home, document.createTextNode(" / Master Inspeksi"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.master_inspection", "Master Inspeksi"));
   header.append(
     crumb,
-    textNode("h1", "slrs-title", "Master Inspeksi"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.master_inspection", "Master Inspeksi"),
   );
   wrap.append(header);
   // Tombol utama di samping judul, sama seperti Marketing dan Komisi

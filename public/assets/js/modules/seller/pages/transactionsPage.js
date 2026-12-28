@@ -1,5 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { syncBusinessTransaction } from "../../../state/sync/businessStatusSync.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
@@ -699,11 +700,11 @@ function pageHeader(onHome) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => onHome?.());
-  crumb.append(home, document.createTextNode(" / Transaksi"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.transactions", "Transaksi"));
 
   header.append(
     crumb,
-    textNode("h1", "slrs-title", "Transaksi"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.transactions", "Transaksi"),
   );
   return header;
 }

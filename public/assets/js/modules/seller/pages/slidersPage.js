@@ -1,5 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { slidersResource } from "../../../resources/slidersResource.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
@@ -278,8 +279,8 @@ function pageHeader(actions, { canCreate }) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", actions.goHome);
-  crumb.append(home, document.createTextNode(" / Slider"));
-  header.append(crumb, textNode("h1", "slrs-title", "Slider"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.sliders", "Slider"));
+  header.append(crumb, menuTitleNode(appStore, "h1", "slrs-title", "seller.sliders", "Slider"));
   wrap.append(header);
   if (canCreate) {
     const create = Button({ id: "slrsld_create_button", label: "Tambah Slider", onClick: actions.openCreate, designHook: "shared.button.primary" });

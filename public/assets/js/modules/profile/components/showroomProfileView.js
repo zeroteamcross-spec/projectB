@@ -1,4 +1,6 @@
 import { Button } from "../../../ui/primitives/button.js";
+import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../../seller/state/sellerMenuLabels.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { desktopRules } from "../../../layout/mobileFrame.js";
 
@@ -49,7 +51,7 @@ function pageHeader() {
   header.className = "slrp-head";
   header.append(
     text("p", "slrp-crumb", "Home / Profil"),
-    text("h1", "slrp-title", "Profil Saya"),
+    menuTitleNode(appStore, "h1", "slrp-title", "seller.profile", "Profil Saya"),
   );
   return header;
 }

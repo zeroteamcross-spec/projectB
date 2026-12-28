@@ -5,6 +5,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { detectLogoTone, knownLogoTone } from "../../../theme/logoTone.js";
 import { sellerDashboardService } from "../services/sellerDashboardService.js";
 import { sellerState } from "../state/sellerState.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { SellerTaskLauncher } from "../components/sellerTaskLauncher.js";
 import { SellerDashboardAnalytics } from "../components/sellerDashboardAnalytics.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
@@ -165,7 +166,7 @@ function sellerHero({ router, summary = {}, showroom = null, notFound = false })
   const copy = document.createElement("div");
   copy.className = "grid min-w-0 gap-0.5";
   copy.append(
-    textNode("p", "text-xs font-semibold text-gray-500", notFound ? "Dashboard" : `Dashboard · ${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`),
+    dashboardEyebrow(notFound ? "" : `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`),
     textNode("h1", "truncate text-lg font-bold tracking-tight text-gray-950 sm:text-2xl", notFound ? "Halaman showroom tidak ditemukan" : (summary.showroomName ?? "Showroom")),
   );
   identity.append(logo, copy);
@@ -312,4 +313,16 @@ function textNode(tagName, className, text) {
   node.className = className;
   node.textContent = text;
   return node;
+}
+
+// "Dashboard · Desember 2026": kata "Dashboard" mengikuti nama menu
+// Dashboard pilihan showroom (Master Menu).
+function dashboardEyebrow(period) {
+  const eyebrow = document.createElement("p");
+  eyebrow.className = "text-xs font-semibold text-gray-500";
+  eyebrow.append(menuTitleNode(appStore, "span", "", "seller.dashboard", "Dashboard"));
+  if (period) {
+    eyebrow.append(document.createTextNode(` · ${period}`));
+  }
+  return eyebrow;
 }

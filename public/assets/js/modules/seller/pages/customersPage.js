@@ -1,5 +1,6 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerState } from "../state/sellerState.js";
@@ -280,11 +281,11 @@ function pageHeader(onHome) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => onHome?.());
-  crumb.append(home, document.createTextNode(" / Data Pelanggan"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.customers", "Data Pelanggan"));
 
   header.append(
     crumb,
-    textNode("h1", "slrs-title", "Data Pelanggan"),
+    menuTitleNode(appStore, "h1", "slrs-title", "seller.customers", "Data Pelanggan"),
   );
   return header;
 }

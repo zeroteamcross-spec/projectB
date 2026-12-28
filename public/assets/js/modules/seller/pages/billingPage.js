@@ -3,6 +3,7 @@ import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { proofFileError } from "../../../utils/proofFile.js";
 import { ProofFilePicker } from "../../../ui/primitives/proofFilePicker.js";
 import { appStore } from "../../../state/store.js";
+import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
@@ -386,9 +387,9 @@ function pageHeader(onHome) {
   home.className = "slrs-crumb-link";
   home.textContent = "Home";
   home.addEventListener("click", () => onHome?.());
-  crumb.append(home, document.createTextNode(" / Langganan"));
+  crumb.append(home, document.createTextNode(" / "), menuTitleNode(appStore, "span", "", "seller.billing", "Langganan"));
 
-  header.append(crumb, textNode("h1", "slrs-title", "Langganan"));
+  header.append(crumb, menuTitleNode(appStore, "h1", "slrs-title", "seller.billing", "Langganan"));
   return header;
 }
 

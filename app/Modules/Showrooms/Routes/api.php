@@ -8,6 +8,7 @@ use App\Modules\Showrooms\Controllers\PricingPlanController;
 use App\Modules\Showrooms\Controllers\ShowroomAddonController;
 use App\Modules\Showrooms\Controllers\ShowroomController;
 use App\Modules\Showrooms\Controllers\ShowroomCronController;
+use App\Modules\Showrooms\Controllers\ShowroomMenuLabelController;
 
 return static function (Router $router): void {
     $router->get(
@@ -79,6 +80,9 @@ return static function (Router $router): void {
         $router->post('/{id}/mine/subscription/midtrans/charge', [ShowroomController::class, 'createSubscriptionMidtransPaymentFor']);
         $router->post('/{id}/mine/subscription/manual/instructions', [ShowroomController::class, 'sendSubscriptionManualInstructionsFor']);
         $router->get('/{id}/mine/subscription/history', [ShowroomController::class, 'subscriptionHistoryForOwned']);
+        // Master Menu: nama menu pilihan showroom (hanya pemilik, lihat
+        // ShowroomMenuLabelService). Dibaca lewat menu_labels di data showroom.
+        $router->put('/{id}/mine/menu-labels', [ShowroomMenuLabelController::class, 'update']);
 
         // Domain custom (backlog #7): owner mendaftarkan & cek DNS lewat
         // ".../mine/...", admin mengaktifkan lewat ".../{id}/custom-domain/activate"
