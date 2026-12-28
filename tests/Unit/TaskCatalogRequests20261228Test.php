@@ -32,11 +32,12 @@ class TaskCatalogRequests20261228Test extends TestCase
             $this->assertTrue(strpos($task['task_key'], 'request-' . $number . '-') === 0, $task['task_key']);
             $this->assertSame('open', $task['status']);
             $this->assertSame('2026-12-28 00:00:00', $task['created_at']);
-            $this->assertTrue(! isset($task['work_status']), 'Tugas baru belum dikerjakan.');
+            $this->assertSame($index === 0 ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077 yang sudah dikerjakan.');
             $this->assertTrue($task['title'] !== '' && mb_strlen($task['title']) <= 200, $task['task_key']);
         }
 
         $this->assertSame('Menu Inspeksi dihilangkan.', $new[0]['title']);
+        $this->assertTrue(strpos($new[0]['description'], 'Sudah dikerjakan: di halaman Master Menu') !== false);
         $this->assertSame('Menu Report: Report Penjualan dari Affiliate.', $new[1]['title']);
         $this->assertSame('Permintaan 28 Desember 2026, bagian dari Menu Report.', $new[1]['description']);
         $this->assertSame('Semua WA diarahkan ke WA Showroom.', $new[22]['title']);

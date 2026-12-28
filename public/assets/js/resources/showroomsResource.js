@@ -151,11 +151,19 @@ export const showroomsResource = {
     return response.data?.showroom ?? null;
   },
 
-  // Master Menu: semua nama menu pilihan showroom ({ kunci menu: nama });
-  // objek kosong = semua menu kembali ke nama awal.
-  async updateMenuLabels(showroomId, labels = {}, options = {}) {
-    const response = await apiClient.put(`/showrooms/${encodeURIComponent(showroomId)}/mine/menu-labels`, { labels }, options);
-    return response.data?.menu_labels ?? {};
+  // Master Menu: semua nama menu pilihan showroom ({ kunci menu: nama };
+  // objek kosong = semua nama awal) dan semua kunci menu yang disembunyikan
+  // (daftar kosong = semua tampil).
+  async updateMenuSettings(showroomId, { labels = {}, hiddenMenus = [] } = {}, options = {}) {
+    const response = await apiClient.put(
+      `/showrooms/${encodeURIComponent(showroomId)}/mine/menu-labels`,
+      { labels, hidden_menus: hiddenMenus },
+      options,
+    );
+    return {
+      labels: response.data?.menu_labels ?? {},
+      hidden: Array.isArray(response.data?.hidden_menus) ? response.data.hidden_menus : [],
+    };
   },
 
   async uploadBrandingIconFor(showroomId, file, options = {}) {

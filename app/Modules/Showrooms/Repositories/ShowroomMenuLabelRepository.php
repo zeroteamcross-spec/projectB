@@ -8,8 +8,9 @@ use PDO;
 use Throwable;
 
 /**
- * Baris showroom_menu_labels: nama menu pilihan satu showroom, per kunci
- * item Master Sidebar (lihat ShowroomMenuLabelService).
+ * Pilihan Master Menu satu showroom, per kunci item Master Sidebar (lihat
+ * ShowroomMenuLabelService): nama menu (showroom_menu_labels) dan menu yang
+ * disembunyikan (showroom_hidden_menus). Keduanya disimpan bersama.
  */
 class ShowroomMenuLabelRepository
 {
@@ -46,12 +47,26 @@ class ShowroomMenuLabelRepository
     }
 
     /**
+     * @return list<string> kunci menu yang disembunyikan showroom ini, urut kunci
+     */
+    public function hiddenForShowroom(int $showroomId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT menu_key FROM showroom_hidden_menus WHERE showroom_id = :showroom_id ORDER BY menu_key');
+        $stmt->execute(['showroom_id' => $showroomId]);
+
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    }
+
+    /**
      * Mengganti semua nama menu showroom ini dengan $labels dalam satu
      * transaksi. $labels kosong = semua menu kembali ke nama awal.
+     * $hidden (bila bukan null) mengganti semua menu yang disembunyikan di
+     * transaksi yang sama; null = tidak diubah.
      *
      * @param array<string, string> $labels
+     * @param list<string>|null $hidden
      */
-    public function replace(int $showroomId, array $labels, string $now): void
+    public function replace(int $showroomId, array $labels, string $now, ?array $hidden = null): void
     {
         $ownTransaction = ! $this->pdo->inTransaction();
         if ($ownTransaction) {
@@ -74,6 +89,17 @@ class ShowroomMenuLabelRepository
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
+            }
+
+            if ($hidden !== null) {
+                $this->pdo->prepare('DELETE FROM showroom_hidden_menus WHERE showroom_id = :showroom_id')
+                    ->execute(['showroom_id' => $showroomId]);
+                $insertHidden = $this->pdo->prepare(
+                    'INSERT INTO showroom_hidden_menus (showroom_id, menu_key, created_at) VALUES (:showroom_id, :menu_key, :created_at)'
+                );
+                foreach ($hidden as $key) {
+                    $insertHidden->execute(['showroom_id' => $showroomId, 'menu_key' => (string) $key, 'created_at' => $now]);
+                }
             }
 
             if ($ownTransaction) {

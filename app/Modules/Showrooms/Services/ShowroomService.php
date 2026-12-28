@@ -2138,13 +2138,15 @@ class ShowroomService
     /**
      * Data showroom untuk pemilik dan stafnya sendiri: sama dengan
      * serializeShowroom() ditambah menu_labels (nama menu pilihan showroom
-     * dari Master Menu; objek kosong = semua nama awal).
+     * dari Master Menu; objek kosong = semua nama awal) dan hidden_menus
+     * (kunci menu yang disembunyikan dari menu samping; kosong = semua tampil).
      */
     private function serializeOwnedShowroom(array $showroom): array
     {
         $payload = $this->serializeShowroom($showroom);
         if ($this->menuLabels !== null) {
             $payload['menu_labels'] = (object) $this->menuLabels->labelsFor((int) $showroom['id']);
+            $payload['hidden_menus'] = $this->menuLabels->hiddenFor((int) $showroom['id']);
         }
 
         return $payload;

@@ -16,7 +16,8 @@ use Tests\TestCase;
 /**
  * Master Menu (2026-12-28): pemilik showroom memberi nama sendiri untuk menu
  * dan grup menu samping dasbornya. Setiap showroom menyimpan namanya
- * sendiri; simpan mengganti semua nama showroom itu.
+ * sendiri; simpan mengganti semua nama showroom itu. Sejak tugas 077 menu
+ * juga bisa disembunyikan, kecuali Master Menu.
  */
 class ShowroomMenuLabelTest extends TestCase
 {
@@ -29,6 +30,61 @@ class ShowroomMenuLabelTest extends TestCase
         $this->eachShowroomKeepsItsOwnNames();
         $this->onlyTheOwnerOrAdminCanSave();
         $this->badNamesAreRejectedPerMenu();
+        $this->theOwnerHidesMenusAndShowsThemAgain();
+        $this->savingNamesOnlyKeepsHiddenMenus();
+        $this->masterMenuAndBadHiddenListsAreRejected();
+    }
+
+    private function theOwnerHidesMenusAndShowsThemAgain(): void
+    {
+        [$pdo, $service] = $this->services();
+
+        $service->update(self::OWNER, 100, ['seller.cars' => 'Mobil Kami'], ['seller.master_inspection', 'seller.inspection', 'seller.inspection']);
+        $this->assertSame(['seller.inspection', 'seller.master_inspection'], $service->hiddenFor(100), 'Kunci kembar dibuang, diurutkan.');
+        $this->assertSame(['seller.cars' => 'Mobil Kami'], $service->labelsFor(100), 'Nama tersimpan bersama.');
+        $this->assertSame([], $service->hiddenFor(101), 'Cabang lain tetap menampilkan semua menu.');
+        $this->assertSame([], $service->hiddenFor(0));
+
+        $service->update(self::OWNER, 100, ['seller.cars' => 'Mobil Kami'], ['seller.inspection']);
+        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Simpan mengganti semua menu yang disembunyikan.');
+
+        $service->update(self::OWNER, 100, [], []);
+        $this->assertSame([], $service->hiddenFor(100), 'Daftar kosong = semua menu tampil lagi.');
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM showroom_hidden_menus')->fetchColumn());
+    }
+
+    private function savingNamesOnlyKeepsHiddenMenus(): void
+    {
+        [, $service] = $this->services();
+
+        $service->update(self::OWNER, 100, [], ['seller.inspection']);
+        $service->update(self::OWNER, 100, ['seller.cars' => 'Stok']);
+        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Tanpa daftar menu tersembunyi = tidak diubah.');
+
+        $this->expectException(ForbiddenException::class, fn () => $service->update(['id' => 2, 'role' => 'seller'], 100, [], []));
+        $this->expectException(ForbiddenException::class, fn () => $service->update(['id' => 7, 'role' => 'seller_staff', 'staff_showroom_id' => 100], 100, [], []));
+        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Bukan pemilik: tidak berubah.');
+    }
+
+    private function masterMenuAndBadHiddenListsAreRejected(): void
+    {
+        [, $service] = $this->services();
+
+        $service->update(self::OWNER, 100, ['seller.cars' => 'Stok'], ['seller.inspection']);
+        $this->expectException(ValidationException::class, fn () => $service->update(self::OWNER, 100, [], ['seller.master_menu']), 'hidden_menus');
+        $this->expectException(ValidationException::class, fn () => $service->update(self::OWNER, 100, [], ['admin.users']), 'hidden_menus');
+        $this->expectException(ValidationException::class, fn () => $service->update(self::OWNER, 100, [], [['seller.cars']]), 'hidden_menus');
+        $this->expectException(ValidationException::class, fn () => $service->update(self::OWNER, 100, [], ['a' => 'seller.cars']), 'hidden_menus');
+        $this->expectException(ValidationException::class, fn () => $service->update(self::OWNER, 100, [], 'seller.cars'), 'hidden_menus');
+
+        $tooMany = [];
+        for ($index = 0; $index <= ShowroomMenuLabelService::MAX_HIDDEN; $index++) {
+            $tooMany[] = 'seller.menu_' . $index;
+        }
+        $this->expectException(ValidationException::class, fn () => $service->update(self::OWNER, 100, [], $tooMany), 'hidden_menus');
+
+        $this->assertSame(['seller.inspection'], $service->hiddenFor(100), 'Simpan yang ditolak tidak mengubah apa pun.');
+        $this->assertSame(['seller.cars' => 'Stok'], $service->labelsFor(100));
     }
 
     private function theOwnerSavesTidiedNamesForTheirShowroom(): void
@@ -136,6 +192,10 @@ class ShowroomMenuLabelTest extends TestCase
             id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER NOT NULL, menu_key TEXT NOT NULL,
             label TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NULL,
             UNIQUE (showroom_id, menu_key)
+        )');
+        $pdo->exec('CREATE TABLE showroom_hidden_menus (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER NOT NULL, menu_key TEXT NOT NULL,
+            created_at TEXT NOT NULL, UNIQUE (showroom_id, menu_key)
         )');
 
         $showrooms = new class ($pdo) extends ShowroomRepository {

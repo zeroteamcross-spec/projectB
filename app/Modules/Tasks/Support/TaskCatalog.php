@@ -459,10 +459,11 @@ final class TaskCatalog
     /**
      * Daftar tugas baru 28 Desember 2026 (tugas 001-076 diarsipkan hari itu
      * atas permintaan pemilik produk). Satu baris dari daftar pemilik = satu
-     * tugas, urutannya sama: [task_key, judul, keterangan].
+     * tugas, urutannya sama: [task_key, judul, keterangan, status pekerjaan
+     * bila sudah dikerjakan].
      */
     public const REQUESTS_2026_12_28 = [
-        ['request-077-seller-inspection-menu-hidden', 'Menu Inspeksi dihilangkan.', 'Permintaan 28 Desember 2026.'],
+        ['request-077-seller-inspection-menu-hidden', 'Menu Inspeksi dihilangkan.', 'Permintaan 28 Desember 2026. Sudah dikerjakan: di halaman Master Menu (showroom.carlynk.id/seller/master-menu) setiap showroom bisa mematikan tombol Tampil untuk menyembunyikan menu yang tidak dipakai dari menu samping pemilik dan stafnya, termasuk Inspeksi dan Master Inspeksi. Halamannya tetap ada; Master Menu selalu tampil.', 'done'],
         ['request-078-report-affiliate-sales', 'Menu Report: Report Penjualan dari Affiliate.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
         ['request-079-report-clicks-per-affiliate', 'Menu Report: Per klik per affiliate.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],
         ['request-080-report-booking-fee-paid', 'Menu Report: Yang bayar booking fee.', 'Permintaan 28 Desember 2026, bagian dari Menu Report.'],

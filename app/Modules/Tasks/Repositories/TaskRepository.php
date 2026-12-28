@@ -598,7 +598,7 @@ class TaskRepository
                 'description' => $task[2],
                 'status' => 'open',
                 'created_at' => '2026-12-28 00:00:00',
-            ], TaskCatalog::REQUESTS_2026_12_28),
+            ] + (isset($task[3]) ? ['work_status' => $task[3]] : []), TaskCatalog::REQUESTS_2026_12_28),
         ];
     }
 

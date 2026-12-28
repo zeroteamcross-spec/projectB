@@ -16,6 +16,11 @@ use App\Modules\Showrooms\Repositories\ShowroomRepository;
  * dasbornya. Hanya nama: menu apa saja yang ada, urutan, dan ikonnya tetap
  * dari Master Sidebar Admin. Setiap showroom bisa berbeda.
  *
+ * Sejak tugas 077 (2026-12-28) pemilik juga bisa menyembunyikan menu yang
+ * tidak dipakai dari menu samping (pemilik dan staf showroom itu), mis.
+ * Inspeksi. Hanya menunya; halamannya tetap ada. Master Menu sendiri tidak
+ * bisa disembunyikan, supaya pemilik selalu bisa menampilkannya lagi.
+ *
  * Kunci menu adalah kunci item Master Sidebar peran seller (seller.cars,
  * seller.group_showroom, ...). Kunci tidak dicocokkan dengan isi Master
  * Sidebar saat ini, karena Admin bisa menambah atau mengubah menu kapan saja;
@@ -26,6 +31,11 @@ class ShowroomMenuLabelService
     public const MAX_LABEL_LENGTH = 40;
 
     public const MAX_LABELS = 60;
+
+    public const MAX_HIDDEN = 60;
+
+    /** Menu yang selalu tampil (halaman tempat menyembunyikan menu). */
+    public const ALWAYS_SHOWN_KEY = 'seller.master_menu';
 
     private const KEY_PATTERN = '/^seller\.[a-z0-9_]{1,60}$/';
 
@@ -48,13 +58,23 @@ class ShowroomMenuLabelService
     }
 
     /**
+     * @return list<string> kunci menu yang disembunyikan showroom ini
+     */
+    public function hiddenFor(int $showroomId): array
+    {
+        return $showroomId > 0 ? $this->labels->hiddenForShowroom($showroomId) : [];
+    }
+
+    /**
      * Simpan dari halaman Master Menu: $rawLabels adalah semua nama pilihan
-     * showroom ini (kunci => nama). Nama kosong berarti nama awal. Hanya
-     * pemilik showroom (dan Admin); staf tidak.
+     * showroom ini (kunci => nama). Nama kosong berarti nama awal.
+     * $rawHidden adalah semua kunci menu yang disembunyikan; null = tidak
+     * diubah (pemanggil lama yang hanya mengirim nama). Hanya pemilik
+     * showroom (dan Admin); staf tidak.
      *
      * @return array<string, string> nama yang tersimpan
      */
-    public function update(array $user, int $showroomId, mixed $rawLabels): array
+    public function update(array $user, int $showroomId, mixed $rawLabels, mixed $rawHidden = null): array
     {
         $showroom = $this->showrooms->findById($showroomId);
         if (! $showroom) {
@@ -63,9 +83,42 @@ class ShowroomMenuLabelService
         ShowroomPolicy::ensureOwnedByUser($showroom, $user);
 
         $labels = self::normalize($rawLabels);
-        $this->labels->replace($showroomId, $labels, date('Y-m-d H:i:s'));
+        $hidden = $rawHidden === null ? null : self::normalizeHidden($rawHidden);
+        $this->labels->replace($showroomId, $labels, date('Y-m-d H:i:s'), $hidden);
 
         return $this->labels->forShowroom($showroomId);
+    }
+
+    /**
+     * Daftar menu yang disembunyikan: kunci kembar dibuang, diurutkan.
+     * Master Menu tidak boleh ikut ("hidden_menus").
+     *
+     * @return list<string>
+     */
+    public static function normalizeHidden(mixed $rawHidden): array
+    {
+        if (! is_array($rawHidden) || ! array_is_list($rawHidden)) {
+            throw new ValidationException(['hidden_menus' => 'Daftar menu yang disembunyikan tidak terbaca.']);
+        }
+
+        $hidden = [];
+        foreach ($rawHidden as $key) {
+            if (! is_string($key) || ! preg_match(self::KEY_PATTERN, $key)) {
+                throw new ValidationException(['hidden_menus' => 'Ada menu yang tidak dikenal. Muat ulang halaman, lalu coba lagi.']);
+            }
+            if ($key === self::ALWAYS_SHOWN_KEY) {
+                throw new ValidationException(['hidden_menus' => 'Master Menu tidak bisa disembunyikan.']);
+            }
+            $hidden[$key] = true;
+        }
+        if (count($hidden) > self::MAX_HIDDEN) {
+            throw new ValidationException(['hidden_menus' => sprintf('Paling banyak %d menu yang disembunyikan.', self::MAX_HIDDEN)]);
+        }
+
+        $keys = array_keys($hidden);
+        sort($keys);
+
+        return $keys;
     }
 
     /**

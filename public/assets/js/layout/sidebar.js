@@ -11,8 +11,10 @@ import {
   SELLER_MASTER_MENU_KEY,
   SELLER_MASTER_MENU_ROUTE,
   SELLER_SHOWROOM_GROUP_KEY,
+  currentHiddenMenus,
   currentMenuLabels,
   withMenuLabels,
+  withoutHiddenMenus,
 } from "../modules/seller/state/sellerMenuLabels.js";
 import { ensureSidebarStyle, sidebarGroupTone } from "./sidebarStyle.js";
 
@@ -363,9 +365,10 @@ function renderLinks(nav, store, options = {}) {
 
   let links = hideSellerStaffMenu(getSidebarLinksForRole(role, store, fallbackLinks), role);
   if (role === "seller" || role === "seller_staff") {
-    // Nama menu dan grup pilihan showroom (Master Menu). Ikut di signature
-    // di bawah, jadi menu digambar ulang begitu namanya berubah.
-    links = withMenuLabels(links, currentMenuLabels(store));
+    // Nama menu dan grup pilihan showroom, dan menu yang disembunyikan
+    // showroom (Master Menu). Ikut di signature di bawah, jadi menu
+    // digambar ulang begitu pilihannya berubah.
+    links = withoutHiddenMenus(withMenuLabels(links, currentMenuLabels(store)), currentHiddenMenus(store));
   }
 
   if (userRealRole === "super_admin") {

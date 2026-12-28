@@ -1,5 +1,5 @@
 import { activeShowroom } from "../modules/seller/state/activeShowroom.js";
-import { SELLER_MENU_LABELS_PATH, menuLabelScope, publishMenuLabels, readCachedMenuLabels } from "../modules/seller/state/sellerMenuLabels.js";
+import { SELLER_MENU_LABELS_PATH, menuLabelScope, publishMenuLabels, readCachedMenuSettings } from "../modules/seller/state/sellerMenuLabels.js";
 import { applySellerHeaderColor } from "../theme/showroomHeaderColor.js";
 
 const SELLER_ROLES = new Set(["seller", "seller_staff"]);
@@ -44,8 +44,9 @@ export function sellerShowroomIconUrl(store) {
  * "Showroom Saya", warna dan logo baru langsung dipakai dari data yang baru
  * disimpan (working.sellerShowroom.showroom).
  *
- * Nama menu pilihan showroom (Master Menu, menu_labels) ikut dipasang dari
- * data showroom yang sama; lihat modules/seller/state/sellerMenuLabels.js.
+ * Nama menu pilihan showroom dan menu yang disembunyikan (Master Menu,
+ * menu_labels + hidden_menus) ikut dipasang dari data showroom yang sama;
+ * lihat modules/seller/state/sellerMenuLabels.js.
  */
 export function createSellerHeaderColorSync(store) {
   let loadedKey = "";
@@ -101,12 +102,12 @@ export function createSellerHeaderColorSync(store) {
     const key = menuLabelScope(store);
     if (key !== loadedKey) {
       loadedKey = key;
-      // Nama menu terakhir dari perangkat ini dipakai dulu, lalu diganti
-      // nama dari server begitu data showroom datang.
-      const cachedLabels = readCachedMenuLabels(key) ?? {};
+      // Nama menu dan menu tersembunyi terakhir dari perangkat ini dipakai
+      // dulu, lalu diganti data dari server begitu data showroom datang.
+      const cached = readCachedMenuSettings(key) ?? { labels: {}, hidden: [] };
       queueMicrotask(() => {
         if (loadedKey === key && store?.get?.(`${SELLER_MENU_LABELS_PATH}.scope`, "") !== key) {
-          publishMenuLabels(store, key, cachedLabels);
+          publishMenuLabels(store, key, cached.labels, cached.hidden);
         }
       });
       activeShowroom.resolveMine()
@@ -120,7 +121,7 @@ export function createSellerHeaderColorSync(store) {
           iconUrl = normalizeLogoUrl(showroom?.icon_url);
           applySellerHeaderColor(color);
           publishLogo();
-          publishMenuLabels(store, key, showroom?.menu_labels ?? {});
+          publishMenuLabels(store, key, showroom?.menu_labels ?? {}, showroom?.hidden_menus ?? []);
         })
         .catch(() => {
           // Gagal memuat (mis. jaringan): coba lagi pada perubahan state berikutnya.

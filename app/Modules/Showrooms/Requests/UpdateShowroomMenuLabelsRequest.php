@@ -10,6 +10,10 @@ use App\Core\Validation\FormRequest;
  * PUT /api/showrooms/{id}/mine/menu-labels: semua nama menu pilihan
  * showroom (labels: { kunci menu: nama }). Objek kosong = semua menu kembali
  * ke nama awal. Isi nama diperiksa ShowroomMenuLabelService::normalize().
+ *
+ * hidden_menus (boleh tidak dikirim): semua kunci menu yang disembunyikan;
+ * daftar kosong = semua menu tampil, tidak dikirim = tidak diubah. Diperiksa
+ * ShowroomMenuLabelService::normalizeHidden().
  */
 class UpdateShowroomMenuLabelsRequest extends FormRequest
 {
@@ -17,6 +21,7 @@ class UpdateShowroomMenuLabelsRequest extends FormRequest
     {
         return [
             'labels' => 'nullable|array',
+            'hidden_menus' => 'nullable|array',
         ];
     }
 

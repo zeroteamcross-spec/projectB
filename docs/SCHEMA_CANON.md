@@ -127,6 +127,7 @@ Daftar tabel inti untuk `projectB`:
 40. `partner_payouts`
 41. `affiliate_applications`
 42. `showroom_menu_labels`
+43. `showroom_hidden_menus`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1629,9 +1630,33 @@ Catatan:
 - nama baru dipakai di menu samping dasbor showroom (pemilik dan staf showroom itu) dan di judul halaman menu itu; tombol dan teks lain di halaman tetap memakai nama awal. Nama menu Marketing (`seller.affiliates`) juga dipakai judul dan keterangan kartu Pendaftar di halaman Marketing, serta judul dan kalimat pembuka halaman publik Daftar Marketing (`marketing_label`, lihat 4.39).
 - "Master Menu" (`seller.master_menu`, `/seller/master-menu`) tampil di grup Showroom Management walau belum ada di Master Sidebar; hanya pemilik showroom yang bisa membukanya.
 - kunci tidak dicocokkan dengan isi Master Sidebar saat disimpan (Admin bisa mengubah menu kapan saja); nama untuk menu yang sedang tidak tampil tetap disimpan. Kunci harus berbentuk `seller.<huruf_kecil_angka_garis_bawah>`; paling banyak 60 nama per showroom.
-- endpoint: `PUT /api/showrooms/{id}/mine/menu-labels` (`labels`: objek kunci menu => nama; objek kosong = semua kembali ke nama awal), hanya pemilik showroom itu dan admin. Simpan mengganti semua baris showroom itu dalam satu transaksi.
+- endpoint: `PUT /api/showrooms/{id}/mine/menu-labels` (`labels`: objek kunci menu => nama; objek kosong = semua kembali ke nama awal; `hidden_menus` boleh tidak dikirim, lihat 4.41), hanya pemilik showroom itu dan admin. Simpan mengganti semua baris showroom itu dalam satu transaksi. Jawaban: `menu_labels` dan `hidden_menus`.
 - nama yang tersimpan ikut di data showroom milik sendiri sebagai `menu_labels` (`GET /api/showrooms/me`, `GET /api/showrooms/mine`, `GET /api/showrooms/{id}/mine`).
 - patch: `scripts/sql/20261228_showroom_menu_labels.sql`.
+
+---
+
+## 4.41 `showroom_hidden_menus`
+
+Tujuan:
+Menu yang disembunyikan showroom (sejak 2026-12-28, tugas 077 "Menu Inspeksi dihilangkan"): di halaman Master Menu, pemilik showroom mematikan tombol Tampil untuk menyembunyikan menu yang tidak dipakai, mis. Inspeksi, dari menu samping dasbornya. Setiap showroom (cabang) bisa berbeda.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned not null, FK -> `showrooms.id` (on delete cascade)
+- `menu_key` varchar(80) not null -- kunci item Master Sidebar peran seller, mis. `seller.inspection`
+- `created_at` datetime not null
+
+Index:
+- unique (`showroom_id`, `menu_key`)
+
+Catatan:
+- showroom tanpa baris menampilkan semua menu dari Master Sidebar.
+- berlaku untuk menu samping pemilik dan staf showroom itu. Hanya menunya yang hilang; halamannya tetap ada dan tetap bisa dibuka dari tautan lain.
+- hanya menu biasa yang bisa disembunyikan; grup hilang sendiri bila semua menunya disembunyikan. Master Menu (`seller.master_menu`) tidak bisa disembunyikan, supaya pemilik selalu bisa menampilkan menu lagi.
+- disimpan lewat endpoint yang sama dengan nama menu: `PUT /api/showrooms/{id}/mine/menu-labels` dengan `hidden_menus` (daftar kunci menu; daftar kosong = semua tampil; tidak dikirim = tidak diubah). Kunci harus berbentuk `seller.<huruf_kecil_angka_garis_bawah>`; kunci kembar dibuang; paling banyak 60. Diganti dalam satu transaksi bersama `showroom_menu_labels`.
+- ikut di data showroom milik sendiri sebagai `hidden_menus` (daftar kunci, urut), di endpoint yang sama dengan `menu_labels`.
+- patch: `scripts/sql/20261228_showroom_hidden_menus.sql`.
 
 ---
 

@@ -10,8 +10,13 @@ import { activeShowroom } from "./activeShowroom.js";
  * dan judul halaman showroom (menuTitleNode). Hanya nama: isi halaman,
  * tombol, dan teks lain tetap memakai nama awal.
  *
- * Nama terakhir juga disimpan di perangkat per akun + cabang, supaya saat
- * halaman dibuka ulang menu tidak sempat tampil dengan nama awal dulu.
+ * Sejak tugas 077 (2026-12-28) showroom juga bisa menyembunyikan menu yang
+ * tidak dipakai (hidden_menus, mis. Inspeksi) dari menu samping pemilik dan
+ * stafnya. Hanya menunya; halamannya tetap ada. Master Menu selalu tampil.
+ *
+ * Nama dan menu tersembunyi terakhir juga disimpan di perangkat per akun +
+ * cabang, supaya saat halaman dibuka ulang menu tidak sempat tampil dengan
+ * nama awal atau menu yang sudah disembunyikan.
  */
 export const SELLER_MENU_LABELS_PATH = "runtime.sellerMenuLabels";
 export const SELLER_MENU_LABEL_MAX = 40;
@@ -61,6 +66,51 @@ export function currentMenuLabels(store) {
   return normalizeMenuLabels(store?.get?.(`${SELLER_MENU_LABELS_PATH}.labels`, null));
 }
 
+/**
+ * Kunci menu yang disembunyikan: tanpa kembar, urut, dan tanpa Master Menu
+ * (halaman tempat menampilkannya lagi).
+ */
+export function normalizeHiddenMenus(raw) {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return [...new Set(raw.filter((key) => typeof key === "string"
+    && KEY_PATTERN.test(key)
+    && key !== SELLER_MASTER_MENU_KEY))].sort();
+}
+
+export function currentHiddenMenus(store) {
+  return normalizeHiddenMenus(store?.get?.(`${SELLER_MENU_LABELS_PATH}.hidden`, null));
+}
+
+/** Menu yang boleh disembunyikan: menu biasa (bukan grup), selain Master Menu. */
+export function canHideMenu(link) {
+  return Boolean(link?.key) && link.key !== SELLER_MASTER_MENU_KEY && !(link.children?.length);
+}
+
+/**
+ * Membuang menu yang disembunyikan showroom. Hanya menu biasa yang dibuang;
+ * grup hilang sendiri bila semua menunya disembunyikan.
+ */
+export function withoutHiddenMenus(links, hidden) {
+  const hiddenKeys = new Set(normalizeHiddenMenus(hidden));
+  if (!hiddenKeys.size) {
+    return links;
+  }
+
+  return (Array.isArray(links) ? links : []).flatMap((link) => {
+    const children = Array.isArray(link?.children) ? link.children : [];
+    if (!children.length) {
+      return canHideMenu(link) && hiddenKeys.has(link.key) ? [] : [link];
+    }
+    const shown = withoutHiddenMenus(children, [...hiddenKeys]);
+    if (!shown.length) {
+      return [];
+    }
+    return [shown.length === children.length ? link : { ...link, children: shown }];
+  });
+}
+
 export function menuLabel(store, key, fallback) {
   return (key && currentMenuLabels(store)[key]) || fallback;
 }
@@ -81,39 +131,45 @@ export function withMenuLabels(links, labels) {
 }
 
 /**
- * Memasang nama menu untuk akun + cabang $scope: dipakai menu samping,
- * judul halaman yang sedang terbuka, dan disimpan di perangkat.
+ * Memasang nama menu dan menu tersembunyi untuk akun + cabang $scope:
+ * dipakai menu samping, judul halaman yang sedang terbuka, dan disimpan di
+ * perangkat.
  */
-export function publishMenuLabels(store, scope, rawLabels) {
+export function publishMenuLabels(store, scope, rawLabels, rawHidden = []) {
   const labels = normalizeMenuLabels(rawLabels);
+  const hidden = normalizeHiddenMenus(rawHidden);
   const current = store?.get?.(SELLER_MENU_LABELS_PATH, null);
   const same = current
     && current.scope === scope
-    && JSON.stringify(normalizeMenuLabels(current.labels)) === JSON.stringify(labels);
+    && JSON.stringify(normalizeMenuLabels(current.labels)) === JSON.stringify(labels)
+    && JSON.stringify(normalizeHiddenMenus(current.hidden)) === JSON.stringify(hidden);
 
   if (!same) {
-    store?.patchState?.(SELLER_MENU_LABELS_PATH, { scope, labels }, "seller:menu-labels");
+    store?.patchState?.(SELLER_MENU_LABELS_PATH, { scope, labels, hidden }, "seller:menu-labels");
   }
   if (scope) {
-    writeCachedMenuLabels(scope, labels);
+    writeCachedMenuSettings(scope, labels, hidden);
   }
   refreshMenuTitles(labels);
 }
 
-export function readCachedMenuLabels(scope) {
+/** Nama dan menu tersembunyi terakhir di perangkat ini, atau null. */
+export function readCachedMenuSettings(scope) {
   try {
     const raw = window.localStorage?.getItem(CACHE_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && parsed.scope === scope ? normalizeMenuLabels(parsed.labels) : null;
+    return parsed && parsed.scope === scope
+      ? { labels: normalizeMenuLabels(parsed.labels), hidden: normalizeHiddenMenus(parsed.hidden) }
+      : null;
   } catch (error) {
     // Storage bisa tidak tersedia (private browsing) atau isinya rusak.
     return null;
   }
 }
 
-function writeCachedMenuLabels(scope, labels) {
+function writeCachedMenuSettings(scope, labels, hidden) {
   try {
-    window.localStorage?.setItem(CACHE_STORAGE_KEY, JSON.stringify({ scope, labels }));
+    window.localStorage?.setItem(CACHE_STORAGE_KEY, JSON.stringify({ scope, labels, hidden }));
   } catch (error) {
     // Tidak tersimpan di perangkat: nama tetap datang dari server.
   }
