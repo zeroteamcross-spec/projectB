@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+// Notifikasi WA (tugas 084, 2026-12-28): pengaturan per kejadian diatur
+// pemilik showroom di halaman WA Gateway; daftar kejadian dari server.
+
+test("the settings and history call the endpoints the server registers", async () => {
+  const resource = await read("../public/assets/js/resources/showroomsResource.js");
+  const api = await read("../app/Modules/Showrooms/Routes/api.php");
+  for (const [method, path, action] of [
+    ["get", "/mine/wa-gateway/notifications", "notifications"],
+    ["put", "/mine/wa-gateway/notifications", "updateNotifications"],
+    ["get", "/mine/wa-gateway/messages", "messages"],
+  ]) {
+    assert.ok(api.includes(`$router->${method}('/{id}${path}', [ShowroomWaGatewayController::class, '${action}']);`), `${method} ${path} on the server`);
+    assert.ok(resource.includes(`apiClient.${method}(\`/showrooms/\${encodeURIComponent(showroomId)}${path}\``), `${method} ${path} in the resource`);
+  }
+  assert.match(resource, /\{ settings \}, options\);/);
+});
+
+test("the event list is drawn from the server, not hard-coded in the page", async () => {
+  const component = await read("../public/assets/js/modules/seller/components/waNotificationSettings.js");
+  assert.match(component, /const events = state\.data\?\.events \?\? \[\];/);
+  assert.doesNotMatch(component, /booking_fee_paid|application_approved/, "event keys live in WaNotificationCatalog only");
+  assert.match(component, /label\.append\(input, textNode\("span", "", recipient\.label\)\);/);
+  assert.match(component, /reset\.textContent = "Pakai teks awal";/);
+  assert.match(component, /chip\.addEventListener\("click", \(\) => insertPlaceholder\(event, row, `\{\$\{placeholder\.key\}\}`\)\);/);
+});
+
+test("an active event needs a recipient before saving, and same-number sending is warned about", async () => {
+  const component = await read("../public/assets/js/modules/seller/components/waNotificationSettings.js");
+  assert.match(component, /return draft\.is_enabled && draft\.recipients\.size === 0;/);
+  assert.match(component, /gateway\?\.phone && gateway\.phone === showroomPhone/);
+  assert.match(component, /HP tidak berbunyi/);
+});
+
+test("the settings are built once per showroom so polling never redraws what the owner is typing", async () => {
+  const page = await read("../public/assets/js/modules/seller/pages/waGatewayPage.js");
+  assert.match(page, /if \(!state\.extras && state\.showroomId\) \{/);
+  assert.match(page, /if \(frame\.extrasSlot\.firstChild !== extras\.wrap\) \{/);
+  assert.match(page, /frame\.statusSlot\.replaceChildren\(\.\.\.parts\);/);
+  assert.match(page, /extras: null \}\);/, "a different showroom gets fresh settings");
+});
+
+test("the server sends only after the request and hooks every event the catalog lists", async () => {
+  const catalog = await read("../app/Modules/Showrooms/Support/WaNotificationCatalog.php");
+  const notifier = await read("../app/Modules/Showrooms/Services/ShowroomWaNotifier.php");
+  const notifications = await read("../app/Modules/Notifications/Services/NotificationService.php");
+  const approvals = await read("../app/Modules/Affiliate/Services/AffiliateApplicationService.php");
+  const keys = [...catalog.matchAll(/'key' => '([a-z_.]+)'/g)].map((match) => match[1]);
+  assert.equal(keys.length, 10);
+  for (const key of keys.filter((item) => item.startsWith("transaction."))) {
+    assert.ok(notifications.includes(`'${key}'`), `${key} is queued from NotificationService`);
+    assert.ok(notifier.includes(`'${key}' =>`), `${key} is re-checked before sending`);
+  }
+  assert.match(notifications, /\$this->waNotifier->applicationSubmitted\(/);
+  assert.match(notifications, /\$this->waNotifier->commissionAccrued\(/);
+  assert.match(notifications, /\$this->waNotifier->settlementPaid\(/);
+  assert.match(approvals, /\$this->waNotifier\?->applicationApproved\(/);
+  assert.match(notifier, /\$this->queue->defer\(/);
+});

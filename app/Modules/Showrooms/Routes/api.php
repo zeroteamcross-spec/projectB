@@ -91,6 +91,10 @@ return static function (Router $router): void {
         $router->post('/{id}/mine/wa-gateway/connect', [ShowroomWaGatewayController::class, 'connect']);
         $router->get('/{id}/mine/wa-gateway/qr', [ShowroomWaGatewayController::class, 'qr']);
         $router->delete('/{id}/mine/wa-gateway', [ShowroomWaGatewayController::class, 'disconnect']);
+        // Notifikasi WA (tugas 084): pengaturan pemilik dan riwayat kirim.
+        $router->get('/{id}/mine/wa-gateway/notifications', [ShowroomWaGatewayController::class, 'notifications']);
+        $router->put('/{id}/mine/wa-gateway/notifications', [ShowroomWaGatewayController::class, 'updateNotifications']);
+        $router->get('/{id}/mine/wa-gateway/messages', [ShowroomWaGatewayController::class, 'messages']);
 
         // Domain custom (backlog #7): owner mendaftarkan & cek DNS lewat
         // ".../mine/...", admin mengaktifkan lewat ".../{id}/custom-domain/activate"

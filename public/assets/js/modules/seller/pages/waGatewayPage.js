@@ -8,6 +8,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { SELLER_WA_GATEWAY_KEY, menuTitleNode } from "../state/sellerMenuLabels.js";
 import { formatWaPhone } from "../../../utils/planWaGateway.js";
+import { WA_NOTIFICATION_STYLE, createWaMessageHistory, createWaNotificationSettings } from "../components/waNotificationSettings.js";
 
 const WORKING_KEY = "sellerWaGateway";
 const STYLE_ID = "slrwa_style";
@@ -27,6 +28,11 @@ const WAITING = new Set(["starting", "scan_qr"]);
  * terkunci dengan jalan ke Langganan. Setiap showroom (cabang) punya
  * nomornya sendiri. Aturan server di
  * app/Modules/Showrooms/Services/ShowroomWaGatewayService.php.
+ *
+ * Di bawah status nomor ada pengaturan Notifikasi WA dan Riwayat kirim
+ * (tugas 084, components/waNotificationSettings.js) untuk paket yang
+ * termasuk WA Gateway. Keduanya dibuat sekali per showroom dan tidak ikut
+ * digambar ulang saat status atau QR berubah.
  */
 export function SellerWaGatewayPage() {
   let root = null;
@@ -43,6 +49,7 @@ export function SellerWaGatewayPage() {
     busy: false,
     qrSince: 0,
     expired: false,
+    extras: null,
   };
 
   const rerender = () => render(root, currentContext, state, actions);
@@ -142,7 +149,7 @@ export function SellerWaGatewayPage() {
     state.hydratedAt = hydratedAt;
     if (changed) {
       stopPolling();
-      Object.assign(state, { gateway: null, qr: null, loadFailed: false, qrSince: 0, expired: false });
+      Object.assign(state, { gateway: null, qr: null, loadFailed: false, qrSince: 0, expired: false, extras: null });
       loadStatus();
     }
     return changed;
@@ -165,6 +172,19 @@ export function SellerWaGatewayPage() {
   };
 
   const actions = {
+    // Notifikasi WA + Riwayat kirim showroom ini, dibuat dan dimuat sekali.
+    extras() {
+      if (!state.extras && state.showroomId) {
+        const settings = createWaNotificationSettings({ showroomId: state.showroomId });
+        const history = createWaMessageHistory({ showroomId: state.showroomId });
+        const wrap = node("div", "slrwa_extras", "slrwa-extras");
+        wrap.append(settings.node, history.node);
+        state.extras = { settings, history, wrap };
+        settings.load();
+        history.load();
+      }
+      return state.extras;
+    },
     goHome: () => currentContext?.router?.navigate("/seller"),
     goBilling: () => currentContext?.router?.navigate("/seller/billing"),
     retry: () => loadStatus(),
@@ -247,50 +267,65 @@ function currentShowroom() {
   return appStore.get(`working.${WORKING_KEY}.showroom.data`, null);
 }
 
+// Kerangka halaman per root: judul, tempat status nomor (digambar ulang),
+// dan tempat Notifikasi WA (dipasang sekali, tidak digambar ulang).
+const FRAMES = new WeakMap();
+
 function render(root, context, state, actions) {
   if (!root || !context) {
     return;
   }
 
-  const layout = node("div", "slrwa_page", "slrs slrwa");
-  layout.append(pageHeader(actions));
-
-  const showroomLoading = !appStore.get(`working.${WORKING_KEY}.showroom.hydratedAt`, 0);
-  if (!state.showroomId) {
-    layout.append(notice(showroomLoading ? "Memuat data showroom..." : "Data showroom belum bisa dimuat. Muat ulang halaman ini."));
+  let frame = FRAMES.get(root);
+  if (!frame) {
+    const layout = node("div", "slrwa_page", "slrs slrwa");
+    frame = { statusSlot: node("div", "slrwa_status_slot", ""), extrasSlot: node("div", "slrwa_extras_slot", "") };
+    layout.append(pageHeader(actions), frame.statusSlot, frame.extrasSlot);
     root.replaceChildren(layout);
-    return;
+    FRAMES.set(root, frame);
   }
 
+  const parts = [];
+  let extras = null;
   const gateway = state.gateway;
-  if (!gateway) {
+  const showroomLoading = !appStore.get(`working.${WORKING_KEY}.showroom.hydratedAt`, 0);
+  if (!state.showroomId) {
+    parts.push(notice(showroomLoading ? "Memuat data showroom..." : "Data showroom belum bisa dimuat. Muat ulang halaman ini."));
+  } else if (!gateway) {
     if (state.loadFailed) {
       const box = notice("Status WhatsApp belum bisa dimuat.");
       box.append(Button({ id: "slrwa_retry_button", label: "Muat ulang", variant: "netral", onClick: actions.retry }));
-      layout.append(box);
+      parts.push(box);
     } else {
-      layout.append(notice("Memuat status WhatsApp..."));
+      parts.push(notice("Memuat status WhatsApp..."));
     }
-    root.replaceChildren(layout);
-    return;
-  }
-
-  if (!gateway.configured) {
-    layout.append(notice("WA Gateway belum disiapkan di server Carlynk. Hubungi admin Carlynk."));
+  } else if (!gateway.configured) {
+    parts.push(notice("WA Gateway belum disiapkan di server Carlynk. Hubungi admin Carlynk."));
   } else if (!gateway.allowed) {
-    layout.append(lockedCard(gateway, actions));
+    parts.push(lockedCard(gateway, actions));
     if (gateway.status === "connected") {
-      layout.append(connectedCard(gateway, state, actions));
+      parts.push(connectedCard(gateway, state, actions));
     }
-  } else if (gateway.status === "connected") {
-    layout.append(connectedCard(gateway, state, actions));
-  } else if (WAITING.has(gateway.status)) {
-    layout.append(qrCard(gateway, state, actions));
   } else {
-    layout.append(connectCard(gateway, state, actions));
+    if (gateway.status === "connected") {
+      parts.push(connectedCard(gateway, state, actions));
+    } else if (WAITING.has(gateway.status)) {
+      parts.push(qrCard(gateway, state, actions));
+    } else {
+      parts.push(connectCard(gateway, state, actions));
+    }
+    extras = actions.extras();
+    extras?.settings.setGateway(gateway);
   }
 
-  root.replaceChildren(layout);
+  frame.statusSlot.replaceChildren(...parts);
+  if (extras) {
+    if (frame.extrasSlot.firstChild !== extras.wrap) {
+      frame.extrasSlot.replaceChildren(extras.wrap);
+    }
+  } else if (frame.extrasSlot.firstChild) {
+    frame.extrasSlot.replaceChildren();
+  }
 }
 
 function pageHeader(actions) {
@@ -494,6 +529,7 @@ function ensureWaGatewayStyle() {
       display: grid; gap: 0.75rem; justify-items: center; padding: 1rem; border: 1px dashed var(--slrs-line);
       border-radius: 1rem; font-size: 0.8125rem; color: var(--slrs-muted); text-align: center;
     }
+    ${WA_NOTIFICATION_STYLE}
   `;
   document.head.append(style);
 }

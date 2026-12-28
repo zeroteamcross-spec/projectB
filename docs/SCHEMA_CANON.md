@@ -134,6 +134,8 @@ Daftar tabel inti untuk `projectB`:
 42. `showroom_menu_labels`
 43. `showroom_hidden_menus`
 44. `car_inspection_files`
+45. `showroom_wa_notification_settings`
+46. `showroom_wa_messages`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1726,6 +1728,59 @@ Catatan:
 - endpoint: `GET /api/cars/{car_id}/inspection-files` (login tidak wajib; jawaban `inspection_mode` + `files`. Pembeli: hanya iklan tayang di showroom aktif, `files` kosong bila showroom versi input, tanpa `original_name`/`user_id`), `POST /api/cars/{car_id}/inspection-files` (multipart `file`) dan `DELETE /api/cars/{car_id}/inspection-files/{file_id}` untuk pemilik mobil, staf cabangnya, dan admin; `PATCH /api/showrooms/{showroom_id}/mine/inspection-mode` (`inspection_mode`) hanya pemilik showroom.
 - ikut di overview inspeksi seller sebagai `inspection_files_by_car_id` dan `inspection_modes_by_showroom_id`; data mobil (katalog, daftar, detail) membawa `inspection_mode` dan `inspection_file_count`.
 - patch: `scripts/sql/20261228_car_inspection_files.sql`.
+
+---
+
+## 4.43 `showroom_wa_notification_settings`
+
+Tujuan:
+Notifikasi WA (tugas 084, sejak 2026-12-28): pemilik showroom mengatur di halaman WA Gateway kejadian mana yang dikirim lewat nomor WhatsApp showroom (sesi WAHA `showroom-{id}`), ke siapa, dan teks pesannya. Pesan hanya untuk kejadian sistem (pembayaran, serah terima, pendaftar marketing, komisi), tidak untuk klik/kunjungan. Daftar kejadian ada di kode (`WaNotificationCatalog`) dan ditambah bertahap; kejadian tanpa baris di sini = mati. Per showroom (cabang). Hanya paket yang termasuk WA Gateway (`data_json.plans[].allows_wa_gateway`) yang bisa menyimpan dan mengirim.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned not null, FK -> `showrooms.id` (on delete cascade)
+- `event_key` varchar(80) not null -- kunci kejadian di `WaNotificationCatalog`, mis. `transaction.booking_fee_paid`, `affiliate.application_approved`
+- `is_enabled` tinyint(1) not null default 0 -- 1 = pesan dikirim saat kejadian ini terjadi
+- `recipients_json` text null -- daftar tujuan JSON: `showroom` (nomor WA di profil Showroom Saya, nomor pemilik bila kosong) dan/atau `affiliate` (marketing terkait kejadian); tujuan yang tidak berlaku untuk kejadian itu dibuang. Kejadian aktif wajib punya minimal satu tujuan
+- `templates_json` mediumtext null -- teks pesan yang diubah pemilik per tujuan (JSON objek, paling panjang 1000 huruf per teks, boleh memakai isian `{kunci}` seperti `{nama_pembeli}`, `{mobil}`, `{nominal}`); tujuan tanpa teks memakai teks awal dari kode
+- `created_at` datetime not null
+- `updated_at` datetime null
+
+Index:
+- unique on (`showroom_id`, `event_key`)
+
+Catatan:
+- simpan = semua baris showroom itu diganti; kejadian yang mati tanpa tujuan dan tanpa teks sendiri tidak disimpan.
+- API (khusus pemilik showroom, staf tidak): `GET`/`PUT /api/showrooms/{id}/mine/wa-gateway/notifications` (`settings`: daftar `{ event_key, is_enabled, recipients, templates }`), `GET /api/showrooms/{id}/mine/wa-gateway/messages`.
+- patch: `scripts/sql/20261228_showroom_wa_notifications.sql`.
+
+---
+
+## 4.44 `showroom_wa_messages`
+
+Tujuan:
+Riwayat kirim Notifikasi WA per showroom, dibaca pemilik di halaman WA Gateway (30 terakhir), sekaligus pencegah kirim dua kali. Pesan dikirim setelah request selesai dan semua commit beres (`DeferredEmailQueue`), dari data yang dibaca ulang; kejadian yang statusnya sudah tidak cocok tidak dikirim dan tidak dicatat.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned not null, FK -> `showrooms.id` (on delete cascade)
+- `event_key` varchar(80) not null
+- `recipient_key` varchar(30) not null -- `showroom` | `affiliate`
+- `recipient_phone` varchar(20) null -- nomor tujuan format 62...; null bila nomornya kosong
+- `source_type` varchar(40) not null -- `transaction`, `affiliate_application`, `affiliate_commission_ledger`, `affiliate_settlement`
+- `source_id` varchar(80) not null -- id sumbernya; bukti transfer memakai `{id transaksi}:{waktu kirim bukti}` supaya bukti yang dikirim ulang setelah ditolak dikabarkan lagi
+- `message_text` text not null -- teks yang dikirim (isian sudah diisi)
+- `status` enum(`sent`, `failed`, `skipped`) not null -- `failed` = WhatsApp tidak tersambung atau WAHA tidak bisa dihubungi; `skipped` = nomor tujuan kosong
+- `error_message` varchar(255) null -- alasan gagal/dilewati dalam bahasa pengguna
+- `provider_message_id` varchar(191) null -- id pesan dari WAHA
+- `created_at` datetime not null
+
+Index:
+- index on (`showroom_id`, `created_at`)
+- index on (`showroom_id`, `event_key`, `recipient_key`, `source_type`, `source_id`): kejadian + tujuan + sumber yang sudah `sent` tidak dikirim lagi; yang gagal boleh dicoba lagi saat kejadiannya terulang
+
+Catatan:
+- patch: `scripts/sql/20261228_showroom_wa_notifications.sql`.
 
 ---
 

@@ -10,6 +10,7 @@ use App\Modules\Affiliate\Support\CommissionPayoutDeadline;
 use App\Modules\Auth\Support\BuyerSessionShowroom;
 use App\Modules\Notifications\Mappers\NotificationMapper;
 use App\Modules\Notifications\Repositories\NotificationRepository;
+use App\Modules\Showrooms\Services\ShowroomWaNotifier;
 use App\Modules\Showrooms\Support\AddonCatalog;
 use PDOException;
 
@@ -74,9 +75,26 @@ class NotificationService
 
     private NotificationRepository $notifications;
 
-    public function __construct(NotificationRepository $notifications)
+    /**
+     * Notifikasi WA (tugas 084): kejadian yang juga bisa dikirim lewat
+     * WhatsApp showroom ikut didaftarkan di sini. ShowroomWaNotifier baru
+     * mengirim setelah request selesai dan hanya bila pemilik showroom
+     * menyalakannya di halaman WA Gateway.
+     */
+    private ?ShowroomWaNotifier $waNotifier;
+
+    public function __construct(NotificationRepository $notifications, ?ShowroomWaNotifier $waNotifier = null)
     {
         $this->notifications = $notifications;
+        $this->waNotifier = $waNotifier;
+    }
+
+    private function queueWaTransaction(string $eventKey, array $transaction): void
+    {
+        $transactionId = (int) ($transaction['id'] ?? 0);
+        if ($this->waNotifier !== null && $transactionId > 0) {
+            $this->waNotifier->transaction($eventKey, $transactionId);
+        }
     }
 
     public function create(array $data): array
@@ -170,6 +188,7 @@ class NotificationService
      */
     public function createTransactionPaidNotifications(array $transaction): array
     {
+        $this->queueWaTransaction(($transaction['transaction_status'] ?? null) === 'dp_paid' ? 'transaction.booking_fee_paid' : 'transaction.paid_in_full', $transaction);
         $transactionId = (int) ($transaction['id'] ?? 0);
         $status = $transaction['transaction_status'] ?? null;
         if ($transactionId <= 0 || ! in_array($status, ['dp_paid', 'paid'], true)) {
@@ -198,6 +217,7 @@ class NotificationService
     /** Pelunasan transaksi Booking Fee dicatat showroom: transaksi lunas. */
     public function createTransactionCompletionPaidNotifications(array $transaction): array
     {
+        $this->queueWaTransaction('transaction.paid_in_full', $transaction);
         $transactionId = (int) ($transaction['id'] ?? 0);
         if ($transactionId <= 0 || ($transaction['transaction_status'] ?? null) !== 'paid') {
             return [];
@@ -281,6 +301,7 @@ class NotificationService
 
     public function createManualTransferSubmittedNotification(array $transaction): ?array
     {
+        $this->queueWaTransaction('transaction.booking_fee_proof_submitted', $transaction);
         $sellerUserId = (int) ($transaction['seller_user_id'] ?? 0);
         if ($sellerUserId <= 0) {
             return null;
@@ -305,6 +326,7 @@ class NotificationService
     /** Pembeli mengunggah bukti transfer pelunasan: showroom (dan stafnya) memeriksa mutasi. */
     public function createCompletionTransferSubmittedNotification(array $transaction): array
     {
+        $this->queueWaTransaction('transaction.completion_proof_submitted', $transaction);
         $carLabel = $this->transactionCarLabel($transaction);
         $code = (string) ($transaction['transaction_code'] ?? ('#' . (int) ($transaction['id'] ?? 0)));
         $transactionId = (int) ($transaction['id'] ?? 0);
@@ -386,6 +408,7 @@ class NotificationService
     /** Buyer diberi tahu saat showroom meretur transaksinya. */
     public function createTransactionReturnedNotification(array $transaction): ?array
     {
+        $this->queueWaTransaction('transaction.returned', $transaction);
         $transactionId = (int) ($transaction['id'] ?? 0);
         $buyerUserId = (int) ($transaction['buyer_user_id'] ?? 0);
         if ($transactionId <= 0 || $buyerUserId <= 0 || ($transaction['transaction_status'] ?? null) !== 'returned') {
@@ -461,6 +484,9 @@ class NotificationService
      */
     public function createAffiliateApplicationSubmittedNotification(array $application): ?array
     {
+        if ($this->waNotifier !== null && (int) ($application['id'] ?? 0) > 0) {
+            $this->waNotifier->applicationSubmitted((int) $application['id']);
+        }
         $applicationId = (int) ($application['id'] ?? 0);
         $ownerId = (int) ($application['seller_user_id'] ?? 0);
         if ($applicationId <= 0 || $ownerId <= 0) {
@@ -773,6 +799,9 @@ class NotificationService
 
     public function createCommissionAccruedNotification(array $ledger, array $affiliate, array $transaction = []): ?array
     {
+        if ($this->waNotifier !== null && (int) ($ledger['id'] ?? 0) > 0) {
+            $this->waNotifier->commissionAccrued((int) $ledger['id']);
+        }
         $ledgerId = (int) ($ledger['id'] ?? 0);
         $affiliateUserId = (int) ($affiliate['user_id'] ?? 0);
 
@@ -879,6 +908,7 @@ class NotificationService
     /** Unit sudah diserahkan ke pembeli: transaksi selesai. */
     public function createTransactionCompletedNotifications(array $transaction): array
     {
+        $this->queueWaTransaction('transaction.completed', $transaction);
         $transactionId = (int) ($transaction['id'] ?? 0);
         if ($transactionId <= 0 || ($transaction['transaction_status'] ?? null) !== 'completed') {
             return [];
@@ -895,6 +925,9 @@ class NotificationService
 
     public function createSettlementPaidNotification(array $settlement, array $affiliate): ?array
     {
+        if ($this->waNotifier !== null && (int) ($settlement['id'] ?? 0) > 0 && ($settlement['status'] ?? null) === 'settled') {
+            $this->waNotifier->settlementPaid((int) $settlement['id']);
+        }
         $settlementId = (int) ($settlement['id'] ?? 0);
         $affiliateUserId = (int) ($affiliate['user_id'] ?? 0);
 

@@ -89,6 +89,26 @@ class WahaClient
     }
 
     /**
+     * Mengirim pesan teks dari sesi ini ke nomor WhatsApp (format 62...).
+     * Mengembalikan id pesan dari WAHA bila ada.
+     */
+    public function sendText(string $session, string $phone, string $text): ?string
+    {
+        $response = $this->request('POST', '/api/sendText', [
+            'session' => $session,
+            'chatId' => preg_replace('/\D+/', '', $phone) . '@c.us',
+            'text' => $text,
+            'linkPreview' => false,
+        ]);
+        $id = $response['id'] ?? null;
+        if (is_array($id)) {
+            $id = $id['_serialized'] ?? $id['id'] ?? null;
+        }
+
+        return is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
      * @param bool $allowNotFound 404 (sesi belum ada) dijawab null, bukan error.
      * @param bool $allowUnprocessable 422 (mis. QR untuk sesi yang belum ada atau sudah tersambung) dijawab null.
      */

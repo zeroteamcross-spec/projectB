@@ -16,7 +16,7 @@ use App\Modules\Showrooms\Support\PlanWaGateway;
 /**
  * WA Gateway dasbor showroom (keputusan pemilik produk 2026-12-28): setiap
  * showroom menyambungkan nomor WhatsApp-nya sendiri dengan memindai QR,
- * untuk notifikasi alur transaksi (tugas 084, belum dikirim).
+ * untuk Notifikasi WA alur transaksi (tugas 084, ShowroomWaNotifier).
  *
  * - Hanya pemilik showroom (ShowroomPolicy::ensureOwnedByUser); staf tidak.
  * - Hanya paket yang dicentang "Termasuk WA Gateway" di Master Harga,
@@ -120,6 +120,29 @@ final class ShowroomWaGatewayService
         }
 
         return $this->describe($showroom, null);
+    }
+
+    /** Paket showroom ini termasuk WA Gateway (centang Master Harga, berlaku langsung). */
+    public function allowsShowroom(array $showroom): bool
+    {
+        return $this->allowed($showroom);
+    }
+
+    /**
+     * Nomor WhatsApp yang sedang tersambung di sesi showroom ini (62...);
+     * null bila WAHA belum disiapkan atau sesinya tidak tersambung.
+     */
+    public function connectedPhone(int $showroomId): ?string
+    {
+        if (! $this->waha->isConfigured()) {
+            return null;
+        }
+        $session = $this->waha->session(self::sessionName($showroomId));
+        if (self::statusOf($session) !== 'connected') {
+            return null;
+        }
+
+        return self::phoneFrom($session['me']['id'] ?? null) ?? '';
     }
 
     private function ownedShowroom(array $user, int $showroomId): array

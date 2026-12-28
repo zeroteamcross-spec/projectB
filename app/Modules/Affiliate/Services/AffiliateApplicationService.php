@@ -15,6 +15,7 @@ use App\Modules\Auth\Services\RegistrationEmailVerificationService;
 use App\Modules\Email\Services\AffiliateApplicationEmailService;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Repositories\ShowroomMenuLabelRepository;
+use App\Modules\Showrooms\Services\ShowroomWaNotifier;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use PDO;
 use Throwable;
@@ -66,6 +67,8 @@ class AffiliateApplicationService
     // Daftar Marketing.
     private ?ShowroomMenuLabelRepository $menuLabels;
 
+    private ?ShowroomWaNotifier $waNotifier;
+
     public function __construct(
         PDO $pdo,
         AffiliateApplicationRepository $applications,
@@ -74,7 +77,8 @@ class AffiliateApplicationService
         StorageServiceInterface $storage,
         ?AffiliateApplicationEmailService $emails = null,
         ?NotificationService $notifications = null,
-        ?ShowroomMenuLabelRepository $menuLabels = null
+        ?ShowroomMenuLabelRepository $menuLabels = null,
+        ?ShowroomWaNotifier $waNotifier = null
     ) {
         $this->pdo = $pdo;
         $this->applications = $applications;
@@ -84,6 +88,7 @@ class AffiliateApplicationService
         $this->emails = $emails;
         $this->notifications = $notifications;
         $this->menuLabels = $menuLabels;
+        $this->waNotifier = $waNotifier;
     }
 
     /**
@@ -265,6 +270,8 @@ class AffiliateApplicationService
         );
 
         $this->emails?->queueApproved($applicationId, (string) ($affiliate['referral_code'] ?? $referralCode));
+        // Notifikasi WA "Pendaftaran marketing disetujui" (bila pemilik menyalakannya).
+        $this->waNotifier?->applicationApproved($applicationId, (string) ($affiliate['referral_code'] ?? $referralCode));
         $this->pruneRejectedKtp();
 
         return [

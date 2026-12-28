@@ -192,6 +192,23 @@ export const showroomsResource = {
     return response.data?.wa_gateway ?? null;
   },
 
+  // Notifikasi WA (tugas 084): pengaturan pemilik per kejadian dan riwayat
+  // kirim. Pengaturan: { events: [...], showroom_phone, template_max }.
+  async waNotifications(showroomId, options = {}) {
+    const response = await apiClient.get(`/showrooms/${encodeURIComponent(showroomId)}/mine/wa-gateway/notifications`, options);
+    return response.data?.notifications ?? null;
+  },
+
+  async waNotificationsUpdate(showroomId, settings, options = {}) {
+    const response = await apiClient.put(`/showrooms/${encodeURIComponent(showroomId)}/mine/wa-gateway/notifications`, { settings }, options);
+    return response.data?.notifications ?? null;
+  },
+
+  async waMessages(showroomId, options = {}) {
+    const response = await apiClient.get(`/showrooms/${encodeURIComponent(showroomId)}/mine/wa-gateway/messages`, options);
+    return Array.isArray(response.data?.messages) ? response.data.messages : [];
+  },
+
   async uploadBrandingIconFor(showroomId, file, options = {}) {
     const formData = new FormData();
     formData.append("icon", file);
