@@ -11,6 +11,31 @@ export class PreloadManager {
     this.bootPromises = new Map();
     this.snapshotPromises = new Map();
     this.routeHydration = null;
+    // Naik setiap kali akun yang login berganti (forgetAccountData()). Data
+    // akun yang datang setelahnya milik akun sebelumnya dan dibuang.
+    this.accountGeneration = 0;
+  }
+
+  /**
+   * Akun yang login berganti tanpa memuat ulang halaman (keluar lalu masuk
+   * dengan akun lain, Admin "Login sebagai"). Data awal semua peran kecuali
+   * publik dilupakan, juga yang sedang dimuat, supaya halaman berikutnya
+   * memuat data akun baru. Sebelumnya data seperti showroom pemilik tetap
+   * terpakai sampai halaman dimuat ulang, sehingga link Marketing showroom
+   * baru memakai alamat showroom akun sebelumnya (2026-12-28). Data publik
+   * (katalog, slider beranda, lokasi) sama untuk semua akun, jadi tetap.
+   */
+  forgetAccountData() {
+    this.accountGeneration += 1;
+    [...this.snapshotPromises.keys()]
+      .filter((id) => !id.startsWith("public."))
+      .forEach((id) => this.snapshotPromises.delete(id));
+    [...this.bootPromises.keys()]
+      .filter((role) => role !== "public")
+      .forEach((role) => this.bootPromises.delete(role));
+    Object.keys(this.store.get("snapshot", {}) ?? {})
+      .filter((role) => role !== "public")
+      .forEach((role) => this.store.patchState(`snapshot.${role}`, {}, "snapshot:forget-account"));
   }
 
   plan(role) {
@@ -117,9 +142,14 @@ export class PreloadManager {
 
     const controller = new AbortController();
     this.controllers.add(controller);
+    const generation = this.accountGeneration;
 
     try {
       const data = await item.loader({ signal: controller.signal });
+      // Akun berganti selagi data ini dimuat: data ini milik akun sebelumnya.
+      if (role !== "public" && generation !== this.accountGeneration) {
+        return null;
+      }
       const payload = this.cache.write(cacheKey, data, { ttl: item.ttl, version: item.version });
       this.store.patchState(`snapshot.${cacheKey}`, payload, "snapshot:loaded");
       return payload;

@@ -116,22 +116,30 @@ function showroomScopedGuard(roleGuard) {
 
 const SESSION_IDENTITY_KEY = "projectB:auth:session-identity";
 
+/** Tanda akun sebuah sesi: peran, nomor akun, dan showroom sesi pembeli. */
+function sessionIdentityOf(user) {
+  return user ? `${user.role ?? ""}:${user.id ?? ""}:${user.session_showroom_slug ?? ""}` : "";
+}
+
 /**
  * Data dasbor tersimpan di perangkat per peran, tanpa tanda akun. Begitu
  * aplikasi dibuka dengan akun lain, atau pembeli yang sama dengan showroom
  * sesi lain, simpanan itu dibuang supaya data akun atau showroom
- * sebelumnya tidak sempat tampil. Dipanggil sekali saat aplikasi dimuat.
+ * sebelumnya tidak sempat tampil. Dipanggil saat aplikasi dimuat, dan saat
+ * akun berganti tanpa memuat ulang halaman (force: selalu dibuang, lihat
+ * ProjectBApp.forgetPreviousAccountData()). Mengembalikan tanda akunnya.
  */
-function forgetCachesOfAnotherSession(cache, user) {
-  const identity = user ? `${user.role ?? ""}:${user.id ?? ""}:${user.session_showroom_slug ?? ""}` : "";
+function forgetCachesOfAnotherSession(cache, user, { force = false } = {}) {
+  const identity = sessionIdentityOf(user);
   try {
-    if (window.localStorage.getItem(SESSION_IDENTITY_KEY) !== identity) {
+    if (force || window.localStorage.getItem(SESSION_IDENTITY_KEY) !== identity) {
       cache.forgetByPrefix("");
     }
     window.localStorage.setItem(SESSION_IDENTITY_KEY, identity);
   } catch (error) {
     // Storage can be unavailable in private browsing or restricted contexts.
   }
+  return identity;
 }
 
 export function createProjectBApp(options = {}) {
@@ -157,13 +165,22 @@ export class ProjectBApp {
       bus: this.bus,
     });
     this.shell = new ShellHost({ store: appStore });
+    // Tanda akun yang datanya sedang dipakai tab ini; null sampai cek login
+    // pertama selesai (loadAuthContext()).
+    this.sessionIdentity = null;
+    const guard = showroomScopedGuard(createRoleGuard({ auth: authStore }));
     this.router = new Router({
       outlet: () => this.shell.contentOutlet(),
       store: appStore,
       preloadManager: this.preloadManager,
       bus: this.bus,
       notFound: (context) => this.renderNotFoundPage(context),
-      guard: showroomScopedGuard(createRoleGuard({ auth: authStore })),
+      // Sebelum setiap halaman dibuka dan datanya dimuat: data akun
+      // sebelumnya dibuang bila akun yang login sudah berganti.
+      guard: (access) => {
+        this.forgetPreviousAccountData();
+        return guard(access);
+      },
       resolveMissing: (path) => this.muatManifestUntukPath(path),
       resolveArea: (path) => this.resolveArea(path),
     });
@@ -499,6 +516,26 @@ export class ProjectBApp {
     });
   }
 
+  /**
+   * Akun yang login berganti tanpa memuat ulang halaman: keluar lalu masuk
+   * dengan akun lain, Admin "Login sebagai" dan kembali, atau selesai
+   * mendaftar. Data awal akun sebelumnya, di tab ini maupun yang tersimpan
+   * di perangkat, dibuang supaya halaman berikutnya memuat data akun baru.
+   * Pembeli yang membuka showroom lain tidak dihitung berganti akun: sesi
+   * aslinya tetap sama (authStore.sessionUser()).
+   */
+  forgetPreviousAccountData() {
+    if (this.sessionIdentity === null) {
+      return;
+    }
+    const user = authStore.sessionUser();
+    if (sessionIdentityOf(user) === this.sessionIdentity) {
+      return;
+    }
+    this.sessionIdentity = forgetCachesOfAnotherSession(this.cache, user, { force: true });
+    this.preloadManager.forgetAccountData();
+  }
+
   async loadAuthContext() {
     // Tampilan pembeli di Katalog seller: tampil seperti pengunjung yang belum
     // login, walau cookie seller ikut terkirim.
@@ -510,7 +547,7 @@ export class ProjectBApp {
     try {
       const response = await apiClient.get("/auth/autologin");
       const user = response.data?.user ?? null;
-      forgetCachesOfAnotherSession(this.cache, user);
+      this.sessionIdentity = forgetCachesOfAnotherSession(this.cache, user);
       authStore.setContext({
         user,
         actor: response.data?.actor ?? null,
@@ -524,7 +561,7 @@ export class ProjectBApp {
       }
       return user;
     } catch (error) {
-      forgetCachesOfAnotherSession(this.cache, null);
+      this.sessionIdentity = forgetCachesOfAnotherSession(this.cache, null);
       authStore.setContext({ user: null, actor: null, impersonation: null });
       return null;
     } finally {
