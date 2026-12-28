@@ -32,14 +32,14 @@ class TaskCatalogRequests20261228Test extends TestCase
             $this->assertTrue(strpos($task['task_key'], 'request-' . $number . '-') === 0, $task['task_key']);
             $this->assertSame('open', $task['status']);
             $this->assertSame('2026-12-28 00:00:00', $task['created_at']);
-            $this->assertSame(in_array($index, [0, 20, 21], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 097, dan 098 yang sudah dikerjakan.');
+            $this->assertSame(in_array($index, [0, 1, 20, 21], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 078, 097, dan 098 yang sudah dikerjakan.');
             $this->assertTrue($task['title'] !== '' && mb_strlen($task['title']) <= 200, $task['task_key']);
         }
 
         $this->assertSame('Menu Inspeksi dihilangkan.', $new[0]['title']);
         $this->assertTrue(strpos($new[0]['description'], 'Sudah dikerjakan: di halaman Master Menu') !== false);
         $this->assertSame('Menu Report: Report Penjualan dari Affiliate.', $new[1]['title']);
-        $this->assertSame('Permintaan 28 Desember 2026, bagian dari Menu Report.', $new[1]['description']);
+        $this->assertTrue(strpos($new[1]['description'], 'Permintaan 28 Desember 2026, bagian dari Menu Report. Sudah dikerjakan: ') === 0);
         $this->assertSame('Semua WA diarahkan ke WA Showroom.', $new[22]['title']);
         $this->assertSame('Permintaan 28 Desember 2026.', $new[22]['description']);
     }
