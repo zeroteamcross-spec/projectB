@@ -35,6 +35,30 @@ class CompletionPaymentTest extends TransactionStatusTransitionTest
         $this->manualTransferProofCanBeRejectedAndResent();
         $this->proofAndVirtualAccountExcludeEachOther();
         $this->offlineBookingFeeCanBeSettledInApp();
+        $this->providerOrderIdsFitMidtransLimit();
+    }
+
+    /**
+     * Midtrans menolak order_id lebih dari 50 karakter (2026-12-28: VA
+     * pelunasan selalu gagal karena order pelunasan 53 karakter). Kode
+     * transaksi asli selalu 26 karakter, jadi diuji dengan panjang itu.
+     */
+    private function providerOrderIdsFitMidtransLimit(): void
+    {
+        [, $service] = $this->dpPaidService(new CompletionFakePaymentProvider());
+        $build = new \ReflectionMethod($service, 'newProviderOrderId');
+        $build->setAccessible(true);
+        $transaction = ['id' => 99, 'transaction_code' => 'TRX-20261228-230217-B852E8'];
+
+        $completion = $build->invoke($service, 'completion_session', $transaction);
+        $this->assertTrue(strlen($completion) <= 50, 'Order pelunasan muat batas Midtrans: ' . $completion);
+        $this->assertTrue(strncmp($completion, 'PELUNASAN-TRX-20261228-230217-B852E8-', 37) === 0, $completion);
+        $this->assertTrue(strlen($completion) - 37 >= 8, 'Akhiran acak order pelunasan cukup panjang.');
+        $this->assertTrue($completion !== $build->invoke($service, 'completion_session', $transaction), 'Order pelunasan tidak berulang.');
+
+        $initial = $build->invoke($service, 'initial_session', $transaction);
+        $this->assertSame(49, strlen($initial), 'Order Booking Fee tetap 49 karakter seperti sebelumnya.');
+        $this->assertTrue(strncmp($initial, 'ORDER-TRX-20261228-230217-B852E8-', 33) === 0, $initial);
     }
 
     private function buyerPaysCompletionByVirtualAccount(): void

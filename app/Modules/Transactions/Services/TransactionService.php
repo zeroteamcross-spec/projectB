@@ -1679,13 +1679,23 @@ class TransactionService
             && $leaseExpiry > time();
     }
 
+    /**
+     * Midtrans menolak order_id lebih dari 50 karakter. Kode transaksi
+     * (TRX-YYYYMMDD-HHMMSS-XXXXXX, 26 karakter) dengan awalan PELUNASAN-
+     * dan akhiran acak 16 karakter menjadi 53 karakter, sehingga VA pelunasan
+     * selalu ditolak. Akhiran acak dipendekkan seperlunya (paling sedikit 8).
+     */
+    private const PROVIDER_ORDER_ID_MAX = 50;
+
     private function newProviderOrderId(string $operationType, array $transaction): string
     {
         $prefix = $operationType === 'completion_session' ? 'PELUNASAN' : 'ORDER';
         $code = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) ($transaction['transaction_code'] ?? $transaction['id']));
         $code = trim(substr((string) $code, 0, 55), '-');
+        $base = $prefix . '-' . ($code !== '' ? $code : (int) $transaction['id']);
+        $randomLength = max(8, min(16, self::PROVIDER_ORDER_ID_MAX - strlen($base) - 1));
 
-        return $prefix . '-' . ($code !== '' ? $code : (int) $transaction['id']) . '-' . strtoupper(bin2hex(random_bytes(8)));
+        return $base . '-' . substr(strtoupper(bin2hex(random_bytes(8))), 0, $randomLength);
     }
 
     private function newOperationToken(): string
