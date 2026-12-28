@@ -1,4 +1,4 @@
-import{a as k,b as h,c as v,d as $,e as x,f as l,g as u,h as _,i as y,k as w,l as j,m as z,n as S,o,p as A,q as f,r as C,s as P,t as M,u as R,v as B}from"./chunk-C6YYAZQB.js";import{j as L}from"./chunk-FAYJCRIU.js";import{a as i}from"./chunk-CMHRNGF7.js";import"./chunk-KJZXFH56.js";import"./chunk-ZQPKB4PK.js";import"./chunk-GOIFOI7T.js";import"./chunk-R7Y6FAFY.js";import"./chunk-NBHLVCQJ.js";import"./chunk-A2BI5G5K.js";import"./chunk-OWP3GZJ6.js";import"./chunk-UEGNDU4E.js";import"./chunk-CENSDK4Q.js";import"./chunk-FGYPVJAJ.js";import"./chunk-6CLVK232.js";import{a as b}from"./chunk-J5MJBUOU.js";import"./chunk-S3RRST75.js";function E({rute:e}){return[w(e,{tautan:{label:l.nav.beranda,href:"/"}}),U(e),G(),T(),...l.bab.map(W),O(),Y(),q(e),j([],e,{loading:!0}),F(),J(e),z(e)].join("")}function U({daftar:e,demo:p}){let t=l.hero;return`
+import{a as k,b as h,c as v,d as $,e as x,f as l,g as u,h as _,i as y,k as w,l as j,m as z,n as S,o,p as A,q as f,r as C,s as P,t as M,u as R,v as B}from"./chunk-LMZZ6S4D.js";import{j as L}from"./chunk-FAYJCRIU.js";import{a as i}from"./chunk-CMHRNGF7.js";import"./chunk-KJZXFH56.js";import"./chunk-ZQPKB4PK.js";import"./chunk-GOIFOI7T.js";import"./chunk-R7Y6FAFY.js";import"./chunk-NBHLVCQJ.js";import"./chunk-A2BI5G5K.js";import"./chunk-OWP3GZJ6.js";import"./chunk-UEGNDU4E.js";import"./chunk-CENSDK4Q.js";import"./chunk-FGYPVJAJ.js";import"./chunk-6CLVK232.js";import{a as b}from"./chunk-J5MJBUOU.js";import"./chunk-S3RRST75.js";function E({rute:e}){return[w(e,{tautan:{label:l.nav.beranda,href:"/"}}),U(e),G(),T(),...l.bab.map(W),O(),Y(),q(e),j([],e,{loading:!0}),F(),J(e),z(e)].join("")}function U({daftar:e,demo:p}){let t=l.hero;return`
 <section class="pd-hero">
   <div class="ck-lajur pd-hero__kisi">
     <div class="pd-hero__teks">
@@ -7,7 +7,7 @@ import{a as k,b as h,c as v,d as $,e as x,f as l,g as u,h as _,i as y,k as w,l a
       <p data-reveal>${i(t.deskripsi)}</p>
       <div class="pd-hero__aksi" data-reveal>
         <a class="ck-tombol ck-tombol--emas" href="${e}">${i(t.tombolUtama)}</a>
-        <a class="ck-tombol ck-tombol--abu" href="${p}">${i(t.tombolKedua)}</a>
+        <a class="ck-tombol ck-tombol--garis" href="${p}">${i(t.tombolKedua)}</a>
       </div>
       <ul class="pd-jaminan" data-reveal>
         ${t.jaminan.map(n=>`<li>${u("centangBulat")}${i(n)}</li>`).join("")}
@@ -139,7 +139,7 @@ import{a as k,b as h,c as v,d as $,e as x,f as l,g as u,h as _,i as y,k as w,l a
       <p>${i(t.deskripsi)}</p>
       <div class="pd-penutup__aksi">
         <a class="ck-tombol ck-tombol--emas" href="${e}">${i(t.tombolUtama)}</a>
-        ${p&&p!=="#"?`<a class="ck-tombol ck-tombol--abu" href="${p}" rel="noopener" data-wa-admin>${S("whatsapp")}${i(t.tombolKedua)}</a>`:""}
+        ${p&&p!=="#"?`<a class="ck-tombol ck-tombol--garis" href="${p}" rel="noopener" data-wa-admin>${S("whatsapp")}${i(t.tombolKedua)}</a>`:""}
       </div>
     </div>
   </div>
