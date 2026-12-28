@@ -1,0 +1,1 @@
+function n(r,t=""){let s=r?.response?.errors??r?.errors;if(s&&typeof s=="object"&&!Array.isArray(s)){let e=Object.values(s).map(i).find(Boolean);if(e)return e}return String(r?.message??"").trim()||t}function i(r){let t=Array.isArray(r)?r[0]:r;return typeof t=="string"?t.trim():""}export{n as a};
