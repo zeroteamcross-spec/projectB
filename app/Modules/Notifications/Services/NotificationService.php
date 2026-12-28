@@ -57,6 +57,12 @@ class NotificationService
         // Pendaftaran Marketing mandiri: ada pendaftar baru untuk pemilik
         // showroom (AffiliateApplicationService::submit()).
         'affiliate_application_new',
+        // Alur pelunasan (Booking Fee -> pelunasan -> serah terima):
+        // pelunasan tercatat (dicatat showroom, transfer dikonfirmasi, atau
+        // VA dibayar) dan bukti transfer pelunasan dikirim/ditolak.
+        'transaction_completion_paid',
+        'completion_transfer_submitted',
+        'completion_transfer_rejected',
     ];
 
     private const ICON_KEYS = [
