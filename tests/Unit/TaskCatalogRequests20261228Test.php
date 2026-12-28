@@ -32,7 +32,7 @@ class TaskCatalogRequests20261228Test extends TestCase
             $this->assertTrue(strpos($task['task_key'], 'request-' . $number . '-') === 0, $task['task_key']);
             $this->assertSame('open', $task['status']);
             $this->assertSame('2026-12-28 00:00:00', $task['created_at']);
-            $this->assertSame(in_array($index, [0, 1, 20, 21], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 078, 097, dan 098 yang sudah dikerjakan.');
+            $this->assertSame(in_array($index, [0, 1, 7, 20, 21], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 078, 084, 097, dan 098 yang sudah dikerjakan.');
             $this->assertTrue($task['title'] !== '' && mb_strlen($task['title']) <= 200, $task['task_key']);
         }
 
