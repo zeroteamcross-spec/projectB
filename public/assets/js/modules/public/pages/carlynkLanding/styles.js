@@ -614,6 +614,10 @@ ${gayaKartuHarga("#carlynk_landing_root")}
   #carlynk_landing_root{--ck-nav:88px;--ck-nav-kecil:70px}
   #carlynk_landing_root .ck-hero__kisi{grid-template-columns:1fr;gap:28px}
   #carlynk_landing_root .ck-hero__gambar{max-width:540px;margin:0 auto}
+  /* Seperti mymasjeed.id di HP: selama hero satu lajur, judul, keterangan,
+     dan tombolnya rata tengah, segaris dengan ponsel di bawahnya. */
+  #carlynk_landing_root .ck-hero__teks{justify-items:center;text-align:center}
+  #carlynk_landing_root .ck-hero__aksi{justify-content:center}
   /* Teks di atas, ponsel di bawah: putihnya ikut naik ke sekitar teks,
      gradasi biru dan cahaya emasnya di sekitar ponsel. */
   /* Seperti mymasjeed.id di HP: bagian bawah hero diberi pita teal yang
