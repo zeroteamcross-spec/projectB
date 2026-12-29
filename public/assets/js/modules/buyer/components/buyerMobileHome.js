@@ -1,6 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { ShowroomInfoCard } from "../../public/components/showroomInfoCard.js";
 import { BuyerTransactionRecap } from "./buyerTransactionRecap.js";
+import { BuyerVisitSchedule } from "./buyerVisitSchedule.js";
 import { headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_FAVORITES_SECTION_ID, setCapsuleNavAccent } from "./buyerCapsuleFooterNav.js";
@@ -34,6 +35,8 @@ export function BuyerMobileHome({
   search = "",
   // { transactions, loading, failed }: kartu Rekap Transaksi; null = tidak tampil.
   transactionRecap = null,
+  // Jadwal Visit aktif pembeli (kartu QR check-in di atas Mobil Favoritmu).
+  visits = [],
   actions = {},
 } = {}) {
   ensureMobileHomeStyles();
@@ -62,6 +65,10 @@ export function BuyerMobileHome({
 
   const body = document.createElement("section");
   body.className = "byrm-body";
+  const visitSchedule = BuyerVisitSchedule({ visits, showroom });
+  if (visitSchedule) {
+    body.append(visitSchedule);
+  }
   body.append(
     favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), loading: favoritesLoading, failed: favoritesFailed, actions }),
     latestSection({ cars: latest, loading: latestLoading, searching: Boolean(search), failed: latestFailed, actions }),

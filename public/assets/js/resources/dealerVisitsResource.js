@@ -7,11 +7,25 @@ import { xhrRequest } from "./imagesResource.js";
  * - Pemilik showroom: daftar, catat pelanggan datang langsung, tandai datang
  *   (foto bukti + catatan), tandai tidak datang, hapus.
  * - Marketing: daftar kunjungan pelanggannya (hanya lihat).
+ * - Check-in: pembeli melihat QR jadwalnya di Beranda; pemilik dan staf
+ *   cabang memindai/mengetik kodenya (langsung ditandai datang).
  */
 export const dealerVisitsResource = {
   /** Pembeli: jadwal yang masih aktif untuk mobil ini (null bila tidak ada). */
   async buyerCurrent(carId, options = {}) {
     const response = await apiClient.get(`/dealer-visits/mine?car_id=${encodeURIComponent(carId)}`, options);
+    return response.data?.visit ?? null;
+  },
+
+  /** Pembeli: semua jadwal aktif di showroom sesinya, terdekat dulu (dengan check_in_code). */
+  async buyerScheduled(options = {}) {
+    const response = await apiClient.get("/dealer-visits/mine/scheduled", options);
+    return Array.isArray(response.data?.visits) ? response.data.visits : [];
+  },
+
+  /** Pemilik atau staf cabang: scan barcode / kode cadangan -> hasil check-in. */
+  async checkIn(showroomId, code, options = {}) {
+    const response = await apiClient.post(`/showrooms/${encodeURIComponent(showroomId)}/mine/dealer-visits/check-in`, { code }, options);
     return response.data?.visit ?? null;
   },
 

@@ -298,6 +298,7 @@ function renderMobile(root, context, actions, uiState) {
     favoritesFailed: favoritesFailed(),
     search: uiState.search,
     transactionRecap: transactionRecapState(),
+    visits: appStore.get("working.buyerDashboard.dealerVisits.data.visits", []) ?? [],
     actions,
   });
   const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/buyer");
@@ -339,6 +340,7 @@ function buyerDashboardStateSignature(state = {}) {
     latestCars: state.working?.buyerDashboard?.latestCars?.data,
     transactions: state.working?.buyerDashboard?.transactions?.data
       ?? state.snapshot?.buyer?.transactions?.data,
+    dealerVisits: state.working?.buyerDashboard?.dealerVisits?.data,
     sliders: [
       state.working?.buyerDashboard?.sliders?.data,
       state.snapshot?.buyer?.slidersLandingPage?.data,

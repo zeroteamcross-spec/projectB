@@ -126,6 +126,7 @@ class TransactionDealerVisitStepTest extends TransactionStatusTransitionTest
             id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER NOT NULL, car_id INTEGER NULL, affiliate_id INTEGER NULL,
             buyer_user_id INTEGER NULL, source TEXT NOT NULL, visit_status TEXT NOT NULL, customer_name TEXT NOT NULL,
             customer_phone TEXT NULL, scheduled_at TEXT NULL, visited_at TEXT NULL, proof_photo_path TEXT NULL, note TEXT NULL,
+            check_in_code TEXT NULL,
             recorded_by_user_id INTEGER NULL, created_at TEXT NOT NULL, updated_at TEXT NULL, deleted_at TEXT NULL)');
 
         return [$pdo, $this->makeService($pdo, new DealerVisitRepository($pdo))];

@@ -11,6 +11,7 @@ import { activeShowroom } from "../state/activeShowroom.js";
 import { sellerCustomerService } from "../services/sellerCustomerService.js";
 import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
 import { SellerStatTiles } from "./sellerStatTiles.js";
+import { SellerVisitScanner } from "./sellerVisitScanner.js";
 
 const STYLE_ID = "slrdv_dealer_visits_style";
 const PAGE_STEP = 20;
@@ -67,9 +68,15 @@ export function SellerDealerVisitsPanel() {
   addButton.classList.add("slrdv-add");
   addButton.prepend(createIcon("plus", { className: "h-4 w-4" }));
   addButton.disabled = true;
+  // Scan barcode: QR / kode cadangan jadwal pembeli langsung dicatat datang.
+  const scanButton = Button({ id: "slrdv_scan_button", label: "Scan barcode", variant: "netral", onClick: () => openScanner() });
+  scanButton.classList.add("slrdv-add");
+  scanButton.prepend(createIcon("camera", { className: "h-4 w-4" }));
+  scanButton.disabled = true;
+  let scanner = null;
   const aside = document.createElement("div");
   aside.className = "slrdv-aside";
-  aside.append(countPill, addButton);
+  aside.append(countPill, scanButton, addButton);
 
   const { card, body } = ShowroomSectionCard({
     id: "slrdv_list_section",
@@ -118,6 +125,7 @@ export function SellerDealerVisitsPanel() {
       return;
     }
     addButton.disabled = state.status !== "ready";
+    scanButton.disabled = state.status !== "ready";
     renderSummary();
     renderChips();
     renderList();
@@ -349,6 +357,21 @@ export function SellerDealerVisitsPanel() {
     }
   };
 
+  const openScanner = () => {
+    scanner?.dispose();
+    scanner = SellerVisitScanner({ showroomId: state.showroomId, idPrefix: "slrdv_scan", onCheckedIn: () => reload() });
+    const current = scanner;
+    openModal(current.element, {
+      key: "seller-dealer-visit-scan",
+      title: "Scan barcode",
+      size: "md",
+      footer: null,
+      panelId: "slrdv_scan_modal",
+      onClose: () => current.dispose(),
+    });
+    current.start();
+  };
+
   const openRecordForm = () => {
     const now = new Date();
     const form = formShell("slrdv_record_form");
@@ -507,6 +530,7 @@ export function SellerDealerVisitsPanel() {
     element,
     dispose() {
       state.disposed = true;
+      scanner?.dispose();
       window.clearTimeout(searchTimer);
     },
   };

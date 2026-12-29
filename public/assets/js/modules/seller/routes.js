@@ -26,6 +26,7 @@ import { slidersResource } from "../../resources/slidersResource.js";
 import { SellerShowroomPage } from "./pages/showroomPage.js";
 import { SellerBillingPage } from "./pages/billingPage.js";
 import { SellerCustomersPage } from "./pages/customersPage.js";
+import { SellerVisitScanPage } from "./pages/visitScanPage.js";
 import { sellerCustomerService } from "./services/sellerCustomerService.js";
 import { SellerTransactionDetailPage } from "./pages/transactionDetailPage.js";
 import { SellerTransactionsPage, loadAllSellerTransactions } from "./pages/transactionsPage.js";
@@ -116,6 +117,17 @@ export const sellerRoutes = [
           loader: ({ signal }) => adminMasterService.getSubscriptionDestinationMaster({ signal }).catch(() => adminMasterService.normalizeSubscriptionDestinationMaster(null)),
         },
       ],
+    },
+  },
+  {
+    // Scan Visit: menu staf (pemilik memakai tombol Scan barcode di tab Visit Dealer).
+    name: "seller.visit_scan",
+    path: "/seller/visit-scan",
+    shell: "app",
+    role: ["seller", "seller_staff"],
+    page: SellerVisitScanPage,
+    preload: {
+      snapshot: [],
     },
   },
   {

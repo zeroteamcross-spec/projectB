@@ -9,6 +9,7 @@ use App\Core\JsonResponse;
 use App\Core\Request;
 use App\Core\Response;
 use App\Infrastructure\Storage\TransferProofFile;
+use App\Modules\DealerVisits\Requests\CheckInDealerVisitRequest;
 use App\Modules\DealerVisits\Requests\RecordDealerVisitRequest;
 use App\Modules\DealerVisits\Requests\ScheduleDealerVisitRequest;
 use App\Modules\DealerVisits\Services\DealerVisitService;
@@ -30,6 +31,12 @@ class DealerVisitController extends Controller
         $visit = $this->service->buyerCurrent($this->user($request), (int) $request->query('car_id', 0));
 
         return JsonResponse::success(['visit' => $visit], 'Jadwal Visit Dealer berhasil diambil.');
+    }
+
+    /** Pembeli: semua jadwal aktif di showroom sesinya (kartu Jadwal Visit Beranda). */
+    public function buyerScheduled(Request $request): JsonResponse
+    {
+        return JsonResponse::success(['visits' => $this->service->buyerScheduled($this->user($request))], 'Jadwal Visit Dealer berhasil diambil.');
     }
 
     public function schedule(Request $request): JsonResponse
@@ -78,6 +85,18 @@ class DealerVisitController extends Controller
         );
 
         return JsonResponse::success(['visit' => $visit], 'Pelanggan ditandai sudah datang.');
+    }
+
+    /** Pemilik atau staf cabang: scan barcode / kode cadangan pembeli. */
+    public function checkIn(Request $request): JsonResponse
+    {
+        $payload = (new CheckInDealerVisitRequest($request))->validate();
+        $visit = $this->service->checkIn($this->user($request), (int) $request->routeParam('showroom_id'), (string) $payload['code']);
+
+        return JsonResponse::success(
+            ['visit' => $visit],
+            $visit['already_visited'] ? 'Pelanggan ini sudah tercatat datang.' : 'Pelanggan tercatat datang.'
+        );
     }
 
     public function markNoShow(Request $request): JsonResponse

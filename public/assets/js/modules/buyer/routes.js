@@ -1,6 +1,7 @@
 import { favoritesStore } from "../../state/favoritesStore.js";
 import { profileResource } from "../../resources/profileResource.js";
 import { transactionsResource } from "../../resources/transactionsResource.js";
+import { dealerVisitsResource } from "../../resources/dealerVisitsResource.js";
 import { adminMasterService } from "../admin/services/adminMasterService.js";
 import { buyerTransactionDetailPreloadService } from "./services/buyerTransactionDetailPreloadService.js";
 import { loadBuyerLatestCars } from "./services/buyerHomeShowroomService.js";
@@ -50,6 +51,13 @@ export const buyerRoutes = [
           // halaman Riwayat (100), bukan 10 terbaru saja.
           key: "transactions",
           loader: ({ signal }) => transactionsResource.list({ limit: 100 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
+        },
+        {
+          // Jadwal Visit (QR check-in) di atas Mobil Favoritmu.
+          key: "dealerVisits",
+          loader: ({ signal }) => dealerVisitsResource.buyerScheduled({ signal })
+            .then((visits) => ({ visits }))
+            .catch(() => listLoadFailed({ visits: [] })),
         },
         {
           // Koleksi Terbaru di Home mobile: mobil terbaru showroom buyer.

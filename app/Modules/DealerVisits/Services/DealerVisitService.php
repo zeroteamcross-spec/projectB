@@ -13,6 +13,7 @@ use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Auth\Support\BuyerSessionShowroom;
 use App\Modules\CustomerContacts\Services\CustomerContactService;
 use App\Modules\DealerVisits\Repositories\DealerVisitRepository;
+use App\Modules\DealerVisits\Support\DealerVisitCheckInCode;
 use App\Modules\DealerVisits\Support\DealerVisitTime;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Policies\ShowroomPolicy;
@@ -31,6 +32,9 @@ use Throwable;
  *   datang / tidak datang, mencatat pelanggan yang datang langsung (memilih
  *   Marketing-nya), dan menghapus. Foto bukti privat, hanya untuk pemilik.
  * - Marketing melihat kunjungan pelanggannya (tanpa nomor WA, foto, catatan).
+ * - Check-in (2026-12-29): setiap jadwal pembeli punya kode (QR di Beranda
+ *   buyer + kode cadangan). Pemilik dan staf cabangnya memindai/mengetik kode
+ *   itu: langsung ditandai datang dengan jam saat itu, Marketing diberi tahu.
  */
 class DealerVisitService
 {
@@ -41,6 +45,9 @@ class DealerVisitService
 
     /** Daftar dikirim utuh (pagination di frontend). */
     public const LIST_LIMIT = 2000;
+
+    /** Jadwal aktif pembeli di Beranda (satu per mobil). */
+    public const BUYER_LIST_LIMIT = 50;
 
     private DealerVisitRepository $visits;
 
@@ -70,7 +77,26 @@ class DealerVisitService
         }
         $visit = $this->visits->findScheduledForBuyer((int) $user['id'], $carId);
 
-        return $visit ? self::forBuyer($visit) : null;
+        return $visit ? self::forBuyer($this->withCheckInCode($visit)) : null;
+    }
+
+    /**
+     * Jadwal aktif pembeli di showroom sesinya, terdekat dulu, untuk kartu
+     * Jadwal Visit di Beranda (lengkap dengan kode check-in dan foto mobil).
+     */
+    public function buyerScheduled(array $user): array
+    {
+        $this->ensureBuyer($user);
+        $showroomId = BuyerSessionShowroom::id($user);
+        if ($showroomId === null) {
+            return [];
+        }
+        $rows = $this->visits->listScheduledForBuyer((int) $user['id'], $showroomId, self::BUYER_LIST_LIMIT);
+        $covers = $this->visits->coverImagesForCars(array_map(static fn (array $row): int => (int) ($row['car_id'] ?? 0), $rows));
+
+        return array_map(function (array $row) use ($covers): array {
+            return self::forBuyer($this->withCheckInCode($row)) + ['car_image_url' => $covers[(int) ($row['car_id'] ?? 0)] ?? null];
+        }, $rows);
     }
 
     public function schedule(array $user, array $data, ?int $now = null): array
@@ -127,6 +153,7 @@ class DealerVisitService
                 || (int) ($existing['affiliate_id'] ?? 0) !== (int) ($fields['affiliate_id'] ?? $existing['affiliate_id'] ?? 0);
         } else {
             $visitId = $this->visits->create($fields + [
+                'check_in_code' => $this->newCheckInCode(),
                 'showroom_id' => (int) $car['showroom_id'],
                 'car_id' => (int) $car['id'],
                 'affiliate_id' => $affiliate !== null ? (int) $affiliate['id'] : null,
@@ -146,7 +173,7 @@ class DealerVisitService
             });
         }
 
-        return self::forBuyer($visit ?? []);
+        return self::forBuyer($visit ? $this->withCheckInCode($visit) : []);
     }
 
     public function cancel(array $user, int $visitId, ?int $now = null): array
@@ -271,6 +298,51 @@ class DealerVisitService
         return $this->afterVisited($visitId);
     }
 
+    /**
+     * Scan barcode / ketik kode cadangan (pemilik atau staf cabang ini):
+     * jadwal pembeli langsung ditandai datang dengan jam saat itu, lalu
+     * Marketing-nya diberi tahu. Kode yang sudah tercatat datang tidak dicatat
+     * lagi (already_visited).
+     */
+    public function checkIn(array $user, int $showroomId, string $input, ?int $now = null): array
+    {
+        $showroom = $this->visits->findShowroom($showroomId);
+        if (! $showroom) {
+            throw new NotFoundException('Showroom tidak ditemukan.');
+        }
+        ShowroomPolicy::ensureOwnedOrStaffAssigned($showroom, $user);
+
+        $code = DealerVisitCheckInCode::normalize($input);
+        if ($code === null) {
+            throw new ValidationException(['code' => 'Kode tidak dikenali. Kode Visit terdiri dari 8 huruf dan angka.']);
+        }
+        $visit = $this->visits->findByCheckInCode($code);
+        if (! $visit || (int) $visit['showroom_id'] !== $showroomId) {
+            throw new NotFoundException('Kode ini bukan jadwal Visit di showroom ini.');
+        }
+        if (($visit['visit_status'] ?? null) === 'visited') {
+            return self::forCheckIn($visit, true);
+        }
+        if (! in_array($visit['visit_status'] ?? null, ['scheduled', 'no_show'], true)) {
+            throw new ValidationException(['code' => 'Jadwal ini sudah dibatalkan pembeli.']);
+        }
+
+        $stamp = date('Y-m-d H:i:s', $now ?? time());
+        $changed = $this->visits->updateIfStatus((int) $visit['id'], ['scheduled', 'no_show'], [
+            'visit_status' => 'visited',
+            'visited_at' => $stamp,
+            'recorded_by_user_id' => (int) $user['id'],
+            'updated_at' => $stamp,
+        ]);
+        $fresh = $this->visits->find((int) $visit['id']) ?? $visit;
+        if (! $changed) {
+            return self::forCheckIn($fresh, ($fresh['visit_status'] ?? null) === 'visited');
+        }
+        $this->notifyVisited($fresh);
+
+        return self::forCheckIn($fresh, false);
+    }
+
     public function markNoShow(array $user, int $showroomId, int $visitId, ?int $now = null): array
     {
         $this->ownedShowroom($user, $showroomId);
@@ -329,13 +401,43 @@ class DealerVisitService
         if (! $visit) {
             throw new NotFoundException('Kunjungan tidak ditemukan.');
         }
+        $this->notifyVisited($visit);
+
+        return self::forOwner($visit);
+    }
+
+    /** Marketing (notifikasi + WA) diberi tahu pelanggannya sudah datang. */
+    private function notifyVisited(array $visit): void
+    {
         if ((int) ($visit['affiliate_id'] ?? 0) > 0) {
             $this->notifySafely(function () use ($visit): void {
                 $this->notifications?->createDealerVisitVisitedNotification($visit, $this->affiliateOf($visit));
             });
         }
+    }
 
-        return self::forOwner($visit);
+    /** Jadwal pembeli yang belum punya kode check-in (dibuat sebelum fitur ini) diberi kode. */
+    private function withCheckInCode(array $visit): array
+    {
+        if (($visit['visit_status'] ?? null) !== 'scheduled' || (string) ($visit['check_in_code'] ?? '') !== '' || (int) ($visit['id'] ?? 0) <= 0) {
+            return $visit;
+        }
+        $code = $this->newCheckInCode();
+        $this->visits->update((int) $visit['id'], ['check_in_code' => $code]);
+        $visit['check_in_code'] = $code;
+
+        return $visit;
+    }
+
+    private function newCheckInCode(): string
+    {
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $code = DealerVisitCheckInCode::generate();
+            if (! $this->visits->checkInCodeExists($code)) {
+                return $code;
+            }
+        }
+        throw new \RuntimeException('Kode check-in Visit tidak bisa dibuat.');
     }
 
     private function affiliateOf(array $visit): ?array
@@ -427,6 +529,28 @@ class DealerVisitService
             'customer_phone' => (string) ($row['customer_phone'] ?? ''),
             'scheduled_at' => $row['scheduled_at'] ?? null,
             'showroom_name' => (string) ($row['showroom_name'] ?? ''),
+            'car_label' => self::carLabel($row) ?: null,
+            // QR + kode cadangan hanya untuk jadwal yang masih menunggu.
+            'check_in_code' => ($row['visit_status'] ?? null) === 'scheduled' && (string) ($row['check_in_code'] ?? '') !== ''
+                ? (string) $row['check_in_code'] : null,
+        ];
+    }
+
+    /** Hasil scan untuk pemilik/staf: tanpa nomor WA, foto, catatan. */
+    private static function forCheckIn(array $row, bool $alreadyVisited): array
+    {
+        $hasMarketing = (int) ($row['affiliate_id'] ?? 0) > 0;
+
+        return [
+            'id' => (int) $row['id'],
+            'visit_status' => (string) $row['visit_status'],
+            'customer_name' => (string) $row['customer_name'],
+            'car_label' => self::carLabel($row) ?: null,
+            'affiliate_name' => $hasMarketing ? (string) ($row['affiliate_name'] ?? '') : null,
+            'scheduled_at' => $row['scheduled_at'] ?? null,
+            'visited_at' => $row['visited_at'] ?? null,
+            'already_visited' => $alreadyVisited,
+            'marketing_notified' => $hasMarketing && ! $alreadyVisited,
         ];
     }
 

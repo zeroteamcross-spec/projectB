@@ -68,6 +68,8 @@ const STAFF_LINKS = [
   { key: "seller.cars", href: "/seller/cars", label: "Katalog", icon: "car" },
   { key: "seller.inspection", href: "/seller/inspection", label: "Inspeksi", icon: "clipboard" },
   { key: "seller.transactions", href: "/seller/transactions", label: "Transaksi", icon: "transaction" },
+  // Scan QR jadwal Visit pembeli (langsung dicatat datang).
+  { key: "seller.visit_scan", href: "/seller/visit-scan", label: "Scan Visit", icon: "camera" },
 ];
 
 const ADMIN_LINKS = [

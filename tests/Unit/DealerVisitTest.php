@@ -13,7 +13,9 @@ use App\Modules\DealerVisits\Repositories\DealerVisitRepository;
 use App\Modules\DealerVisits\Requests\RecordDealerVisitRequest;
 use App\Modules\DealerVisits\Requests\ScheduleDealerVisitRequest;
 use App\Modules\DealerVisits\Services\DealerVisitService;
+use App\Modules\DealerVisits\Support\DealerVisitCheckInCode;
 use App\Modules\DealerVisits\Support\DealerVisitTime;
+use App\Modules\Notifications\Services\NotificationService;
 use PDO;
 use Tests\TestCase;
 
@@ -53,6 +55,114 @@ class DealerVisitTest extends TestCase
         $this->ownerMarksScheduleVisitedOrNoShowAndDeletes();
         $this->marketingSeesOwnCustomersOnly();
         $this->reportReadsVisitedMarketingVisits();
+        $this->checkInCodeFormat();
+        $this->buyerSeesScheduledVisitsWithCheckInCode();
+        $this->ownerAndBranchStaffCheckInByCode();
+    }
+
+    private function checkInCodeFormat(): void
+    {
+        $code = DealerVisitCheckInCode::generate();
+        $this->assertSame(8, strlen($code));
+        $this->assertSame(8, strspn($code, DealerVisitCheckInCode::ALPHABET));
+        $this->assertSame('ACDFGHJK', DealerVisitCheckInCode::normalize(' acdf-ghjk '));
+        $this->assertNull(DealerVisitCheckInCode::normalize('ACDFGHJ'));
+        // Huruf/angka yang mirip (O, 0, 1, I, S, 5, B, 8, Z, 2) bukan bagian kode.
+        $this->assertNull(DealerVisitCheckInCode::normalize('ACDFGHJO'));
+        $this->assertNull(DealerVisitCheckInCode::normalize('ACDFGHJ0'));
+        $this->assertNull(DealerVisitCheckInCode::normalize('https://contoh.id'));
+    }
+
+    private function buyerSeesScheduledVisitsWithCheckInCode(): void
+    {
+        [$service, $pdo] = $this->make();
+        $first = $service->schedule(self::BUYER, $this->schedule('2027-01-03 10:00', 'budi'), self::NOW);
+        $second = $service->schedule(self::BUYER, ['car_id' => 2] + $this->schedule('2027-01-02 09:00'), self::NOW);
+        $this->assertSame(8, strlen((string) $first['check_in_code']));
+        $this->assertTrue($first['check_in_code'] !== $second['check_in_code']);
+        $this->assertSame('Toyota Avanza G', $first['car_label']);
+        // Menjadwalkan ulang: kode tetap sama.
+        $again = $service->schedule(self::BUYER, $this->schedule('2027-01-04 11:00'), self::NOW);
+        $this->assertSame($first['check_in_code'], $again['check_in_code']);
+
+        // Jadwal lama tanpa kode (sebelum fitur ini) diberi kode saat Beranda dibuka.
+        $pdo->exec("INSERT INTO dealer_visits (showroom_id, car_id, buyer_user_id, source, visit_status, customer_name, scheduled_at, created_at)
+            VALUES (5, 3, 50, 'buyer', 'scheduled', 'Rudi', '2027-01-05 08:00:00', '2026-12-29 10:00:00')");
+        // Jadwal yang sudah dibatalkan dan jadwal pembeli lain tidak ikut.
+        $pdo->exec("INSERT INTO dealer_visits (showroom_id, car_id, buyer_user_id, source, visit_status, customer_name, scheduled_at, created_at, check_in_code)
+            VALUES (5, 1, 50, 'buyer', 'cancelled', 'Rudi', '2027-01-01 09:00:00', '2026-12-29 10:00:00', 'CCCCCCCC'),
+            (5, 1, 51, 'buyer', 'scheduled', 'Lain', '2027-01-01 09:00:00', '2026-12-29 10:00:00', 'DDDDDDDD')");
+        $list = $service->buyerScheduled(self::BUYER);
+        $this->assertSame([$second['id'], $first['id']], array_slice(array_column($list, 'id'), 0, 2));
+        $this->assertSame(3, count($list));
+        $this->assertSame(8, strlen((string) $list[2]['check_in_code']));
+        $this->assertSame($list[2]['check_in_code'], $pdo->query('SELECT check_in_code FROM dealer_visits WHERE car_id = 3')->fetchColumn());
+        $this->assertSame('/storage/uploads/cars/avanza-depan.webp', $list[1]['car_image_url']);
+        $this->assertNull($list[0]['car_image_url']);
+        $this->assertSame('Sinar Jaya', $list[0]['showroom_name']);
+        // Showroom lain / bukan pembeli.
+        $this->assertSame([], $service->buyerScheduled(['id' => 50, 'role' => 'buyer', 'session_showroom_id' => 6]));
+        $this->expectException(ForbiddenException::class, fn () => $service->buyerScheduled(self::OWNER));
+        // Setelah dibatalkan, kodenya tidak dikirim lagi.
+        $this->assertNull($service->cancel(self::BUYER, $second['id'], self::NOW)['check_in_code']);
+    }
+
+    private function ownerAndBranchStaffCheckInByCode(): void
+    {
+        $notifications = new RecordingVisitNotifications();
+        [$service, $pdo] = $this->make($notifications);
+        $withMarketing = $service->schedule(self::BUYER, $this->schedule('2027-01-01 10:00', 'budi'), self::NOW);
+        $plain = $service->schedule(self::BUYER, ['car_id' => 2] + $this->schedule('2027-01-01 11:00'), self::NOW);
+        $notifications->visited = [];
+        $code = (string) $withMarketing['check_in_code'];
+        $staff = ['id' => 30, 'role' => 'seller_staff', 'staff_showroom_id' => 5];
+
+        // Yang tidak berhak ditolak.
+        $this->expectException(ForbiddenException::class, fn () => $service->checkIn(['id' => 31, 'role' => 'seller_staff', 'staff_showroom_id' => 6], 5, $code, self::NOW));
+        $this->expectException(ForbiddenException::class, fn () => $service->checkIn(['id' => 70, 'role' => 'affiliate_admin'], 5, $code, self::NOW));
+        $this->expectException(ForbiddenException::class, fn () => $service->checkIn(self::BUYER, 5, $code, self::NOW));
+        // Kode showroom ini dipindai di showroom lain.
+        $this->expectException(NotFoundException::class, fn () => $service->checkIn(['id' => 11, 'role' => 'seller'], 6, $code, self::NOW));
+        $this->expectException(ValidationException::class, fn () => $service->checkIn($staff, 5, 'bukan kode', self::NOW), 'code');
+        $this->expectException(NotFoundException::class, fn () => $service->checkIn($staff, 5, 'AAAAAAAA', self::NOW));
+        $this->assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM dealer_visits WHERE visit_status = 'visited'")->fetchColumn());
+
+        // Staf cabang ini, kode diketik huruf kecil dengan tanda hubung.
+        $typed = strtolower(substr($code, 0, 4) . '-' . substr($code, 4));
+        $done = $service->checkIn($staff, 5, $typed, self::NOW);
+        $this->assertSame('visited', $done['visit_status']);
+        $this->assertSame('2027-01-01 08:00:00', $done['visited_at']);
+        $this->assertSame('Rudi', $done['customer_name']);
+        $this->assertSame('Toyota Avanza G', $done['car_label']);
+        $this->assertSame('Budi', $done['affiliate_name']);
+        $this->assertSame(false, $done['already_visited']);
+        $this->assertTrue($done['marketing_notified']);
+        $this->assertSame(false, array_key_exists('customer_phone', $done));
+        $this->assertSame(30, (int) $pdo->query('SELECT recorded_by_user_id FROM dealer_visits WHERE id = ' . (int) $done['id'])->fetchColumn());
+        $this->assertSame([(int) $done['id']], $notifications->visited);
+
+        // Dipindai lagi (misalnya oleh pemilik): tidak dicatat dua kali.
+        $twice = $service->checkIn(self::OWNER, 5, $code, self::NOW + 600);
+        $this->assertTrue($twice['already_visited']);
+        $this->assertSame(false, $twice['marketing_notified']);
+        $this->assertSame('2027-01-01 08:00:00', $twice['visited_at']);
+        $this->assertSame([(int) $done['id']], $notifications->visited);
+
+        // Tanpa Marketing: tercatat, tidak ada yang diberi tahu.
+        $noMarketing = $service->checkIn(self::OWNER, 5, (string) $plain['check_in_code'], self::NOW);
+        $this->assertNull($noMarketing['affiliate_name']);
+        $this->assertSame(false, $noMarketing['marketing_notified']);
+        $this->assertSame([(int) $done['id']], $notifications->visited);
+
+        // Ditandai tidak datang, ternyata datang: masih bisa dipindai.
+        $late = $service->schedule(self::BUYER, ['car_id' => 1] + $this->schedule('2027-01-02 10:00'), self::NOW);
+        $service->markNoShow(self::OWNER, 5, $late['id'], self::NOW);
+        $this->assertSame('visited', $service->checkIn(self::OWNER, 5, (string) $late['check_in_code'], self::NOW)['visit_status']);
+
+        // Dibatalkan pembeli: ditolak.
+        $cancelled = $service->schedule(self::BUYER, ['car_id' => 2] + $this->schedule('2027-01-03 10:00'), self::NOW);
+        $service->cancel(self::BUYER, $cancelled['id'], self::NOW);
+        $this->expectException(ValidationException::class, fn () => $service->checkIn(self::OWNER, 5, (string) $cancelled['check_in_code'], self::NOW), 'code');
     }
 
     private function timeTextAndFormat(): void
@@ -283,7 +393,7 @@ class DealerVisitTest extends TestCase
     }
 
     /** @return array{0: DealerVisitService, 1: PDO, 2: RecordingVisitStorage} */
-    private function make(): array
+    private function make(?NotificationService $notifications = null): array
     {
         $pdo = $this->sqlite();
         $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, role TEXT)');
@@ -294,7 +404,12 @@ class DealerVisitTest extends TestCase
             id INTEGER PRIMARY KEY AUTOINCREMENT, showroom_id INTEGER NOT NULL, car_id INTEGER NULL, affiliate_id INTEGER NULL,
             buyer_user_id INTEGER NULL, source TEXT NOT NULL, visit_status TEXT NOT NULL, customer_name TEXT NOT NULL,
             customer_phone TEXT NULL, scheduled_at TEXT NULL, visited_at TEXT NULL, proof_photo_path TEXT NULL, note TEXT NULL,
+            check_in_code TEXT NULL UNIQUE,
             recorded_by_user_id INTEGER NULL, created_at TEXT NOT NULL, updated_at TEXT NULL, deleted_at TEXT NULL)');
+        $pdo->exec('CREATE TABLE car_images (id INTEGER PRIMARY KEY, car_id INTEGER, file_path TEXT, is_cover INTEGER DEFAULT 0, sort_order INTEGER DEFAULT 0, deleted_at TEXT NULL)');
+        $pdo->exec("INSERT INTO car_images (id, car_id, file_path, is_cover, sort_order, deleted_at) VALUES
+            (1, 1, '/storage/uploads/cars/avanza-samping.webp', 0, 0, NULL), (2, 1, '/storage/uploads/cars/avanza-depan.webp', 1, 1, NULL),
+            (3, 2, '/storage/uploads/cars/jazz-hapus.webp', 1, 0, '2026-12-01 00:00:00')");
         $pdo->exec("INSERT INTO users (id, name, role) VALUES (10, 'Pemilik', 'seller'), (11, 'Pemilik Lain', 'seller'), (50, 'Rudi', 'buyer'),
             (70, 'Budi', 'affiliate_admin'), (71, 'Ani', 'affiliate_admin'), (72, 'Cici', 'affiliate_admin'), (73, 'Lain', 'affiliate_admin')");
         $pdo->exec("INSERT INTO showrooms (id, user_id, name) VALUES (5, 10, 'Sinar Jaya'), (6, 11, 'Showroom Lain')");
@@ -305,7 +420,29 @@ class DealerVisitTest extends TestCase
             (1, 70, 10, 'budi', 'active'), (2, 71, 10, 'ani', 'active'), (3, 72, 10, 'cici', 'inactive'), (9, 73, 11, 'lain', 'active')");
         $storage = new RecordingVisitStorage();
 
-        return [new DealerVisitService(new DealerVisitRepository($pdo), $storage), $pdo, $storage];
+        return [new DealerVisitService(new DealerVisitRepository($pdo), $storage, $notifications), $pdo, $storage];
+    }
+}
+
+/** Mencatat kunjungan yang diberitahukan ke Marketing (tanpa database notifikasi). */
+final class RecordingVisitNotifications extends NotificationService
+{
+    /** @var list<int> */
+    public array $visited = [];
+
+    public function __construct()
+    {
+    }
+
+    public function createDealerVisitScheduledNotifications(array $visit, ?array $affiliate = null): void
+    {
+    }
+
+    public function createDealerVisitVisitedNotification(array $visit, ?array $affiliate = null): ?array
+    {
+        $this->visited[] = (int) $visit['id'];
+
+        return null;
     }
 }
 

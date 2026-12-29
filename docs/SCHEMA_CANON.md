@@ -1805,7 +1805,7 @@ Catatan:
 ## 4.45 `dealer_visits`
 
 Tujuan:
-Visit Dealer (sejak 2026-12-29): kunjungan offline pelanggan ke dealer. Inilah "Visit" di tab Alur Komisi Marketing dan kartu Total Visit Dashboard showroom (yang dihitung hanya yang sudah datang), bukan klik atau buka halaman. Dua sumber: pembeli menjadwalkan dari tombol Visit Dealer di halaman mobil (wajib login Google), atau pemilik showroom mencatat pelanggan yang datang langsung dan memilih Marketing yang membawanya. Hanya pemilik showroom yang menandai datang/tidak datang dan menghapus; Marketing hanya melihat.
+Visit Dealer (sejak 2026-12-29): kunjungan offline pelanggan ke dealer. Inilah "Visit" di tab Alur Komisi Marketing dan kartu Total Visit Dashboard showroom (yang dihitung hanya yang sudah datang), bukan klik atau buka halaman. Dua sumber: pembeli menjadwalkan dari tombol Visit Dealer di halaman mobil (wajib login Google), atau pemilik showroom mencatat pelanggan yang datang langsung dan memilih Marketing yang membawanya. Hanya pemilik showroom yang menandai datang/tidak datang dan menghapus, kecuali check-in lewat kode (pemilik dan staf cabangnya); Marketing hanya melihat.
 
 Field:
 - `id` bigint unsigned, PK, auto increment
@@ -1821,6 +1821,7 @@ Field:
 - `visited_at` datetime null -- waktu datang, diisi showroom dari jam HP-nya; form menolak lebih dari 10 menit ke depan, server paling lambat 2 jam 10 menit setelah jam WIB (showroom di WITA/WIT)
 - `proof_photo_path` varchar(255) null -- foto bukti kunjungan (WebP), privat: `/storage/uploads/dealer-visits/{showroom_id}/<acak>.webp`
 - `note` varchar(500) null -- catatan showroom
+- `check_in_code` char(8) null, unique -- kode check-in jadwal pembeli (sejak 2026-12-29): isi QR di popup Jadwal Visit Beranda buyer dan kode cadangan di bawahnya, 8 karakter dari `ACDEFGHJKMNPQRTUVWXY34679` (tanpa 0/O, 1/I/L, 2/Z, 5/S, 8/B). Diisi saat menjadwalkan; jadwal lama tanpa kode diberi kode saat pembeli membuka Beranda/halaman mobil. Null untuk catatan showroom
 - `recorded_by_user_id` bigint unsigned null, FK -> `users.id` (on delete set null) -- yang terakhir mencatat datang/tidak datang
 - `created_at` datetime not null
 - `updated_at` datetime null
@@ -1832,6 +1833,7 @@ Index:
 - index (`affiliate_id`, `visited_at`)
 - index (`buyer_user_id`, `car_id`)
 - index on `car_id`
+- unique (`check_in_code`)
 
 Catatan:
 - satu jadwal aktif per pembeli per mobil: menjadwalkan lagi memperbarui baris `scheduled` yang sama (Marketing ikut diganti bila pembeli datang dari link lain). Pembeli harus login di showroom pemilik mobil (aturan login pembeli per showroom), mobil harus tayang, showroom aktif, dan pembeli bukan pemilik mobil.
@@ -1840,7 +1842,9 @@ Catatan:
 - garis waktu transaksi pembeli dan showroom (`GET /api/transactions/{id}` → `dealer_visit`): aturan yang sama (`DealerVisitMatch`) → `{status: visited, visited_at}`; bila belum ada, jadwal `scheduled` pembeli untuk mobil itu selama transaksi belum selesai → `{status: scheduled, scheduled_at}`; selain itu `null` dan langkah Visit tidak ditampilkan.
 - notifikasi `dealer_visit_scheduled` (pemilik + Marketing) dan `dealer_visit_visited` (Marketing); Notifikasi WA `visit.scheduled` (showroom + Marketing) dan `visit.visited` (Marketing), mati sampai dinyalakan pemilik.
 - API: pembeli `GET /api/dealer-visits/mine?car_id=`, `POST /api/dealer-visits`, `POST /api/dealer-visits/{id}/cancel`; pemilik showroom `GET`/`POST /api/showrooms/{showroom_id}/mine/dealer-visits` (POST multipart = catat pelanggan datang langsung), `POST .../{id}/visited` (multipart `visited_at`, `note`, `photo`), `POST .../{id}/no-show`, `DELETE .../{id}`, `GET .../{id}/photo`; Marketing `GET /api/affiliate/dealer-visits` (tanpa nomor, catatan, dan foto).
-- patch: `scripts/sql/20261229_dealer_visits.sql`.
+- check-in (2026-12-29): `POST /api/showrooms/{showroom_id}/mine/dealer-visits/check-in` `{code}` oleh pemilik (tombol Scan barcode di tab Visit Dealer) atau staf cabang itu (menu Scan Visit, `/seller/visit-scan`); kode dinormalkan (huruf besar, tanpa spasi/tanda hubung). Jadwal `scheduled`/`no_show` milik cabang itu langsung `visited` dengan `visited_at` = jam server (WIB) dan `recorded_by_user_id` = pemindai, lalu notifikasi `dealer_visit_visited` + Notifikasi WA `visit.visited` ke Marketing seperti Tandai datang. Kode yang sudah `visited` tidak dicatat ulang (`already_visited: true`); `cancelled` ditolak; kode cabang lain 404. Jawaban: `id`, `visit_status`, `customer_name`, `car_label`, `affiliate_name`, `scheduled_at`, `visited_at`, `already_visited`, `marketing_notified` (tanpa nomor WA, foto, catatan).
+- Beranda buyer: `GET /api/dealer-visits/mine/scheduled` → `visits`: jadwal `scheduled` pembeli di showroom sesinya, `scheduled_at` terdekat dulu (paling banyak 50), masing-masing dengan `check_in_code`, `car_label`, `car_image_url` (foto sampul), `showroom_name`. Jawaban pembeli lain (`mine?car_id=`, `POST`) juga membawa `check_in_code` selama jadwalnya `scheduled`.
+- patch: `scripts/sql/20261229_dealer_visits.sql`, `scripts/sql/20261229_dealer_visit_check_in_code.sql` (kolom + unique, jalankan sebelum kode).
 
 ---
 

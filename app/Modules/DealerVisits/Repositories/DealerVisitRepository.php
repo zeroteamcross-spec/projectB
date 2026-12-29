@@ -11,7 +11,7 @@ class DealerVisitRepository
 {
     private const SELECT = 'SELECT v.id, v.showroom_id, v.car_id, v.affiliate_id, v.buyer_user_id, v.source, v.visit_status,
             v.customer_name, v.customer_phone, v.scheduled_at, v.visited_at, v.proof_photo_path, v.note,
-            v.recorded_by_user_id, v.created_at, v.updated_at,
+            v.check_in_code, v.recorded_by_user_id, v.created_at, v.updated_at,
             c.brand_name, c.model_name, c.sub_model_name, c.listing_status AS car_listing_status,
             au.name AS affiliate_name, s.name AS showroom_name, s.user_id AS showroom_owner_user_id
         FROM dealer_visits AS v
@@ -45,6 +45,82 @@ class DealerVisitRepository
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row ?: null;
+    }
+
+    /** Jadwal pembeli yang masih menunggu di satu showroom, terdekat dulu (Beranda buyer). */
+    public function listScheduledForBuyer(int $buyerUserId, int $showroomId, int $limit): array
+    {
+        $stmt = $this->pdo->prepare(self::SELECT . " WHERE v.buyer_user_id = :buyer AND v.showroom_id = :showroom
+            AND v.visit_status = 'scheduled' AND v.deleted_at IS NULL ORDER BY v.scheduled_at ASC, v.id ASC LIMIT " . max(1, $limit));
+        $stmt->execute(['buyer' => $buyerUserId, 'showroom' => $showroomId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /** Kode check-in (QR / kode cadangan) -> kunjungannya. */
+    public function findByCheckInCode(string $code): ?array
+    {
+        $stmt = $this->pdo->prepare(self::SELECT . ' WHERE v.check_in_code = :code AND v.deleted_at IS NULL LIMIT 1');
+        $stmt->execute(['code' => $code]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
+    public function checkInCodeExists(string $code): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT 1 FROM dealer_visits WHERE check_in_code = :code LIMIT 1');
+        $stmt->execute(['code' => $code]);
+
+        return (bool) $stmt->fetchColumn();
+    }
+
+    /**
+     * Ubah hanya bila statusnya masih salah satu $statuses (dua scan yang
+     * bersamaan tidak mencatat dua kali). true bila baris berubah.
+     *
+     * @param list<string> $statuses
+     */
+    public function updateIfStatus(int $id, array $statuses, array $fields): bool
+    {
+        $sets = array_map(static fn (string $column): string => $column . ' = :' . $column, array_keys($fields));
+        $marks = [];
+        $params = $fields + ['id' => $id];
+        foreach (array_values($statuses) as $index => $status) {
+            $marks[] = ':status' . $index;
+            $params['status' . $index] = $status;
+        }
+        $stmt = $this->pdo->prepare('UPDATE dealer_visits SET ' . implode(', ', $sets)
+            . ' WHERE id = :id AND deleted_at IS NULL AND visit_status IN (' . implode(', ', $marks) . ')');
+        $stmt->execute($params);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
+     * Foto sampul per mobil (sama dengan urutan sampul daftar transaksi).
+     *
+     * @param list<int> $carIds
+     * @return array<int, string> car_id => file_path
+     */
+    public function coverImagesForCars(array $carIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $carIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = $this->pdo->prepare('SELECT car_id, file_path FROM car_images WHERE deleted_at IS NULL AND car_id IN ('
+            . implode(', ', array_fill(0, count($ids), '?')) . ') ORDER BY car_id ASC, is_cover DESC, sort_order ASC, id ASC');
+        $stmt->execute($ids);
+        $covers = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
+            $carId = (int) $row['car_id'];
+            if (! isset($covers[$carId]) && (string) ($row['file_path'] ?? '') !== '') {
+                $covers[$carId] = (string) $row['file_path'];
+            }
+        }
+
+        return $covers;
     }
 
     public function create(array $row): int
