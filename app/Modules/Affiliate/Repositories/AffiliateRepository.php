@@ -123,16 +123,18 @@ class AffiliateRepository
 
     /**
      * Pelanggan Marketing ini (Data Pelanggan, customer_contacts) untuk slide
-     * Data pelanggan di Dashboard: total semua waktu (sama dengan halaman
-     * Pelanggan) dan pelanggan baru per hari sejak $since, dihitung dari
-     * tanggal chat pertamanya (created_at).
+     * Data pelanggan di Dashboard: total pelanggan dan total chat semua waktu
+     * (sama dengan halaman Pelanggan), chat terakhir, dan pelanggan baru per
+     * hari sejak $since, dihitung dari tanggal chat pertamanya (created_at).
      *
-     * @return array{total: int, daily: array<string, int>}
+     * @return array{total: int, chats: int, last_contacted_at: string|null, daily: array<string, int>}
      */
     public function customerCountsByAffiliate(int $affiliateId, string $since): array
     {
-        $total = $this->pdo->prepare('SELECT COUNT(*) FROM customer_contacts WHERE affiliate_id = :affiliate_id');
-        $total->execute(['affiliate_id' => $affiliateId]);
+        $summary = $this->pdo->prepare('SELECT COUNT(*) AS total, COALESCE(SUM(contact_count), 0) AS chats, MAX(last_contacted_at) AS last_contacted_at
+            FROM customer_contacts WHERE affiliate_id = :affiliate_id');
+        $summary->execute(['affiliate_id' => $affiliateId]);
+        $totals = $summary->fetch(PDO::FETCH_ASSOC) ?: [];
 
         $stmt = $this->pdo->prepare(
             'SELECT SUBSTR(created_at, 1, 10) AS day, COUNT(*) AS total
@@ -147,7 +149,12 @@ class AffiliateRepository
             $daily[(string) $row['day']] = (int) $row['total'];
         }
 
-        return ['total' => (int) $total->fetchColumn(), 'daily' => $daily];
+        return [
+            'total' => (int) ($totals['total'] ?? 0),
+            'chats' => (int) ($totals['chats'] ?? 0),
+            'last_contacted_at' => ($totals['last_contacted_at'] ?? null) !== null ? (string) $totals['last_contacted_at'] : null,
+            'daily' => $daily,
+        ];
     }
 
     /**

@@ -54,22 +54,23 @@ class AffiliateDashboardStatsTest extends TestCase
             id INTEGER PRIMARY KEY, showroom_id INTEGER, affiliate_id INTEGER NULL, customer_name TEXT,
             customer_phone TEXT, contact_count INTEGER, last_contacted_at TEXT, created_at TEXT
         )');
-        $contact = $pdo->prepare('INSERT INTO customer_contacts (showroom_id, affiliate_id, customer_name, customer_phone, contact_count, last_contacted_at, created_at) VALUES (1, ?, ?, ?, 1, ?, ?)');
+        $contact = $pdo->prepare('INSERT INTO customer_contacts (showroom_id, affiliate_id, customer_name, customer_phone, contact_count, last_contacted_at, created_at) VALUES (1, ?, ?, ?, ?, ?, ?)');
         foreach ([
-            [5, '6281100000001', '2026-12-21 08:00:00', '2026-12-21 08:00:00'],
-            [5, '6281100000002', '2026-12-21 19:59:00', '2026-12-21 10:00:00'],
-            [5, '6281100000003', '2026-12-21 09:00:00', '2026-12-09 09:00:00'],
-            [5, '6281100000004', '2026-12-20 09:00:00', '2026-11-30 09:00:00'],
-            [6, '6281100000005', '2026-12-21 09:00:00', '2026-12-21 09:00:00'],
-            [null, '6281100000006', '2026-12-21 09:00:00', '2026-12-21 09:00:00'],
-        ] as $index => [$affiliateId, $phone, $last, $created]) {
-            $contact->execute([$affiliateId, 'Pelanggan ' . $index, $phone, $last, $created]);
+            [5, '6281100000001', 1, '2026-12-21 08:00:00', '2026-12-21 08:00:00'],
+            [5, '6281100000002', 3, '2026-12-21 19:59:00', '2026-12-21 10:00:00'],
+            [5, '6281100000003', 2, '2026-12-21 09:00:00', '2026-12-09 09:00:00'],
+            [5, '6281100000004', 1, '2026-12-20 09:00:00', '2026-11-30 09:00:00'],
+            [6, '6281100000005', 9, '2026-12-21 21:00:00', '2026-12-21 09:00:00'],
+            [null, '6281100000006', 9, '2026-12-21 21:00:00', '2026-12-21 09:00:00'],
+        ] as $index => [$affiliateId, $phone, $chats, $last, $created]) {
+            $contact->execute([$affiliateId, 'Pelanggan ' . $index, $phone, $chats, $last, $created]);
         }
         $this->assertSame('2026-12-08 00:00:00', AffiliateDashboardStats::dailySince('2026-12-21 20:00:00', 14));
         $customers = (new AffiliateRepository($pdo))->customerCountsByAffiliate(5, AffiliateDashboardStats::dailySince('2026-12-21 20:00:00', 14));
         ksort($customers['daily']);
         // Pelanggan 30 Nov di luar 14 hari tapi tetap masuk total; Marketing lain dan tanpa Marketing tidak ikut.
-        $this->assertSame(['total' => 4, 'daily' => ['2026-12-09' => 1, '2026-12-21' => 2]], $customers);
+        $this->assertSame(['total' => 4, 'chats' => 7, 'last_contacted_at' => '2026-12-21 19:59:00', 'daily' => ['2026-12-09' => 1, '2026-12-21' => 2]], $customers);
+        $this->assertSame(['total' => 0, 'chats' => 0, 'last_contacted_at' => null, 'daily' => []], (new AffiliateRepository($pdo))->customerCountsByAffiliate(99, '2026-12-08 00:00:00'));
 
         $pdo->exec('CREATE TABLE affiliate_commission_ledgers (
             id INTEGER PRIMARY KEY, affiliate_id INTEGER, transaction_id INTEGER NULL, entry_type TEXT,
@@ -139,7 +140,7 @@ class AffiliateDashboardStatsTest extends TestCase
         $this->assertSame(['pending', 'accrued', 'paid_out', 'voided'], array_keys($stats['commission_statuses']));
         $this->assertSame(['count' => 2, 'amount' => 1150000.0], $stats['commission_statuses']['accrued']);
         $this->assertSame(false, array_key_exists('top_landings', $stats), 'Slide Link terpopuler sudah diganti Data pelanggan.');
-        $this->assertSame(4, $stats['customers']['total']);
+        $this->assertSame([4, 7, '2026-12-21 19:59:00'], [$stats['customers']['total'], $stats['customers']['chats'], $stats['customers']['last_contacted_at']]);
         $this->assertSame(14, count($stats['customers']['daily']));
         $this->assertSame(['date' => '2026-12-08', 'count' => 0], $stats['customers']['daily'][0]);
         $this->assertSame(['date' => '2026-12-09', 'count' => 1], $stats['customers']['daily'][1]);
@@ -200,7 +201,7 @@ class AffiliateDashboardStatsTest extends TestCase
         $january = AffiliateDashboardStats::build([], [], [], [], [], '2027-01-05 08:00:00', 6, 3);
         $this->assertSame(['2026-08', '2026-09', '2026-10', '2026-11', '2026-12', '2027-01'], array_column($january['monthly'], 'month'));
         $this->assertSame(['2027-01-03', '2027-01-04', '2027-01-05'], array_column($january['daily_clicks'], 'date'));
-        $this->assertSame(['total' => 0, 'daily' => [['date' => '2027-01-03', 'count' => 0], ['date' => '2027-01-04', 'count' => 0], ['date' => '2027-01-05', 'count' => 0]]], $january['customers']);
+        $this->assertSame(['total' => 0, 'chats' => 0, 'last_contacted_at' => null, 'daily' => [['date' => '2027-01-03', 'count' => 0], ['date' => '2027-01-04', 'count' => 0], ['date' => '2027-01-05', 'count' => 0]]], $january['customers']);
         $this->assertSame(['count' => 0, 'amount' => 0.0], $january['commission_statuses']['pending']);
     }
 }

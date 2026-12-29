@@ -12,8 +12,9 @@ namespace App\Modules\Affiliate\Support;
  *   yang dibatalkan (voided) tidak dihitung.
  * - daily_clicks: klik per hari, M hari terakhir (termasuk hari ini).
  * - commission_statuses: jumlah & nilai komisi per status, semua waktu.
- * - customers: slide Data pelanggan: total pelanggan semua waktu dan
- *   pelanggan baru per hari, M hari terakhir (sama dengan daily_clicks).
+ * - customers: slide Data pelanggan: total pelanggan dan total chat semua
+ *   waktu, chat terakhir, dan pelanggan baru per hari, M hari terakhir
+ *   (sama dengan daily_clicks).
  * - totals: total semua waktu (sama dengan angka di halaman lain).
  * - journey: tahap pembeli semua waktu, untuk slide Status (posisi saat ini)
  *   dan kartu Perjalanan pembeli (tugas 090/091).
@@ -41,7 +42,7 @@ final class AffiliateDashboardStats
      * @param array<string, int> $dailyClicks tanggal (Y-m-d) => jumlah klik
      * @param array<int, array<string, mixed>> $ledgerRows baris accrual: transaction_id, amount, ledger_status, earned_at
      * @param array<string, array{count: int, amount: float}> $statusTotals
-     * @param array{total?: int, daily?: array<string, int>} $customers AffiliateRepository::customerCountsByAffiliate
+     * @param array{total?: int, chats?: int, last_contacted_at?: string|null, daily?: array<string, int>} $customers AffiliateRepository::customerCountsByAffiliate
      * @param array{clicks: int, today_clicks: int, transactions: int, commission: float} $totals
      * @param array<string, int> $journey hasil AffiliateRepository::journeyCountsByAffiliate
      */
@@ -107,6 +108,8 @@ final class AffiliateDashboardStats
             'commission_statuses' => self::statuses($statusTotals),
             'customers' => [
                 'total' => (int) ($customers['total'] ?? 0),
+                'chats' => (int) ($customers['chats'] ?? 0),
+                'last_contacted_at' => isset($customers['last_contacted_at']) ? (string) $customers['last_contacted_at'] : null,
                 'daily' => $dailyCustomers,
             ],
             'totals' => [

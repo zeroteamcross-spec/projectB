@@ -1,5 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
+import { notificationRelativeTime } from "../../notifications/utils/notificationTime.js";
 
 /*
  * Grafik Dashboard marketing: kartu angka, slider grafik (klik harian,
@@ -313,6 +314,7 @@ function chartSlider(slides) {
       if (on && !reduce) {
         void node.offsetWidth;
         node.classList.add("afd-play");
+        node.querySelectorAll("[data-afd-count]").forEach((el) => countUp(el, { to: Number(el.dataset.afdCount) || 0, format: number }));
       }
     });
     tabs.forEach((tab, i) => {
@@ -420,11 +422,11 @@ function clicksSlide(daily, totals) {
 }
 
 const CLICK_BARS = Object.freeze({ key: "clicks", label: "Klik", aria: "Grafik klik per hari", color: COLOR.clicks, light: "#4f9bf0", gradientId: "afdBarFill" });
-const CUSTOMER_BARS = Object.freeze({ key: "count", label: "Pelanggan baru", aria: "Grafik pelanggan baru per hari", color: COLOR.customers, light: COLOR.customersLight, gradientId: "afdCustomerFill" });
+const CUSTOMER_BARS = Object.freeze({ key: "count", label: "Pelanggan baru", aria: "Grafik pelanggan baru per hari", color: COLOR.customers, light: COLOR.customersLight, gradientId: "afdCustomerFill", height: 150 });
 
 /** Batang per hari; bars: kunci nilai, label tooltip, dan warnanya. Hari ini oranye. */
 function dailyBarChart(daily, width, bars) {
-  const height = 190;
+  const height = bars.height ?? 190;
   const pad = { top: 14, right: 4, bottom: 26, left: 28 };
   const plotW = Math.max(10, width - pad.left - pad.right);
   const plotH = height - pad.top - pad.bottom;
@@ -631,47 +633,142 @@ function clockText(value) {
 
 /* ---------- Slide data pelanggan ---------- */
 
-/** Angka ringkas slide Data pelanggan (GET /affiliate/me/stats: customers). */
+/** Angka slide Data pelanggan (GET /affiliate/me/stats: customers). */
 export function customerSummary(customers) {
   const daily = Array.isArray(customers?.daily) ? customers.daily : [];
   const sum = daily.reduce((total, row) => total + Number(row.count ?? 0), 0);
   const today = Number(daily[daily.length - 1]?.count ?? 0);
-  return { total: Number(customers?.total ?? 0), sum, today, daily };
+  const last = customers?.last_contacted_at ? String(customers.last_contacted_at) : "";
+  return { total: Number(customers?.total ?? 0), chats: Number(customers?.chats ?? 0), last, sum, today, daily };
 }
 
-/** Pelanggan = Data Pelanggan Marketing ini (sama dengan halaman Pelanggan). */
+/**
+ * Pelanggan = Data Pelanggan Marketing ini (sama dengan halaman Pelanggan):
+ * kartu total + chat terakhir, dua angka kecil, lalu grafik pelanggan baru
+ * per hari. Tanpa pelanggan baru, grafik bayangan bergelombang dengan pesan.
+ */
 function customersSlide(customers) {
   const summary = customerSummary(customers);
-  const stats = document.createElement("dl");
-  stats.id = "afd_customer_stats";
-  stats.className = "afd-mini-stats";
-  [
-    ["afd_customer_total", "Total pelanggan", number(summary.total)],
-    ["afd_customer_14d", "14 hari", number(summary.sum)],
-    ["afd_customer_today", "Hari ini", number(summary.today)],
-  ].forEach(([id, label, value]) => {
-    const cell = document.createElement("div");
-    cell.id = id;
-    cell.className = "afd-mini-stat";
-    cell.append(textNode("dt", "", label), textNode("dd", "", value));
-    stats.append(cell);
-  });
 
-  const nodes = [stats];
-  if (summary.sum === 0) {
-    nodes.push(emptyNote("Belum ada pelanggan baru dalam 14 hari terakhir. Pelanggan tercatat saat calon pembeli chat lewat link Anda."));
-  } else {
-    nodes.push(responsiveChart((width) => dailyBarChart(summary.daily, width, CUSTOMER_BARS)));
-  }
-  nodes.push(dataTable("Tabel pelanggan baru per hari", ["Tanggal", "Pelanggan baru"], summary.daily.map((row) => [dayLong(row.date), number(row.count)])));
+  const top = document.createElement("div");
+  top.className = "afd-cust-top";
+  top.append(customerHero(summary), customerChips(summary));
 
+  const head = document.createElement("div");
+  head.className = "afd-cust-head";
   const more = document.createElement("a");
   more.id = "afd_customers_more_link";
   more.href = "/affiliate/pelanggan";
   more.className = "afd-more";
   more.append(textNode("span", "", "Lihat semua"), createIcon("chevronRight", { className: "h-3.5 w-3.5" }));
-  nodes.push(more);
-  return nodes;
+  head.append(legend([["Pelanggan baru", COLOR.customers], ["Hari ini", COLOR.transactions]]), more);
+
+  const chart = summary.sum === 0
+    ? customerGhostChart(summary.total)
+    : responsiveChart((width) => dailyBarChart(summary.daily, width, CUSTOMER_BARS));
+  return [
+    top,
+    head,
+    chart,
+    dataTable("Tabel pelanggan baru per hari", ["Tanggal", "Pelanggan baru"], summary.daily.map((row) => [dayLong(row.date), number(row.count)])),
+  ];
+}
+
+function customerHero(summary) {
+  const hero = document.createElement("div");
+  hero.id = "afd_customer_total";
+  hero.className = "afd-cust-hero afd-anim-stage";
+  hero.style.setProperty("--afd-delay", "40ms");
+
+  const head = document.createElement("div");
+  head.className = "afd-cust-hero-head";
+  const icon = document.createElement("span");
+  icon.className = "afd-cust-hero-icon";
+  icon.append(createIcon("addressBook", { className: "h-4 w-4" }));
+  head.append(icon, textNode("p", "afd-cust-hero-label", "Total pelanggan"));
+
+  const valueRow = document.createElement("div");
+  valueRow.className = "afd-cust-hero-row";
+  const value = textNode("p", "afd-cust-hero-value", number(summary.total));
+  value.id = "afd_customer_total_value";
+  value.dataset.afdCount = String(summary.total);
+  valueRow.append(value);
+  if (summary.today > 0) {
+    const chip = textNode("span", "afd-cust-hero-chip", `+${number(summary.today)} hari ini`);
+    chip.id = "afd_customer_today";
+    valueRow.append(chip);
+  }
+
+  const note = document.createElement("p");
+  note.id = "afd_customer_last";
+  note.className = "afd-cust-hero-note";
+  const when = summary.last ? notificationRelativeTime(summary.last) : "";
+  note.append(createIcon("clock", { className: "h-3 w-3 shrink-0" }), document.createTextNode(when ? `Chat terakhir ${when}` : "Belum ada chat"));
+
+  hero.append(head, valueRow, note);
+  return hero;
+}
+
+function customerChips(summary) {
+  const side = document.createElement("div");
+  side.className = "afd-cust-side";
+  [
+    { id: "afd_customer_14d", icon: "sparkles", label: "Baru 14 hari", value: summary.sum, tone: COLOR.customers },
+    { id: "afd_customer_chats", icon: "message", label: "Total chat", value: summary.chats, tone: COLOR.pending },
+  ].forEach((item, index) => {
+    const chip = document.createElement("div");
+    chip.id = item.id;
+    chip.className = "afd-cust-chip afd-anim-stage";
+    chip.style.setProperty("--afd-tone", item.tone);
+    chip.style.setProperty("--afd-delay", `${140 + index * 110}ms`);
+    const icon = document.createElement("span");
+    icon.className = "afd-cust-chip-icon";
+    icon.append(createIcon(item.icon, { className: "h-3.5 w-3.5" }));
+    const body = document.createElement("div");
+    body.className = "grid min-w-0";
+    const value = textNode("p", "afd-cust-chip-value", number(item.value));
+    value.dataset.afdCount = String(item.value);
+    body.append(textNode("p", "afd-cust-chip-label", item.label), value);
+    chip.append(icon, body);
+    side.append(chip);
+  });
+  return side;
+}
+
+/** Belum ada pelanggan baru 14 hari: batang bayangan bergelombang + pesan. */
+function customerGhostChart(total) {
+  const wrap = document.createElement("div");
+  wrap.id = "afd_customer_empty";
+  wrap.className = "afd-cust-ghost";
+  const bars = document.createElement("div");
+  bars.className = "afd-cust-ghost-bars";
+  bars.setAttribute("aria-hidden", "true");
+  [34, 52, 40, 68, 46, 30, 60, 44, 74, 38, 56, 42, 64, 50].forEach((height, index) => {
+    const bar = document.createElement("span");
+    bar.className = "afd-cust-ghost-bar";
+    bar.style.height = `${height}%`;
+    bar.style.setProperty("--afd-i", String(index));
+    bars.append(bar);
+  });
+
+  const overlay = document.createElement("div");
+  overlay.className = "afd-cust-ghost-overlay";
+  const note = document.createElement("div");
+  note.className = "afd-cust-ghost-note afd-anim-stage";
+  note.style.setProperty("--afd-delay", "260ms");
+  const icon = document.createElement("span");
+  icon.className = "afd-cust-ghost-icon";
+  icon.append(createIcon("users", { className: "h-4 w-4" }));
+  note.append(
+    icon,
+    textNode("p", "afd-cust-ghost-title", "Belum ada pelanggan baru"),
+    textNode("p", "afd-cust-ghost-text", total > 0
+      ? "Dalam 14 hari terakhir. Bagikan link Anda lagi supaya calon pembeli chat."
+      : "Calon pembeli yang chat lewat link Anda akan muncul di sini."),
+  );
+  overlay.append(note);
+  wrap.append(bars, overlay);
+  return wrap;
 }
 
 /* ---------- Perjalanan pembeli (tugas 091) ---------- */
@@ -1162,9 +1259,40 @@ function ensureStyle() {
     .afd-stage-time { display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; font-size: 11px; color: #6b7280; }
     .afd-funnel-detail { font-size: 11px; font-weight: 600; color: #4b5563; font-variant-numeric: tabular-nums; }
 
-    .afd-more { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; justify-self: center; min-height: 2.25rem; padding: 0.4rem 1rem; border-radius: 999px; font-size: 12px; font-weight: 700; color: #0e7490; background: color-mix(in srgb, ${COLOR.customers} 11%, white); text-decoration: none; }
+    /* Slide Data pelanggan */
+    .afd-cust-top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0.5rem; }
+    .afd-cust-hero { position: relative; isolation: isolate; overflow: hidden; display: grid; align-content: space-between; gap: 0.3rem; min-width: 0; border-radius: 1.1rem; padding: 0.7rem 0.8rem 0.75rem; color: #ffffff; background: linear-gradient(140deg, #16b6d2, #0e7490); box-shadow: 0 14px 24px -18px rgba(14, 116, 144, 0.9); }
+    .afd-cust-hero::before { content: ""; position: absolute; right: -1.7rem; top: -1.9rem; z-index: -1; width: 5.5rem; height: 5.5rem; border-radius: 9999px; background: rgba(255, 255, 255, 0.12); }
+    .afd-cust-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.3) 50%, transparent 65%); transform: translateX(-120%); pointer-events: none; }
+    .afd-play .afd-cust-hero::after { animation: afdShine 1300ms ease 520ms both; }
+    .afd-cust-hero-head { display: flex; min-width: 0; align-items: center; gap: 0.45rem; }
+    .afd-cust-hero-icon { display: grid; flex-shrink: 0; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.65rem; background: rgba(255, 255, 255, 0.2); }
+    .afd-cust-hero-label { min-width: 0; font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, 0.92); }
+    .afd-cust-hero-row { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.45rem; }
+    .afd-cust-hero-value { font-size: 1.75rem; font-weight: 800; line-height: 2rem; font-variant-numeric: tabular-nums; }
+    .afd-cust-hero-chip { border-radius: 9999px; background: rgba(255, 255, 255, 0.22); padding: 0.1rem 0.45rem; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .afd-cust-hero-note { display: flex; min-width: 0; align-items: flex-start; gap: 0.3rem; font-size: 10.5px; line-height: 0.85rem; color: rgba(255, 255, 255, 0.9); }
+    .afd-cust-hero-note svg { margin-top: 0.05rem; }
+    .afd-cust-side { display: grid; min-width: 0; gap: 0.5rem; }
+    .afd-cust-chip { display: grid; grid-template-columns: 1.85rem minmax(0, 1fr); align-items: center; gap: 0.5rem; min-width: 0; border-radius: 0.95rem; border: 1px solid color-mix(in srgb, var(--afd-tone) 18%, white); background: color-mix(in srgb, var(--afd-tone) 8%, white); padding: 0.5rem 0.6rem; }
+    .afd-cust-chip-icon { display: grid; place-items: center; width: 1.85rem; height: 1.85rem; border-radius: 0.6rem; color: var(--afd-tone); background: color-mix(in srgb, var(--afd-tone) 16%, white); }
+    .afd-cust-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; color: #6b7280; }
+    .afd-cust-chip-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.95rem; font-weight: 800; line-height: 1.2rem; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .afd-cust-head { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .afd-more { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.2rem; min-height: 2rem; padding: 0.3rem 0.75rem; border-radius: 999px; font-size: 12px; font-weight: 700; color: #0e7490; background: color-mix(in srgb, ${COLOR.customers} 11%, white); text-decoration: none; transition: background-color 150ms; }
+    .afd-more svg { transition: transform 160ms ease; }
     .afd-more:hover { background: color-mix(in srgb, ${COLOR.customers} 18%, white); }
+    .afd-more:hover svg { transform: translateX(2px); }
     .afd-more:focus-visible { outline: 2px solid ${COLOR.customers}; outline-offset: 2px; }
+    .afd-cust-ghost { position: relative; height: 150px; overflow: hidden; border-radius: 1rem; background: linear-gradient(180deg, #f7fbfc, #eef6f8); }
+    .afd-cust-ghost-bars { position: absolute; inset: 0.9rem 0.85rem 1rem; display: flex; align-items: flex-end; gap: 6px; }
+    .afd-cust-ghost-bar { flex: 1 1 0; min-width: 0; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, color-mix(in srgb, ${COLOR.customers} 24%, white), color-mix(in srgb, ${COLOR.customers} 9%, white)); transform-origin: bottom; }
+    .afd-slide.is-active .afd-cust-ghost-bar { animation: afdGhostWave 2400ms ease-in-out infinite; animation-delay: calc(var(--afd-i) * 110ms); }
+    .afd-cust-ghost-overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 0.9rem; }
+    .afd-cust-ghost-note { display: grid; justify-items: center; gap: 0.2rem; max-width: 16rem; border-radius: 0.95rem; background: rgba(255, 255, 255, 0.9); padding: 0.65rem 0.85rem; text-align: center; box-shadow: 0 12px 26px -18px rgba(15, 23, 42, 0.45); backdrop-filter: blur(3px); }
+    .afd-cust-ghost-icon { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 9999px; color: ${COLOR.customers}; background: color-mix(in srgb, ${COLOR.customers} 14%, white); }
+    .afd-cust-ghost-title { font-size: 12.5px; font-weight: 800; color: #0f172a; }
+    .afd-cust-ghost-text { font-size: 11px; line-height: 1rem; color: #6b7280; }
 
     .afd-funnel { display: grid; min-width: 0; gap: 1rem; }
     .afd-funnel-step { position: relative; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0.75rem; align-items: start; min-width: 0; }
@@ -1189,6 +1317,8 @@ function ensureStyle() {
     @keyframes afdStageIn { from { opacity: 0; transform: translateY(12px) scale(0.92); } to { opacity: 1; transform: none; } }
     @keyframes afdProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
     @keyframes afdTitleIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @keyframes afdShine { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
+    @keyframes afdGhostWave { 0%, 100% { transform: scaleY(0.55); opacity: 0.55; } 50% { transform: scaleY(1); opacity: 1; } }
     @keyframes afdShimmer { from { background-position: 100% 50%; } to { background-position: 0 50%; } }
     .afd-anim .afd-card { animation: afdFadeUp 560ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; animation-delay: var(--afd-delay, 0ms); }
     .afd-play .afd-anim-bar { transform-box: fill-box; transform-origin: bottom; animation: afdGrowY 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--afd-delay, 200ms); }
