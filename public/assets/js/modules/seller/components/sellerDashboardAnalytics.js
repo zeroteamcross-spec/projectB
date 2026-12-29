@@ -40,7 +40,7 @@ function prefersReducedMotion() {
  * onOpenSalesReport: kartu hijau "Penjualan Marketing bulan ini" bisa diklik
  * ke Report Penjualan Marketing (hanya pemilik showroom).
  */
-export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null, animate = false, marketingWord = null, onOpenSalesReport = null, hideKpis = false } = {}) {
+export function SellerDashboardAnalytics({ transactionStats = null, carStats = null, state = "loading", onRetry = null, animate = false, marketingWord = null, onOpenSalesReport = null } = {}) {
   ensureStyle();
   ANIMATE = Boolean(animate) && !prefersReducedMotion();
   const section = document.createElement("section");
@@ -48,7 +48,7 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   section.className = `slr-dash grid min-w-0 gap-5${ANIMATE ? " slr-anim" : ""}`;
 
   if (state === "loading") {
-    section.append(skeleton({ kpis: !hideKpis }));
+    section.append(skeleton());
     return section;
   }
 
@@ -61,12 +61,10 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
   const statuses = transactionStats.statuses ?? {};
   const total = Number(transactionStats.total ?? 0);
 
-  // Kartu angka di atas, grafik di bawahnya. Pemilik showroom memakai kartu
-  // Ringkasan Marketing (SellerMarketingKpis) di atas bagian ini.
-  if (!hideKpis) {
-    section.append(kpiRow(monthly, carStats, { marketingWord, onOpenSalesReport }));
-  }
+  // Kartu angka di atas, grafik di bawahnya (staf showroom). Pemilik memakai
+  // SellerMarketingKpis: 6 kartu + 6 slide grafik Marketing.
   section.append(
+    kpiRow(monthly, carStats, { marketingWord, onOpenSalesReport }),
     chartSlider([
       {
         key: "trend",
@@ -119,12 +117,22 @@ export function SellerDashboardAnalytics({ transactionStats = null, carStats = n
 
 const SLIDE_INTERVAL = 3000;
 
-function chartSlider(slides) {
+/**
+ * options (Ringkasan Marketing, tugas 087): id, label, interval, start (key
+ * slide pertama), variant "marketing" (warna + ikon per slide, efek sapuan),
+ * onChange(key) saat slide berganti, onPause(paused).
+ */
+function chartSlider(slides, options = {}) {
+  const marketing = options.variant === "marketing";
+  const interval = Number(options.interval) > 0 ? Number(options.interval) : SLIDE_INTERVAL;
+  const rootId = options.id ?? "slr_dash_slider";
+  const slidePrefix = options.slidePrefix ?? "slr_dash_slide";
   const root = document.createElement("section");
-  root.id = "slr_dash_slider";
-  root.className = "slr-dash-card slr-slider grid min-w-0 gap-4 p-4 sm:p-5";
+  root.id = rootId;
+  root.className = `slr-dash-card slr-slider grid min-w-0 gap-4 p-4 sm:p-5${marketing ? " slr-mkt-slider" : ""}`;
   root.setAttribute("aria-roledescription", "carousel");
-  root.setAttribute("aria-label", "Grafik dashboard showroom");
+  root.setAttribute("aria-label", options.label ?? "Grafik dashboard showroom");
+  root.style.setProperty("--slr-interval", `${interval}ms`);
   root.tabIndex = -1;
 
   const header = document.createElement("div");
@@ -132,24 +140,45 @@ function chartSlider(slides) {
   const titleBox = document.createElement("div");
   titleBox.className = "slr-slider-title grid min-w-0 gap-0.5";
   const title = textNode("h2", "truncate text-base font-bold text-gray-950", "");
-  title.id = "slr_dash_slider_title";
+  title.id = `${rootId}_title`;
   const subtitle = textNode("p", "text-xs text-gray-500", "");
   titleBox.append(title, subtitle);
+  const badge = marketing ? document.createElement("span") : null;
+  if (badge) {
+    badge.className = "slr-mkt-badge";
+    badge.setAttribute("aria-hidden", "true");
+  }
 
   const controls = document.createElement("div");
   controls.className = "flex shrink-0 items-center gap-2";
   const period = textNode("span", "hidden rounded-full bg-gray-100 px-2.5 py-1 text-[11px] font-medium text-gray-600 sm:inline", "");
-  const prev = sliderButton("slr_dash_slider_prev", "Grafik sebelumnya", true);
-  const next = sliderButton("slr_dash_slider_next", "Grafik berikutnya", false);
+  const prev = sliderButton(`${rootId}_prev`, "Grafik sebelumnya", true);
+  const next = sliderButton(`${rootId}_next`, "Grafik berikutnya", false);
   controls.append(period, prev, next);
-  header.append(titleBox, controls);
+  if (badge) {
+    const lead = document.createElement("div");
+    lead.className = "flex min-w-0 items-center gap-3";
+    lead.append(badge, titleBox);
+    header.append(lead, controls);
+  } else {
+    header.append(titleBox, controls);
+  }
 
   const viewport = document.createElement("div");
   viewport.className = "slr-slider-viewport";
+  // Garis sapuan berwarna yang mengikuti tepi slide baru saat masuk.
+  const sweep = marketing ? document.createElement("span") : null;
+  if (sweep) {
+    sweep.className = "slr-mkt-sweep";
+    sweep.setAttribute("aria-hidden", "true");
+  }
   const slideNodes = slides.map((slide, index) => {
     const node = document.createElement("div");
-    node.id = `slr_dash_slide_${slide.key}`;
+    node.id = `${slidePrefix}_${slide.key}`;
     node.className = "slr-slide grid min-w-0 gap-3";
+    if (slide.color) {
+      node.style.setProperty("--slr-slide-color", slide.color);
+    }
     node.setAttribute("role", "group");
     node.setAttribute("aria-roledescription", "slide");
     node.setAttribute("aria-label", `${index + 1} dari ${slides.length}: ${slide.title}`);
@@ -157,6 +186,9 @@ function chartSlider(slides) {
     viewport.append(node);
     return node;
   });
+  if (sweep) {
+    viewport.append(sweep);
+  }
 
   const tabsBox = document.createElement("div");
   tabsBox.className = "slr-slider-tabs";
@@ -164,8 +196,11 @@ function chartSlider(slides) {
   const tabs = slides.map((slide, index) => {
     const tab = document.createElement("button");
     tab.type = "button";
-    tab.id = `slr_dash_slider_tab_${slide.key}`;
+    tab.id = `${rootId}_tab_${slide.key}`;
     tab.className = "slr-slider-tab";
+    if (slide.color) {
+      tab.style.setProperty("--slr-fill", slide.color);
+    }
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-controls", slideNodes[index].id);
     const track = document.createElement("span");
@@ -185,7 +220,7 @@ function chartSlider(slides) {
   let active = -1;
   let timer = null;
   let startedAt = 0;
-  let remaining = SLIDE_INTERVAL;
+  let remaining = interval;
   let paused = false;
 
   const schedule = (ms) => {
@@ -228,13 +263,32 @@ function chartSlider(slides) {
     void titleBox.offsetWidth;
     titleBox.classList.add("is-changing");
     title.textContent = slide.title;
-    subtitle.textContent = slide.subtitle;
+    subtitle.textContent = slide.subtitle ?? "";
+    subtitle.hidden = !slide.subtitle;
     period.textContent = slide.period;
+    if (slide.color) {
+      root.style.setProperty("--slr-accent", slide.color);
+    }
+    if (badge && slide.icon) {
+      badge.replaceChildren(createIcon(slide.icon, { className: "h-4 w-4" }));
+      badge.classList.remove("is-flip");
+      void badge.offsetWidth;
+      badge.classList.add("is-flip");
+    }
+    if (sweep && !reduce) {
+      sweep.classList.remove("is-on");
+      void sweep.offsetWidth;
+      sweep.classList.add("is-on");
+    }
+    if (!reduce) {
+      slide.onShow?.(slideNodes[target]);
+    }
     active = target;
+    options.onChange?.(slide.key);
     if (paused) {
-      remaining = SLIDE_INTERVAL;
+      remaining = interval;
     } else {
-      schedule(SLIDE_INTERVAL);
+      schedule(interval);
     }
   }
 
@@ -244,11 +298,13 @@ function chartSlider(slides) {
     clearTimeout(timer);
     remaining = Math.max(0, remaining - (Date.now() - startedAt));
     root.classList.add("is-paused");
+    options.onPause?.(true);
   };
   const resume = () => {
     if (!paused) return;
     paused = false;
     root.classList.remove("is-paused");
+    options.onPause?.(false);
     schedule(Math.max(400, remaining));
   };
 
@@ -272,7 +328,7 @@ function chartSlider(slides) {
     if (Math.abs(dx) > 45) show(active + (dx < 0 ? 1 : -1));
   });
 
-  show(0);
+  show(Math.max(0, slides.findIndex((slide) => slide.key === options.start)));
   return root;
 }
 
@@ -402,13 +458,14 @@ export const MARKETING_SUMMARY_PERIODS = Object.freeze([
  * links: { listing, leads, bookings, paidOff, commission, visits } -> fungsi
  * buka halaman (null = kartu tidak bisa diklik).
  */
-export function SellerMarketingKpis({ summary = null, carStats = null, state = "loading", period = "this_month", busy = false, onPeriod = null, onRetry = null, animate = false, marketingWord = null, links = {} } = {}) {
+export function SellerMarketingKpis({ summary = null, carStats = null, state = "loading", period = "this_month", busy = false, onPeriod = null, onRetry = null, animate = false, marketingWord = null, links = {}, slide = "", onSlide = null } = {}) {
   ensureStyle();
   ANIMATE = Boolean(animate) && !prefersReducedMotion();
   const section = document.createElement("section");
   section.id = "slr_dash_marketing_section";
   section.className = `slr-dash slr-mkt grid min-w-0 gap-3${ANIMATE ? " slr-anim" : ""}${busy ? " is-busy" : ""}`;
   section.setAttribute("aria-busy", state === "loading" || busy ? "true" : "false");
+  section.style.setProperty("--slr-interval", `${MKT_INTERVAL}ms`);
 
   const word = typeof marketingWord === "function" ? marketingWord() : null;
   const head = document.createElement("div");
@@ -424,7 +481,7 @@ export function SellerMarketingKpis({ summary = null, carStats = null, state = "
     for (let i = 0; i < 6; i += 1) {
       grid.append(block("h-[7.25rem]"));
     }
-    section.append(grid);
+    section.append(grid, block("h-80"));
     return section;
   }
   if (state === "error" || !summary) {
@@ -467,9 +524,428 @@ export function SellerMarketingKpis({ summary = null, carStats = null, state = "
     kpiTile({ key: "commission", icon: "commission", label: commissionLabel, ...money("commission_amount"), sub: "dari unit lunas", delta: delta("commission_amount"), onClick: links.commission, chevron: true }),
     kpiTile({ key: "visits", icon: "eye", label: "Total Visit", ...plain("visits"), sub: "link yang dibuka pembeli", delta: delta("visits"), onClick: links.visits, chevron: true }),
   );
-  section.append(grid);
+  // Kartu yang grafiknya sedang tampil di slider ikut menyala, dengan garis
+  // waktu di bawahnya sampai slide berikutnya.
+  const link = (key) => {
+    grid.querySelectorAll(".slr-kpi.is-linked").forEach((node) => node.classList.remove("is-linked"));
+    const tile = grid.querySelector(`#slr_dash_kpi_${key}`);
+    if (tile) {
+      void tile.offsetWidth;
+      tile.classList.add("is-linked");
+    }
+  };
+  const slider = marketingSlider({
+    summary,
+    carStats,
+    wordText: word instanceof Node ? (word.textContent || "Marketing") : "Marketing",
+    links,
+    start: slide,
+    onChange: (key) => {
+      link(key);
+      onSlide?.(key);
+    },
+    onPause: (paused) => section.classList.toggle("is-paused", paused),
+  });
+  section.append(grid, slider);
   grid.querySelectorAll(".slr-dash-card").forEach((node, index) => node.style.setProperty("--slr-delay", `${index * 60}ms`));
+  slider.style.setProperty("--slr-delay", "380ms");
   return section;
+}
+
+/* ---------- Rincian di bawah kartu (tugas 087): 6 slide sesuai kartu ---------- */
+
+const MKT_INTERVAL = 5000;
+const MKT_COLOR = Object.freeze({
+  listing: "#0f9f7a",
+  leads: "#3567e0",
+  bookings: "#ec5a3c",
+  paidoff: "#7c4ddb",
+  commission: "#a16207",
+  visits: "#db2777",
+  draft: "#f2a600",
+});
+
+function marketingSlider({ summary, carStats, wordText = "Marketing", links = {}, start = "", onChange = null, onPause = null }) {
+  const current = summary?.current ?? {};
+  const series = summary?.details?.series ?? {};
+  const points = Array.isArray(series.points) ? series.points : [];
+  const unit = series.unit === "month" ? "month" : "day";
+  const per = unit === "month" ? "per bulan" : "per hari";
+  const people = Array.isArray(summary?.details?.affiliates) ? summary.details.affiliates : [];
+  const periodText = summary?.period?.label ?? "";
+  const perMarketing = `Per ${wordText}`;
+
+  const metricSlide = (key, icon, tab, label, metric, { money = false, sub = null, more = null } = {}) => ({
+    key,
+    tab,
+    icon,
+    color: MKT_COLOR[key],
+    title: `${label} ${per}`,
+    period: periodText,
+    build: () => [split(
+      metricChart(points, unit, { metric, color: MKT_COLOR[key], label, money }),
+      rankPanel(perMarketing, people, { metric, money, sub, more, id: `slr_dash_rank_${key}` }),
+    )],
+  });
+
+  return chartSlider([
+    {
+      key: "listing",
+      tab: "Listing",
+      icon: "car",
+      color: MKT_COLOR.listing,
+      title: "Stok mobil",
+      period: "Saat ini",
+      build: () => [stockSlide(carStats)],
+      onShow: playCounts,
+    },
+    metricSlide("leads", "link", "Leads", "Leads (klik)", "leads", { more: links.leads }),
+    metricSlide("bookings", "transaction", "Booking", "Booking", "booking_count", { more: links.bookings }),
+    {
+      key: "paidoff",
+      tab: "Pelunasan",
+      icon: "circleCheck",
+      color: MKT_COLOR.paidoff,
+      title: "Alur menuju pelunasan",
+      period: periodText,
+      build: () => [split(
+        marketingFunnel(current),
+        rankPanel(perMarketing, people, { metric: "paid_off_value", money: true, sub: (row) => `${number(row.paid_off_count)} unit`, more: links.paidOff, id: "slr_dash_rank_paidoff" }),
+      )],
+      onShow: playCounts,
+    },
+    metricSlide("commission", "commission", "Komisi", "Komisi", "commission_amount", { money: true, more: links.commission }),
+    metricSlide("visits", "eye", "Visit", "Visit", "visits", { more: links.visits }),
+  ], {
+    id: "slr_dash_mkt_slider",
+    slidePrefix: "slr_dash_mkt_slide",
+    label: `Grafik Ringkasan ${wordText}`,
+    variant: "marketing",
+    interval: MKT_INTERVAL,
+    start,
+    onChange,
+    onPause,
+  });
+}
+
+/** Angka [data-count] dihitung naik setiap kali slidenya tampil. */
+function playCounts(node) {
+  node.querySelectorAll("[data-count]").forEach((el) => {
+    const suffix = el.dataset.suffix ?? "";
+    countUp(el, { to: Number(el.dataset.count ?? 0), format: (value) => `${number(value)}${suffix}` });
+  });
+}
+
+function split(main, side) {
+  const wrap = document.createElement("div");
+  wrap.className = "slr-mkt-split";
+  wrap.append(main, side);
+  return wrap;
+}
+
+/* Grafik batang satu angka per hari/bulan, warna sama dengan kartunya. */
+function metricChart(points, unit, { metric, color, label, money = false }) {
+  const values = points.map((point) => Number(point?.[metric] ?? 0));
+  const box = document.createElement("div");
+  box.className = "slr-mkt-chart relative grid min-w-0 content-start";
+  box.append(responsiveChart((width) => drawMetricChart(points, values, unit, { width, color, label, money })));
+  if (!values.some((value) => value > 0)) {
+    box.append(textNode("p", "slr-mkt-empty", `Belum ada ${label.toLowerCase()} di periode ini.`));
+  }
+  box.append(dataTable(`Tabel ${label} ${unit === "month" ? "per bulan" : "per hari"}`, [unit === "month" ? "Bulan" : "Tanggal", label],
+    points.map((point, index) => [pointTitle(point.key, unit), money ? formatCurrency(values[index]) : number(values[index])])));
+  return box;
+}
+
+function drawMetricChart(points, values, unit, { width, color, label, money }) {
+  const height = 200;
+  const format = money ? (value) => compactRupiah(value) : (value) => number(value);
+  const max = Math.max(0, ...values);
+  const ticks = niceTicks(Math.max(1, max), 3);
+  const top = ticks[ticks.length - 1] || 1;
+  const longest = Math.max(...ticks.map((tick) => format(tick).length));
+  const pad = { top: 24, right: 8, bottom: 26, left: Math.max(22, longest * 6 + 10) };
+  const plotW = Math.max(10, width - pad.left - pad.right);
+  const plotH = height - pad.top - pad.bottom;
+  const y = (value) => pad.top + plotH - (value / top) * plotH;
+
+  const wrap = chartWrap();
+  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Grafik ${label} ${unit === "month" ? "per bulan" : "per hari"}` });
+  ticks.forEach((tick) => {
+    const ty = y(tick);
+    if (tick > 0) {
+      svg.append(svgNode("line", { x1: pad.left, x2: width - pad.right, y1: ty, y2: ty, stroke: COLOR.grid, "stroke-width": 1, "stroke-dasharray": "2 4" }));
+    }
+    svg.append(textSvg(pad.left - 6, ty + 4, format(tick), { anchor: "end", fill: COLOR.axis, size: 10 }));
+  });
+
+  const count = Math.max(1, points.length);
+  const step = plotW / count;
+  const barW = Math.max(1.5, Math.min(22, step * 0.64));
+  const perBar = Math.min(28, 560 / count);
+  const hover = svgNode("rect", { y: pad.top - 8, height: plotH + 8, width: step, rx: 6, fill: color, opacity: 0 });
+  svg.append(hover);
+  values.forEach((value, index) => {
+    if (value <= 0) {
+      return;
+    }
+    const x = pad.left + step * index + (step - barW) / 2;
+    const bar = svgNode("path", { d: roundedTopBar(x, y(value), barW, y(0) - y(value)), fill: color, class: "slr-anim-bar" });
+    bar.style.setProperty("--slr-delay", `${280 + Math.round(index * perBar)}ms`);
+    svg.append(bar);
+  });
+  svg.append(svgNode("line", { x1: pad.left, x2: width - pad.right, y1: y(0), y2: y(0), stroke: "#d1d5db", "stroke-width": 1, class: "slr-anim-base" }));
+
+  const labels = xLabelIndexes(count, unit, width);
+  let lastMonth = "";
+  labels.forEach((index) => {
+    const key = String(points[index]?.key ?? "");
+    const month = key.slice(0, 7);
+    let text;
+    if (unit === "month") {
+      text = count <= 12 ? MONTHS[monthIndex(key)] : `${MONTHS[monthIndex(key)]} ${key.slice(2, 4)}`;
+    } else {
+      text = month !== lastMonth ? `${Number(key.slice(8, 10))} ${MONTHS[monthIndex(key)]}` : String(Number(key.slice(8, 10)));
+    }
+    lastMonth = month;
+    const cx = Math.min(Math.max(pad.left + step * index + step / 2, pad.left + 12), width - pad.right - 14);
+    svg.append(textSvg(cx, height - 8, text, { anchor: "middle", fill: COLOR.axis, size: 10 }));
+  });
+
+  // Satu label angka saja: batang tertinggi.
+  if (max > 0) {
+    const peak = values.indexOf(max);
+    const text = money ? `Rp ${compactRupiah(max)}` : number(max);
+    const half = text.length * 3.4;
+    const cx = Math.min(Math.max(pad.left + step * peak + step / 2, pad.left + half), width - pad.right - half);
+    const peakLabel = textSvg(cx, y(max) - 8, text, { anchor: "middle", fill: "#111827", size: 11 });
+    peakLabel.setAttribute("font-weight", "700");
+    peakLabel.setAttribute("class", "slr-anim-pop");
+    peakLabel.style.setProperty("--slr-delay", `${780 + Math.round(peak * perBar)}ms`);
+    svg.append(peakLabel);
+  }
+
+  values.forEach((value, index) => {
+    const cx = pad.left + step * index + step / 2;
+    const hit = svgNode("rect", { x: pad.left + step * index, y: pad.top - 8, width: step, height: plotH + 8, fill: "transparent" });
+    const show = () => {
+      hover.setAttribute("x", String(pad.left + step * index));
+      hover.setAttribute("opacity", "0.1");
+      showTooltip(wrap, cx, y(value), pointTitle(points[index]?.key, unit), [[label, money ? formatCurrency(value) : number(value), color]]);
+    };
+    hit.addEventListener("pointerenter", show);
+    hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", () => {
+      hover.setAttribute("opacity", "0");
+      hideTooltip(wrap);
+    });
+    svg.append(hit);
+  });
+
+  wrap.append(svg);
+  return wrap;
+}
+
+function xLabelIndexes(count, unit, width) {
+  if (unit === "month" && count <= 12 && width >= 300) {
+    return Array.from({ length: count }, (_, index) => index);
+  }
+  const wanted = width < 420 ? 5 : 7;
+  const every = Math.max(1, Math.ceil(count / wanted));
+  const list = [];
+  for (let index = 0; index < count; index += every) {
+    list.push(index);
+  }
+  return list;
+}
+
+function pointTitle(key, unit) {
+  const text = String(key ?? "");
+  if (unit === "month") {
+    return monthLong(text);
+  }
+  return `${Number(text.slice(8, 10))} ${MONTHS_LONG[monthIndex(text)]} ${text.slice(0, 4)}`;
+}
+
+/* Peringkat (per Marketing / merek): 5 teratas, batang relatif ke nomor 1. */
+function rankPanel(title, rows, { metric, money = false, sub = null, more = null, id = "", labelOf = (row) => row.name, limit = 5, empty = "Belum ada angka di periode ini." }) {
+  const panel = document.createElement("div");
+  panel.className = "slr-mkt-side grid min-w-0 content-start gap-3";
+  if (id) {
+    panel.id = id;
+  }
+  panel.append(textNode("p", "text-xs font-bold text-gray-800", title));
+  const sorted = rows
+    .filter((row) => Number(row?.[metric] ?? 0) > 0)
+    .sort((a, b) => Number(b[metric]) - Number(a[metric]) || String(labelOf(a)).localeCompare(String(labelOf(b)), "id"));
+  if (!sorted.length) {
+    panel.append(emptyNote(empty));
+    return panel;
+  }
+  const max = Number(sorted[0][metric]) || 1;
+  const list = document.createElement("ol");
+  list.className = "grid gap-3";
+  sorted.slice(0, limit).forEach((row, index) => {
+    const value = Number(row[metric] ?? 0);
+    const li = document.createElement("li");
+    li.className = `slr-mkt-rank slr-anim-row${sub ? " has-sub" : ""}`;
+    li.style.setProperty("--slr-delay", `${360 + index * 90}ms`);
+    const name = textNode("span", "slr-mkt-rank-name truncate", labelOf(row));
+    name.title = labelOf(row);
+    const amount = textNode("span", "slr-mkt-rank-value", money ? `Rp ${compactRupiah(value)}` : number(value));
+    if (money) {
+      amount.title = formatCurrency(value);
+    }
+    const track = document.createElement("span");
+    track.className = "slr-mkt-rank-track";
+    const fill = document.createElement("span");
+    fill.className = "slr-anim-x";
+    fill.style.width = `${Math.max(4, (value / max) * 100)}%`;
+    fill.style.setProperty("--slr-delay", `${460 + index * 90}ms`);
+    track.append(fill);
+    li.append(textNode("span", `slr-mkt-rank-no${index === 0 ? " is-top" : ""}`, String(index + 1)), name, amount, track);
+    if (sub) {
+      li.append(textNode("span", "slr-mkt-rank-sub", sub(row)));
+    }
+    list.append(li);
+  });
+  panel.append(list);
+  if (sorted.length > limit) {
+    const rest = `+${number(sorted.length - limit)} lainnya`;
+    if (typeof more === "function") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "slr-mkt-more";
+      button.textContent = rest;
+      button.addEventListener("click", more);
+      panel.append(button);
+    } else {
+      panel.append(textNode("p", "text-[11px] font-semibold text-gray-400", rest));
+    }
+  }
+  return panel;
+}
+
+/* Alur Visit -> Leads -> Booking -> Pelunasan; persen dibanding Visit. */
+function marketingFunnel(current) {
+  const wrap = document.createElement("div");
+  wrap.id = "slr_dash_funnel";
+  wrap.className = "slr-mkt-funnel grid min-w-0 content-start gap-3.5";
+  const visits = Number(current.visits ?? 0);
+  const stages = [
+    ["visits", "Visit", visits, MKT_COLOR.visits, ""],
+    ["leads", "Leads (klik)", Number(current.leads ?? 0), MKT_COLOR.leads, ""],
+    ["bookings", "Booking", Number(current.booking_count ?? 0), MKT_COLOR.bookings, ""],
+    ["paidoff", "Pelunasan", Number(current.paid_off_count ?? 0), MKT_COLOR.paidoff, " unit"],
+  ];
+  const max = Math.max(1, ...stages.map((stage) => stage[2]));
+  stages.forEach(([key, label, value, color, suffix], index) => {
+    const row = document.createElement("div");
+    row.id = `slr_dash_funnel_${key}`;
+    row.className = "grid min-w-0 gap-1.5";
+    const line = document.createElement("div");
+    line.className = "flex min-w-0 items-baseline justify-between gap-2 text-xs";
+    const name = document.createElement("span");
+    name.className = "flex min-w-0 items-center gap-1.5 font-semibold text-gray-700";
+    const dot = document.createElement("span");
+    dot.className = "h-2.5 w-2.5 shrink-0 rounded-sm";
+    dot.style.background = color;
+    name.append(dot, textNode("span", "truncate", label));
+    const right = document.createElement("span");
+    right.className = "flex shrink-0 items-baseline gap-1.5";
+    const num = textNode("span", "text-sm font-bold tabular-nums text-gray-950", `${number(value)}${suffix}`);
+    num.dataset.count = String(value);
+    num.dataset.suffix = suffix;
+    right.append(num);
+    if (index > 0 && visits > 0) {
+      right.append(textNode("span", "text-[11px] font-semibold text-gray-400", `${percentText((value / visits) * 100)} dari Visit`));
+    }
+    line.append(name, right);
+    const track = document.createElement("span");
+    track.className = "slr-mkt-stage-track";
+    if (value > 0) {
+      const fill = document.createElement("span");
+      fill.className = "slr-anim-mid";
+      fill.style.width = `${Math.max(3, (value / max) * 100)}%`;
+      fill.style.background = color;
+      fill.style.setProperty("--slr-delay", `${300 + index * 170}ms`);
+      track.append(fill);
+    }
+    row.append(line, track);
+    wrap.append(row);
+  });
+  return wrap;
+}
+
+function percentText(value) {
+  if (value > 0 && value < 0.1) {
+    return "<0,1%";
+  }
+  return `${value.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
+}
+
+/* Listing: status stok + merek terbanyak (tidak ikut periode). */
+function stockSlide(carStats) {
+  if (!carStats) {
+    return emptyNote("Data stok belum bisa dimuat.");
+  }
+  const statuses = carStats.statuses ?? {};
+  const items = [
+    ["published", "Tayang", MKT_COLOR.listing],
+    ["reserved", "Dipesan", MKT_COLOR.bookings],
+    ["draft", "Draft", MKT_COLOR.draft],
+    ["sold", "Terjual", MKT_COLOR.paidoff],
+  ];
+  const sum = items.reduce((total, [key]) => total + Number(statuses[key] ?? 0), 0);
+  const main = document.createElement("div");
+  main.className = "grid min-w-0 content-start gap-4";
+  main.append(textNode("p", "text-xs font-bold text-gray-800", "Status listing"));
+  if (sum === 0) {
+    main.append(emptyNote("Belum ada mobil."));
+  } else {
+    const bar = document.createElement("div");
+    bar.className = "slr-mkt-stockbar";
+    bar.setAttribute("aria-hidden", "true");
+    let delay = 300;
+    items.forEach(([key, label, color]) => {
+      const value = Number(statuses[key] ?? 0);
+      if (value > 0) {
+        const seg = document.createElement("span");
+        seg.className = "slr-anim-x";
+        seg.style.width = `${(value / sum) * 100}%`;
+        seg.style.background = color;
+        seg.style.setProperty("--slr-delay", `${delay}ms`);
+        seg.title = `${label}: ${number(value)}`;
+        delay += 140;
+        bar.append(seg);
+      }
+    });
+    const grid = document.createElement("dl");
+    grid.className = "grid grid-cols-2 gap-2.5";
+    items.forEach(([key, label, color], index) => {
+      const value = Number(statuses[key] ?? 0);
+      const cell = document.createElement("div");
+      cell.id = `slr_dash_stock_${key}`;
+      cell.className = "slr-mkt-stock-cell slr-anim-row";
+      cell.style.setProperty("--slr-delay", `${360 + index * 80}ms`);
+      const term = document.createElement("dt");
+      term.className = "flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-gray-500";
+      const dot = document.createElement("span");
+      dot.className = "h-2.5 w-2.5 shrink-0 rounded-sm";
+      dot.style.background = color;
+      term.append(dot, document.createTextNode(label));
+      const desc = document.createElement("dd");
+      desc.className = "flex items-baseline gap-1.5";
+      const num = textNode("span", "text-lg font-bold tabular-nums text-gray-950", number(value));
+      num.dataset.count = String(value);
+      desc.append(num, textNode("span", "text-[11px] font-semibold text-gray-400", percentText((value / sum) * 100)));
+      cell.append(term, desc);
+      grid.append(cell);
+    });
+    main.append(bar, grid);
+  }
+  const brands = (Array.isArray(carStats.top_brands) ? carStats.top_brands : []).map((brand) => ({ name: String(brand.brand ?? ""), total: Number(brand.total ?? 0) }));
+  return split(main, rankPanel("Merek terbanyak di stok", brands, { metric: "total", id: "slr_dash_rank_brands", empty: "Belum ada stok aktif." }));
 }
 
 function periodSelect(period, onPeriod) {
@@ -1015,20 +1491,17 @@ function dataTable(caption, headers, rows) {
   return table;
 }
 
-function skeleton({ kpis = true } = {}) {
+function skeleton() {
   const wrap = document.createElement("div");
   wrap.id = "slr_dash_loading";
   wrap.className = "grid gap-5";
   wrap.setAttribute("aria-busy", "true");
-  if (kpis) {
-    const kpi = document.createElement("div");
-    kpi.className = "grid grid-cols-2 gap-3 xl:grid-cols-4";
-    for (let i = 0; i < 4; i += 1) {
-      kpi.append(block("h-[6.5rem]"));
-    }
-    wrap.append(kpi);
+  const kpi = document.createElement("div");
+  kpi.className = "grid grid-cols-2 gap-3 xl:grid-cols-4";
+  for (let i = 0; i < 4; i += 1) {
+    kpi.append(block("h-[6.5rem]"));
   }
-  wrap.append(block("h-72"));
+  wrap.append(kpi, block("h-72"));
   return wrap;
 }
 
@@ -1214,8 +1687,8 @@ function ensureStyle() {
     .slr-slider-tab { display: grid; gap: 0.4rem; min-width: 0; padding-top: 0.25rem; text-align: left; font-size: 0.75rem; font-weight: 600; color: #9ca3af; transition: color 200ms; }
     .slr-slider-tab:hover, .slr-slider-tab.is-active { color: #111827; }
     .slr-slider-track { display: block; height: 4px; overflow: hidden; border-radius: 9999px; background: #eef0f3; }
-    .slr-slider-fill { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; border-radius: 9999px; background: linear-gradient(90deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e)); }
-    .slr-slider-tab.is-active .slr-slider-fill { animation: slrProgress ${SLIDE_INTERVAL}ms linear forwards; }
+    .slr-slider-fill { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left; border-radius: 9999px; background: var(--slr-fill, linear-gradient(90deg, var(--slr-header-start, #1e81b0), var(--slr-header-end, #0a5f9e))); }
+    .slr-slider-tab.is-active .slr-slider-fill { animation: slrProgress var(--slr-interval, ${SLIDE_INTERVAL}ms) linear forwards; }
     .slr-slider.is-paused .slr-slider-fill { animation-play-state: paused; }
     .slr-slide-split { display: grid; gap: 1.5rem; align-items: center; }
     .slr-donut { position: relative; justify-self: center; width: 148px; height: 148px; }
@@ -1267,8 +1740,71 @@ function ensureStyle() {
     .slr-mkt-period > i.slr-mkt-chevron { left: auto; right: 0.75rem; width: auto; height: auto; font-size: 0.625rem; }
     .slr-mkt-period select { -webkit-appearance: none; appearance: none; min-height: 2.25rem; padding: 0.375rem 1.875rem 0.375rem 2rem; border: 1px solid var(--pb-form-border, #e5e7eb); border-radius: 999px; background-color: #ffffff; font: inherit; font-size: 0.8125rem; font-weight: 600; color: #1f2937; cursor: pointer; }
     .slr-mkt-period select:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    /* Kartu yang slidenya tampil (tugas 087) */
+    .slr-dash-card.slr-kpi::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.75); transform: scaleX(0); transform-origin: left; pointer-events: none; }
+    .slr-dash-card.slr-kpi.is-linked { transform: translateY(-3px); box-shadow: 0 14px 26px -16px var(--slr-kpi-bg), inset 0 0 0 2px rgba(255, 255, 255, 0.55); }
+    .slr-dash-card.slr-kpi.is-linked::before { animation: slrProgress var(--slr-interval, 5000ms) linear forwards; }
+    .slr-mkt.is-paused .slr-kpi.is-linked::before { animation-play-state: paused; }
+    .slr-mkt.is-busy .slr-mkt-slider { opacity: 0.55; pointer-events: none; transition: opacity 160ms ease; }
+    /* Slider rincian Marketing */
+    .slr-mkt-slider { position: relative; overflow: hidden; container: slrmk / inline-size; }
+    .slr-mkt-slider::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background-color: var(--slr-accent, #0f9f7a); transition: background-color 600ms ease; }
+    .slr-mkt-badge { display: grid; place-items: center; flex-shrink: 0; width: 2.5rem; height: 2.5rem; border-radius: 0.75rem; color: var(--slr-accent, #0f9f7a); background-color: color-mix(in srgb, var(--slr-accent, #0f9f7a) 13%, white); transition: color 500ms ease, background-color 500ms ease; perspective: 240px; }
+    .slr-mkt-badge.is-flip > * { animation: slrFlip 560ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .slr-mkt-slider .slr-slider-viewport { position: relative; }
+    .slr-mkt-slider .slr-slide { transform: none; align-content: start; transition: opacity 220ms ease, visibility 0s linear 220ms; }
+    .slr-mkt-slider .slr-slide.is-active { opacity: 1; visibility: visible; transform: none; transition: none; }
+    .slr-mkt-slider .slr-slide.is-active.slr-play { animation: slrWipe 760ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+    .slr-mkt-sweep { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; pointer-events: none; opacity: 0; }
+    .slr-mkt-sweep::after { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 3.5rem; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--slr-accent, #0f9f7a) 16%, transparent)); border-right: 2px solid color-mix(in srgb, var(--slr-accent, #0f9f7a) 60%, transparent); }
+    .slr-mkt-sweep.is-on { animation: slrSweep 760ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+    .slr-mkt-slider .slr-slider-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 0.75rem; }
+    .slr-mkt-slider .slr-slider-track { background: color-mix(in srgb, var(--slr-fill, #9ca3af) 16%, #f3f4f6); }
+    .slr-mkt-split { display: grid; min-width: 0; gap: 1.25rem; align-items: start; }
+    .slr-mkt-side { border-top: 1px solid #f1f2f4; padding-top: 1rem; }
+    .slr-mkt-empty { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 90%; padding: 0.375rem 0.75rem; border-radius: 9999px; background: #f9fafb; border: 1px solid #eef0f3; font-size: 0.75rem; color: #6b7280; text-align: center; white-space: nowrap; }
+    .slr-mkt-slider svg text { pointer-events: none; }
+    .slr-mkt-rank { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; column-gap: 0.625rem; row-gap: 0.3rem; align-items: center; font-size: 0.75rem; }
+    .slr-mkt-rank-no { grid-row: span 2; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px; font-size: 0.6875rem; font-weight: 700; color: var(--slr-slide-color, #374151); background-color: color-mix(in srgb, var(--slr-slide-color, #9ca3af) 13%, white); }
+    .slr-mkt-rank-no.is-top { color: #ffffff; background-color: var(--slr-slide-color, #374151); }
+    .slr-mkt-rank-name { min-width: 0; font-weight: 600; color: #374151; }
+    .slr-mkt-rank-value { font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; text-align: right; }
+    .slr-mkt-rank-track { grid-column: 2 / span 2; height: 0.375rem; overflow: hidden; border-radius: 9999px; background: #f3f4f6; }
+    .slr-mkt-rank.has-sub .slr-mkt-rank-track { grid-column: 2; }
+    .slr-mkt-rank-track > span { display: block; height: 100%; border-radius: 9999px; background: var(--slr-slide-color, #9ca3af); }
+    .slr-mkt-rank-sub { font-size: 0.6875rem; font-weight: 600; color: #9ca3af; text-align: right; line-height: 1; }
+    .slr-mkt-more { justify-self: start; font-size: 0.75rem; font-weight: 600; color: var(--slr-slide-color, #374151); }
+    .slr-mkt-more:hover { text-decoration: underline; }
+    .slr-mkt-stage-track { display: flex; justify-content: center; height: 0.875rem; border-radius: 9999px; background: #f5f6f8; overflow: hidden; }
+    .slr-mkt-stage-track > span { display: block; height: 100%; border-radius: 9999px; }
+    .slr-mkt-stockbar { display: flex; gap: 2px; height: 0.875rem; overflow: hidden; border-radius: 9999px; background: #f3f4f6; }
+    .slr-mkt-stockbar > span { display: block; height: 100%; }
+    .slr-mkt-stock-cell { display: grid; gap: 0.125rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: #f9fafb; border: 1px solid #f1f2f4; }
+    .slr-mkt-slider .gap-3\\.5 { gap: 0.875rem; }
+    .slr-mkt-slider .gap-2\\.5 { gap: 0.625rem; }
+    @container slrmk (min-width: 36rem) {
+      .slr-mkt-slider .slr-slider-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    }
+    @container slrmk (min-width: 44rem) {
+      .slr-mkt-split { grid-template-columns: minmax(0, 1.55fr) minmax(15rem, 1fr); column-gap: 1.75rem; }
+      .slr-mkt-side { border-top: 0; padding-top: 0; border-left: 1px solid #f1f2f4; padding-left: 1.75rem; }
+    }
+    @keyframes slrWipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+    @keyframes slrSweep { 0% { opacity: 1; transform: translateX(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(100%); } }
+    @keyframes slrFlip { from { opacity: 0; transform: rotateY(90deg) scale(0.6); } to { opacity: 1; transform: none; } }
+    @keyframes slrRowIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+    @keyframes slrSpring { 0% { transform: scaleY(0); } 70% { transform: scaleY(1.06); } 100% { transform: scaleY(1); } }
+    @keyframes slrPopUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .slr-mkt-slider .slr-play .slr-anim-bar { animation: slrSpring 680ms cubic-bezier(0.25, 0.8, 0.3, 1) both; animation-delay: var(--slr-delay, 280ms); }
+    .slr-mkt-slider .slr-play .slr-anim-base { transform-box: fill-box; transform-origin: left; animation: slrGrowX 420ms ease-out 120ms both; }
+    .slr-mkt-slider .slr-play .slr-anim-pop { transform-box: fill-box; animation: slrPopUp 360ms ease both; animation-delay: var(--slr-delay, 800ms); }
+    .slr-mkt-slider .slr-play .slr-anim-row { animation: slrRowIn 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--slr-delay, 360ms); }
+    .slr-mkt-slider .slr-play .slr-anim-x { animation-delay: var(--slr-delay, 350ms); }
+    .slr-mkt-slider .slr-play .slr-anim-mid { transform-origin: center; animation: slrGrowX 760ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--slr-delay, 300ms); }
     @media (prefers-reduced-motion: reduce) {
       .slr-anim *, .slr-anim-intro * { animation: none !important; transition: none !important; }
+      .slr-mkt-slider *, .slr-mkt-slider::before, .slr-kpi.is-linked, .slr-kpi::before { animation: none !important; transition: none !important; }
+      .slr-kpi.is-linked::before { transform: scaleX(1); }
     }
     .slr-dash svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
   `;

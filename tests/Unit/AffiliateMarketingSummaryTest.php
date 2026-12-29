@@ -45,11 +45,35 @@ class AffiliateMarketingSummaryTest extends TestCase
         $this->assertSame('Nov', $month['previous_period']['label']);
         $this->assertSame(['leads' => 1, 'visits' => 1, 'booking_count' => 0, 'paid_off_value' => 0, 'paid_off_count' => 0, 'commission_amount' => 0], $month['previous']);
 
+        // Rincian grafik (tugas 087): per hari sampai hari ini, jumlahnya sama dengan kartu.
+        $series = $month['details']['series'];
+        $this->assertSame(['day', 28, '2026-12-01', '2026-12-28'], [$series['unit'], count($series['points']), $series['points'][0]['key'], $series['points'][27]['key']]);
+        $byDay = array_column($series['points'], null, 'key');
+        $this->assertSame(['key' => '2026-12-05', 'leads' => 3, 'visits' => 5, 'booking_count' => 0, 'paid_off_value' => 0, 'paid_off_count' => 0, 'commission_amount' => 0], $byDay['2026-12-05']);
+        $this->assertSame([1, 1, 1], [$byDay['2026-12-06']['leads'], $byDay['2026-12-06']['visits'], $byDay['2026-12-06']['booking_count']]);
+        $this->assertSame([100000000, 1, 1000000], [$byDay['2026-12-15']['paid_off_value'], $byDay['2026-12-15']['paid_off_count'], $byDay['2026-12-15']['commission_amount']]);
+        foreach ($month['current'] as $metric => $total) {
+            $this->assertSame($total, array_sum(array_column($series['points'], $metric)), 'jumlah grafik ' . $metric);
+        }
+        // Per Marketing: Dodi (nonaktif, tanpa angka) tidak tampil; Cici (nonaktif) tampil karena ada klik.
+        $people = array_column($month['details']['affiliates'], null, 'name');
+        $this->assertSame(['Budi', 'Ani', 'Cici', 'Eka'], array_column($month['details']['affiliates'], 'name'));
+        $this->assertSame([5, 7, 1, 100000000, 1, 1000000], array_values(array_intersect_key($people['Budi'], array_flip(['leads', 'visits', 'booking_count', 'paid_off_value', 'paid_off_count', 'commission_amount']))));
+        $this->assertSame([2, 2, 2], [$people['Ani']['leads'], $people['Ani']['visits'], $people['Ani']['booking_count']]);
+        $this->assertSame(['inactive', 1], [$people['Cici']['status'], $people['Cici']['leads']]);
+        $this->assertSame(['active', 0, 0], [$people['Eka']['status'], $people['Eka']['leads'], $people['Eka']['paid_off_value']]);
+        $this->assertSame(null, $month['previous']['details'] ?? null);
+
         $days = $service->sellerSummary($seller, ['period' => 'last_30_days'], $now);
         $this->assertSame([9, 11], [$days['current']['leads'], $days['current']['visits']]);
 
         $all = $service->sellerSummary($seller, ['period' => 'all'], $now);
         $this->assertSame([null, null, 9], [$all['previous_period'], $all['previous'], $all['current']['leads']]);
+        // Semua waktu: mulai dari klik pertama (30 Nov), 29 hari -> masih per hari.
+        $allPoints = $all['details']['series']['points'];
+        $this->assertSame(['day', 29, '2026-11-30', 9], [$all['details']['series']['unit'], count($allPoints), $allPoints[0]['key'], array_sum(array_column($allPoints, 'leads'))]);
+        $year = $service->sellerSummary($seller, ['period' => 'this_year'], $now);
+        $this->assertSame(['month', 12], [$year['details']['series']['unit'], count($year['details']['series']['points'])]);
 
         $this->expectException(ForbiddenException::class, fn () => $service->sellerSummary(['id' => 7, 'role' => 'seller_staff'], [], $now));
         $this->expectException(ForbiddenException::class, fn () => $service->sellerSummary(['id' => 7, 'role' => 'buyer'], [], $now));

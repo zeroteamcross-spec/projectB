@@ -71,6 +71,35 @@ final class AffiliateClickReport
         return ['visitors' => count($seen), 'page_views' => count($clicks)];
     }
 
+    /**
+     * Pengunjung unik dan halaman dibuka per tanggal dan per Marketing,
+     * aturan sama dengan totals().
+     *
+     * @return array{days: array<string, array{visitors: int, page_views: int}>, affiliates: array<int, array{visitors: int, page_views: int}>}
+     */
+    public static function daily(array $clicks): array
+    {
+        $seen = [];
+        $days = [];
+        $affiliates = [];
+        foreach ($clicks as $index => $row) {
+            $id = (int) ($row['affiliate_id'] ?? 0);
+            $day = substr((string) ($row['clicked_at'] ?? ''), 0, 10);
+            $days[$day] ??= ['visitors' => 0, 'page_views' => 0];
+            $affiliates[$id] ??= ['visitors' => 0, 'page_views' => 0];
+            $days[$day]['page_views']++;
+            $affiliates[$id]['page_views']++;
+            $key = $id . '|' . $day . '|' . self::visitorKey($row, (int) $index);
+            if (! isset($seen[$key])) {
+                $seen[$key] = true;
+                $days[$day]['visitors']++;
+                $affiliates[$id]['visitors']++;
+            }
+        }
+
+        return ['days' => $days, 'affiliates' => $affiliates];
+    }
+
     /** Id mobil yang dibuka di daftar klik. */
     public static function carIds(array $clicks): array
     {

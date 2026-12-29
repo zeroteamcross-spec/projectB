@@ -18,9 +18,10 @@ export function SellerDashboardPage({ notFound = false } = {}) {
   let unsubscribe = null;
   let controller = null;
   const analytics = { state: "loading", transactionStats: null, carStats: null, animate: false, version: 0 };
-  // Ringkasan Marketing (6 kartu) hanya untuk pemilik showroom; periode
-  // bawaan 1 bulan (Bulan ini). Ganti periode hanya memuat ulang kartu ini.
-  const marketing = { state: "loading", summary: null, period: "this_month", busy: false, animate: false, version: 0 };
+  // Pemilik showroom: 6 kartu Ringkasan Marketing + 6 slide grafiknya
+  // (tugas 086/087), periode bawaan 1 bulan (Bulan ini). Ganti periode hanya
+  // memuat ulang ringkasan; stok mobil dimuat sekali.
+  const marketing = { state: "loading", summary: null, carStats: null, period: "this_month", slide: "", busy: false, animate: false, animated: false, version: 0 };
   let marketingController = null;
 
   const loadMarketing = (router, period = marketing.period) => {
@@ -28,20 +29,24 @@ export function SellerDashboardPage({ notFound = false } = {}) {
     marketingController = new AbortController();
     const { signal } = marketingController;
     marketing.period = period;
-    marketing.busy = Boolean(marketing.summary);
-    if (!marketing.summary) {
+    marketing.busy = marketing.state === "ready";
+    if (!marketing.busy) {
       marketing.state = "loading";
     }
     marketing.version += 1;
     render(root, router, notFound, analytics, marketing);
-    affiliatesResource.sellerMarketingSummary({ period }, { signal }).catch(() => null).then((summary) => {
+    Promise.all([
+      affiliatesResource.sellerMarketingSummary({ period }, { signal }).catch(() => null),
+      marketing.carStats ? Promise.resolve(marketing.carStats) : carsResource.sellerStats({ signal }).catch(() => null),
+    ]).then(([summary, carStats]) => {
       if (signal.aborted) {
         return;
       }
-      marketing.summary = summary ?? marketing.summary;
-      marketing.state = marketing.summary ? "ready" : "error";
+      marketing.summary = summary;
+      marketing.carStats = carStats ?? marketing.carStats;
+      marketing.state = summary ? "ready" : "error";
       marketing.busy = false;
-      marketing.animate = !marketing.animated && Boolean(summary);
+      marketing.animate = Boolean(summary) && !marketing.animated;
       marketing.animated = marketing.animated || Boolean(summary);
       marketing.version += 1;
       render(root, router, notFound, analytics, marketing);
@@ -50,16 +55,17 @@ export function SellerDashboardPage({ notFound = false } = {}) {
   };
 
   // Statistik grafik dimuat di halaman (bukan preload rute) supaya tidak
-  // dibuang saat hidrasi berikutnya dimulai.
+  // dibuang saat hidrasi berikutnya dimulai. Staf memakai grafik lama.
   const loadStats = (router) => {
+    if (isOwner()) {
+      loadMarketing(router);
+      return;
+    }
     controller?.abort();
     controller = new AbortController();
     const { signal } = controller;
     analytics.state = "loading";
     render(root, router, notFound, analytics, marketing);
-    if (isOwner()) {
-      loadMarketing(router);
-    }
     Promise.all([
       transactionsResource.stats({ signal }).catch(() => null),
       carsResource.sellerStats({ signal }).catch(() => null),
@@ -89,8 +95,16 @@ export function SellerDashboardPage({ notFound = false } = {}) {
       render(root, router, notFound, analytics, marketing);
     },
     bindEvents({ router }) {
-      unsubscribe = appStore.subscribe(() => render(root, router, notFound, analytics, marketing));
+      // Dimuat dulu, baru berlangganan store (subscribe langsung memanggil
+      // callback sekali), supaya ringkasan tidak diminta dua kali.
       loadStats(router);
+      unsubscribe = appStore.subscribe(() => {
+        // Peran baru diketahui setelah halaman terbuka: pemilik tetap mendapat ringkasannya.
+        if (isOwner() && !marketingController) {
+          loadMarketing(router);
+        }
+        render(root, router, notFound, analytics, marketing);
+      });
       return () => {
         controller?.abort();
         marketingController?.abort();
@@ -164,12 +178,12 @@ function render(root, router, notFound, analytics = {}, marketing = null) {
       key: JSON.stringify([notFound, summary.showroomName, summary.showroomReady, showroom?.header_logo_url ?? ""]),
       build: () => sellerHero({ router, summary, showroom, notFound }),
     },
-    ...(owner ? [{
+    owner ? {
       slot: "marketing",
-      key: JSON.stringify([marketing.state, marketing.version, analytics.version ?? 0, canOpenSalesReport, isMenuHidden(appStore, "seller.cars")]),
+      key: JSON.stringify([marketing.state, marketing.version, canOpenSalesReport, isMenuHidden(appStore, "seller.cars")]),
       build: () => applyDesignHook(SellerMarketingKpis({
         summary: marketing.summary,
-        carStats: analytics.carStats,
+        carStats: marketing.carStats,
         state: marketing.state,
         period: marketing.period,
         busy: marketing.busy,
@@ -178,11 +192,14 @@ function render(root, router, notFound, analytics = {}, marketing = null) {
         onPeriod: (period) => marketing.onPeriod(router, period),
         onRetry: () => marketing.onPeriod(router, marketing.period),
         links: marketingLinks(router, marketing.period),
+        slide: marketing.slide,
+        onSlide: (key) => {
+          marketing.slide = key;
+        },
       }), "seller.dashboard.marketing"),
-    }] : []),
-    {
+    } : {
       slot: "analytics",
-      key: JSON.stringify([analytics.state, analytics.version ?? 0, canOpenSalesReport, owner]),
+      key: JSON.stringify([analytics.state, analytics.version ?? 0, canOpenSalesReport]),
       build: () => applyDesignHook(SellerDashboardAnalytics({
         transactionStats: analytics.transactionStats,
         carStats: analytics.carStats,
@@ -191,7 +208,6 @@ function render(root, router, notFound, analytics = {}, marketing = null) {
         onRetry: analytics.onRetry,
         marketingWord,
         onOpenSalesReport: canOpenSalesReport ? () => router?.navigate("/seller/affiliate-commissions") : null,
-        hideKpis: owner,
       }), "seller.dashboard.analytics"),
     },
     {
@@ -215,6 +231,9 @@ function render(root, router, notFound, analytics = {}, marketing = null) {
       layout.append(node);
     }
   });
+  while (layout.children.length > parts.length) {
+    layout.lastElementChild.remove();
+  }
 }
 
 function withDelay(node, ms) {
