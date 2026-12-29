@@ -565,6 +565,13 @@ const MKT_COLOR = Object.freeze({
   draft: "#f2a600",
 });
 
+let MKT_UID = 0;
+
+/*
+ * Setiap slide memakai jenis grafik dan animasi sendiri:
+ * Listing donat, Leads area, Booking batang berpasangan, Pelunasan alur,
+ * Komisi garis terkumpul + cincin porsi, Visit kalender warna.
+ */
 function marketingSlider({ summary, carStats, wordText = "Marketing", links = {}, start = "", onChange = null, onPause = null }) {
   const current = summary?.current ?? {};
   const series = summary?.details?.series ?? {};
@@ -574,48 +581,49 @@ function marketingSlider({ summary, carStats, wordText = "Marketing", links = {}
   const people = Array.isArray(summary?.details?.affiliates) ? summary.details.affiliates : [];
   const periodText = summary?.period?.label ?? "";
   const perMarketing = `Per ${wordText}`;
-
-  const metricSlide = (key, icon, tab, label, metric, { money = false, sub = null, more = null } = {}) => ({
-    key,
-    tab,
-    icon,
-    color: MKT_COLOR[key],
-    title: `${label} ${per}`,
-    period: periodText,
-    build: () => [split(
-      metricChart(points, unit, { metric, color: MKT_COLOR[key], label, money }),
-      rankPanel(perMarketing, people, { metric, money, sub, more, id: `slr_dash_rank_${key}` }),
-    )],
-  });
+  const base = (key, icon, tab, title) => ({ key, icon, tab, title, color: MKT_COLOR[key], period: periodText });
 
   return chartSlider([
+    { ...base("listing", "car", "Listing", "Stok mobil"), period: "Saat ini", build: () => [stockSlide(carStats)], onShow: playCounts },
     {
-      key: "listing",
-      tab: "Listing",
-      icon: "car",
-      color: MKT_COLOR.listing,
-      title: "Stok mobil",
-      period: "Saat ini",
-      build: () => [stockSlide(carStats)],
-      onShow: playCounts,
+      ...base("leads", "link", "Leads", `Leads (klik) ${per}`),
+      build: () => [split(
+        areaTrend(points, unit, { metric: "leads", color: MKT_COLOR.leads, label: "Leads (klik)" }),
+        rankPanel(perMarketing, people, { metric: "leads", more: links.leads, id: "slr_dash_rank_leads" }),
+      )],
     },
-    metricSlide("leads", "link", "Leads", "Leads (klik)", "leads", { more: links.leads }),
-    metricSlide("bookings", "transaction", "Booking", "Booking", "booking_count", { more: links.bookings }),
     {
-      key: "paidoff",
-      tab: "Pelunasan",
-      icon: "circleCheck",
-      color: MKT_COLOR.paidoff,
-      title: "Alur menuju pelunasan",
-      period: periodText,
+      ...base("bookings", "transaction", "Booking", `Booking ${per}`),
+      build: () => [split(
+        pairBars(points, unit, [
+          { metric: "booking_count", label: "Booking", color: MKT_COLOR.bookings },
+          { metric: "paid_off_count", label: "Pelunasan (unit)", color: MKT_COLOR.paidoff },
+        ]),
+        rankPanel(perMarketing, people, { metric: "booking_count", more: links.bookings, id: "slr_dash_rank_bookings" }),
+      )],
+    },
+    {
+      ...base("paidoff", "circleCheck", "Pelunasan", "Alur menuju pelunasan"),
       build: () => [split(
         marketingFunnel(current),
         rankPanel(perMarketing, people, { metric: "paid_off_value", money: true, sub: (row) => `${number(row.paid_off_count)} unit`, more: links.paidOff, id: "slr_dash_rank_paidoff" }),
       )],
       onShow: playCounts,
     },
-    metricSlide("commission", "commission", "Komisi", "Komisi", "commission_amount", { money: true, more: links.commission }),
-    metricSlide("visits", "eye", "Visit", "Visit", "visits", { more: links.visits }),
+    {
+      ...base("commission", "commission", "Komisi", "Komisi terkumpul"),
+      build: () => [split(
+        areaTrend(points, unit, { metric: "commission_amount", color: MKT_COLOR.commission, label: "Komisi", money: true, cumulative: true }),
+        commissionRings(people, current.commission_amount, { title: `Porsi per ${wordText}`, more: links.commission }),
+      )],
+    },
+    {
+      ...base("visits", "eye", "Visit", `Visit ${per}`),
+      build: () => [split(
+        heatCalendar(points, unit, { metric: "visits", color: MKT_COLOR.visits, label: "Visit" }),
+        rankPanel(perMarketing, people, { metric: "visits", more: links.visits, id: "slr_dash_rank_visits" }),
+      )],
+    },
   ], {
     id: "slr_dash_mkt_slider",
     slidePrefix: "slr_dash_mkt_slide",
@@ -643,62 +651,38 @@ function split(main, side) {
   return wrap;
 }
 
-/* Grafik batang satu angka per hari/bulan, warna sama dengan kartunya. */
-function metricChart(points, unit, { metric, color, label, money = false }) {
-  const values = points.map((point) => Number(point?.[metric] ?? 0));
-  const box = document.createElement("div");
-  box.className = "slr-mkt-chart relative grid min-w-0 content-start";
-  box.append(responsiveChart((width) => drawMetricChart(points, values, unit, { width, color, label, money })));
-  if (!values.some((value) => value > 0)) {
-    box.append(textNode("p", "slr-mkt-empty", `Belum ada ${label.toLowerCase()} di periode ini.`));
-  }
-  box.append(dataTable(`Tabel ${label} ${unit === "month" ? "per bulan" : "per hari"}`, [unit === "month" ? "Bulan" : "Tanggal", label],
-    points.map((point, index) => [pointTitle(point.key, unit), money ? formatCurrency(values[index]) : number(values[index])])));
-  return box;
+function emptyBadge(text) {
+  return textNode("p", "slr-mkt-empty", text);
 }
 
-function drawMetricChart(points, values, unit, { width, color, label, money }) {
-  const height = 200;
+/** Sumbu Y bersama: garis bantu putus-putus + label angka. */
+function chartFrame(width, height, values, money) {
   const format = money ? (value) => compactRupiah(value) : (value) => number(value);
   const max = Math.max(0, ...values);
   const ticks = niceTicks(Math.max(1, max), 3);
   const top = ticks[ticks.length - 1] || 1;
   const longest = Math.max(...ticks.map((tick) => format(tick).length));
-  const pad = { top: 24, right: 8, bottom: 26, left: Math.max(22, longest * 6 + 10) };
+  const pad = { top: 24, right: 10, bottom: 26, left: Math.max(22, longest * 6 + 10) };
   const plotW = Math.max(10, width - pad.left - pad.right);
   const plotH = height - pad.top - pad.bottom;
   const y = (value) => pad.top + plotH - (value / top) * plotH;
+  return { format, max, ticks, pad, plotW, plotH, y };
+}
 
-  const wrap = chartWrap();
-  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Grafik ${label} ${unit === "month" ? "per bulan" : "per hari"}` });
-  ticks.forEach((tick) => {
-    const ty = y(tick);
+function drawTicks(svg, frame, width) {
+  frame.ticks.forEach((tick) => {
+    const ty = frame.y(tick);
     if (tick > 0) {
-      svg.append(svgNode("line", { x1: pad.left, x2: width - pad.right, y1: ty, y2: ty, stroke: COLOR.grid, "stroke-width": 1, "stroke-dasharray": "2 4" }));
+      svg.append(svgNode("line", { x1: frame.pad.left, x2: width - frame.pad.right, y1: ty, y2: ty, stroke: COLOR.grid, "stroke-width": 1, "stroke-dasharray": "2 4" }));
     }
-    svg.append(textSvg(pad.left - 6, ty + 4, format(tick), { anchor: "end", fill: COLOR.axis, size: 10 }));
+    svg.append(textSvg(frame.pad.left - 6, ty + 4, frame.format(tick), { anchor: "end", fill: COLOR.axis, size: 10 }));
   });
+}
 
-  const count = Math.max(1, points.length);
-  const step = plotW / count;
-  const barW = Math.max(1.5, Math.min(22, step * 0.64));
-  const perBar = Math.min(28, 560 / count);
-  const hover = svgNode("rect", { y: pad.top - 8, height: plotH + 8, width: step, rx: 6, fill: color, opacity: 0 });
-  svg.append(hover);
-  values.forEach((value, index) => {
-    if (value <= 0) {
-      return;
-    }
-    const x = pad.left + step * index + (step - barW) / 2;
-    const bar = svgNode("path", { d: roundedTopBar(x, y(value), barW, y(0) - y(value)), fill: color, class: "slr-anim-bar" });
-    bar.style.setProperty("--slr-delay", `${280 + Math.round(index * perBar)}ms`);
-    svg.append(bar);
-  });
-  svg.append(svgNode("line", { x1: pad.left, x2: width - pad.right, y1: y(0), y2: y(0), stroke: "#d1d5db", "stroke-width": 1, class: "slr-anim-base" }));
-
-  const labels = xLabelIndexes(count, unit, width);
+function drawXLabels(svg, points, unit, width, height, xAt, frame) {
+  const count = points.length;
   let lastMonth = "";
-  labels.forEach((index) => {
+  xLabelIndexes(count, unit, width).forEach((index) => {
     const key = String(points[index]?.key ?? "");
     const month = key.slice(0, 7);
     let text;
@@ -708,30 +692,226 @@ function drawMetricChart(points, values, unit, { width, color, label, money }) {
       text = month !== lastMonth ? `${Number(key.slice(8, 10))} ${MONTHS[monthIndex(key)]}` : String(Number(key.slice(8, 10)));
     }
     lastMonth = month;
-    const cx = Math.min(Math.max(pad.left + step * index + step / 2, pad.left + 12), width - pad.right - 14);
+    const cx = Math.min(Math.max(xAt(index), frame.pad.left + 12), width - frame.pad.right - 14);
     svg.append(textSvg(cx, height - 8, text, { anchor: "middle", fill: COLOR.axis, size: 10 }));
   });
+}
 
-  // Satu label angka saja: batang tertinggi.
-  if (max > 0) {
+/* Leads: area halus, garisnya tergambar lalu isinya naik. Komisi: garis
+   bertingkat "terkumpul" dengan titik di setiap hari komisi masuk. */
+function areaTrend(points, unit, { metric, color, label, money = false, cumulative = false }) {
+  const raw = points.map((point) => Number(point?.[metric] ?? 0));
+  let running = 0;
+  const values = cumulative ? raw.map((value) => (running += value)) : raw;
+  const box = document.createElement("div");
+  box.className = "slr-mkt-chart relative grid min-w-0 content-start";
+  box.append(responsiveChart((width) => drawArea(points, raw, values, unit, { width, color, label, money, cumulative })));
+  if (!raw.some((value) => value > 0)) {
+    box.append(emptyBadge(`Belum ada ${label.toLowerCase()} di periode ini.`));
+  }
+  const fmt = (value) => (money ? formatCurrency(value) : number(value));
+  box.append(dataTable(`Tabel ${label} ${unit === "month" ? "per bulan" : "per hari"}`,
+    cumulative ? [unit === "month" ? "Bulan" : "Tanggal", label, "Terkumpul"] : [unit === "month" ? "Bulan" : "Tanggal", label],
+    points.map((point, index) => (cumulative ? [pointTitle(point.key, unit), fmt(raw[index]), fmt(values[index])] : [pointTitle(point.key, unit), fmt(raw[index])]))));
+  return box;
+}
+
+function drawArea(points, raw, values, unit, { width, color, label, money, cumulative }) {
+  const height = 200;
+  const frame = chartFrame(width, height, values, money);
+  const { pad, plotW, y, max } = frame;
+  const count = Math.max(1, points.length);
+  const xAt = (index) => pad.left + (count <= 1 ? plotW / 2 : (plotW / (count - 1)) * index);
+  const fmt = (value) => (money ? formatCurrency(value) : number(value));
+
+  const wrap = chartWrap();
+  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Grafik ${label} ${unit === "month" ? "per bulan" : "per hari"}` });
+  const gid = `slrMktFill${(MKT_UID += 1)}`;
+  const defs = svgNode("defs", {});
+  const gradient = svgNode("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
+  gradient.append(svgNode("stop", { offset: "0%", "stop-color": color, "stop-opacity": 0.34 }), svgNode("stop", { offset: "100%", "stop-color": color, "stop-opacity": 0.02 }));
+  defs.append(gradient);
+  svg.append(defs);
+  drawTicks(svg, frame, width);
+
+  const coords = values.map((value, index) => [xAt(index), y(value)]);
+  if (max > 0 && coords.length) {
+    const line = cumulative ? stepPath(coords) : monotonePath(coords);
+    const last = coords[coords.length - 1];
+    svg.append(
+      svgNode("path", { d: `${line} L${last[0].toFixed(1)},${y(0).toFixed(1)} L${coords[0][0].toFixed(1)},${y(0).toFixed(1)} Z`, fill: `url(#${gid})`, class: "slr-anim-rise" }),
+      svgNode("path", { d: line, fill: "none", stroke: color, "stroke-width": 2.25, "stroke-linejoin": "round", "stroke-linecap": "round", pathLength: 1, class: "slr-anim-line" }),
+    );
+  }
+  svg.append(svgNode("line", { x1: pad.left, x2: width - pad.right, y1: y(0), y2: y(0), stroke: "#d1d5db", "stroke-width": 1 }));
+
+  if (cumulative) {
+    // Titik "koin" di setiap hari komisi bertambah, muncul mengikuti garis.
+    raw.forEach((value, index) => {
+      if (value > 0) {
+        const dot = svgNode("circle", { cx: xAt(index), cy: y(values[index]), r: 4, fill: "#ffffff", stroke: color, "stroke-width": 2, class: "slr-anim-dot" });
+        dot.style.setProperty("--slr-delay", `${300 + Math.round((index / count) * 1200)}ms`);
+        svg.append(dot);
+      }
+    });
+    if (max > 0) {
+      const text = money ? `Rp ${compactRupiah(max)}` : number(max);
+      const endX = Math.max(xAt(count - 1), pad.left + text.length * 7);
+      const endLabel = textSvg(endX, Math.max(12, y(max) - 10), text, { anchor: "end", fill: "#111827", size: 11 });
+      endLabel.setAttribute("font-weight", "700");
+      endLabel.setAttribute("class", "slr-anim-pop");
+      endLabel.style.setProperty("--slr-delay", "1400ms");
+      svg.append(endLabel);
+    }
+  } else if (max > 0) {
     const peak = values.indexOf(max);
-    const text = money ? `Rp ${compactRupiah(max)}` : number(max);
-    const half = text.length * 3.4;
-    const cx = Math.min(Math.max(pad.left + step * peak + step / 2, pad.left + half), width - pad.right - half);
-    const peakLabel = textSvg(cx, y(max) - 8, text, { anchor: "middle", fill: "#111827", size: 11 });
+    const dot = svgNode("circle", { cx: xAt(peak), cy: y(max), r: 4.5, fill: color, stroke: "#ffffff", "stroke-width": 2, class: "slr-anim-dot" });
+    dot.style.setProperty("--slr-delay", `${400 + Math.round((peak / count) * 1200)}ms`);
+    const text = number(max);
+    const half = text.length * 3.4 + 2;
+    const peakLabel = textSvg(Math.min(Math.max(xAt(peak), pad.left + half), width - pad.right - half), y(max) - 10, text, { anchor: "middle", fill: "#111827", size: 11 });
     peakLabel.setAttribute("font-weight", "700");
     peakLabel.setAttribute("class", "slr-anim-pop");
-    peakLabel.style.setProperty("--slr-delay", `${780 + Math.round(peak * perBar)}ms`);
-    svg.append(peakLabel);
+    peakLabel.style.setProperty("--slr-delay", `${600 + Math.round((peak / count) * 1200)}ms`);
+    svg.append(dot, peakLabel);
   }
+  drawXLabels(svg, points, unit, width, height, xAt, frame);
 
+  const guide = svgNode("line", { x1: 0, x2: 0, y1: pad.top - 6, y2: y(0), stroke: color, "stroke-width": 1, "stroke-dasharray": "3 3", opacity: 0 });
+  const focus = svgNode("circle", { r: 5, fill: "#ffffff", stroke: color, "stroke-width": 2.5, opacity: 0 });
+  svg.append(guide, focus);
+  const half = count <= 1 ? plotW / 2 : plotW / (count - 1) / 2;
   values.forEach((value, index) => {
-    const cx = pad.left + step * index + step / 2;
+    const cx = xAt(index);
+    const hit = svgNode("rect", { x: Math.max(pad.left - half, cx - half), y: pad.top - 8, width: half * 2, height: frame.plotH + 8, fill: "transparent" });
+    const show = () => {
+      guide.setAttribute("x1", String(cx));
+      guide.setAttribute("x2", String(cx));
+      guide.setAttribute("opacity", "0.7");
+      focus.setAttribute("cx", String(cx));
+      focus.setAttribute("cy", String(y(value)));
+      focus.setAttribute("opacity", "1");
+      const rows = cumulative
+        ? [[unit === "month" ? "Bulan itu" : "Hari itu", fmt(raw[index]), color], ["Terkumpul", fmt(value), null]]
+        : [[label, fmt(value), color]];
+      showTooltip(wrap, cx, y(value), pointTitle(points[index]?.key, unit), rows);
+    };
+    hit.addEventListener("pointerenter", show);
+    hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", () => {
+      guide.setAttribute("opacity", "0");
+      focus.setAttribute("opacity", "0");
+      hideTooltip(wrap);
+    });
+    svg.append(hit);
+  });
+
+  wrap.append(svg);
+  return wrap;
+}
+
+/** Kurva halus tanpa melewati 0 (monotone cubic, Fritsch-Carlson). */
+function monotonePath(points) {
+  const count = points.length;
+  const f = (value) => value.toFixed(1);
+  if (count === 1) {
+    return `M${f(points[0][0])},${f(points[0][1])}`;
+  }
+  const slopes = [];
+  for (let i = 0; i < count - 1; i += 1) {
+    slopes.push((points[i + 1][1] - points[i][1]) / (points[i + 1][0] - points[i][0] || 1));
+  }
+  const tangents = [slopes[0]];
+  for (let i = 1; i < count - 1; i += 1) {
+    tangents.push(slopes[i - 1] * slopes[i] <= 0 ? 0 : (slopes[i - 1] + slopes[i]) / 2);
+  }
+  tangents.push(slopes[count - 2]);
+  for (let i = 0; i < count - 1; i += 1) {
+    if (slopes[i] === 0) {
+      tangents[i] = 0;
+      tangents[i + 1] = 0;
+      continue;
+    }
+    const a = tangents[i] / slopes[i];
+    const b = tangents[i + 1] / slopes[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const k = 3 / Math.sqrt(s);
+      tangents[i] = k * a * slopes[i];
+      tangents[i + 1] = k * b * slopes[i];
+    }
+  }
+  let d = `M${f(points[0][0])},${f(points[0][1])}`;
+  for (let i = 0; i < count - 1; i += 1) {
+    const h = (points[i + 1][0] - points[i][0]) / 3;
+    d += ` C${f(points[i][0] + h)},${f(points[i][1] + tangents[i] * h)} ${f(points[i + 1][0] - h)},${f(points[i + 1][1] - tangents[i + 1] * h)} ${f(points[i + 1][0])},${f(points[i + 1][1])}`;
+  }
+  return d;
+}
+
+/** Garis bertingkat: naik tepat di hari angkanya bertambah. */
+function stepPath(points) {
+  const f = (value) => value.toFixed(1);
+  let d = `M${f(points[0][0])},${f(points[0][1])}`;
+  for (let i = 1; i < points.length; i += 1) {
+    d += ` L${f(points[i][0])},${f(points[i - 1][1])} L${f(points[i][0])},${f(points[i][1])}`;
+  }
+  return d;
+}
+
+/* Booking: batang berpasangan Booking & Pelunasan, naik bergelombang. */
+function pairBars(points, unit, series) {
+  const box = document.createElement("div");
+  box.className = "grid min-w-0 content-start gap-2";
+  box.append(legend(series.map((item) => [item.label, item.color])));
+  const chart = document.createElement("div");
+  chart.className = "slr-mkt-chart relative min-w-0";
+  chart.append(responsiveChart((width) => drawPairBars(points, unit, series, width)));
+  if (!points.some((point) => series.some((item) => Number(point?.[item.metric] ?? 0) > 0))) {
+    chart.append(emptyBadge(`Belum ada ${series[0].label.toLowerCase()} di periode ini.`));
+  }
+  box.append(chart, dataTable(`Tabel ${series.map((item) => item.label).join(" dan ")}`, [unit === "month" ? "Bulan" : "Tanggal", ...series.map((item) => item.label)],
+    points.map((point) => [pointTitle(point.key, unit), ...series.map((item) => number(point?.[item.metric]))])));
+  return box;
+}
+
+function drawPairBars(points, unit, series, width) {
+  const height = 184;
+  const all = points.flatMap((point) => series.map((item) => Number(point?.[item.metric] ?? 0)));
+  const frame = chartFrame(width, height, all, false);
+  const { pad, plotW, plotH, y } = frame;
+  const count = Math.max(1, points.length);
+  const step = plotW / count;
+  const groupW = Math.min(30, step * 0.74);
+  const barW = Math.max(1, (groupW - (series.length - 1)) / series.length);
+  const perBar = Math.min(30, 600 / count);
+  const xAt = (index) => pad.left + step * index + step / 2;
+
+  const wrap = chartWrap();
+  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Grafik ${series.map((item) => item.label).join(" dan ")}` });
+  drawTicks(svg, frame, width);
+  const hover = svgNode("rect", { y: pad.top - 8, height: plotH + 8, width: step, rx: 6, fill: series[0].color, opacity: 0 });
+  svg.append(hover);
+  points.forEach((point, index) => {
+    const left = xAt(index) - groupW / 2;
+    series.forEach((item, s) => {
+      const value = Number(point?.[item.metric] ?? 0);
+      if (value > 0) {
+        const bar = svgNode("path", { d: roundedTopBar(left + s * (barW + 1), y(value), barW, y(0) - y(value)), fill: item.color, class: "slr-anim-bar" });
+        bar.style.setProperty("--slr-delay", `${260 + Math.round(index * perBar) + s * 70}ms`);
+        svg.append(bar);
+      }
+    });
+  });
+  svg.append(svgNode("line", { x1: pad.left, x2: width - pad.right, y1: y(0), y2: y(0), stroke: "#d1d5db", "stroke-width": 1, class: "slr-anim-base" }));
+  drawXLabels(svg, points, unit, width, height, xAt, frame);
+  points.forEach((point, index) => {
     const hit = svgNode("rect", { x: pad.left + step * index, y: pad.top - 8, width: step, height: plotH + 8, fill: "transparent" });
     const show = () => {
       hover.setAttribute("x", String(pad.left + step * index));
-      hover.setAttribute("opacity", "0.1");
-      showTooltip(wrap, cx, y(value), pointTitle(points[index]?.key, unit), [[label, money ? formatCurrency(value) : number(value), color]]);
+      hover.setAttribute("opacity", "0.08");
+      const top = Math.max(...series.map((item) => Number(point?.[item.metric] ?? 0)));
+      showTooltip(wrap, xAt(index), y(top), pointTitle(point?.key, unit), series.map((item) => [item.label, number(point?.[item.metric]), item.color]));
     };
     hit.addEventListener("pointerenter", show);
     hit.addEventListener("pointerdown", show);
@@ -741,9 +921,96 @@ function drawMetricChart(points, values, unit, { width, color, label, money }) {
     });
     svg.append(hit);
   });
-
   wrap.append(svg);
   return wrap;
+}
+
+/* Visit: kalender warna (makin gelap makin banyak), kotak muncul bergelombang. */
+function heatCalendar(points, unit, { metric, color, label }) {
+  const box = document.createElement("div");
+  box.id = "slr_dash_heat";
+  box.className = "slr-mkt-heat";
+  const values = points.map((point) => Number(point?.[metric] ?? 0));
+  const max = Math.max(0, ...values);
+  const word = label.toLowerCase();
+  const grid = document.createElement("div");
+  grid.className = `slr-mkt-heat-grid${unit === "month" ? " is-month" : ""}`;
+  const cols = unit === "month" ? 6 : 7;
+  let offset = 0;
+  if (unit === "day") {
+    ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].forEach((day) => grid.append(textNode("span", "slr-mkt-heat-head", day)));
+    const first = new Date(`${String(points[0]?.key ?? "").slice(0, 10)}T00:00:00`);
+    offset = Number.isNaN(first.getTime()) ? 0 : (first.getDay() + 6) % 7;
+    for (let i = 0; i < offset; i += 1) {
+      grid.append(document.createElement("span"));
+    }
+  }
+
+  const info = textNode("p", "slr-mkt-heat-info", "");
+  const peakIndex = values.indexOf(max);
+  const resting = max > 0 ? `Tertinggi ${pointShort(points[peakIndex]?.key, unit)}: ${number(max)} ${word}` : `Belum ada ${word} di periode ini.`;
+  info.textContent = resting;
+  const cells = [];
+  points.forEach((point, index) => {
+    const value = values[index];
+    const level = value > 0 && max > 0 ? Math.max(1, Math.ceil((value / max) * 4)) : 0;
+    const position = offset + index;
+    const cell = document.createElement("button");
+    cell.type = "button";
+    cell.className = `slr-mkt-heat-cell slr-anim-cell${level >= 3 ? " is-dark" : ""}`;
+    cell.style.background = heatShade(level, color);
+    cell.style.setProperty("--slr-delay", `${160 + (Math.floor(position / cols) + (position % cols)) * 45}ms`);
+    const key = String(point?.key ?? "");
+    cell.textContent = unit === "month" ? MONTHS[monthIndex(key)] : String(Number(key.slice(8, 10)));
+    const detail = `${pointTitle(key, unit)}: ${number(value)} ${word}`;
+    cell.setAttribute("aria-label", detail);
+    const on = () => {
+      cells.forEach((node) => node.classList.remove("is-on"));
+      cell.classList.add("is-on");
+      info.textContent = detail;
+    };
+    const off = () => {
+      cell.classList.remove("is-on");
+      info.textContent = resting;
+    };
+    cell.addEventListener("pointerenter", on);
+    cell.addEventListener("focus", on);
+    cell.addEventListener("click", on);
+    cell.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse") off();
+    });
+    cell.addEventListener("blur", off);
+    cells.push(cell);
+    grid.append(cell);
+  });
+
+  const side = document.createElement("div");
+  side.className = "slr-mkt-heat-side";
+  const days = Math.max(1, points.length);
+  const total = values.reduce((sum, value) => sum + value, 0);
+  const average = (total / days).toLocaleString("id-ID", { maximumFractionDigits: 1 });
+  const scale = document.createElement("div");
+  scale.className = "slr-mkt-heat-scale";
+  scale.setAttribute("aria-hidden", "true");
+  scale.append(document.createTextNode("Sedikit"));
+  for (let level = 0; level <= 4; level += 1) {
+    const swatch = document.createElement("span");
+    swatch.style.background = heatShade(level, color);
+    scale.append(swatch);
+  }
+  scale.append(document.createTextNode("Banyak"));
+  info.setAttribute("aria-live", "polite");
+  side.append(info, textNode("p", "text-[11px] font-semibold text-gray-400", `Rata-rata ${average} ${unit === "month" ? "per bulan" : "per hari"}`), scale);
+  box.append(grid, side);
+  return box;
+}
+
+function heatShade(level, color) {
+  if (level <= 0) {
+    return "#f3f4f6";
+  }
+  const strength = [0, 24, 46, 72, 100][Math.min(4, level)];
+  return `color-mix(in srgb, ${color} ${strength}%, #ffffff)`;
 }
 
 function xLabelIndexes(count, unit, width) {
@@ -765,6 +1032,11 @@ function pointTitle(key, unit) {
     return monthLong(text);
   }
   return `${Number(text.slice(8, 10))} ${MONTHS_LONG[monthIndex(text)]} ${text.slice(0, 4)}`;
+}
+
+function pointShort(key, unit) {
+  const text = String(key ?? "");
+  return unit === "month" ? `${MONTHS[monthIndex(text)]} ${text.slice(0, 4)}` : `${Number(text.slice(8, 10))} ${MONTHS[monthIndex(text)]}`;
 }
 
 /* Peringkat (per Marketing / merek): 5 teratas, batang relatif ke nomor 1. */
@@ -884,7 +1156,7 @@ function percentText(value) {
   return `${value.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%`;
 }
 
-/* Listing: status stok + merek terbanyak (tidak ikut periode). */
+/* Listing: donat status stok (terisi per bagian) + merek terbanyak (tidak ikut periode). */
 function stockSlide(carStats) {
   if (!carStats) {
     return emptyNote("Data stok belum bisa dimuat.");
@@ -903,23 +1175,18 @@ function stockSlide(carStats) {
   if (sum === 0) {
     main.append(emptyNote("Belum ada mobil."));
   } else {
-    const bar = document.createElement("div");
-    bar.className = "slr-mkt-stockbar";
-    bar.setAttribute("aria-hidden", "true");
-    let delay = 300;
-    items.forEach(([key, label, color]) => {
-      const value = Number(statuses[key] ?? 0);
-      if (value > 0) {
-        const seg = document.createElement("span");
-        seg.className = "slr-anim-x";
-        seg.style.width = `${(value / sum) * 100}%`;
-        seg.style.background = color;
-        seg.style.setProperty("--slr-delay", `${delay}ms`);
-        seg.title = `${label}: ${number(value)}`;
-        delay += 140;
-        bar.append(seg);
-      }
-    });
+    const row = document.createElement("div");
+    row.className = "slr-mkt-donut-row";
+    const center = document.createElement("div");
+    center.className = "grid text-center";
+    const total = textNode("span", "text-2xl font-bold tabular-nums text-gray-950", number(sum));
+    total.dataset.count = String(sum);
+    center.append(total, textNode("span", "text-[11px] font-semibold text-gray-500", "mobil"));
+    row.append(ringChart(
+      items.map(([key, , color]) => ({ value: Number(statuses[key] ?? 0), color })),
+      sum,
+      { id: "slr_dash_stock_donut", center },
+    ));
     const grid = document.createElement("dl");
     grid.className = "grid grid-cols-2 gap-2.5";
     items.forEach(([key, label, color], index) => {
@@ -927,7 +1194,7 @@ function stockSlide(carStats) {
       const cell = document.createElement("div");
       cell.id = `slr_dash_stock_${key}`;
       cell.className = "slr-mkt-stock-cell slr-anim-row";
-      cell.style.setProperty("--slr-delay", `${360 + index * 80}ms`);
+      cell.style.setProperty("--slr-delay", `${420 + index * 90}ms`);
       const term = document.createElement("dt");
       term.className = "flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-gray-500";
       const dot = document.createElement("span");
@@ -942,10 +1209,123 @@ function stockSlide(carStats) {
       cell.append(term, desc);
       grid.append(cell);
     });
-    main.append(bar, grid);
+    row.append(grid);
+    main.append(row);
   }
   const brands = (Array.isArray(carStats.top_brands) ? carStats.top_brands : []).map((brand) => ({ name: String(brand.brand ?? ""), total: Number(brand.total ?? 0) }));
   return split(main, rankPanel("Merek terbanyak di stok", brands, { metric: "total", id: "slr_dash_rank_brands", empty: "Belum ada stok aktif." }));
+}
+
+/**
+ * Donat: setiap bagian tergambar searah jarum jam bergantian, dengan celah
+ * 2px antarbagian. segments: [{ value, color }].
+ */
+function ringChart(segments, total, { id = "", center = null, size = 156, stroke = 20 } = {}) {
+  const box = document.createElement("div");
+  box.className = "slr-mkt-donut";
+  if (id) {
+    box.id = id;
+  }
+  box.style.width = `${size}px`;
+  box.style.height = `${size}px`;
+  const c = size / 2;
+  const r = (size - stroke) / 2;
+  const svg = svgNode("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}`, "aria-hidden": "true" });
+  svg.append(svgNode("circle", { cx: c, cy: c, r, fill: "none", stroke: "#f3f4f6", "stroke-width": stroke }));
+  const shown = segments.filter((segment) => segment.value > 0);
+  const gap = shown.length > 1 ? (2 / (2 * Math.PI * r)) * 100 : 0;
+  let offset = 0;
+  let delay = 250;
+  shown.forEach((segment) => {
+    const share = (segment.value / Math.max(1, total)) * 100;
+    const length = Math.max(0.4, share - gap);
+    const arc = svgNode("circle", {
+      cx: c, cy: c, r, fill: "none", stroke: segment.color, "stroke-width": stroke,
+      pathLength: 100, "stroke-dasharray": `${length.toFixed(2)} 100`, transform: `rotate(${(-90 + offset * 3.6).toFixed(2)} ${c} ${c})`, class: "slr-anim-seg",
+    });
+    arc.style.setProperty("--seg", length.toFixed(2));
+    arc.style.setProperty("--slr-delay", `${delay}ms`);
+    delay += Math.round(160 + share * 4);
+    offset += share;
+    svg.append(arc);
+  });
+  box.append(svg);
+  if (center) {
+    const middle = document.createElement("div");
+    middle.className = "slr-mkt-donut-center";
+    middle.append(center);
+    box.append(middle);
+  }
+  return box;
+}
+
+/* Komisi per Marketing: cincin konsentris (porsi dari total komisi). */
+function commissionRings(people, totalAmount, { title, more = null }) {
+  const panel = document.createElement("div");
+  panel.id = "slr_dash_rank_commission";
+  panel.className = "slr-mkt-side grid min-w-0 content-start gap-3";
+  panel.append(textNode("p", "text-xs font-bold text-gray-800", title));
+  const rows = people
+    .filter((row) => Number(row?.commission_amount ?? 0) > 0)
+    .sort((a, b) => Number(b.commission_amount) - Number(a.commission_amount) || String(a.name).localeCompare(String(b.name), "id"));
+  if (!rows.length) {
+    panel.append(emptyNote("Belum ada komisi di periode ini."));
+    return panel;
+  }
+  const total = Math.max(1, Number(totalAmount) || rows.reduce((sum, row) => sum + Number(row.commission_amount), 0));
+  const top = rows.slice(0, 4);
+  const shades = [1, 0.76, 0.56, 0.4];
+  const size = 150;
+  const c = size / 2;
+  const svg = svgNode("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}`, "aria-hidden": "true" });
+  top.forEach((row, index) => {
+    const r = c - 8 - index * 15;
+    const share = Math.min(100, (Number(row.commission_amount) / total) * 100);
+    svg.append(svgNode("circle", { cx: c, cy: c, r, fill: "none", stroke: "#f3f4f6", "stroke-width": 10 }));
+    const arc = svgNode("circle", {
+      cx: c, cy: c, r, fill: "none", stroke: MKT_COLOR.commission, "stroke-opacity": shades[index], "stroke-width": 10,
+      pathLength: 100, "stroke-dasharray": `${share.toFixed(2)} 100`, transform: `rotate(-90 ${c} ${c})`, class: "slr-anim-seg",
+    });
+    arc.style.setProperty("--seg", share.toFixed(2));
+    arc.style.setProperty("--slr-delay", `${320 + index * 170}ms`);
+    svg.append(arc);
+  });
+  const list = document.createElement("ol");
+  list.className = "grid min-w-0 gap-2";
+  top.forEach((row, index) => {
+    const value = Number(row.commission_amount);
+    const li = document.createElement("li");
+    li.className = "slr-mkt-ring-row slr-anim-row";
+    li.style.setProperty("--slr-delay", `${380 + index * 90}ms`);
+    const swatch = document.createElement("span");
+    swatch.className = "slr-mkt-ring-swatch";
+    swatch.style.background = MKT_COLOR.commission;
+    swatch.style.opacity = String(shades[index]);
+    const name = textNode("span", "slr-mkt-rank-name truncate", row.name);
+    name.title = row.name;
+    const amount = textNode("span", "slr-mkt-rank-value", `Rp ${compactRupiah(value)}`);
+    amount.title = formatCurrency(value);
+    li.append(swatch, name, amount, textNode("span", "slr-mkt-rank-sub", percentText((value / total) * 100)));
+    list.append(li);
+  });
+  const rings = document.createElement("div");
+  rings.className = "slr-mkt-rings";
+  rings.append(svg, list);
+  panel.append(rings);
+  if (rows.length > top.length) {
+    const rest = `+${number(rows.length - top.length)} lainnya`;
+    if (typeof more === "function") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "slr-mkt-more";
+      button.textContent = rest;
+      button.addEventListener("click", more);
+      panel.append(button);
+    } else {
+      panel.append(textNode("p", "text-[11px] font-semibold text-gray-400", rest));
+    }
+  }
+  return panel;
 }
 
 function periodSelect(period, onPeriod) {
@@ -1777,8 +2157,29 @@ function ensureStyle() {
     .slr-mkt-more:hover { text-decoration: underline; }
     .slr-mkt-stage-track { display: flex; justify-content: center; height: 0.875rem; border-radius: 9999px; background: #f5f6f8; overflow: hidden; }
     .slr-mkt-stage-track > span { display: block; height: 100%; border-radius: 9999px; }
-    .slr-mkt-stockbar { display: flex; gap: 2px; height: 0.875rem; overflow: hidden; border-radius: 9999px; background: #f3f4f6; }
-    .slr-mkt-stockbar > span { display: block; height: 100%; }
+    .slr-mkt-donut { position: relative; flex: none; }
+    .slr-mkt-donut svg { display: block; }
+    .slr-mkt-donut-center { position: absolute; inset: 0; display: grid; place-content: center; }
+    .slr-mkt-donut-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.25rem; }
+    .slr-mkt-donut-row > dl { flex: 1 1 13rem; min-width: 0; }
+    .slr-mkt-rings { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+    .slr-mkt-rings > svg { flex: none; }
+    .slr-mkt-rings > ol { flex: 1 1 10rem; min-width: 0; }
+    .slr-mkt-ring-row { display: grid; grid-template-columns: 0.625rem minmax(0, 1fr) auto; column-gap: 0.5rem; row-gap: 0.125rem; align-items: center; font-size: 0.75rem; }
+    .slr-mkt-ring-row > .slr-mkt-rank-sub { grid-column: 3; }
+    .slr-mkt-ring-swatch { width: 0.625rem; height: 0.625rem; border-radius: 0.1875rem; }
+    .slr-mkt-heat { display: grid; gap: 0.875rem; align-items: start; min-width: 0; }
+    .slr-mkt-heat-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 23rem; min-width: 0; }
+    .slr-mkt-heat-grid.is-month { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .slr-mkt-heat-head { padding-bottom: 2px; text-align: center; font-size: 10px; font-weight: 600; color: #9ca3af; }
+    .slr-mkt-heat-cell { display: grid; place-items: center; aspect-ratio: 1 / 1; max-height: 2.75rem; border-radius: 0.5rem; font-size: 11px; font-weight: 600; color: #6b7280; font-variant-numeric: tabular-nums; transition: transform 150ms ease, box-shadow 150ms ease; }
+    .slr-mkt-heat-grid.is-month .slr-mkt-heat-cell { aspect-ratio: 1.6 / 1; }
+    .slr-mkt-heat-cell.is-dark { color: #ffffff; }
+    .slr-mkt-heat-cell:hover, .slr-mkt-heat-cell:focus-visible, .slr-mkt-heat-cell.is-on { transform: scale(1.1); box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--slr-slide-color, #db2777); outline: none; position: relative; z-index: 1; }
+    .slr-mkt-heat-side { display: grid; gap: 0.375rem; align-content: start; min-width: 0; }
+    .slr-mkt-heat-info { font-size: 0.8125rem; font-weight: 700; color: #111827; min-height: 1.25rem; }
+    .slr-mkt-heat-scale { display: flex; align-items: center; gap: 4px; margin-top: 0.25rem; font-size: 10px; font-weight: 600; color: #9ca3af; }
+    .slr-mkt-heat-scale > span { width: 0.75rem; height: 0.75rem; border-radius: 0.1875rem; }
     .slr-mkt-stock-cell { display: grid; gap: 0.125rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: #f9fafb; border: 1px solid #f1f2f4; }
     .slr-mkt-slider .gap-3\\.5 { gap: 0.875rem; }
     .slr-mkt-slider .gap-2\\.5 { gap: 0.625rem; }
@@ -1786,6 +2187,8 @@ function ensureStyle() {
       .slr-mkt-slider .slr-slider-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     }
     @container slrmk (min-width: 44rem) {
+      .slr-mkt-heat { grid-template-columns: minmax(0, 23rem) minmax(0, 1fr); column-gap: 1.5rem; }
+      .slr-mkt-heat-side { padding-top: 1.25rem; }
       .slr-mkt-split { grid-template-columns: minmax(0, 1.55fr) minmax(15rem, 1fr); column-gap: 1.75rem; }
       .slr-mkt-side { border-top: 0; padding-top: 0; border-left: 1px solid #f1f2f4; padding-left: 1.75rem; }
     }
@@ -1801,6 +2204,15 @@ function ensureStyle() {
     .slr-mkt-slider .slr-play .slr-anim-row { animation: slrRowIn 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--slr-delay, 360ms); }
     .slr-mkt-slider .slr-play .slr-anim-x { animation-delay: var(--slr-delay, 350ms); }
     .slr-mkt-slider .slr-play .slr-anim-mid { transform-origin: center; animation: slrGrowX 760ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--slr-delay, 300ms); }
+    @keyframes slrSeg { from { stroke-dasharray: 0 100; } to { stroke-dasharray: var(--seg) 100; } }
+    @keyframes slrRise { from { opacity: 0; transform: scaleY(0.15); } to { opacity: 1; transform: none; } }
+    @keyframes slrCellIn { from { opacity: 0; transform: scale(0.3) rotate(-12deg); } to { opacity: 1; transform: none; } }
+    @keyframes slrDonutSpin { from { transform: rotate(-120deg) scale(0.85); } to { transform: none; } }
+    .slr-mkt-slider .slr-play .slr-anim-seg { animation: slrSeg 820ms cubic-bezier(0.3, 0.7, 0.2, 1) both; animation-delay: var(--slr-delay, 300ms); }
+    .slr-mkt-slider .slr-play .slr-mkt-donut svg { animation: slrDonutSpin 1100ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .slr-mkt-slider .slr-play .slr-anim-rise { transform-box: fill-box; transform-origin: bottom; animation: slrRise 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 650ms both; }
+    .slr-mkt-slider .slr-play .slr-anim-line { animation-duration: 1300ms; }
+    .slr-mkt-slider .slr-play .slr-anim-cell { animation: slrCellIn 460ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; animation-delay: var(--slr-delay, 200ms); }
     @media (prefers-reduced-motion: reduce) {
       .slr-anim *, .slr-anim-intro * { animation: none !important; transition: none !important; }
       .slr-mkt-slider *, .slr-mkt-slider::before, .slr-kpi.is-linked, .slr-kpi::before { animation: none !important; transition: none !important; }
