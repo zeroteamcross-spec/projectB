@@ -32,7 +32,7 @@ class TaskCatalogRequests20261228Test extends TestCase
             $this->assertTrue(strpos($task['task_key'], 'request-' . $number . '-') === 0, $task['task_key']);
             $this->assertSame('open', $task['status']);
             $this->assertSame('2026-12-28 00:00:00', $task['created_at']);
-            $this->assertSame(in_array($index, [0, 1, 7, 8, 9, 10, 18, 20, 21], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 078, 084, 085, 086, 087, 095, 097, dan 098 yang sudah dikerjakan.');
+            $this->assertSame(in_array($index, [0, 1, 2, 7, 8, 9, 10, 18, 20, 21], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 078, 079, 084, 085, 086, 087, 095, 097, dan 098 yang sudah dikerjakan.');
             $this->assertTrue($task['title'] !== '' && mb_strlen($task['title']) <= 200, $task['task_key']);
         }
 
@@ -40,6 +40,7 @@ class TaskCatalogRequests20261228Test extends TestCase
         $this->assertTrue(strpos($new[0]['description'], 'Sudah dikerjakan: di halaman Master Menu') !== false);
         $this->assertSame('Menu Report: Report Penjualan dari Affiliate.', $new[1]['title']);
         $this->assertTrue(strpos($new[1]['description'], 'Permintaan 28 Desember 2026, bagian dari Menu Report. Sudah dikerjakan: ') === 0);
+        $this->assertTrue(strpos($new[2]['description'], 'Permintaan 28 Desember 2026, bagian dari Menu Report. Sudah dikerjakan: ') === 0);
         foreach ([8, 9, 10, 18] as $index) {
             $this->assertTrue(strpos($new[$index]['description'], 'Permintaan 28 Desember 2026. Sudah dikerjakan: ') === 0, $new[$index]['task_key']);
         }
