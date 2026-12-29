@@ -36,7 +36,7 @@ test("rows stay compact; recipients and texts are edited in a modal that saves a
   assert.match(component, /open\.addEventListener\("click", \(\) => openEventModal\(event, \{ enabling: false/);
   assert.match(component, /if \(checked && draft\.recipients\.size === 0\) \{\s+openEventModal\(event, \{ enabling: true/, "switching on without a recipient asks for one");
   assert.match(component, /const saved = await save\(\{ key: event\.key, draft: copy \}\);/, "the modal saves straight to the server");
-  assert.match(component, /headerActions: actions,/, "Batal and Simpan stay visible at the top of the modal");
+  assert.match(component, /footerNode: actions,\s+hideClose: true,/, "Batal and Simpan sit in the modal footer, outside the scrolling body");
   assert.doesNotMatch(component, /addEventListener\("keydown"/, "modals close only through their own buttons");
 });
 

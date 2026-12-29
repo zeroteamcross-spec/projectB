@@ -228,8 +228,8 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
   /**
    * Modal Atur: tujuan pesan dan teksnya untuk satu kejadian. Bekerja pada
    * salinan; Simpan langsung menyimpan ke server (beserta perubahan lain yang
-   * belum disimpan), Batal membuang salinannya. Modal hanya tertutup lewat
-   * tombolnya sendiri (aturan modal.js).
+   * belum disimpan), Batal membuang salinannya. Keduanya di kaki modal; modal
+   * hanya tertutup lewat tombolnya sendiri (aturan modal.js).
    */
   function openEventModal(event, { enabling, toggle }) {
     const id = safeId(event.key);
@@ -329,8 +329,10 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
       title: event.label,
       description: event.description,
       size: "md",
-      footer: null,
-      headerActions: actions,
+      // Batal + Simpan di kaki modal, di luar isi yang bisa digulir, jadi
+      // selalu terlihat. Tanpa tanda silang: Batal satu-satunya jalan keluar.
+      footerNode: actions,
+      hideClose: true,
       panelId: "slrwa_notif_modal",
     });
     requestAnimationFrame(() => picks.querySelector("input")?.focus());
