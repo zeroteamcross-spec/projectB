@@ -25,9 +25,10 @@ test("the event list is drawn from the server, not hard-coded in the page", asyn
   const component = await read("../public/assets/js/modules/seller/components/waNotificationSettings.js");
   assert.match(component, /const events = state\.data\?\.events \?\? \[\];/);
   assert.doesNotMatch(component, /booking_fee_paid|application_approved/, "event keys live in WaNotificationCatalog only");
-  assert.match(component, /label\.append\(input, textNode\("span", "", recipient\.label\)\);/);
+  assert.match(component, /label\.append\(input, mark, textNode\("span", "", recipient\.label\)\);/);
   assert.match(component, /reset\.textContent = "Pakai teks awal";/);
-  assert.match(component, /chip\.addEventListener\("click", \(\) => insertPlaceholder\(event, row, `\{\$\{placeholder\.key\}\}`\)\);/);
+  assert.match(component, /chip\.addEventListener\("click", \(\) => insertPlaceholder\(area, `\{\$\{placeholder\.key\}\}`\)\);/);
+  assert.match(component, /renderMessage\(preview, text \|\| fallback, labels\);/, "an emptied text previews the default the server will send");
 });
 
 test("an active event needs a recipient before saving, and same-number sending is warned about", async () => {
@@ -42,7 +43,8 @@ test("the settings are built once per showroom so polling never redraws what the
   assert.match(page, /if \(!state\.extras && state\.showroomId\) \{/);
   assert.match(page, /if \(frame\.extrasSlot\.firstChild !== extras\.wrap\) \{/);
   assert.match(page, /frame\.statusSlot\.replaceChildren\(\.\.\.parts\);/);
-  assert.match(page, /extras: null \}\);/, "a different showroom gets fresh settings");
+  assert.match(page, /extras: null, tab: "notif", summary: \{ active: null, total: null, last: undefined \} \}\);/, "a different showroom gets fresh settings");
+  assert.match(page, /state\.tab = key === "history" \? "history" : "notif";/, "switching tabs only hides panels, so unsaved edits stay");
 });
 
 test("the server sends only after the request and hooks every event the catalog lists", async () => {

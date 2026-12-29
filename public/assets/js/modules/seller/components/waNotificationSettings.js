@@ -1,6 +1,7 @@
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { showToast } from "../../../ui/primitives/toast.js";
+import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatWaPhone } from "../../../utils/planWaGateway.js";
 import { ShowroomSectionCard } from "./sellerShowroomView.js";
@@ -13,26 +14,37 @@ import { ShowroomSectionCard } from "./sellerShowroomView.js";
  * Daftar kejadian datang dari server (WaNotificationCatalog) dan ditambah
  * bertahap; kejadian baru langsung tampil di sini.
  *
+ * Tiap kejadian yang dinyalakan menampilkan tujuan dan contoh pesannya;
+ * kotak teks baru terbuka lewat "Ubah teks" supaya daftar tetap ringkas.
+ * Isian {kunci} di contoh pesan tampil sebagai kotak berwarna, dan *tebal*
+ * ditampilkan tebal seperti di WhatsApp. Teks yang dikosongkan memakai teks
+ * awal (aturan server ShowroomWaNotificationSettingsService::update()).
+ *
  * Bagian ini dibuat sekali per showroom dan tidak digambar ulang saat
  * status WhatsApp berubah, supaya teks yang sedang diketik tidak hilang.
+ * onSummary({ active, total }) dipanggil setiap jumlah yang aktif berubah,
+ * untuk ringkasan di kartu nomor pengirim.
  */
-export function createWaNotificationSettings({ showroomId }) {
-  const state = { data: null, draft: null, saved: "", loading: false, failed: false, saving: false, gateway: null, lastFocus: new Map() };
+export function createWaNotificationSettings({ showroomId, onSummary = null }) {
+  const state = { data: null, draft: null, saved: "", loading: false, failed: false, saving: false, gateway: null, lastSummary: "" };
   const { card, body } = ShowroomSectionCard({
     id: "slrwa_notif_section",
     icon: "bell",
     title: "Notifikasi WA",
-    note: "Pilih kejadian yang dikirim lewat WhatsApp showroom ini, tujuannya, dan teks pesannya. Semua mati sampai Anda menyalakannya.",
+    note: "Nyalakan pesan yang ingin dikirim otomatis, pilih tujuannya, lalu simpan. Semua mati sampai Anda menyalakannya.",
   });
-  const info = node("p", "slrwa_notif_info", "slrwa-text slrwa-notif-info");
+  const info = node("div", "slrwa_notif_info", "slrwa-info");
   const warning = node("p", "slrwa_notif_warning", "slrwa-alert");
   warning.hidden = true;
   const list = node("div", "slrwa_notif_list", "slrwa-notif-list");
-  const footer = node("div", "slrwa_notif_footer", "slrwa-notif-footer");
-  const status = node("p", "slrwa_notif_status", "slrwa-notif-status");
+  const footer = node("div", "slrwa_notif_footer", "slrwa-savebar");
+  const status = node("p", "slrwa_notif_status", "slrwa-savebar-status");
   status.setAttribute("aria-live", "polite");
+  const revertButton = Button({ id: "slrwa_notif_revert_button", label: "Batalkan perubahan", variant: "ghost", onClick: () => revert() });
   const saveButton = Button({ id: "slrwa_notif_save_button", label: "Simpan pengaturan", variant: "ya", disabled: true, onClick: () => save() });
-  footer.append(status, saveButton);
+  const footerActions = node("div", "", "slrwa-savebar-actions");
+  footerActions.append(revertButton, saveButton);
+  footer.append(status, footerActions);
   body.append(info, warning, list, footer);
 
   const serialize = () => (state.data?.events ?? []).map((event) => {
@@ -61,32 +73,55 @@ export function createWaNotificationSettings({ showroomId }) {
 
   function refresh() {
     const gateway = state.gateway;
-    info.textContent = gateway?.status === "connected"
-      ? "Pesan dikirim dari nomor WhatsApp yang tersambung di atas, hanya saat kejadiannya terjadi."
-      : "Pengaturan bisa disiapkan sekarang. Pesan baru terkirim setelah WhatsApp tersambung.";
+    const connected = gateway?.status === "connected";
+    info.replaceChildren(
+      createIcon(connected ? "circleCheck" : "info", { className: "h-4 w-4 shrink-0" }),
+      textNode("p", "", connected
+        ? "Pesan dikirim dari nomor pengirim di atas, hanya saat kejadiannya terjadi. Kotak berwarna di contoh pesan diisi otomatis."
+        : "Pengaturan bisa disiapkan sekarang. Pesan baru terkirim setelah WhatsApp tersambung."),
+    );
+    info.classList.toggle("is-ready", connected);
 
     const showroomPhone = state.data?.showroom_phone ?? null;
     let warningText = "";
     if (state.data && !showroomPhone) {
       warningText = "Nomor WA showroom belum diisi di Showroom Saya. Pesan ke Nomor WA showroom akan dilewati sampai nomornya diisi.";
     } else if (showroomPhone && gateway?.phone && gateway.phone === showroomPhone) {
-      warningText = `Nomor WA showroom (${formatWaPhone(showroomPhone)}) sama dengan nomor yang tersambung di WA Gateway. Pesan ke Nomor WA showroom akan masuk sebagai chat ke diri sendiri dan HP tidak berbunyi. Ganti nomor WA showroom di Showroom Saya, atau sambungkan nomor pengirim lain.`;
+      warningText = `Nomor WA showroom (${formatWaPhone(showroomPhone)}) sama dengan nomor pengirim. Pesan ke Nomor WA showroom akan masuk sebagai chat ke diri sendiri dan HP tidak berbunyi. Ganti nomor WA showroom di Showroom Saya, atau sambungkan nomor pengirim lain.`;
     }
     warning.textContent = warningText;
     warning.hidden = warningText === "";
 
     const events = state.data?.events ?? [];
-    const active = events.filter((event) => state.draft.get(event.key)?.is_enabled).length;
+    const isOn = (event) => Boolean(state.draft?.get(event.key)?.is_enabled);
+    const active = events.filter(isOn).length;
+    list.querySelectorAll("[data-group-count]").forEach((badge) => {
+      const groupEvents = events.filter((event) => event.group === badge.dataset.groupCount);
+      const on = groupEvents.filter(isOn).length;
+      badge.textContent = on > 0 ? `${on} dari ${groupEvents.length} aktif` : `${groupEvents.length} pesan`;
+      badge.classList.toggle("is-on", on > 0);
+    });
+
     const changed = dirty();
-    status.textContent = state.saving
+    status.replaceChildren(textNode("strong", "", state.saving
       ? "Menyimpan..."
-      : changed
-        ? "Ada perubahan yang belum disimpan."
-        : active > 0 ? `${active} notifikasi aktif.` : "Belum ada notifikasi yang aktif.";
-    status.classList.toggle("is-dirty", changed && !state.saving);
+      : changed ? "Ada perubahan yang belum disimpan" : (active > 0 ? `${active} dari ${events.length} notifikasi aktif` : "Belum ada notifikasi yang aktif")));
+    if (!state.saving && changed) {
+      status.append(textNode("span", "", "Tekan Simpan pengaturan supaya mulai berlaku."));
+    }
+    footer.classList.toggle("is-dirty", changed && !state.saving);
     saveButton.disabled = !changed || state.saving;
     saveButton.textContent = state.saving ? "Menyimpan..." : "Simpan pengaturan";
+    revertButton.hidden = !changed || state.saving;
     footer.hidden = !state.data;
+
+    if (state.data) {
+      const summary = JSON.stringify([active, events.length]);
+      if (summary !== state.lastSummary) {
+        state.lastSummary = summary;
+        onSummary?.({ active, total: events.length });
+      }
+    }
   }
 
   function buildList() {
@@ -112,9 +147,14 @@ export function createWaNotificationSettings({ showroomId }) {
       group.events.push(event);
     }
     list.replaceChildren(...groups.map((group) => {
-      const section = node("section", `slrwa_notif_group_${safeId(group.key)}`, "slrwa-notif-group");
-      section.append(textNode("h3", "slrwa-notif-group-title", group.label));
-      section.append(...group.events.map(eventRow));
+      const section = node("section", `slrwa_notif_group_${safeId(group.key)}`, "slrwa-group");
+      const head = node("div", "", "slrwa-group-head");
+      const count = node("span", `slrwa_notif_group_count_${safeId(group.key)}`, "slrwa-group-count");
+      count.dataset.groupCount = group.key;
+      head.append(textNode("h3", "slrwa-group-title", group.label), count);
+      const rows = node("div", "", "slrwa-group-rows");
+      rows.append(...group.events.map(eventRow));
+      section.append(head, rows);
       return section;
     }));
   }
@@ -125,7 +165,9 @@ export function createWaNotificationSettings({ showroomId }) {
     const row = node("div", `slrwa_notif_${id}`, "slrwa-notif");
     const head = node("div", "", "slrwa-notif-head");
     const copy = node("div", "", "slrwa-notif-copy");
-    copy.append(textNode("strong", "", event.label), textNode("span", "", event.description));
+    const title = textNode("strong", "", event.label);
+    title.id = `slrwa_notif_title_${id}`;
+    copy.append(title, textNode("span", "", event.description));
     const detail = node("div", `slrwa_notif_detail_${id}`, "slrwa-notif-detail");
     const error = textNode("p", "slrwa-notif-error", "Pilih minimal satu tujuan.");
     error.id = `slrwa_notif_error_${id}`;
@@ -142,34 +184,85 @@ export function createWaNotificationSettings({ showroomId }) {
     row.classList.toggle("is-on", draft.is_enabled);
     detail.hidden = !draft.is_enabled;
 
-    const recipients = node("fieldset", `slrwa_notif_to_${id}`, "slrwa-notif-to");
+    const recipients = node("fieldset", `slrwa_notif_to_${id}`, "slrwa-to");
     recipients.append(textNode("legend", "", "Kirim ke"));
-    const texts = node("div", "", "slrwa-notif-texts");
+    const picks = node("div", "", "slrwa-picks");
+    const messages = node("div", "", "slrwa-messages");
     for (const recipient of event.recipients) {
-      const textBlock = templateBlock(event, recipient, draft);
-      textBlock.hidden = !draft.recipients.has(recipient.key);
-      const label = node("label", "", "slrwa-check");
+      const block = messageBlock(event, recipient, draft);
+      block.hidden = !draft.recipients.has(recipient.key);
+      const label = node("label", "", "slrwa-pick");
       const input = document.createElement("input");
       input.type = "checkbox";
       input.id = `slrwa_notif_to_${id}_${safeId(recipient.key)}`;
       input.checked = draft.recipients.has(recipient.key);
+      const mark = node("span", "", "slrwa-pick-mark");
+      mark.setAttribute("aria-hidden", "true");
+      mark.append(createIcon("circleCheck", { className: "h-3.5 w-3.5" }));
+      const sync = () => label.classList.toggle("is-on", input.checked);
       input.addEventListener("change", () => {
         if (input.checked) {
           draft.recipients.add(recipient.key);
         } else {
           draft.recipients.delete(recipient.key);
         }
-        textBlock.hidden = !input.checked;
+        block.hidden = !input.checked;
+        sync();
         error.hidden = true;
         refresh();
       });
-      label.append(input, textNode("span", "", recipient.label));
-      recipients.append(label);
-      texts.append(textBlock);
+      sync();
+      label.append(input, mark, textNode("span", "", recipient.label));
+      picks.append(label);
+      messages.append(block);
     }
+    recipients.append(picks);
+    detail.append(recipients, error, messages);
+    row.append(head, detail);
+    return row;
+  }
+
+  /** Contoh pesan untuk satu tujuan, dengan kotak teks yang dibuka lewat "Ubah teks". */
+  function messageBlock(event, recipient, draft) {
+    const id = `${safeId(event.key)}_${safeId(recipient.key)}`;
+    const max = Number(state.data?.template_max) || 1000;
+    const fallback = event.default_templates?.[recipient.key] ?? "";
+    const labels = Object.fromEntries((event.placeholders ?? []).map((placeholder) => [placeholder.key, placeholder.label]));
+    const block = node("div", `slrwa_notif_text_block_${id}`, "slrwa-message");
+
+    const head = node("div", "", "slrwa-message-head");
+    head.append(textNode("span", "slrwa-message-label", `Pesan ke ${recipient.label}`));
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.id = `slrwa_notif_edit_${id}`;
+    edit.className = "slrwa-edit";
+    edit.setAttribute("aria-controls", `slrwa_notif_editor_${id}`);
+    head.append(edit);
+
+    const preview = node("div", `slrwa_notif_preview_${id}`, "slrwa-bubble");
+    const note = textNode("p", "slrwa-message-note", "");
+
+    const editor = node("div", `slrwa_notif_editor_${id}`, "slrwa-editor");
+    const areaLabel = textNode("label", "slrwa-sr", `Teks pesan ${event.label} untuk ${recipient.label}`);
+    areaLabel.htmlFor = `slrwa_notif_text_${id}`;
+    const area = document.createElement("textarea");
+    area.id = `slrwa_notif_text_${id}`;
+    area.className = "slrwa-textarea";
+    area.rows = 7;
+    area.maxLength = max;
+    area.value = draft.templates[recipient.key] ?? "";
+    area.dataset.recipient = recipient.key;
+    const counter = textNode("span", "slrwa-count", "");
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.id = `slrwa_notif_reset_${id}`;
+    reset.className = "slrwa-link";
+    reset.textContent = "Pakai teks awal";
+    const foot = node("div", "", "slrwa-editor-foot");
+    foot.append(counter, reset);
 
     const chips = node("div", `slrwa_notif_chips_${id}`, "slrwa-chips");
-    chips.append(textNode("span", "slrwa-chips-title", "Sisipkan isian:"));
+    chips.append(textNode("span", "slrwa-chips-title", "Sisipkan isian otomatis di posisi kursor:"));
     for (const placeholder of event.placeholders ?? []) {
       const chip = document.createElement("button");
       chip.type = "button";
@@ -179,64 +272,51 @@ export function createWaNotificationSettings({ showroomId }) {
       chip.setAttribute("aria-label", `Sisipkan isian ${placeholder.label}`);
       // Tetap di kotak teks yang sedang diketik.
       chip.addEventListener("mousedown", (pointer) => pointer.preventDefault());
-      chip.addEventListener("click", () => insertPlaceholder(event, row, `{${placeholder.key}}`));
+      chip.addEventListener("click", () => insertPlaceholder(area, `{${placeholder.key}}`));
       chips.append(chip);
     }
-    detail.append(recipients, error, texts, chips);
-    row.append(head, detail);
-    return row;
-  }
+    editor.append(areaLabel, area, foot, chips);
 
-  function templateBlock(event, recipient, draft) {
-    const id = `${safeId(event.key)}_${safeId(recipient.key)}`;
-    const max = Number(state.data?.template_max) || 1000;
-    const block = node("div", `slrwa_notif_text_block_${id}`, "slrwa-notif-text");
-    const label = textNode("label", "slrwa-notif-text-label", `Teks untuk ${recipient.label}`);
-    label.htmlFor = `slrwa_notif_text_${id}`;
-    const area = document.createElement("textarea");
-    area.id = `slrwa_notif_text_${id}`;
-    area.className = "slrwa-textarea";
-    area.rows = 6;
-    area.maxLength = max;
-    area.value = draft.templates[recipient.key] ?? "";
-    area.dataset.recipient = recipient.key;
-    const counter = textNode("span", "slrwa-notif-count", "");
-    const reset = document.createElement("button");
-    reset.type = "button";
-    reset.id = `slrwa_notif_reset_${id}`;
-    reset.className = "slrwa-link";
-    reset.textContent = "Pakai teks awal";
+    let open = false;
+    const show = () => {
+      editor.hidden = !open;
+      preview.hidden = open;
+      edit.setAttribute("aria-expanded", open ? "true" : "false");
+      edit.replaceChildren(createIcon(open ? "circleCheck" : "edit", { className: "h-3.5 w-3.5" }), document.createTextNode(open ? "Selesai" : "Ubah teks"));
+    };
     const sync = () => {
       draft.templates[recipient.key] = area.value;
       counter.textContent = `${area.value.length}/${max}`;
-      reset.disabled = area.value === (event.default_templates?.[recipient.key] ?? "");
+      reset.disabled = area.value === fallback;
+      const text = area.value.trim();
+      renderMessage(preview, text || fallback, labels);
+      note.textContent = text === "" ? "Teks dikosongkan, jadi teks awal yang dikirim." : (area.value === fallback ? "" : "Teks sudah Anda ubah.");
+      note.hidden = note.textContent === "";
     };
+    edit.addEventListener("click", () => {
+      open = !open;
+      show();
+      if (open) {
+        area.focus();
+      }
+    });
     area.addEventListener("input", () => {
       sync();
       refresh();
     });
-    area.addEventListener("focus", () => state.lastFocus.set(event.key, area));
     reset.addEventListener("click", () => {
-      area.value = event.default_templates?.[recipient.key] ?? "";
+      area.value = fallback;
       sync();
       refresh();
+      area.focus();
     });
     sync();
-    const foot = node("div", "", "slrwa-notif-text-foot");
-    foot.append(counter, reset);
-    block.append(label, area, foot);
+    show();
+    block.append(head, preview, note, editor);
     return block;
   }
 
-  function insertPlaceholder(event, row, token) {
-    let area = state.lastFocus.get(event.key);
-    if (!area || area.closest("[hidden]") || !row.contains(area)) {
-      area = [...row.querySelectorAll("textarea")].find((candidate) => !candidate.closest("[hidden]")) ?? null;
-    }
-    if (!area) {
-      showToast("Centang tujuan dulu, lalu sisipkan isian ke teksnya.", { type: "info" });
-      return;
-    }
+  function insertPlaceholder(area, token) {
     const start = area.selectionStart ?? area.value.length;
     const end = area.selectionEnd ?? start;
     const next = area.value.slice(0, start) + token + area.value.slice(end);
@@ -248,6 +328,14 @@ export function createWaNotificationSettings({ showroomId }) {
     area.focus();
     area.setSelectionRange(start + token.length, start + token.length);
     area.dispatchEvent(new Event("input"));
+  }
+
+  function revert() {
+    if (!state.data || state.saving) {
+      return;
+    }
+    adopt(state.data);
+    showToast("Perubahan dibatalkan.", { type: "info" });
   }
 
   async function load() {
@@ -316,46 +404,128 @@ export function createWaNotificationSettings({ showroomId }) {
   };
 }
 
-const STATUS_LABELS = { sent: "Terkirim", failed: "Gagal", skipped: "Dilewati" };
+/**
+ * Contoh pesan seperti di WhatsApp: {kunci} jadi kotak berwarna berisi nama
+ * isiannya, *teks* jadi tebal. Dibangun dengan node teks, tanpa innerHTML.
+ */
+function renderMessage(target, text, labels) {
+  const fragment = document.createDocumentFragment();
+  const appendTokens = (parent, value) => {
+    value.split(/(\{[a-z0-9_]+\})/gi).forEach((part) => {
+      const match = part.match(/^\{([a-z0-9_]+)\}$/i);
+      if (match) {
+        const token = textNode("span", "slrwa-token", labels[match[1]] ?? match[1]);
+        token.title = part;
+        parent.append(token);
+      } else if (part) {
+        parent.append(document.createTextNode(part));
+      }
+    });
+  };
+  String(text).split("\n").forEach((line, index) => {
+    if (index > 0) {
+      fragment.append(document.createElement("br"));
+    }
+    line.split(/(\*[^*\n]+\*)/g).forEach((part) => {
+      if (/^\*[^*\n]+\*$/.test(part)) {
+        const strong = document.createElement("strong");
+        appendTokens(strong, part.slice(1, -1));
+        fragment.append(strong);
+      } else if (part) {
+        appendTokens(fragment, part);
+      }
+    });
+  });
+  target.replaceChildren(fragment);
+}
 
-/** Riwayat kirim: 30 pesan terakhir showroom ini, paling baru di atas. */
-export function createWaMessageHistory({ showroomId }) {
-  const state = { loading: false, messages: null, failed: false };
+const STATUS = {
+  sent: { label: "Terkirim", icon: "circleCheck" },
+  failed: { label: "Gagal", icon: "circleXmark" },
+  skipped: { label: "Dilewati", icon: "info" },
+};
+const FILTERS = [["all", "Semua"], ["sent", "Terkirim"], ["failed", "Gagal"], ["skipped", "Dilewati"]];
+
+/**
+ * Riwayat kirim: 30 pesan terakhir showroom ini, paling baru di atas, dengan
+ * saringan status. onSummary(pesanTerakhir|null) dipanggil setiap selesai
+ * dimuat, untuk ringkasan di kartu nomor pengirim.
+ */
+export function createWaMessageHistory({ showroomId, onSummary = null }) {
+  const state = { loading: false, messages: null, failed: false, filter: "all" };
+  const reload = document.createElement("button");
+  reload.type = "button";
+  reload.id = "slrwa_history_reload_button";
+  reload.className = "slrwa-refresh";
+  reload.append(createIcon("refresh", { className: "h-3.5 w-3.5" }), textNode("span", "", "Muat ulang"));
+  reload.addEventListener("click", () => load());
   const { card, body } = ShowroomSectionCard({
     id: "slrwa_history_section",
     icon: "clock",
     title: "Riwayat kirim",
-    note: "30 pesan terakhir: terkirim, gagal, atau dilewati karena nomor tujuannya kosong.",
+    note: "30 pesan terakhir dari nomor pengirim showroom ini.",
+    aside: reload,
   });
+  const filters = node("div", "slrwa_history_filters", "slrwa-filters");
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Saring riwayat menurut status");
   const list = node("ol", "slrwa_history_list", "slrwa-history");
-  const reload = Button({ id: "slrwa_history_reload_button", label: "Muat ulang riwayat", variant: "netral", onClick: () => load() });
-  const actions = node("div", "", "slrwa-actions");
-  actions.append(reload);
-  body.append(list, actions);
+  body.append(filters, list);
+
+  function renderFilters() {
+    const messages = state.messages ?? [];
+    filters.hidden = messages.length === 0;
+    filters.replaceChildren(...FILTERS.map(([key, label]) => {
+      const count = key === "all" ? messages.length : messages.filter((message) => message.status === key).length;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.id = `slrwa_history_filter_${key}`;
+      button.className = `slrwa-filter${state.filter === key ? " is-active" : ""}`;
+      button.setAttribute("aria-pressed", state.filter === key ? "true" : "false");
+      button.append(textNode("span", "", label), textNode("span", "slrwa-filter-count", String(count)));
+      button.addEventListener("click", () => {
+        state.filter = key;
+        render();
+      });
+      return button;
+    }));
+  }
 
   function render() {
     reload.disabled = state.loading;
+    reload.classList.toggle("is-busy", state.loading);
+    renderFilters();
     if (!state.messages) {
-      list.replaceChildren(textNode("li", "slrwa-history-empty", state.failed ? "Riwayat belum bisa dimuat." : "Memuat riwayat..."));
+      list.replaceChildren(textNode("li", "slrwa-empty", state.failed ? "Riwayat belum bisa dimuat. Tekan Muat ulang." : "Memuat riwayat..."));
       return;
     }
     if (state.messages.length === 0) {
-      list.replaceChildren(textNode("li", "slrwa-history-empty", "Belum ada pesan yang dikirim."));
+      list.replaceChildren(textNode("li", "slrwa-empty", "Belum ada pesan. Pesan muncul di sini setelah notifikasi yang aktif terjadi."));
       return;
     }
-    list.replaceChildren(...state.messages.map((message) => {
+    const shown = state.filter === "all" ? state.messages : state.messages.filter((message) => message.status === state.filter);
+    if (shown.length === 0) {
+      list.replaceChildren(textNode("li", "slrwa-empty", "Tidak ada pesan dengan status ini."));
+      return;
+    }
+    list.replaceChildren(...shown.map((message) => {
+      const info = STATUS[message.status] ?? { label: message.status, icon: "info" };
       const item = node("li", `slrwa_history_${message.id}`, `slrwa-log is-${message.status}`);
+      const icon = node("span", "", "slrwa-log-icon");
+      icon.append(createIcon(info.icon, { className: "h-4 w-4" }));
+      const main = node("div", "", "slrwa-log-main");
       const head = node("div", "", "slrwa-log-head");
-      head.append(textNode("strong", "", message.event_label), textNode("span", "slrwa-badge", STATUS_LABELS[message.status] ?? message.status));
-      const meta = [formatDate(message.created_at), message.recipient_label, formatWaPhone(message.recipient_phone)].filter(Boolean).join(" · ");
-      item.append(head, textNode("span", "slrwa-log-meta", meta));
+      head.append(textNode("strong", "", message.event_label), textNode("span", "slrwa-badge", info.label));
+      const to = [message.recipient_label, formatWaPhone(message.recipient_phone)].filter(Boolean).join(" · ");
+      main.append(head, textNode("span", "slrwa-log-meta", `${to}${to ? " · " : ""}${formatDate(message.created_at)}`));
       if (message.error_message) {
-        item.append(textNode("span", "slrwa-log-error", message.error_message));
+        main.append(textNode("span", "slrwa-log-reason", message.error_message));
       }
       const details = document.createElement("details");
       details.className = "slrwa-log-text";
-      details.append(textNode("summary", "", "Lihat pesan"), textNode("p", "", message.message_text));
-      item.append(details);
+      details.append(textNode("summary", "", "Lihat isi pesan"), textNode("p", "", message.message_text));
+      main.append(details);
+      item.append(icon, main);
       return item;
     }));
   }
@@ -374,6 +544,9 @@ export function createWaMessageHistory({ showroomId }) {
     } finally {
       state.loading = false;
       render();
+      if (state.messages) {
+        onSummary?.(state.messages[0] ?? null);
+      }
     }
   }
 
@@ -391,12 +564,19 @@ function switchInput(id, ariaLabel, checked, onChange) {
   input.checked = checked;
   input.setAttribute("role", "switch");
   input.setAttribute("aria-label", ariaLabel);
-  input.addEventListener("change", () => onChange(input.checked));
   const track = document.createElement("span");
   track.className = "slrwa-track";
   track.setAttribute("aria-hidden", "true");
-  const caption = textNode("span", "slrwa-switch-caption", "Aktif");
+  const caption = textNode("span", "slrwa-switch-caption", "");
   caption.setAttribute("aria-hidden", "true");
+  const sync = () => {
+    caption.textContent = input.checked ? "Aktif" : "Mati";
+  };
+  input.addEventListener("change", () => {
+    sync();
+    onChange(input.checked);
+  });
+  sync();
   wrap.append(input, track, caption);
   return wrap;
 }
@@ -433,51 +613,90 @@ function textNode(tagName, className, value) {
 
 /** Gaya bagian Notifikasi WA dan Riwayat kirim (dipasang bersama gaya halaman WA Gateway). */
 export const WA_NOTIFICATION_STYLE = `
-  .slrwa-notif-info { margin-bottom: 0.75rem; font-size: 0.8125rem; line-height: 1.25rem; }
-  .slrwa-notif-list { display: grid; gap: 1rem; }
-  .slrwa-notif-group { display: grid; gap: 0.5rem; }
-  .slrwa-notif-group-title { font-size: 0.75rem; font-weight: 700; color: var(--slrs-muted); }
-  .slrwa-notif {
-    display: grid; gap: 0.75rem; padding: 0.75rem; border: 1px solid var(--slrs-line); border-radius: 1rem; background: var(--slrs-soft);
+  .slrwa-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .slrwa-info {
+    display: flex; align-items: flex-start; gap: 0.5rem; margin-bottom: 1rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem;
+    background: var(--slrs-soft); font-size: 0.8125rem; line-height: 1.25rem; color: var(--slrs-muted);
   }
-  .slrwa-notif.is-on { background: #ffffff; border-color: color-mix(in srgb, #16a34a 35%, var(--slrs-line)); }
+  .slrwa-info > :first-child { margin-top: 0.125rem; }
+  .slrwa-info.is-ready { background: #effaf3; color: #1f5f3a; }
+  .slrwa-notif-list { display: grid; gap: 1.25rem; }
+  .slrwa-group { display: grid; gap: 0.5rem; }
+  .slrwa-group-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .slrwa-group-title { font-size: 0.8125rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-group-count { flex: none; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
+  .slrwa-group-count.is-on { background: #e7f8ee; color: #1a7a43; }
+  .slrwa-group-rows { display: grid; overflow: hidden; border: 1px solid var(--slrs-line); border-radius: 1rem; background: #ffffff; }
+  .slrwa-notif { display: grid; gap: 0.75rem; padding: 0.875rem 1rem; }
+  .slrwa-notif + .slrwa-notif { border-top: 1px solid var(--slrs-line); }
+  .slrwa-notif.is-on { background: #fbfefc; box-shadow: inset 3px 0 0 #16a34a; }
   .slrwa-notif-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
   .slrwa-notif-copy { display: grid; gap: 0.125rem; min-width: 0; }
   .slrwa-notif-copy strong { font-size: 0.875rem; color: var(--pb-text-strong, #2b2622); }
   .slrwa-notif-copy span { font-size: 0.75rem; line-height: 1.125rem; color: var(--slrs-muted); }
   .slrwa-notif-detail { display: grid; gap: 0.75rem; }
-  .slrwa-notif-detail[hidden], .slrwa-notif-text[hidden] { display: none; }
-  .slrwa-notif-to { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0; padding: 0; border: 0; }
-  .slrwa-notif-to legend { width: 100%; margin-bottom: 0.25rem; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
-  .slrwa-check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; font-size: 0.8125rem; cursor: pointer; }
-  .slrwa-check input { width: 1.125rem; height: 1.125rem; accent-color: #16a34a; }
+  .slrwa-notif-detail[hidden], .slrwa-message[hidden], .slrwa-editor[hidden], .slrwa-bubble[hidden], .slrwa-message-note[hidden] { display: none; }
+  .slrwa-to { display: grid; gap: 0.375rem; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .slrwa-to legend { margin-bottom: 0.375rem; padding: 0; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-picks { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .slrwa-pick {
+    position: relative; display: inline-flex; align-items: center; gap: 0.375rem; min-height: 40px; max-width: 100%; padding: 0 0.875rem 0 0.625rem;
+    border: 1px solid var(--slrs-line); border-radius: 999px; background: #ffffff; font-size: 0.8125rem; font-weight: 600; color: var(--slrs-muted); cursor: pointer;
+  }
+  .slrwa-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .slrwa-pick-mark { display: grid; place-items: center; width: 1.125rem; height: 1.125rem; border: 1.5px solid #cbd5e1; border-radius: 999px; background: #ffffff; }
+  .slrwa-pick-mark > * { visibility: hidden; }
+  .slrwa-pick.is-on { border-color: #16a34a; background: #effaf3; color: #14532d; }
+  .slrwa-pick.is-on .slrwa-pick-mark { border-color: transparent; background: none; color: #16a34a; }
+  .slrwa-pick.is-on .slrwa-pick-mark > * { visibility: visible; }
+  .slrwa-pick:focus-within { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
   .slrwa-notif-error { font-size: 0.75rem; font-weight: 600; color: #b42318; }
-  .slrwa-notif-texts { display: grid; gap: 0.75rem; }
-  .slrwa-notif-text { display: grid; gap: 0.25rem; }
-  .slrwa-notif-text-label { font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-messages { display: grid; gap: 0.75rem; }
+  .slrwa-message { display: grid; gap: 0.375rem; min-width: 0; }
+  .slrwa-message-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .slrwa-message-label { min-width: 0; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-edit {
+    display: inline-flex; flex: none; align-items: center; gap: 0.375rem; min-height: 32px; padding: 0 0.75rem; border: 1px solid var(--slrs-line);
+    border-radius: 999px; background: #ffffff; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer;
+  }
+  .slrwa-edit:focus-visible, .slrwa-refresh:focus-visible, .slrwa-filter:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+  .slrwa-bubble {
+    position: relative; max-width: 30rem; padding: 0.625rem 0.75rem 0.75rem; border-radius: 0.25rem 0.875rem 0.875rem 0.875rem;
+    background: #e7fbe4; box-shadow: 0 1px 1px rgba(15, 23, 42, 0.08); font-size: 0.8125rem; line-height: 1.375rem; color: #1f2a24; overflow-wrap: anywhere;
+  }
+  .slrwa-token { display: inline-block; margin: 0 0.0625rem; padding: 0 0.375rem; border-radius: 0.375rem; background: #ffffff; box-shadow: inset 0 0 0 1px #b7e4c0; font-size: 0.75rem; font-weight: 600; line-height: 1.25rem; color: #166534; }
+  .slrwa-message-note { font-size: 0.6875rem; color: var(--slrs-muted); }
+  .slrwa-editor { display: grid; gap: 0.5rem; }
   .slrwa-textarea {
-    width: 100%; min-height: 8rem; padding: 0.625rem 0.75rem; border: 1px solid var(--pb-form-border, #d6cabb); border-radius: 0.75rem;
+    width: 100%; min-height: 9rem; padding: 0.625rem 0.75rem; border: 1px solid var(--pb-form-border, #d6cabb); border-radius: 0.75rem;
     background: #ffffff; font-size: 0.875rem; line-height: 1.375rem; color: var(--pb-text-strong, #2b2622); resize: vertical;
   }
   .slrwa-textarea:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 1px; }
-  .slrwa-notif-text-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .slrwa-notif-count { font-size: 0.6875rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
+  .slrwa-editor-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+  .slrwa-count { font-size: 0.6875rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
   .slrwa-link { min-height: 32px; padding: 0 0.25rem; border: 0; background: none; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer; }
   .slrwa-link:disabled { color: var(--slrs-muted); cursor: default; }
-  .slrwa-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
-  .slrwa-chips-title { width: 100%; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0.625rem; border-radius: 0.75rem; background: var(--slrs-soft); }
+  .slrwa-chips-title { width: 100%; font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); }
   .slrwa-chip {
-    min-height: 32px; padding: 0 0.625rem; border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--slrs-tint);
-    font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer;
+    min-height: 32px; padding: 0 0.625rem; border: 1px solid #b7e4c0; border-radius: 999px; background: #ffffff;
+    font-size: 0.75rem; font-weight: 600; color: #166534; cursor: pointer;
   }
+  .slrwa-chip::before { content: "+ "; }
   .slrwa-chip:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
-  .slrwa-notif-footer {
-    position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem;
-    margin: 1rem -0.25rem 0; padding: 0.75rem 0.25rem; border-top: 1px solid var(--slrs-line); background: #ffffff;
+  .slrwa-savebar {
+    position: sticky; bottom: 0.75rem; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem;
+    margin-top: 1.25rem; padding: 0.75rem 0.875rem; border: 1px solid var(--slrs-line); border-radius: 1rem; background: #ffffff;
+    box-shadow: 0 10px 24px -16px rgba(15, 23, 42, 0.45);
   }
-  .slrwa-notif-footer[hidden] { display: none; }
-  .slrwa-notif-status { font-size: 0.8125rem; color: var(--slrs-muted); }
-  .slrwa-notif-status.is-dirty { font-weight: 700; color: #8a5a00; }
+  .slrwa-savebar[hidden] { display: none; }
+  .slrwa-savebar.is-dirty { border-color: #f2c46d; background: #fffaf0; }
+  .slrwa-savebar-status { display: grid; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; color: var(--slrs-muted); }
+  .slrwa-savebar-status strong { color: var(--pb-text-strong, #2b2622); }
+  .slrwa-savebar.is-dirty .slrwa-savebar-status strong { color: #8a5a00; }
+  .slrwa-savebar-status span { font-size: 0.75rem; }
+  .slrwa-savebar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin-left: auto; }
+  .slrwa-savebar-actions [hidden] { display: none; }
   .slrwa-switch { position: relative; display: grid; justify-items: center; gap: 0.125rem; flex: none; min-width: 44px; min-height: 44px; cursor: pointer; }
   .slrwa-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .slrwa-track { position: relative; width: 2.75rem; height: 1.5rem; border-radius: 999px; background: #cbd5e1; transition: background 0.15s ease; }
@@ -489,16 +708,42 @@ export const WA_NOTIFICATION_STYLE = `
   .slrwa-switch input:checked + .slrwa-track::after { transform: translateX(1.25rem); }
   .slrwa-switch input:focus-visible + .slrwa-track { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
   .slrwa-switch-caption { font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
-  .slrwa-history { display: grid; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }
-  .slrwa-history-empty { padding: 0.75rem; border: 1px dashed var(--slrs-line); border-radius: 0.75rem; font-size: 0.8125rem; color: var(--slrs-muted); text-align: center; }
-  .slrwa-log { display: grid; gap: 0.25rem; padding: 0.625rem 0.75rem; border: 1px solid var(--slrs-line); border-radius: 0.75rem; background: #ffffff; }
-  .slrwa-log-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.8125rem; }
+  .slrwa-switch input:checked ~ .slrwa-switch-caption { color: #15803d; }
+  @media (prefers-reduced-motion: reduce) { .slrwa-track, .slrwa-track::after { transition: none; } }
+  .slrwa-refresh {
+    display: inline-flex; align-items: center; gap: 0.375rem; min-height: 36px; padding: 0 0.75rem; border: 1px solid var(--slrs-line);
+    border-radius: 999px; background: #ffffff; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer;
+  }
+  .slrwa-refresh:disabled { opacity: 0.6; cursor: default; }
+  .slrwa-refresh.is-busy svg, .slrwa-refresh.is-busy i { animation: slrwa-spin 0.9s linear infinite; }
+  @keyframes slrwa-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .slrwa-refresh.is-busy svg, .slrwa-refresh.is-busy i { animation: none; } }
+  .slrwa-filters { display: flex; flex-wrap: wrap; gap: 0.375rem; margin-bottom: 0.75rem; }
+  .slrwa-filters[hidden] { display: none; }
+  .slrwa-filter {
+    display: inline-flex; flex: none; align-items: center; gap: 0.375rem; min-height: 36px; padding: 0 0.75rem; border: 1px solid var(--slrs-line);
+    border-radius: 999px; background: #ffffff; font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); cursor: pointer;
+  }
+  .slrwa-filter.is-active { border-color: var(--slrs-ink); background: var(--slrs-tint); color: var(--slrs-ink); }
+  .slrwa-filter-count { min-width: 1.25rem; padding: 0 0.3125rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; text-align: center; font-variant-numeric: tabular-nums; }
+  .slrwa-history { display: grid; overflow: hidden; list-style: none; padding: 0; margin: 0; border: 1px solid var(--slrs-line); border-radius: 1rem; background: #ffffff; }
+  .slrwa-empty { padding: 1.25rem 1rem; font-size: 0.8125rem; color: var(--slrs-muted); text-align: center; }
+  .slrwa-log { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.75rem 1rem; }
+  .slrwa-log + .slrwa-log { border-top: 1px solid var(--slrs-line); }
+  .slrwa-log-icon { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: 999px; }
+  .slrwa-log.is-sent .slrwa-log-icon { background: #e7f8ee; color: #1a7a43; }
+  .slrwa-log.is-failed .slrwa-log-icon { background: #fdecea; color: #b42318; }
+  .slrwa-log.is-skipped .slrwa-log-icon { background: #f1f5f9; color: #475569; }
+  .slrwa-log-main { display: grid; gap: 0.1875rem; flex: 1 1 auto; min-width: 0; }
+  .slrwa-log-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 0.8125rem; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-log-head strong { min-width: 0; }
   .slrwa-badge { flex: none; padding: 0.125rem 0.5rem; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; }
   .slrwa-log.is-sent .slrwa-badge { background: #e7f8ee; color: #1a7a43; }
   .slrwa-log.is-failed .slrwa-badge { background: #fdecea; color: #b42318; }
   .slrwa-log.is-skipped .slrwa-badge { background: #f1f5f9; color: #475569; }
-  .slrwa-log-meta { font-size: 0.75rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
-  .slrwa-log-error { font-size: 0.75rem; font-weight: 600; color: #b42318; }
-  .slrwa-log-text summary { min-height: 32px; display: flex; align-items: center; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer; }
-  .slrwa-log-text p { white-space: pre-wrap; font-size: 0.8125rem; line-height: 1.25rem; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-log-meta { font-size: 0.75rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .slrwa-log-reason { font-size: 0.75rem; font-weight: 600; color: #b42318; }
+  .slrwa-log.is-skipped .slrwa-log-reason { color: #475569; }
+  .slrwa-log-text summary { display: inline-flex; align-items: center; min-height: 32px; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer; }
+  .slrwa-log-text p { margin-top: 0.25rem; padding: 0.5rem 0.625rem; border-radius: 0.625rem; background: var(--slrs-soft); white-space: pre-wrap; font-size: 0.8125rem; line-height: 1.25rem; color: var(--pb-text-strong, #2b2622); overflow-wrap: anywhere; }
 `;
