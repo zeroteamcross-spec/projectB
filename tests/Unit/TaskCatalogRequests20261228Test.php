@@ -32,7 +32,7 @@ class TaskCatalogRequests20261228Test extends TestCase
             $this->assertTrue(strpos($task['task_key'], 'request-' . $number . '-') === 0, $task['task_key']);
             $this->assertSame('open', $task['status']);
             $this->assertSame('2026-12-28 00:00:00', $task['created_at']);
-            $this->assertSame(in_array($index, [0, 1, 2, 7, 8, 9, 10, 12, 15, 17, 18, 20, 21, 22], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 078, 079, 084, 085, 086, 087, 089, 092, 094, 095, 097, 098, dan 099 yang sudah dikerjakan.');
+            $this->assertSame(in_array($index, [0, 1, 2, 7, 8, 9, 10, 11, 12, 15, 17, 18, 19, 20, 21, 22], true) ? 'done' : null, $task['work_status'] ?? null, 'Hanya tugas 077, 078, 079, 084, 085, 086, 087, 088, 089, 092, 094, 095, 096, 097, 098, dan 099 yang sudah dikerjakan.');
             $this->assertTrue($task['title'] !== '' && mb_strlen($task['title']) <= 200, $task['task_key']);
         }
 
@@ -46,6 +46,9 @@ class TaskCatalogRequests20261228Test extends TestCase
         }
         $this->assertSame('Semua WA diarahkan ke WA Showroom.', $new[22]['title']);
         $this->assertSame('Tambah alur visit pilihan saat booking mobil.', $new[19]['title']);
-        $this->assertSame('Permintaan 28 Desember 2026.', $new[19]['description']);
+        foreach ([11, 19] as $index) {
+            $this->assertSame('Permintaan 28 Desember 2026. Ditandai sudah dikerjakan oleh pemilik pada 29 Desember 2026.', $new[$index]['description'], $new[$index]['task_key']);
+        }
+        $this->assertSame('Permintaan 28 Desember 2026.', $new[13]['description']);
     }
 }
