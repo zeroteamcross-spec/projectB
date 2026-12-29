@@ -18,6 +18,8 @@ use App\Modules\Affiliate\Services\AffiliateApplicationService;
 use App\Modules\Affiliate\Services\AffiliateService;
 use App\Modules\Auth\Repositories\RegistrationEmailCodeRepository;
 use App\Modules\Auth\Services\RegistrationEmailVerificationService;
+use App\Modules\MasterData\Repositories\MasterDataRepository;
+use App\Modules\MasterData\Support\BankMaster;
 use App\Modules\Showrooms\Repositories\ShowroomMenuLabelRepository;
 use PDO;
 use Tests\TestCase;
@@ -38,6 +40,7 @@ class AffiliateApplicationTest extends TestCase
             $this->registrationIsOpenOnlyForLiveShowroomsThatAllowMarketing();
             $this->submittingSavesAPendingApplicationWithAPrivateKtp();
             $this->submittingNeedsAVerifiedEmailThatIsNotInUse();
+            $this->submittingNeedsACompleteBankAccountFromMasterBank();
             $this->approvingCreatesAnActiveMarketingAccount();
             $this->approvingRespectsTheMarketingLimit();
             $this->rejectingKeepsTheReasonAndDeletesTheKtpAfterThirtyDays();
@@ -90,6 +93,39 @@ class AffiliateApplicationTest extends TestCase
         $this->assertSame(true, str_starts_with((string) $row['ktp_path'], 'affiliate-applications/' . $row['id'] . '/'), 'Foto KTP di folder pribadi.');
         $this->assertSame(true, is_file($this->storageRoot . '/' . $row['ktp_path']));
         $this->assertNotNull($pdo->query('SELECT used_at FROM registration_email_codes WHERE id = 1')->fetchColumn(), 'Token verifikasi terpakai.');
+        $this->assertSame('bca', $row['bank_type'], 'Bank disimpan sebagai slug Master Bank.');
+        $this->assertSame('1234567890', $row['bank_account_number'], 'Nomor rekening disimpan angka saja.');
+        $this->assertSame('Budi Santoso', $row['bank_account_name']);
+
+        $listed = $service->listForOwner($this->owner(), ['status' => 'pending'])['applications'][0];
+        $this->assertSame('bca', $listed['bank_type'], 'Pemilik showroom melihat rekening pendaftar.');
+        $this->assertSame('1234567890', $listed['bank_account_number']);
+        $this->assertSame('Budi Santoso', $listed['bank_account_name']);
+    }
+
+    private function submittingNeedsACompleteBankAccountFromMasterBank(): void
+    {
+        [$pdo, $service] = $this->services();
+
+        $this->expectException(ValidationException::class, fn () => $service->submit($this->form($pdo, ['bank_type' => ''])), 'bank_type');
+        $this->expectException(ValidationException::class, fn () => $service->submit($this->form($pdo, ['bank_type' => 'bank-karangan'])), 'bank_type');
+        $this->expectException(ValidationException::class, fn () => $service->submit($this->form($pdo, ['bank_type' => 'lama'])), 'bank_type');
+        $this->expectException(ValidationException::class, fn () => $service->submit($this->form($pdo, ['bank_account_number' => ''])), 'bank_account_number');
+        $this->expectException(ValidationException::class, fn () => $service->submit($this->form($pdo, ['bank_account_number' => '12a45'])), 'bank_account_number');
+        $this->expectException(ValidationException::class, fn () => $service->submit($this->form($pdo, ['bank_account_number' => '1234'])), 'bank_account_number');
+        $this->expectException(ValidationException::class, fn () => $service->submit($this->form($pdo, ['bank_account_name' => '  '])), 'bank_account_name');
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM affiliate_applications')->fetchColumn(), 'Rekening tidak lengkap: pendaftaran tidak tersimpan.');
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM registration_email_codes WHERE used_at IS NOT NULL')->fetchColumn(), 'Token verifikasi belum terpakai.');
+
+        try {
+            (new \App\Modules\Affiliate\Requests\SubmitAffiliateApplicationRequest($this->request(['bank_account_number' => 'abc'])))->validate();
+            $this->assertTrue(false, 'Form tanpa rekening seharusnya ditolak.');
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+            $this->assertSame('Bank wajib dipilih.', $errors['bank_type'] ?? null);
+            $this->assertSame('Nomor rekening hanya boleh berisi angka.', $errors['bank_account_number'] ?? null);
+            $this->assertSame('Atas nama rekening wajib diisi.', $errors['bank_account_name'] ?? null);
+        }
     }
 
     private function submittingNeedsAVerifiedEmailThatIsNotInUse(): void
@@ -132,6 +168,10 @@ class AffiliateApplicationTest extends TestCase
         $this->assertSame('active', $user['account_status']);
         $this->assertSame('Jl. Melati 5, Tangerang', $user['address']);
         $this->assertSame(true, password_verify('rahasia123', (string) $user['password_hash']), 'Marketing masuk dengan kata sandi pilihannya sendiri.');
+        $this->assertSame('bca', $result['affiliate']['bank_type'], 'Rekening dari Daftar Marketing ikut ke akun Marketing.');
+        $this->assertSame('1234567890', $result['affiliate']['bank_account_number']);
+        $this->assertSame('Budi Santoso', $result['affiliate']['bank_account_name']);
+        $this->assertSame(true, $result['affiliate']['has_bank_account']);
 
         $row = $pdo->query('SELECT * FROM affiliate_applications WHERE id = ' . $id)->fetch(PDO::FETCH_ASSOC);
         $this->assertSame(null, $row['password_hash'], 'Hash kata sandi dihapus dari pendaftaran setelah diputuskan.');
@@ -216,6 +256,11 @@ class AffiliateApplicationTest extends TestCase
         $this->assertSame('pending', $service->submit($this->form($pdo))['application']['status']);
     }
 
+    private function request(array $body): \App\Core\Request
+    {
+        return new \App\Core\Request('POST', '/api/affiliate-applications', '/api/affiliate-applications', [], $body);
+    }
+
     private function owner(): array
     {
         return ['id' => 1, 'role' => 'seller', 'account_status' => 'active', 'is_approved' => 1];
@@ -254,6 +299,9 @@ class AffiliateApplicationTest extends TestCase
             'address' => 'Jl. Melati 5, Tangerang',
             'phone_number' => '081234567890',
             'email' => $email,
+            'bank_type' => 'BCA',
+            'bank_account_number' => '1234-567 890',
+            'bank_account_name' => ' Budi   Santoso ',
             'password' => 'rahasia123',
             'email_verification_token' => $token,
             'consent' => '1',
@@ -291,12 +339,13 @@ class AffiliateApplicationTest extends TestCase
             commission_type TEXT, commission_percent REAL, commission_flat REAL,
             total_clicks INTEGER DEFAULT 0, total_transactions INTEGER DEFAULT 0, total_commission REAL DEFAULT 0,
             status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT,
+            bank_type TEXT NULL, bank_account_number TEXT NULL, bank_account_name TEXT NULL,
             UNIQUE (seller_user_id, referral_code)
         )');
         $pdo->exec("CREATE TABLE affiliate_applications (
             id INTEGER PRIMARY KEY AUTOINCREMENT, seller_user_id INTEGER NOT NULL, showroom_id INTEGER NOT NULL,
             name TEXT NOT NULL, address TEXT NOT NULL, phone_number TEXT NOT NULL, email TEXT NOT NULL,
-            password_hash TEXT NULL, ktp_path TEXT NULL, ktp_deleted_at TEXT NULL, email_verified_at TEXT NOT NULL,
+            bank_type TEXT NULL, bank_account_number TEXT NULL, bank_account_name TEXT NULL, password_hash TEXT NULL, ktp_path TEXT NULL, ktp_deleted_at TEXT NULL, email_verified_at TEXT NOT NULL,
             consented_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', rejection_reason TEXT NULL,
             decided_by_user_id INTEGER NULL, decided_at TEXT NULL, user_id INTEGER NULL, affiliate_id INTEGER NULL,
             created_at TEXT NOT NULL, updated_at TEXT NULL, deleted_at TEXT NULL
@@ -316,13 +365,29 @@ class AffiliateApplicationTest extends TestCase
         mkdir($this->storageRoot, 0775, true);
         $storage = new LocalStorageService($this->storageRoot);
 
+        // Master Bank: BCA dan Mandiri aktif, "lama" sudah dinonaktifkan.
+        $pdo->exec('CREATE TABLE api_versions (id INTEGER PRIMARY KEY, resource_name TEXT, display_name TEXT, version_number TEXT)');
+        $pdo->exec('CREATE TABLE master_data (id INTEGER PRIMARY KEY AUTOINCREMENT, master_key TEXT NOT NULL, data_json TEXT NOT NULL, api_version_id INTEGER NULL, created_at TEXT NOT NULL, updated_at TEXT NULL, deleted_at TEXT NULL)');
+        $stmt = $pdo->prepare("INSERT INTO master_data (master_key, data_json, created_at) VALUES ('payments.banks', :json, '2026-12-29 00:00:00')");
+        $stmt->execute(['json' => json_encode(['banks' => [
+            ['slug' => 'bca', 'bank_name' => 'BCA', 'status' => 'active'],
+            ['slug' => 'mandiri', 'bank_name' => 'Bank Mandiri'],
+            ['slug' => 'lama', 'bank_name' => 'Bank Lama', 'status' => 'inactive'],
+        ]])]);
+        $banks = new BankMaster(new MasterDataRepository($pdo));
+
         $affiliates = new AffiliateService(
             $pdo,
             new AffiliateRepository($pdo),
             new AffiliateClickLogRepository($pdo),
             new AffiliateCommissionLedgerRepository($pdo),
             new AffiliateCommissionRuleRepository($pdo),
-            new AffiliateSettlementRepository($pdo)
+            new AffiliateSettlementRepository($pdo),
+            null,
+            null,
+            null,
+            null,
+            $banks
         );
 
         $service = new AffiliateApplicationService(
@@ -333,7 +398,9 @@ class AffiliateApplicationTest extends TestCase
             $storage,
             null,
             null,
-            new ShowroomMenuLabelRepository($pdo)
+            new ShowroomMenuLabelRepository($pdo),
+            null,
+            $banks
         );
 
         return [$pdo, $service];

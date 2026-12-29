@@ -1,3 +1,4 @@
+import { bankAccountLine } from "../../../utils/bankAccountLine.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 
 const STATUS_META = {
@@ -84,9 +85,11 @@ export const adminSettlementService = {
     });
   },
 
-  normalizedSettlements(settlements = []) {
+  /** banks: Master Bank, untuk nama bank rekening Marketing (tugas 085). */
+  normalizedSettlements(settlements = [], banks = []) {
     return settlements.map((settlement) => ({
       ...settlement,
+      bankLabel: bankAccountLine(settlement.affiliate, banks),
       requestedAmountLabel: formatCurrency(settlement.requested_amount ?? 0),
       affiliateLabel: settlement.affiliate?.name || settlement.affiliate?.referral_code || `Marketing #${settlement.affiliate_id ?? "-"}`,
       statusMeta: this.statusMeta(settlement.status),

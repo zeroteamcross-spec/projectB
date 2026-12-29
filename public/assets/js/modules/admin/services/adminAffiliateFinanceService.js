@@ -1,3 +1,4 @@
+import { bankAccountLine } from "../../../utils/bankAccountLine.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { getTransactionStatusMeta } from "../../../utils/transactionStatus.js";
 
@@ -13,7 +14,8 @@ export const adminAffiliateFinanceService = {
     return LEDGER_STATUS_META[status] ?? { label: status || "-", variant: "default" };
   },
 
-  normalizedLedgers(ledgers = []) {
+  /** banks: Master Bank, untuk nama bank rekening Marketing (tugas 085). */
+  normalizedLedgers(ledgers = [], banks = []) {
     return ledgers.map((ledger) => {
       const carLabel = [
         ledger.car?.brand_name,
@@ -25,6 +27,7 @@ export const adminAffiliateFinanceService = {
         ...ledger,
         carLabel,
         affiliateLabel: ledger.affiliate?.name || ledger.referral_code || `Marketing #${ledger.affiliate_id ?? "-"}`,
+        bankLabel: bankAccountLine(ledger.affiliate, banks),
         transactionCodeLabel: ledger.transaction?.transaction_code || (ledger.transaction_id ? `TRX #${ledger.transaction_id}` : "-"),
         amountLabel: formatCurrency(ledger.commission_amount ?? ledger.amount ?? 0),
         baseAmountLabel: formatCurrency(ledger.base_amount ?? 0),

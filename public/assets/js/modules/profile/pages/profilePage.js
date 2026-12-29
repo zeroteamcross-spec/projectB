@@ -20,13 +20,21 @@ import { BuyerFlatPage, FlatCard, FlatRows } from "../../buyer/components/buyerF
 import { activeShowroom } from "../../seller/state/activeShowroom.js";
 import { ShowroomProfileView } from "../components/showroomProfileView.js";
 import { AffiliateProfileView, profileDateLabel, profileStatus } from "../components/affiliateProfileView.js";
-import { cachedAffiliateProfile, loadAffiliateProfile } from "../../affiliate/services/affiliateHeaderShowroom.js";
+import { cachedAffiliateProfile, loadAffiliateProfile, rememberAffiliateHeaderShowroom } from "../../affiliate/services/affiliateHeaderShowroom.js";
+import { affiliateDashboardResource } from "../../../resources/affiliateDashboardResource.js";
+import { adminMasterService } from "../../admin/services/adminMasterService.js";
+import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
+import { bankLogo } from "../../../ui/primitives/bankLogo.js";
+import { BANK_ACCOUNT_NAME_MAX, bankSelectOptions } from "../../../utils/bankOptions.js";
+import { bankDisplayName } from "../../../utils/bankDisplayName.js";
+import { accountNumberError } from "../../../utils/contactNumber.js";
 import { AdminCard, AdminCardHead, AdminPage, AdminPageHeader, adminAction, adminMessage, adminPill, adminPills, ensureAdminUiStyle } from "../../admin/components/adminUi.js";
 
 const PROFILE_MODAL_KEY = "profile-edit-modal";
 const PASSWORD_MODAL_KEY = "profile-password-modal";
 const LOGOUT_MODAL_KEY = "profile-logout-confirm-modal";
 const AVATAR_REMOVE_MODAL_KEY = "profile-avatar-remove-confirm";
+const BANK_MODAL_KEY = "profile-bank-account-modal";
 const SHOWROOM_ROLES = new Set(["seller", "seller_staff"]);
 
 export function ProfilePage() {
@@ -70,6 +78,23 @@ export function ProfilePage() {
       });
   };
 
+  // Master Bank untuk rekening komisi marketing (nama bank dan pilihan di
+  // form). Diminta sekali per kunjungan, hanya untuk akun marketing.
+  let banks = [];
+  let banksRequested = false;
+  const loadBanks = () => {
+    if (banksRequested || resolveProfile().role !== "affiliate_admin") {
+      return;
+    }
+    banksRequested = true;
+    adminMasterService.getBankMaster()
+      .then((master) => {
+        banks = Array.isArray(master?.data?.banks) ? master.data.banks : [];
+        render(root, contextRef, actions);
+      })
+      .catch(() => {});
+  };
+
   const actions = {
     showroomDetail() {
       return showroomDetail;
@@ -77,6 +102,23 @@ export function ProfilePage() {
     affiliateDetail() {
       const cached = cachedAffiliateProfile();
       return cached !== undefined ? cached : affiliateDetail;
+    },
+    banks() {
+      return banks;
+    },
+    openBankAccount() {
+      const current = actions.affiliateDetail();
+      if (!current) {
+        return;
+      }
+      openBankAccountModal(current, banks, (saved) => {
+        const merged = { ...current, ...pickBankFields(saved) };
+        affiliateDetail = merged;
+        if (cachedAffiliateProfile() !== undefined) {
+          rememberAffiliateHeaderShowroom(merged);
+        }
+        render(root, contextRef, actions);
+      });
     },
     openEditProfile() {
       openEditProfileModal(resolveProfile(), () => render(root, contextRef, actions));
@@ -99,6 +141,7 @@ export function ProfilePage() {
       render(root, context, actions);
       loadShowroomDetail();
       loadAffiliateDetail();
+      loadBanks();
       return root;
     },
     hydrate(context) {
@@ -106,6 +149,7 @@ export function ProfilePage() {
       render(root, context, actions);
       loadShowroomDetail();
       loadAffiliateDetail();
+      loadBanks();
     },
     bindEvents(context) {
       contextRef = context;
@@ -123,6 +167,7 @@ export function ProfilePage() {
       closeProfileModal(PASSWORD_MODAL_KEY);
       closeProfileModal(LOGOUT_MODAL_KEY);
       closeProfileModal(AVATAR_REMOVE_MODAL_KEY);
+      closeProfileModal(BANK_MODAL_KEY);
       unsubscribe = null;
     },
   });
@@ -242,6 +287,12 @@ function renderAffiliateProfile(root, context, profile, actions) {
       showroom: optional(affiliate.showroom?.name),
       code: optional(affiliate.referral_code),
     } : null),
+    bank: affiliate === undefined ? undefined : (affiliate ? {
+      bankName: optional(bankDisplayName(affiliate.bank_type, actions.banks?.() ?? [])),
+      number: optional(affiliate.bank_account_number),
+      holder: optional(affiliate.bank_account_name),
+      complete: Boolean(affiliate.has_bank_account),
+    } : null),
   };
 
   const page = AffiliateAccountLayout({
@@ -259,6 +310,7 @@ function renderAffiliateProfile(root, context, profile, actions) {
         actions: {
           editProfile: actions.openEditProfile,
           changePassword: actions.openChangePassword,
+          editBank: actions.openBankAccount,
           logout: actions.logout,
         },
         hiddenNodes: [hiddenLegacyLogoutButton("profile_logout_button", actions.logout)],
@@ -575,6 +627,130 @@ function openEditProfileModal(profile, onSaved) {
       panelId: "profile_edit_modal",
       headerId: "profile_edit_modal_header",
       bodyId: "profile_edit_modal_body",
+    });
+  };
+
+  renderModal();
+}
+
+const BANK_FIELDS = ["bank_type", "bank_account_number", "bank_account_name", "has_bank_account"];
+
+function pickBankFields(affiliate) {
+  return Object.fromEntries(BANK_FIELDS.filter((key) => affiliate && key in affiliate).map((key) => [key, affiliate[key]]));
+}
+
+/**
+ * Rekening komisi marketing (tugas 085): Bank dari Master Bank, Nomor
+ * rekening, Atas nama -- ketiganya wajib. Sama dengan aturan server
+ * (BankAccountInput). Rekening tersimpan tidak bisa dikosongkan.
+ */
+function validateBankAccount(draft) {
+  const errors = {};
+  if (!draft.bank_type) {
+    errors.bank_type = "Pilih bank.";
+  }
+  const number = draft.bank_account_number.trim();
+  const numberError = number ? accountNumberError("Nomor rekening", number) : "Nomor rekening wajib diisi.";
+  if (numberError) {
+    errors.bank_account_number = numberError;
+  }
+  const holder = draft.bank_account_name.replace(/\s+/g, " ").trim();
+  if (!holder) {
+    errors.bank_account_name = "Atas nama rekening wajib diisi.";
+  } else if (holder.length > BANK_ACCOUNT_NAME_MAX) {
+    errors.bank_account_name = `Atas nama rekening maksimal ${BANK_ACCOUNT_NAME_MAX} karakter.`;
+  }
+  return errors;
+}
+
+function openBankAccountModal(affiliate, banks, onSaved) {
+  let saving = false;
+  let mounted = true;
+  let errors = {};
+  const draft = {
+    bank_type: String(affiliate?.bank_type ?? ""),
+    bank_account_number: String(affiliate?.bank_account_number ?? ""),
+    bank_account_name: String(affiliate?.bank_account_name ?? ""),
+  };
+
+  const renderModal = () => {
+    const form = document.createElement("form");
+    form.id = "profile_bank_form";
+    form.className = "grid min-w-0 gap-4";
+    form.noValidate = true;
+    const cancel = () => {
+      mounted = false;
+      closeModal({ notify: false });
+    };
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      draft.bank_type = String(new FormData(form).get("bank_type") ?? "").trim();
+      errors = validateBankAccount(draft);
+      if (Object.keys(errors).length) {
+        renderModal();
+        return;
+      }
+      saving = true;
+      renderModal();
+      try {
+        const saved = await affiliateDashboardResource.updateBankAccount({
+          bank_type: draft.bank_type,
+          bank_account_number: draft.bank_account_number.trim(),
+          bank_account_name: draft.bank_account_name.replace(/\s+/g, " ").trim(),
+        });
+        showToast("Rekening berhasil disimpan.", { type: "success" });
+        mounted = false;
+        closeModal({ notify: false });
+        onSaved?.(saved ?? {});
+      } catch (error) {
+        errors = error?.errors && !Array.isArray(error.errors) ? { ...error.errors } : normalizeErrors(error);
+        showToast(error.message || "Rekening belum tersimpan.", { type: "error" });
+      } finally {
+        saving = false;
+        if (mounted) {
+          renderModal();
+        }
+      }
+    });
+
+    const bankWrap = document.createElement("div");
+    bankWrap.className = "grid min-w-0 gap-1";
+    const bankSelect = SearchableSelect({
+      id: "profile_bank_type_input",
+      name: "bank_type",
+      label: "Bank",
+      value: draft.bank_type,
+      options: bankSelectOptions(banks, draft.bank_type),
+      emptyLabel: "Bank tidak ditemukan",
+      optionMedia: (option) => bankLogo(option?.icon, { placeholder: !option }),
+    });
+    bankSelect.addEventListener("change", () => {
+      draft.bank_type = String(new FormData(form).get("bank_type") ?? "").trim();
+    });
+    bankWrap.append(bankSelect);
+    if (!banks.length) {
+      bankWrap.append(textNode("span", "text-[10px] font-semibold text-[var(--pb-text-muted)]", "Daftar bank sedang dimuat. Tutup lalu buka lagi bila daftarnya kosong."));
+    }
+    if (errors.bank_type) {
+      bankWrap.append(textNode("span", "text-[10px] font-semibold text-[var(--pb-danger)]", errors.bank_type));
+    }
+
+    const intro = textNode("p", "text-xs font-medium leading-5 text-[var(--pb-text-muted)]", "Komisi Anda ditransfer admin ke rekening ini. Pastikan nama sesuai buku tabungan.");
+    const numberField = formInput("Nomor rekening", "profile_bank_account_number_input", "text", draft.bank_account_number, (value) => { draft.bank_account_number = value; }, errors.bank_account_number, saving, "Hanya angka.");
+    numberField.querySelector("input")?.setAttribute("inputmode", "numeric");
+    const holderField = formInput("Atas nama rekening", "profile_bank_account_name_input", "text", draft.bank_account_name, (value) => { draft.bank_account_name = value; }, errors.bank_account_name, saving, "Sesuai buku tabungan.");
+    holderField.querySelector("input")?.setAttribute("maxlength", String(BANK_ACCOUNT_NAME_MAX));
+
+    form.append(intro, bankWrap, numberField, holderField, modalActions(saving, saving ? "Menyimpan..." : "Simpan rekening", cancel));
+
+    openModal(form, {
+      key: BANK_MODAL_KEY,
+      title: "Rekening komisi",
+      size: "lg",
+      footer: null,
+      panelId: "profile_bank_modal",
+      headerId: "profile_bank_modal_header",
+      bodyId: "profile_bank_modal_body",
     });
   };
 

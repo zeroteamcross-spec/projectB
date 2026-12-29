@@ -97,7 +97,8 @@ class AffiliateMainShowroomTest extends TestCase
             id INTEGER PRIMARY KEY, user_id INTEGER, seller_user_id INTEGER, referral_code TEXT,
             commission_type TEXT, commission_percent REAL, commission_flat REAL,
             total_clicks INTEGER, total_transactions INTEGER, total_commission REAL,
-            status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT
+            status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT,
+            bank_type TEXT NULL, bank_account_number TEXT NULL, bank_account_name TEXT NULL
         )');
         $pdo->exec("INSERT INTO users (id, name, email, role, phone_number) VALUES
             (1, 'Pemilik', 'pemilik@example.test', 'seller', '0811'),

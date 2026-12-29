@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Modules\Affiliate\Requests;
 
+use App\Core\Validation\BankAccountInput;
 use App\Core\Validation\FormRequest;
 
 /**
- * Formulir Daftar Marketing (publik, multipart): data diri, kata sandi,
- * token verifikasi email dari tombol "Verifikasi", persetujuan pemakaian
- * data, dan foto KTP.
+ * Formulir Daftar Marketing (publik, multipart): data diri, rekening komisi
+ * (wajib, tugas 085), kata sandi, token verifikasi email dari tombol
+ * "Verifikasi", persetujuan pemakaian data, dan foto KTP.
  */
 class SubmitAffiliateApplicationRequest extends FormRequest
 {
@@ -48,6 +49,10 @@ class SubmitAffiliateApplicationRequest extends FormRequest
 
     protected function after(array $data, array &$errors): void
     {
+        // Bentuk isian rekening; bank dari Master Bank diperiksa di service.
+        [, $bankErrors] = BankAccountInput::check($data, null, null, true);
+        $errors += $bankErrors;
+
         if (! in_array($data['consent'] ?? null, [true, 1, '1', 'true', 'on'], true)) {
             $errors['consent'] = 'Centang persetujuan pemakaian data untuk melanjutkan.';
         }

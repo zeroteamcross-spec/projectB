@@ -18,8 +18,10 @@ use App\Modules\Affiliate\Requests\RecordClickRequest;
 use App\Modules\Affiliate\Requests\UpdateAffiliateSettlementStatusRequest;
 use App\Modules\Affiliate\Requests\UpsertCommissionRuleRequest;
 use App\Modules\Affiliate\Requests\UpsertSellerAffiliateRequest;
+use App\Modules\Affiliate\Requests\UpdateAffiliateBankAccountRequest;
 use App\Modules\Affiliate\Requests\UpdateAffiliateSettingRequest;
 use App\Modules\Affiliate\Services\AffiliateService;
+use App\Modules\Auth\Policies\ImpersonationPolicy;
 
 class AffiliateController extends Controller
 {
@@ -201,6 +203,21 @@ class AffiliateController extends Controller
         return JsonResponse::success([
             'affiliate' => $this->service->me($user),
         ], 'Profil affiliate berhasil diambil.');
+    }
+
+    /** Profil marketing: simpan rekening komisi sendiri (tugas 085). */
+    public function updateMyBankAccount(Request $request): JsonResponse
+    {
+        ImpersonationPolicy::ensureSensitiveMutationAllowed(
+            $request->auth(),
+            'Rekening tidak dapat diubah saat admin sedang login sebagai akun lain.'
+        );
+        $user = $this->user($request);
+        $payload = (new UpdateAffiliateBankAccountRequest($request))->validate();
+
+        return JsonResponse::success([
+            'affiliate' => $this->service->updateOwnBankAccount($user, $payload),
+        ], 'Rekening berhasil disimpan.');
     }
 
     public function myClicks(Request $request): JsonResponse

@@ -207,7 +207,8 @@ export const sellerRoutes = [
     page: SellerAffiliatesModalPage,
     workingStateKey: "sellerAffiliates",
     preload: {
-      snapshot: ["showroom", "affiliates"],
+      // masterBank: kolom Bank rekening komisi di form Marketing (tugas 085).
+      snapshot: ["showroom", "affiliates", "masterBank"],
       working: [
         {
           key: "affiliates",

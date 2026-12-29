@@ -31,7 +31,17 @@ export function AdminSettlementList({
         label: "Batch",
         render: (settlement) => adminStack(`Batch #${settlement.id}`, `${formatCount(settlement.ledger_count ?? 0)} komisi`, { strong: true }),
       },
-      { label: "Marketing", render: (settlement) => clippedStack(settlement.affiliateLabel || "-", settlement.affiliate?.referral_code || "") },
+      {
+        label: "Marketing",
+        render: (settlement) => {
+          const cell = clippedStack(settlement.affiliateLabel || "-", settlement.affiliate?.referral_code || "");
+          // Rekening tujuan transfer (tugas 085); yang sudah dibayar/batal cukup dilihat di detail.
+          if (settlement.status === "pending") {
+            cell.append(bankLine(`adst_settlement_bank_${settlement.id}`, settlement.bankLabel));
+          }
+          return cell;
+        },
+      },
       { label: "Nominal", render: (settlement) => clippedStack(settlement.requestedAmountLabel, settlement.notes || "", { strong: true, clamp: true }) },
       {
         label: "Status",
@@ -99,6 +109,24 @@ function actionGroup({ settlement, isUpdatingId, onView, onMarkSettled, onCancel
       onClick: () => onCancel?.(settlement),
     }),
   ]);
+}
+
+/**
+ * Rekening tujuan transfer komisi (tugas 085). Belum diisi: merah, supaya
+ * admin tahu harus menghubungi Marketing atau pemilik showroom dulu.
+ */
+export function bankLine(id, label) {
+  const line = document.createElement("span");
+  line.id = id;
+  line.className = "adu-stack-sub";
+  line.textContent = label || "Rekening belum diisi";
+  line.title = line.textContent;
+  line.dataset.bank = label ? "filled" : "missing";
+  if (!label) {
+    line.style.color = "var(--pb-danger, #b91c1c)";
+    line.style.fontWeight = "700";
+  }
+  return line;
 }
 
 function clippedStack(primary, secondary, { strong = false, clamp = false } = {}) {

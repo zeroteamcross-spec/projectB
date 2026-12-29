@@ -61,6 +61,14 @@ export const sellerAffiliateService = {
       status: payload.status === "inactive" ? "inactive" : "active",
     };
 
+    // Rekening komisi (tugas 085) hanya dikirim dari form Tambah/Edit; tombol
+    // lain (mis. ganti status) tidak mengubah rekening.
+    if ("bank_type" in payload || "bank_account_number" in payload || "bank_account_name" in payload) {
+      normalized.bank_type = String(payload.bank_type ?? "").trim();
+      normalized.bank_account_number = String(payload.bank_account_number ?? "").trim();
+      normalized.bank_account_name = String(payload.bank_account_name ?? "").replace(/\s+/g, " ").trim();
+    }
+
     const password = String(payload.password ?? "");
     const confirmation = String(payload.password_confirmation ?? "");
     if (password || confirmation) {
@@ -78,6 +86,9 @@ export const sellerAffiliateService = {
       phone_number: "",
       referral_code: "",
       status: "active",
+      bank_type: "",
+      bank_account_number: "",
+      bank_account_name: "",
     };
   },
 

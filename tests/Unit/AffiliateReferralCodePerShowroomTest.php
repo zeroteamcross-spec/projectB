@@ -150,6 +150,7 @@ class AffiliateReferralCodePerShowroomTest extends TestCase
             commission_type TEXT, commission_percent REAL, commission_flat REAL,
             total_clicks INTEGER, total_transactions INTEGER, total_commission REAL,
             status TEXT, created_at TEXT, updated_at TEXT, deleted_at TEXT,
+            bank_type TEXT NULL, bank_account_number TEXT NULL, bank_account_name TEXT NULL,
             UNIQUE (seller_user_id, referral_code)
         )');
         $pdo->exec('CREATE TABLE affiliate_click_logs (

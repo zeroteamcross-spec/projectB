@@ -7,12 +7,14 @@ namespace App\Modules\Affiliate\Services;
 use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Core\Validation\BankAccountInput;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Affiliate\Mappers\AffiliateApplicationMapper;
 use App\Modules\Affiliate\Repositories\AffiliateApplicationRepository;
 use App\Modules\Auth\Services\RegistrationEmailVerificationService;
 use App\Modules\Email\Services\AffiliateApplicationEmailService;
+use App\Modules\MasterData\Support\BankMaster;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Repositories\ShowroomMenuLabelRepository;
 use App\Modules\Showrooms\Services\ShowroomWaNotifier;
@@ -69,6 +71,9 @@ class AffiliateApplicationService
 
     private ?ShowroomWaNotifier $waNotifier;
 
+    // Master Bank, untuk rekening komisi di Daftar Marketing (tugas 085).
+    private ?BankMaster $banks;
+
     public function __construct(
         PDO $pdo,
         AffiliateApplicationRepository $applications,
@@ -78,7 +83,8 @@ class AffiliateApplicationService
         ?AffiliateApplicationEmailService $emails = null,
         ?NotificationService $notifications = null,
         ?ShowroomMenuLabelRepository $menuLabels = null,
-        ?ShowroomWaNotifier $waNotifier = null
+        ?ShowroomWaNotifier $waNotifier = null,
+        ?BankMaster $banks = null
     ) {
         $this->pdo = $pdo;
         $this->applications = $applications;
@@ -89,6 +95,16 @@ class AffiliateApplicationService
         $this->notifications = $notifications;
         $this->menuLabels = $menuLabels;
         $this->waNotifier = $waNotifier;
+        $this->banks = $banks;
+    }
+
+    /**
+     * Slug bank aktif dari Master Bank. Container selalu mengisi BankMaster;
+     * null (hanya bila dibuat tanpa BankMaster) = daftar bank tidak diperiksa.
+     */
+    private function activeBankSlugs(): ?array
+    {
+        return $this->banks?->activeSlugs();
     }
 
     /**
@@ -129,6 +145,13 @@ class AffiliateApplicationService
             throw new ValidationException(['showroom_slug' => self::CLOSED_MESSAGE], self::CLOSED_MESSAGE, ['application_closed' => true]);
         }
 
+        // Rekening komisi wajib di Daftar Marketing (tugas 085), bank dari
+        // Master Bank. Disalin ke akun Marketing saat pendaftar disetujui.
+        [$bank, $bankErrors] = BankAccountInput::check($data, $this->activeBankSlugs(), null, true);
+        if ($bankErrors !== []) {
+            throw new ValidationException($bankErrors);
+        }
+
         $email = RegistrationEmailVerificationService::normalizeEmail((string) $data['email']);
         $this->ensureEmailCanApply($email);
 
@@ -148,6 +171,9 @@ class AffiliateApplicationService
                 'address' => (string) $data['address'],
                 'phone_number' => (string) $data['phone_number'],
                 'email' => $email,
+                'bank_type' => $bank['bank_type'],
+                'bank_account_number' => $bank['bank_account_number'],
+                'bank_account_name' => $bank['bank_account_name'],
                 'password_hash' => password_hash((string) $data['password'], PASSWORD_DEFAULT),
                 'ktp_path' => null,
                 'email_verified_at' => $now,

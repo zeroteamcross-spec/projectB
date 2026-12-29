@@ -1,7 +1,11 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { hostForRole } from "../../../core/roleHosts.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
-import { phoneNumberError } from "../../../utils/contactNumber.js";
+import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
+import { BANK_ACCOUNT_NAME_MAX, bankSelectOptions } from "../../../utils/bankOptions.js";
+import { bankLogo } from "../../../ui/primitives/bankLogo.js";
+import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
+import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 import { closeRegistrationEmailCodeDialog, openRegistrationEmailCodeDialog } from "../../../ui/composites/registrationEmailCodeDialog.js";
 import { registrationEmailService } from "../../auth/services/registrationEmailService.js";
@@ -23,8 +27,9 @@ const VERIFY_FIRST = 'Verifikasi email dulu dengan tombol "Verifikasi".';
 /**
  * Halaman Daftar Marketing (marketing.carlynk.id/affiliate/daftar/{slug}),
  * dibuka lewat link pendaftaran dari pemilik showroom. Isian: nama lengkap,
- * nomor WA, alamat, email (wajib diverifikasi dengan kode 6 angka), kata
- * sandi, foto KTP, dan persetujuan pemakaian data. Setelah terkirim pemilik
+ * nomor WA, alamat, email (wajib diverifikasi dengan kode 6 angka), rekening
+ * komisi (Bank dari Master Bank, Nomor rekening, Atas nama -- wajib sejak
+ * tugas 085), kata sandi, foto KTP, dan persetujuan pemakaian data. Setelah terkirim pemilik
  * showroom memeriksa dan menyetujui atau menolak; hasilnya dikirim ke email.
  *
  * Formulir dibuat sekali; perubahan kecil (status verifikasi, pesan salah,
@@ -71,10 +76,15 @@ export function AffiliateSignupPage() {
     loadController?.abort();
     loadController = typeof AbortController !== "undefined" ? new AbortController() : null;
     try {
-      const data = await affiliateApplicationService.showroom(state.slug, { signal: loadController?.signal });
+      const [data, banks] = await Promise.all([
+        affiliateApplicationService.showroom(state.slug, { signal: loadController?.signal }),
+        adminMasterService.getBankMaster({ signal: loadController?.signal }).catch(() => null),
+      ]);
       if (disposed) {
         return;
       }
+      state.banks = Array.isArray(banks?.data?.banks) ? banks.data.banks : [];
+      state.banksFailed = !banks;
       state.showroom = data?.showroom ?? null;
       state.isOpen = Boolean(data?.is_open);
       state.closedMessage = data?.message || "";
@@ -112,6 +122,9 @@ export function AffiliateSignupPage() {
         phone_number: values.phone_number,
         address: values.address,
         email: values.email,
+        bank_type: values.bank_type,
+        bank_account_number: values.bank_account_number,
+        bank_account_name: values.bank_account_name,
         password: values.password,
         email_verification_token: state.verification?.token ?? "",
         consent: values.consent ? "1" : "",
@@ -193,6 +206,21 @@ export function AffiliateSignupPage() {
     const emailRow = document.createElement("div");
     emailRow.className = "afsignup-verify";
     emailField.append(emailRow);
+    const bankHeading = document.createElement("div");
+    bankHeading.id = "affiliate_signup_bank_heading";
+    bankHeading.className = "afsignup-group";
+    const bankTitle = document.createElement("p");
+    bankTitle.className = "afsignup-group-title";
+    bankTitle.textContent = "Rekening komisi";
+    const bankHint = document.createElement("p");
+    bankHint.className = "afsignup-hint";
+    bankHint.textContent = "Komisi Anda ditransfer ke rekening ini.";
+    bankHeading.append(bankTitle, bankHint);
+    const bankField = bankSelectField(currentState);
+    const accountNumberField = authField({ id: "affiliate_signup_bank_account_number_input", name: "bank_account_number", label: "Nomor rekening", icon: "creditCard", placeholder: "Hanya angka", autocomplete: "off" });
+    accountNumberField.querySelector("input").inputMode = "numeric";
+    const accountNameField = authField({ id: "affiliate_signup_bank_account_name_input", name: "bank_account_name", label: "Atas nama rekening", icon: "idCard", placeholder: "Sesuai buku tabungan", autocomplete: "off" });
+    accountNameField.querySelector("input").maxLength = BANK_ACCOUNT_NAME_MAX;
     const passwordField = authField({ id: "affiliate_signup_password_input", name: "password", label: "Kata sandi", type: "password", icon: "lock", placeholder: "Minimal 6 karakter", autocomplete: "new-password" });
     const confirmField = authField({ id: "affiliate_signup_password_confirm_input", name: "password_confirmation", label: "Ulangi kata sandi", type: "password", icon: "lock", placeholder: "Ketik ulang kata sandi", autocomplete: "new-password" });
     const ktpField = ktpPicker(currentState);
@@ -204,6 +232,9 @@ export function AffiliateSignupPage() {
       phone_number: phoneField,
       address: addressField,
       email: emailField,
+      bank_type: bankField,
+      bank_account_number: accountNumberField,
+      bank_account_name: accountNameField,
       password: passwordField,
       password_confirmation: confirmField,
       ktp: ktpField,
@@ -222,7 +253,7 @@ export function AffiliateSignupPage() {
       },
       focusFirstError(errors) {
         const first = Object.keys(fields).find((key) => errors[key]);
-        const target = first ? fields[first].querySelector("input:not([type=file]), textarea, button") : null;
+        const target = first ? fields[first].querySelector("input:not([type=file]):not([type=hidden]), textarea, button") : null;
         target?.focus({ preventScroll: false });
       },
       hasFieldFor(errors) {
@@ -341,7 +372,7 @@ export function AffiliateSignupPage() {
     actions.className = "pbauth-actions";
     actions.append(submitButton);
 
-    form.append(general, nameField, phoneField, addressField, emailField, passwordField, confirmField, ktpField, consentField, actions);
+    form.append(general, nameField, phoneField, addressField, emailField, bankHeading, bankField, accountNumberField, accountNameField, passwordField, confirmField, ktpField, consentField, actions);
 
     section.append(
       authHeading({
@@ -453,6 +484,8 @@ function freshState() {
     verification: null,
     ktpFile: null,
     ktpPreviewUrl: "",
+    banks: [],
+    banksFailed: false,
   };
 }
 
@@ -470,6 +503,9 @@ function readValues(form) {
     phone_number: value("phone_number"),
     address: value("address"),
     email: normalizeEmail(value("email")),
+    bank_type: value("bank_type"),
+    bank_account_number: value("bank_account_number"),
+    bank_account_name: value("bank_account_name").replace(/\s+/g, " "),
     password: String(form.elements.namedItem("password")?.value ?? ""),
     password_confirmation: String(form.elements.namedItem("password_confirmation")?.value ?? ""),
     consent: Boolean(form.elements.namedItem("consent")?.checked),
@@ -492,6 +528,18 @@ function validate(values, state) {
     errors.email = "Isi email yang benar.";
   } else if (!state.verification || state.verification.email !== values.email) {
     errors.email = VERIFY_FIRST;
+  }
+  if (!values.bank_type) {
+    errors.bank_type = state.banksFailed ? "Daftar bank belum bisa dimuat. Muat ulang halaman ini." : "Pilih bank untuk rekening komisi Anda.";
+  }
+  const accountProblem = values.bank_account_number ? accountNumberError("Nomor rekening", values.bank_account_number) : "Isi nomor rekening Anda.";
+  if (accountProblem) {
+    errors.bank_account_number = accountProblem;
+  }
+  if (!values.bank_account_name) {
+    errors.bank_account_name = "Isi atas nama rekening, sesuai buku tabungan.";
+  } else if (values.bank_account_name.length > BANK_ACCOUNT_NAME_MAX) {
+    errors.bank_account_name = `Atas nama rekening maksimal ${BANK_ACCOUNT_NAME_MAX} karakter.`;
   }
   if (values.password.length < 6) {
     errors.password = "Kata sandi minimal 6 karakter.";
@@ -525,7 +573,7 @@ function setFieldError(wrap, message) {
     return;
   }
   wrap.querySelectorAll(":scope > .pbauth-field-error").forEach((node) => node.remove());
-  const control = wrap.querySelector("input:not([type=file]), textarea");
+  const control = wrap.querySelector("input:not([type=file]):not([type=hidden]), textarea");
   if (!message) {
     control?.removeAttribute("aria-invalid");
     wrap.classList.remove("is-invalid");
@@ -538,6 +586,27 @@ function setFieldError(wrap, message) {
   wrap.classList.add("is-invalid");
   control?.setAttribute("aria-invalid", "true");
   wrap.append(error);
+}
+
+/**
+ * Kolom Bank: cari lalu pilih dari Master Bank (logo bank di depan). Nilai
+ * yang dikirim = slug bank, dari input tersembunyi SearchableSelect.
+ */
+function bankSelectField(currentState) {
+  const wrap = document.createElement("div");
+  wrap.className = "pbauth-field";
+  wrap.dataset.field = "bank_type";
+  wrap.append(SearchableSelect({
+    id: "affiliate_signup_bank_input",
+    name: "bank_type",
+    label: "Bank",
+    options: bankSelectOptions(currentState.banks),
+    emptyLabel: "Bank tidak ditemukan",
+    optionMedia: (option) => bankLogo(option?.icon, { placeholder: !option }),
+    labelClass: "afsignup-select",
+    controlClass: "afsignup-select-control",
+  }));
+  return wrap;
 }
 
 function textAreaField({ id, name, label, placeholder }) {
@@ -678,6 +747,17 @@ function ensureSignupStyle() {
   style.textContent = `
     .afsignup-verify { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-width: 0; }
     .afsignup-hint { font-size: 0.8125rem; line-height: 1.45; color: var(--pbauth-muted); min-width: 0; }
+    .afsignup-group { display: grid; gap: 0.25rem; min-width: 0; padding-top: 0.5rem; border-top: 1px solid var(--pbauth-line, #dbe3e4); }
+    .afsignup-group-title { font-size: 0.9375rem; line-height: 1.3; font-weight: 700; color: var(--pbauth-ink); }
+    .afsignup-select { display: grid; gap: 0.5rem; min-width: 0; font-size: 0.875rem; line-height: 1.3; font-weight: 600; color: var(--pbauth-ink, #1f2a2b); }
+    .afsignup-select-control {
+      width: 100%; min-width: 0; min-height: 3.25rem; padding: 0 1rem; border: 1px solid var(--pbauth-line, #dbe3e4); border-radius: 0.75rem;
+      background: #ffffff; color: var(--pbauth-ink, #1f2a2b); font: inherit; font-size: 0.9375rem; font-weight: 500; outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .afsignup-select-control::placeholder { color: #98a5a6; font-weight: 400; }
+    .afsignup-select-control:focus { border-color: var(--pbauth-accent, #0f766e); box-shadow: 0 0 0 4px color-mix(in srgb, var(--pbauth-accent, #0f766e) 15%, transparent); }
+    .afsignup-select-control[aria-invalid="true"] { border-color: #c93b3b; }
     .afsignup-verify-btn {
       flex: none; min-height: 2.5rem; padding: 0 1rem; border: 1px solid var(--pbauth-accent); border-radius: 0.625rem;
       background: #ffffff; color: var(--pbauth-accent); font: inherit; font-size: 0.875rem; font-weight: 700; cursor: pointer;

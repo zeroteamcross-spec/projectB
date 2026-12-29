@@ -7,6 +7,7 @@ namespace App\Modules\Affiliate\Services;
 use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Core\Validation\BankAccountInput;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Infrastructure\Storage\TransferProofFile;
 use App\Modules\Affiliate\Mappers\AffiliateMapper;
@@ -18,6 +19,7 @@ use App\Modules\Affiliate\Repositories\AffiliateRepository;
 use App\Modules\Affiliate\Repositories\AffiliateSettlementRepository;
 use App\Modules\Affiliate\Support\AffiliateDashboardStats;
 use App\Modules\Auth\Repositories\AuthTokenRepository;
+use App\Modules\MasterData\Support\BankMaster;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Showrooms\Repositories\ShowroomAddonRepository;
 use App\Modules\Showrooms\Support\AddonCatalog;
@@ -48,6 +50,9 @@ class AffiliateService
     /** Add-on Marketing menambah batas marketing paket; null = tanpa add-on (tes lama). */
     private ?ShowroomAddonRepository $addons;
 
+    // Master Bank, untuk rekening komisi Marketing (tugas 085).
+    private ?BankMaster $banks;
+
     public function __construct(
         PDO $pdo,
         AffiliateRepository $repository,
@@ -58,7 +63,8 @@ class AffiliateService
         ?NotificationService $notificationService = null,
         ?StorageServiceInterface $storage = null,
         ?AuthTokenRepository $tokens = null,
-        ?ShowroomAddonRepository $addons = null
+        ?ShowroomAddonRepository $addons = null,
+        ?BankMaster $banks = null
     ) {
         $this->pdo = $pdo;
         $this->repository = $repository;
@@ -70,6 +76,7 @@ class AffiliateService
         $this->storage = $storage;
         $this->tokens = $tokens;
         $this->addons = $addons;
+        $this->banks = $banks;
     }
 
     public function create(array $user, array $data): array
@@ -195,6 +202,7 @@ class AffiliateService
 
     public function createManaged(array $user, array $data): array
     {
+        $bank = $this->checkBankAccount($data, null);
         $affiliateId = $this->createManagedAccount($user, [
             'name' => $data['name'] ?? '',
             'phone_number' => $data['phone_number'] ?? '',
@@ -203,6 +211,7 @@ class AffiliateService
             'address' => null,
             'referral_code' => $data['referral_code'] ?? '',
             'status' => $data['status'] ?? 'active',
+            'bank' => $bank,
         ]);
 
         return AffiliateMapper::affiliate($this->requireAffiliate($affiliateId));
@@ -227,6 +236,11 @@ class AffiliateService
             'address' => $application['address'] ?? null,
             'referral_code' => $referralCode,
             'status' => 'active',
+            'bank' => BankAccountInput::isComplete($application) ? [
+                'bank_type' => (string) $application['bank_type'],
+                'bank_account_number' => (string) $application['bank_account_number'],
+                'bank_account_name' => (string) $application['bank_account_name'],
+            ] : null,
         ], $insideTransaction);
 
         return AffiliateMapper::affiliate($this->requireAffiliate($affiliateId));
@@ -315,6 +329,9 @@ class AffiliateService
                 'status' => $status,
                 'created_at' => $now,
             ]);
+            if (($account['bank']['bank_type'] ?? null) !== null) {
+                $this->repository->updateBankAccount($affiliateId, $account['bank'], $now);
+            }
 
             if ($insideTransaction !== null) {
                 $insideTransaction($affiliateUserId, $affiliateId);
@@ -352,6 +369,7 @@ class AffiliateService
             ]);
         }
 
+        $bank = $this->checkBankAccount($data, $affiliate);
         $now = date('Y-m-d H:i:s');
         $status = ($data['status'] ?? $affiliate['status']) === 'inactive' ? 'inactive' : 'active';
         $password = trim((string) ($data['password'] ?? ''));
@@ -379,6 +397,9 @@ class AffiliateService
                 'status' => $status,
                 'updated_at' => $now,
             ]);
+            if ($bank !== null) {
+                $this->repository->updateBankAccount($affiliateId, $bank, $now);
+            }
             $this->pdo->commit();
         } catch (Throwable $exception) {
             if ($this->pdo->inTransaction()) {
@@ -395,6 +416,73 @@ class AffiliateService
         }
 
         return AffiliateMapper::affiliate($this->requireAffiliate($affiliateId));
+    }
+
+    /**
+     * Profil marketing: Marketing mengisi atau mengganti rekening komisinya
+     * sendiri (tugas 085). Sekali tersimpan tidak bisa dikosongkan.
+     */
+    public function updateOwnBankAccount(array $user, array $data): array
+    {
+        if (($user['role'] ?? null) !== 'affiliate_admin') {
+            throw new ForbiddenException('Rekening komisi hanya untuk akun marketing.');
+        }
+
+        $affiliate = $this->repository->findByUserId((int) $user['id']);
+        if (! $affiliate) {
+            throw new NotFoundException('Affiliate tidak ditemukan.');
+        }
+
+        // Form rekening di Profil selalu dikirim lengkap, jadi ketiganya wajib.
+        [$bank, $errors] = BankAccountInput::check(
+            $data,
+            $this->activeBankSlugs(),
+            $affiliate['bank_type'] ?? null,
+            true
+        );
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+
+        $this->repository->updateBankAccount((int) $affiliate['id'], $bank, date('Y-m-d H:i:s'));
+
+        return AffiliateMapper::affiliate($this->repository->findByUserId((int) $user['id']) ?? $affiliate);
+    }
+
+    /**
+     * Isian rekening Marketing (bank dari Master Bank, nomor, atas nama).
+     * null = tidak dikirim (rekening tidak diubah). Kosong ketiganya boleh
+     * selama belum pernah tersimpan; bila $stored sudah punya rekening,
+     * ketiganya wajib diisi (tidak bisa dikosongkan lagi).
+     */
+    private function checkBankAccount(array $data, ?array $stored): ?array
+    {
+        $sent = array_intersect_key($data, array_flip(['bank_type', 'bank_account_number', 'bank_account_name']));
+        if ($sent === []) {
+            return null;
+        }
+
+        $hasStored = $stored !== null && BankAccountInput::isComplete($stored);
+        [$bank, $errors] = BankAccountInput::check(
+            $data,
+            $this->activeBankSlugs(),
+            $stored['bank_type'] ?? null,
+            $hasStored
+        );
+        if ($errors !== []) {
+            throw new ValidationException($errors);
+        }
+
+        return $bank;
+    }
+
+    /**
+     * Slug bank aktif dari Master Bank. Container selalu mengisi BankMaster;
+     * null (hanya bila dibuat tanpa BankMaster) = daftar bank tidak diperiksa.
+     */
+    private function activeBankSlugs(): ?array
+    {
+        return $this->banks?->activeSlugs();
     }
 
     public function checkAvailability(array $user, string $referralCode, ?int $ignoreAffiliateId = null): array

@@ -6,6 +6,12 @@ export const affiliateDashboardResource = {
     return response.data?.affiliate ?? null;
   },
 
+  // Profil marketing: simpan rekening komisi sendiri (tugas 085).
+  async updateBankAccount(payload = {}, options = {}) {
+    const response = await apiClient.patch("/affiliate/me/bank-account", payload, options);
+    return response.data?.affiliate ?? null;
+  },
+
   // Data grafik Dashboard marketing (GET /affiliate/me/stats).
   async stats(options = {}) {
     const response = await apiClient.get("/affiliate/me/stats", options);

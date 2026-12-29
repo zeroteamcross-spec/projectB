@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Affiliate\Mappers;
 
+use App\Core\Validation\BankAccountInput;
 use App\Modules\Affiliate\Support\CommissionPayoutDeadline;
 
 class AffiliateMapper
@@ -25,6 +26,11 @@ class AffiliateMapper
             'created_at' => $affiliate['created_at'],
             'updated_at' => $affiliate['updated_at'],
             'phone_number' => $affiliate['user_phone_number'] ?? null,
+            // Rekening komisi (tugas 085): slug Master Bank, nomor, atas nama.
+            'bank_type' => self::nullableText($affiliate['bank_type'] ?? null),
+            'bank_account_number' => self::nullableText($affiliate['bank_account_number'] ?? null),
+            'bank_account_name' => self::nullableText($affiliate['bank_account_name'] ?? null),
+            'has_bank_account' => BankAccountInput::isComplete($affiliate),
             'user' => isset($affiliate['user_name'])
                 ? [
                     'id' => (int) $affiliate['user_id'],
@@ -48,6 +54,31 @@ class AffiliateMapper
                 ]
                 : null,
         ];
+    }
+
+    /**
+     * Rekening Marketing dari kolom ber-awalan (mis. affiliate_bank_type);
+     * kosong bila query-nya tidak membaca kolom rekening.
+     */
+    private static function bankAccount(array $row, string $prefix): array
+    {
+        if (! array_key_exists($prefix . 'bank_type', $row)) {
+            return [];
+        }
+
+        return [
+            'bank_type' => self::nullableText($row[$prefix . 'bank_type'] ?? null),
+            'bank_account_number' => self::nullableText($row[$prefix . 'bank_account_number'] ?? null),
+            'bank_account_name' => self::nullableText($row[$prefix . 'bank_account_name'] ?? null),
+            'has_bank_account' => BankAccountInput::isComplete($row, $prefix),
+        ];
+    }
+
+    private static function nullableText($value): ?string
+    {
+        $text = trim((string) ($value ?? ''));
+
+        return $text === '' ? null : $text;
     }
 
     public static function affiliates(array $affiliates): array
@@ -130,7 +161,7 @@ class AffiliateMapper
                     'referral_code' => $ledger['referral_code'],
                     'name' => $ledger['affiliate_name'] ?? null,
                     'email' => $ledger['affiliate_email'] ?? null,
-                ]
+                ] + self::bankAccount($ledger, 'affiliate_')
                 : null,
         ];
     }
@@ -182,7 +213,7 @@ class AffiliateMapper
                     'referral_code' => $batch['referral_code'],
                     'name' => $batch['affiliate_name'] ?? null,
                     'email' => $batch['affiliate_email'] ?? null,
-                ]
+                ] + self::bankAccount($batch, 'affiliate_')
                 : null,
             'ledger_ids' => array_values(array_map(
                 static fn ($item): int => is_array($item) ? (int) ($item['ledger_id'] ?? $item['id'] ?? 0) : (int) $item,

@@ -392,7 +392,8 @@ class AffiliateCommissionLedgerRepository
                     c.id AS car_id, c.brand_name, c.model_name, c.sub_model_name,
                     seller.name AS seller_name, seller.email AS seller_email,
                     sh.name AS showroom_name,
-                    a.referral_code, affiliate_user.name AS affiliate_name, affiliate_user.email AS affiliate_email
+                    a.referral_code, affiliate_user.name AS affiliate_name, affiliate_user.email AS affiliate_email,
+                    a.bank_type AS affiliate_bank_type, a.bank_account_number AS affiliate_bank_account_number, a.bank_account_name AS affiliate_bank_account_name
              FROM affiliate_commission_ledgers AS l
              INNER JOIN affiliates AS a ON a.id = l.affiliate_id AND a.deleted_at IS NULL
              INNER JOIN users AS affiliate_user ON affiliate_user.id = a.user_id AND affiliate_user.deleted_at IS NULL

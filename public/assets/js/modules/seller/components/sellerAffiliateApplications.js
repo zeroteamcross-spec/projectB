@@ -6,6 +6,7 @@ import { showToast } from "../../../ui/primitives/toast.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 import { formatDate } from "../../../utils/formatDate.js";
+import { bankAccountLine } from "../../../utils/bankAccountLine.js";
 import { affiliateApplicationService } from "../../affiliate/services/affiliateApplicationService.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { ShowroomPill, ShowroomSectionCard } from "./sellerShowroomView.js";
@@ -548,6 +549,8 @@ function facts(application) {
     ["phone", "Nomor WA", application.phone_number],
     ["email", "Email", application.email],
     ["address", "Alamat", application.address],
+    // Rekening komisi dari Daftar Marketing (tugas 085); pendaftaran lama tanpa rekening.
+    ["bank", "Rekening komisi", bankAccountLine(application, appStore.get("snapshot.seller.masterBank.data", null)?.data?.banks ?? [])],
     ["created_at", "Mendaftar", application.created_at ? formatDate(application.created_at) : ""],
     ...(application.status !== "pending" ? [["decided_at", application.status === "approved" ? "Disetujui" : "Ditolak", application.decided_at ? formatDate(application.decided_at) : ""]] : []),
     ...(application.status === "rejected" ? [["reason", "Alasan", application.rejection_reason || "Tanpa alasan"]] : []),

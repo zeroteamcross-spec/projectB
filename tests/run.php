@@ -93,6 +93,7 @@ $tests = [
     Tests\Unit\PlanRenewalOptionsTest::class,
     Tests\Unit\MarketingLimitTest::class,
     Tests\Unit\AffiliateApplicationTest::class,
+    Tests\Unit\AffiliateBankAccountTest::class,
     Tests\Unit\ShowroomMenuLabelTest::class,
     Tests\Unit\ShowroomWaGatewayTest::class,
     Tests\Unit\ShowroomWaNotificationTest::class,

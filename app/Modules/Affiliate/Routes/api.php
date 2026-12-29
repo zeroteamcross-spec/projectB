@@ -33,6 +33,7 @@ return static function (Router $router): void {
 
     $router->group('/api/affiliate', static function (Router $router): void {
         $router->get('/me', [AffiliateController::class, 'me']);
+        $router->patch('/me/bank-account', [AffiliateController::class, 'updateMyBankAccount']);
         $router->get('/me/clicks', [AffiliateController::class, 'myClicks']);
         $router->get('/me/ledgers', [AffiliateController::class, 'myLedgers']);
         $router->get('/me/stats', [AffiliateController::class, 'myStats']);

@@ -31,6 +31,11 @@ final class AffiliateApplicationMapper
             'address' => (string) ($row['address'] ?? ''),
             'phone_number' => (string) ($row['phone_number'] ?? ''),
             'email' => (string) ($row['email'] ?? ''),
+            // Rekening komisi yang diisi pendaftar (tugas 085); NULL untuk
+            // pendaftaran sebelum 2026-12-29.
+            'bank_type' => self::nullableString($row['bank_type'] ?? null),
+            'bank_account_number' => self::nullableString($row['bank_account_number'] ?? null),
+            'bank_account_name' => self::nullableString($row['bank_account_name'] ?? null),
             'status' => (string) ($row['status'] ?? 'pending'),
             'rejection_reason' => self::nullableString($row['rejection_reason'] ?? null),
             'has_ktp' => $hasKtp,

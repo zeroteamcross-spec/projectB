@@ -75,7 +75,8 @@ class AffiliateSettlementRepository
                     b.ledger_count, b.status, b.payment_method, b.payment_reference, b.payment_note, b.proof_file_url,
                     b.period_start, b.period_end, b.requested_by, b.approved_by, b.paid_by, b.cancelled_by, b.notes,
                     b.requested_at, b.settled_at, b.cancelled_at, b.created_at, b.updated_at,
-                    a.referral_code, affiliate_user.name AS affiliate_name, affiliate_user.email AS affiliate_email
+                    a.referral_code, affiliate_user.name AS affiliate_name, affiliate_user.email AS affiliate_email,
+                    a.bank_type AS affiliate_bank_type, a.bank_account_number AS affiliate_bank_account_number, a.bank_account_name AS affiliate_bank_account_name
              FROM affiliate_settlement_batches AS b
              INNER JOIN affiliates AS a ON a.id = b.affiliate_id AND a.deleted_at IS NULL
              INNER JOIN users AS affiliate_user ON affiliate_user.id = a.user_id AND affiliate_user.deleted_at IS NULL
@@ -159,7 +160,8 @@ class AffiliateSettlementRepository
                        b.ledger_count, b.status, b.payment_method, b.payment_reference, b.payment_note, b.proof_file_url,
                        b.period_start, b.period_end, b.requested_by, b.approved_by, b.paid_by, b.cancelled_by, b.notes,
                        b.requested_at, b.settled_at, b.cancelled_at, b.created_at, b.updated_at,
-                       a.referral_code, affiliate_user.name AS affiliate_name, affiliate_user.email AS affiliate_email
+                       a.referral_code, affiliate_user.name AS affiliate_name, affiliate_user.email AS affiliate_email,
+                       a.bank_type AS affiliate_bank_type, a.bank_account_number AS affiliate_bank_account_number, a.bank_account_name AS affiliate_bank_account_name
                 FROM affiliate_settlement_batches AS b
                 INNER JOIN affiliates AS a ON a.id = b.affiliate_id AND a.deleted_at IS NULL
                 INNER JOIN users AS affiliate_user ON affiliate_user.id = a.user_id AND affiliate_user.deleted_at IS NULL

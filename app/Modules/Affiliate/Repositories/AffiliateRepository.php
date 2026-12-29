@@ -74,6 +74,7 @@ class AffiliateRepository
                     a.commission_type, a.commission_percent, a.commission_flat,
                     a.total_clicks, a.total_transactions, a.total_commission,
                     a.status, a.created_at, a.updated_at,
+                    a.bank_type, a.bank_account_number, a.bank_account_name,
                     u.name AS user_name, u.email AS user_email, u.role AS user_role, u.phone_number AS user_phone_number,
                     s.name AS seller_name, s.email AS seller_email,
                     sh.id AS showroom_id, sh.name AS showroom_name
@@ -127,6 +128,7 @@ class AffiliateRepository
                     a.commission_type, a.commission_percent, a.commission_flat,
                     a.total_clicks, a.total_transactions, a.total_commission,
                     a.status, a.created_at, a.updated_at,
+                    a.bank_type, a.bank_account_number, a.bank_account_name,
                     u.name AS user_name, u.email AS user_email, u.role AS user_role, u.phone_number AS user_phone_number,
                     s.name AS seller_name, s.email AS seller_email, s.phone_number AS seller_phone_number,
                     sh.id AS showroom_id, sh.slug AS showroom_slug, sh.name AS showroom_name, sh.address AS showroom_address, sh.phone_number AS showroom_phone_number,
@@ -323,6 +325,7 @@ class AffiliateRepository
                     a.commission_type, a.commission_percent, a.commission_flat,
                     a.total_clicks, a.total_transactions, a.total_commission,
                     a.status, a.created_at, a.updated_at,
+                    a.bank_type, a.bank_account_number, a.bank_account_name,
                     u.name AS user_name, u.email AS user_email, u.role AS user_role, u.phone_number AS user_phone_number,
                     s.name AS seller_name, s.email AS seller_email,
                     sh.id AS showroom_id, sh.name AS showroom_name
@@ -466,6 +469,30 @@ class AffiliateRepository
         );
         $data['id'] = $userId;
         $stmt->execute($data);
+    }
+
+    /**
+     * Rekening komisi Marketing (tugas 085). $bank berisi bank_type,
+     * bank_account_number, dan bank_account_name (NULL ketiganya = kosong).
+     */
+    public function updateBankAccount(int $affiliateId, array $bank, string $now): void
+    {
+        $stmt = $this->pdo->prepare(
+            'UPDATE affiliates
+             SET bank_type = :bank_type,
+                 bank_account_number = :bank_account_number,
+                 bank_account_name = :bank_account_name,
+                 updated_at = :updated_at
+             WHERE id = :id
+             AND deleted_at IS NULL'
+        );
+        $stmt->execute([
+            'bank_type' => $bank['bank_type'] ?? null,
+            'bank_account_number' => $bank['bank_account_number'] ?? null,
+            'bank_account_name' => $bank['bank_account_name'] ?? null,
+            'updated_at' => $now,
+            'id' => $affiliateId,
+        ]);
     }
 
     public function updateSettings(int $affiliateId, array $data): void

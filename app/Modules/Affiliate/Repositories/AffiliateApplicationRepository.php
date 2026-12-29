@@ -13,7 +13,7 @@ use PDO;
 class AffiliateApplicationRepository
 {
     private const COLUMNS = 'id, seller_user_id, showroom_id, name, address, phone_number, email,
-        password_hash, ktp_path, ktp_deleted_at, email_verified_at, consented_at, status,
+        bank_type, bank_account_number, bank_account_name, password_hash, ktp_path, ktp_deleted_at, email_verified_at, consented_at, status,
         rejection_reason, decided_by_user_id, decided_at, user_id, affiliate_id,
         created_at, updated_at';
 
@@ -82,10 +82,12 @@ class AffiliateApplicationRepository
     {
         $stmt = $this->pdo->prepare(
             'INSERT INTO affiliate_applications
-                (seller_user_id, showroom_id, name, address, phone_number, email, password_hash,
+                (seller_user_id, showroom_id, name, address, phone_number, email,
+                 bank_type, bank_account_number, bank_account_name, password_hash,
                  ktp_path, email_verified_at, consented_at, status, created_at)
              VALUES
-                (:seller_user_id, :showroom_id, :name, :address, :phone_number, :email, :password_hash,
+                (:seller_user_id, :showroom_id, :name, :address, :phone_number, :email,
+                 :bank_type, :bank_account_number, :bank_account_name, :password_hash,
                  :ktp_path, :email_verified_at, :consented_at, \'pending\', :created_at)'
         );
         $stmt->execute($data);

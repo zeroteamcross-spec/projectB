@@ -31,7 +31,8 @@ export function profileStatus(status) {
 
 /**
  * @param {object} view {name, email, phone, address, initials, status, joinedAt, locked,
- *   marketing: undefined (memuat) | null (gagal) | {showroom, code}}
+ *   marketing: undefined (memuat) | null (gagal) | {showroom, code},
+ *   bank: undefined (memuat) | null (gagal) | {bankName, number, holder, complete}}
  */
 export function AffiliateProfileView({ view, actions = {}, hiddenNodes = [] }) {
   ensureStyles();
@@ -44,7 +45,7 @@ export function AffiliateProfileView({ view, actions = {}, hiddenNodes = [] }) {
   if (view.locked) {
     frame.append(lockedNotice());
   }
-  frame.append(personalCard(view), marketingCard(view), logoutButton(actions, hiddenNodes));
+  frame.append(personalCard(view), bankCard(view, actions), marketingCard(view), logoutButton(actions, hiddenNodes));
   return frame;
 }
 
@@ -96,7 +97,7 @@ function lockedNotice() {
   notice.className = "afp-locked";
   notice.append(
     createIcon("lock", { className: "h-3.5 w-3.5 shrink-0" }),
-    textNode("span", "", "Anda sedang masuk ke akun ini melalui admin. Profil dan password tidak bisa diubah."),
+    textNode("span", "", "Anda sedang masuk ke akun ini melalui admin. Profil, rekening, dan password tidak bisa diubah."),
   );
   return notice;
 }
@@ -110,6 +111,39 @@ function personalCard(view) {
       ["location", "Alamat", view.address],
     ],
   });
+}
+
+/**
+ * Rekening komisi (tugas 085): tujuan transfer komisi dari admin. Marketing
+ * mengisi atau menggantinya sendiri; dikunci saat admin masuk ke akun ini.
+ */
+function bankCard(view, actions) {
+  const bank = view.bank;
+  const loading = bank === undefined;
+  const section = panel({
+    id: "profile_bank_card",
+    title: "Rekening komisi",
+    rows: [
+      ["bank", "Bank", loading ? null : bank?.bankName ?? ""],
+      ["creditCard", "Nomor rekening", loading ? null : bank?.number ?? "", "afp-code"],
+      ["idCard", "Atas nama", loading ? null : bank?.holder ?? ""],
+    ],
+  });
+  if (!loading && bank && !bank.complete) {
+    const notice = textNode("p", "afp-bank-notice", "Rekening belum diisi. Isi supaya komisi Anda bisa ditransfer.");
+    notice.id = "profile_bank_notice";
+    section.querySelector("h2")?.after(notice);
+  }
+  if (!loading && bank && !view.locked && actions.editBank) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "profile_bank_edit_button";
+    button.className = "afp-panel-btn";
+    button.append(createIcon(bank.complete ? "edit" : "plus", { className: "h-3.5 w-3.5" }), textNode("span", "", bank.complete ? "Ubah rekening" : "Isi rekening"));
+    button.addEventListener("click", actions.editBank);
+    section.append(button);
+  }
+  return section;
 }
 
 function marketingCard(view) {
@@ -220,6 +254,11 @@ function ensureStyles() {
     .afp-row-value { overflow-wrap: anywhere; font-size: 0.875rem; font-weight: 700; line-height: 1.25rem; color: #111827; }
     .afp-row-value.is-empty { font-weight: 500; color: #9ca3af; }
     .afp-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.02em; }
+    .afp-bank-notice { border-radius: 0.75rem; padding: 0.55rem 0.75rem; font-size: 12px; line-height: 1.1rem; color: #8a5a00; background: #fff6e0; box-shadow: inset 0 0 0 1px #f5dfa5; }
+    .afp-panel-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.5rem; margin-top: 0.35rem; border-radius: 0.9rem; padding: 0 0.9rem; font-size: 12.5px; font-weight: 700; color: var(--pb-btn-primary-to, #0a5f9e); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 10%, white); transition: background-color 150ms, transform 150ms; }
+    .afp-panel-btn:hover { background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 16%, white); }
+    .afp-panel-btn:active { transform: scale(0.98); }
+    .afp-panel-btn:focus-visible { outline: 2px solid var(--pb-btn-primary-to, #0a5f9e); outline-offset: 2px; }
     .afp-row-loading { width: 9rem; height: 0.9rem; margin-top: 0.15rem; border-radius: 0.35rem; }
     .afp-logout { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: 2.75rem; border-radius: 1rem; font-size: 0.85rem; font-weight: 700; color: #c62828; background: #ffffff; box-shadow: inset 0 0 0 1px #f3c7c7; transition: background-color 150ms; }
     .afp-logout:hover { background: #fff5f5; }

@@ -626,9 +626,18 @@ Field:
 - `total_transactions` int not null default 0
 - `total_commission` decimal(15,2) not null default 0.00
 - `status` enum(`active`, `inactive`) not null default `active`
+- `bank_type` varchar(100) null -- rekening komisi (tugas 085, sejak 2026-12-29): slug bank dari Master Bank (`master_data.payments.banks`)
+- `bank_account_number` varchar(50) null -- angka saja, 5-20 angka (nol di depan tetap disimpan)
+- `bank_account_name` varchar(225) null -- atas nama rekening, spasi ganda dirapikan
 - `created_at` datetime not null
 - `updated_at` datetime null
 - `deleted_at` datetime null
+
+Catatan rekening komisi (tugas 085, patch `scripts/sql/20261229_affiliate_bank_accounts.sql`):
+- NULL ketiganya = belum diisi (Marketing lama). Aturan sama dengan rekening Mitra (`App\Core\Validation\BankAccountInput`): bank dari Master Bank yang aktif (bank tersimpan yang sudah dinonaktifkan tetap diterima), nomor 5-20 angka, atas nama maksimal 225 karakter.
+- diisi lewat: Daftar Marketing (wajib, disalin dari `affiliate_applications` saat disetujui), form Tambah/Edit Marketing pemilik showroom (`POST/PATCH /api/seller/affiliates`, opsional: kosong ketiganya boleh, bila salah satu diisi ketiganya wajib; field yang tidak dikirim = rekening tidak diubah), dan Profil marketing (`PATCH /api/affiliate/me/bank-account`, ketiganya wajib; ditolak saat admin login sebagai akun ini).
+- sekali tersimpan tidak bisa dikosongkan lagi, hanya diganti.
+- jawaban API Marketing (`GET /api/affiliate/me`, `/api/seller/affiliates`) membawa `bank_type`, `bank_account_number`, `bank_account_name`, `has_bank_account`; komisi admin (`GET /api/admin/affiliate-ledgers`) dan settlement membawa yang sama di `affiliate`, untuk ditampilkan di halaman Settlements (Komisi siap dicairkan, batch menunggu dibayar, detail settlement).
 
 Index:
 - unique on (`seller_user_id`, `referral_code`): URL marketing cukup unik di satu showroom (`scripts/sql/20261217_affiliate_referral_code_per_showroom.sql`)
@@ -1611,6 +1620,9 @@ Field:
 - `address` varchar(255) not null -- disalin ke `users.address` saat disetujui
 - `phone_number` varchar(25) not null -- nomor WA
 - `email` varchar(100) not null -- huruf kecil; sudah diverifikasi dengan kode 6 angka (`registration_email_codes`)
+- `bank_type` varchar(100) null -- rekening komisi (tugas 085): slug Master Bank; wajib untuk pendaftaran sejak 2026-12-29, NULL untuk pendaftaran lama. Disalin ke `affiliates` saat disetujui
+- `bank_account_number` varchar(50) null -- angka saja, 5-20 angka
+- `bank_account_name` varchar(225) null -- atas nama rekening
 - `password_hash` varchar(255) null -- kata sandi pilihan pendaftar; dipindah ke `users.password_hash` saat disetujui lalu dikosongkan
 - `ktp_path` varchar(255) null -- foto KTP di penyimpanan privat (`affiliate-applications/{id}/...`), disimpan sebagai WebP
 - `ktp_deleted_at` datetime null -- saat foto KTP pendaftar yang ditolak dihapus otomatis
@@ -1642,10 +1654,10 @@ Catatan:
 - email: ke pemilik saat ada pendaftar baru (`affiliate_application_owner_new`), tanda terima ke pendaftar (`affiliate_application_received`), hasil keputusan (`affiliate_application_approved` / `affiliate_application_rejected`); `email_logs.source_type = 'affiliate_application'`.
 - notifikasi `affiliate_application_new` ke pemilik showroom (`source_type = 'affiliate_application'`, tautan `/seller/affiliates?applications=pending`).
 - endpoint:
-  - publik: `GET /api/affiliate-applications/showrooms/{slug}` (`showroom.marketing_label` = nama menu Marketing pilihan showroom dari `showroom_menu_labels` kunci `seller.affiliates`, null = "Marketing"; dipakai judul dan kalimat pembuka halaman Daftar Marketing), `POST /api/affiliate-applications` (multipart: `showroom_slug`, `name`, `address`, `phone_number`, `email`, `password`, `email_verification_token`, `consent`, `ktp` jpg/png/webp maks. 5 MB)
+  - publik: `GET /api/affiliate-applications/showrooms/{slug}` (`showroom.marketing_label` = nama menu Marketing pilihan showroom dari `showroom_menu_labels` kunci `seller.affiliates`, null = "Marketing"; dipakai judul dan kalimat pembuka halaman Daftar Marketing), `POST /api/affiliate-applications` (multipart: `showroom_slug`, `name`, `address`, `phone_number`, `email`, `bank_type`, `bank_account_number`, `bank_account_name`, `password`, `email_verification_token`, `consent`, `ktp` jpg/png/webp maks. 5 MB)
   - pemilik showroom: `GET /api/seller/affiliate-applications` (`status`, `limit`, `offset`), `GET /api/seller/affiliate-applications/{id}`, `GET /api/seller/affiliate-applications/{id}/ktp`, `POST /api/seller/affiliate-applications/{id}/approve` (`referral_code`), `POST /api/seller/affiliate-applications/{id}/reject` (`reason`), `PATCH /api/seller/affiliate-application-settings` (`is_open`)
-- jawaban API tidak pernah membawa `password_hash` maupun `ktp_path`.
-- patch: `scripts/sql/20261228_affiliate_applications.sql`.
+- jawaban API tidak pernah membawa `password_hash` maupun `ktp_path`. Rekening pendaftar (`bank_type`, `bank_account_number`, `bank_account_name`) ikut ke pemilik showroom di daftar pendaftar.
+- patch: `scripts/sql/20261228_affiliate_applications.sql`; rekening: `scripts/sql/20261229_affiliate_bank_accounts.sql`.
 
 ---
 

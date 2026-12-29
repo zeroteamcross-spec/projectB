@@ -1,3 +1,4 @@
+import { bankSelectOptions } from "../../../utils/bankOptions.js";
 import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
 
 /**
@@ -63,21 +64,5 @@ export function partnerCityOptions(cities = [], selected = "") {
  * belum diunggah.
  */
 export function partnerBankOptions(banks = [], selected = "") {
-  const options = [{ value: "", label: "Ketik nama bank" }];
-  const list = Array.isArray(banks) ? banks : [];
-  const current = String(selected ?? "").trim().toLowerCase();
-  list
-    .filter((bank) => String(bank?.slug ?? "").trim() && (bank?.status !== "inactive" || String(bank.slug).trim().toLowerCase() === current))
-    .forEach((bank) => {
-      const code = String(bank.bank_code ?? "").trim();
-      options.push({
-        value: String(bank.slug).trim(),
-        label: code ? `${bank.bank_name} (${code})` : String(bank.bank_name ?? bank.slug),
-        icon: String(bank.icon_path ?? "").trim(),
-      });
-    });
-  if (current && !options.some((option) => option.value.toLowerCase() === current)) {
-    options.push({ value: current, label: current.toUpperCase(), icon: "" });
-  }
-  return options;
+  return bankSelectOptions(banks, selected);
 }

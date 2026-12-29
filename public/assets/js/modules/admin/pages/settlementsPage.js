@@ -3,7 +3,7 @@ import { appStore } from "../../../state/store.js";
 import { syncBusinessSettlement } from "../../../state/sync/businessStatusSync.js";
 import { openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { AdminSettlementList } from "../components/adminSettlementList.js";
+import { AdminSettlementList, bankLine } from "../components/adminSettlementList.js";
 import { adminAffiliateFinanceService } from "../services/adminAffiliateFinanceService.js";
 import { adminSessionService } from "../services/adminSessionService.js";
 import { adminShowroomFilterService } from "../services/adminShowroomFilterService.js";
@@ -204,8 +204,10 @@ function render(root, context, state, actions) {
   const workingEligiblePayload = appStore.get("working.adminSettlements.ledgers.data", null);
   const snapshotEligiblePayload = appStore.get("snapshot.admin.affiliateLedgers.data", null);
   const eligiblePayload = workingEligiblePayload ?? snapshotEligiblePayload ?? { ledgers: [] };
+  // Master Bank (preload admin): nama bank rekening Marketing (tugas 085).
+  const banks = appStore.get("snapshot.admin.masterBank.data", null)?.data?.banks ?? [];
   const eligibleLedgers = adminAffiliateFinanceService
-    .normalizedLedgers(eligiblePayload.ledgers ?? [])
+    .normalizedLedgers(eligiblePayload.ledgers ?? [], banks)
     .filter((ledger) => ledger.ledger_status === "accrued"
       && ["dp_paid", "paid", "completed"].includes(ledger.transaction?.transaction_status))
     // Batas cair terdekat lebih dulu (14 hari kerja sejak pelunasan).
@@ -214,7 +216,7 @@ function render(root, context, state, actions) {
     ? eligibleLedgers.filter((ledger) => String(ledger.showroom_id ?? ledger?.showroom?.id ?? "") === String(state.query.showroomId))
     : eligibleLedgers;
   const eligibleHydratedAt = appStore.get("working.adminSettlements.ledgers.hydratedAt", 0) ?? 0;
-  const allSettlements = adminSettlementService.normalizedSettlements(payload.settlements ?? []);
+  const allSettlements = adminSettlementService.normalizedSettlements(payload.settlements ?? [], banks);
   const settlements = adminSettlementService.filterSettlements(allSettlements, filters);
   const currentPage = Math.max(1, Number(filters.page || 1));
   const currentPageSize = Math.max(1, Number(filters.pageSize || 10));
@@ -289,7 +291,14 @@ function eligibleDpPaidSection({ ledgers = [], loading = false } = {}) {
         label: "Transaksi",
         render: (ledger) => adminMain({ title: ledger.transactionCodeLabel, subtitle: ledger.carLabel }),
       },
-      { label: "Marketing", render: (ledger) => adminStack(ledger.affiliateLabel, `Komisi #${ledger.id}`) },
+      {
+        label: "Marketing",
+        render: (ledger) => {
+          const cell = adminStack(ledger.affiliateLabel, `Komisi #${ledger.id}`);
+          cell.append(bankLine(`adst_dp_paid_bank_${ledger.id}`, ledger.bankLabel));
+          return cell;
+        },
+      },
       {
         // Semua baris di sini berstatus komisi "belum dibayar" (judul daftar),
         // jadi yang ditampilkan hanya status pembayaran transaksinya.
@@ -483,9 +492,12 @@ function settlementDetailContent(settlement) {
 
   const meta = document.createElement("section");
   meta.className = "grid min-w-0 gap-3 rounded-[var(--pb-radius-2xl)] border border-[var(--pb-border)] bg-white/85 p-4 sm:grid-cols-2";
+  const banks = appStore.get("snapshot.admin.masterBank.data", null)?.data?.banks ?? [];
+  const normalized = adminSettlementService.normalizedSettlements([settlement], banks)[0];
   [
     ["Status", settlement.status],
-    ["Nominal", adminSettlementService.normalizedSettlements([settlement])[0]?.requestedAmountLabel ?? "-"],
+    ["Nominal", normalized?.requestedAmountLabel ?? "-"],
+    ["Rekening marketing", normalized?.bankLabel || "Rekening belum diisi"],
     ["Metode", settlement.payment_method || "-"],
     ["Referensi", settlement.payment_reference || "-"],
     ["Catatan", settlement.payment_note || settlement.notes || "-"],

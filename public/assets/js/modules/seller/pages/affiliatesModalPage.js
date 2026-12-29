@@ -1,5 +1,9 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
-import { phoneNumberError } from "../../../utils/contactNumber.js";
+import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
+import { BANK_ACCOUNT_NAME_MAX, bankSelectOptions } from "../../../utils/bankOptions.js";
+import { bankAccountLine } from "../../../utils/bankAccountLine.js";
+import { bankLogo } from "../../../ui/primitives/bankLogo.js";
+import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
 import { appStore } from "../../../state/store.js";
 import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { Button } from "../../../ui/primitives/button.js";
@@ -541,6 +545,9 @@ function seedAffiliateDraft(mode, affiliate) {
       referral_code: affiliate.referral_code ?? "",
       phone_number: affiliate.phone_number ?? affiliate.user?.phone_number ?? "",
       status: affiliate.status ?? "active",
+      bank_type: affiliate.bank_type ?? "",
+      bank_account_number: affiliate.bank_account_number ?? "",
+      bank_account_name: affiliate.bank_account_name ?? "",
       password: "",
       password_confirmation: "",
     };
@@ -1073,6 +1080,7 @@ function affiliateDetailPanel({ affiliate, showroomSlug = "", actions = {} }) {
     ["link", "Link lengkap", url, true],
     ["showroom", "Showroom", affiliate.showroom?.name],
     ["seller", "Pemilik", affiliate.seller?.name],
+    ["bank", "Rekening komisi", affiliateBankLine(affiliate) || "Belum diisi"],
     ["created_at", "Dibuat", affiliate.created_at ? formatDate(affiliate.created_at) : ""],
     ["updated_at", "Diubah", affiliate.updated_at ? formatDate(affiliate.updated_at) : ""],
   ]);
@@ -1188,6 +1196,43 @@ function affiliateFormView({
   );
   identityGroup.append(identityGrid);
 
+  const storedBank = Boolean(isEdit && affiliate?.has_bank_account);
+  const bankGroup = formGroup("slraf_affiliate_bank_group", "Rekening komisi");
+  const bankGrid = node("div", "slraf_affiliate_bank_grid", "slraf-grid2");
+  bankGrid.append(
+    SearchableSelect({
+      id: "slraf_affiliate_bank_type_input",
+      name: "bank_type",
+      label: "Bank",
+      value: draft.bank_type ?? "",
+      options: bankSelectOptions(masterBanks(), draft.bank_type ?? ""),
+      emptyLabel: "Bank tidak ditemukan",
+      optionMedia: (option) => bankLogo(option?.icon, { placeholder: !option }),
+      labelClass: "slraf-field",
+      controlClass: "slraf-input",
+    }),
+    textField({
+      id: "slraf_affiliate_bank_account_number_input",
+      name: "bank_account_number",
+      label: "Nomor rekening",
+      value: draft.bank_account_number ?? "",
+      placeholder: "Hanya angka",
+      inputmode: "numeric",
+      autocomplete: "off",
+    }),
+    textField({
+      id: "slraf_affiliate_bank_account_name_input",
+      name: "bank_account_name",
+      label: "Atas nama rekening",
+      value: draft.bank_account_name ?? "",
+      placeholder: "Sesuai buku tabungan",
+      autocomplete: "off",
+    }),
+  );
+  bankGroup.append(bankGrid, textNode("p", "slraf-field-note", storedBank
+    ? "Rekening tujuan transfer komisi. Rekening yang sudah tersimpan bisa diganti, tapi tidak bisa dikosongkan."
+    : "Rekening tujuan transfer komisi. Boleh dikosongkan; marketing juga bisa mengisinya sendiri di Profil. Bila diisi, ketiganya wajib."));
+
   const linkGroup = formGroup("slraf_affiliate_link_group", "Link marketing");
   const referralField = textField({
     id: "slraf_affiliate_referral_code_input",
@@ -1281,7 +1326,7 @@ function affiliateFormView({
     passwordGroup.append(textNode("p", "slraf-field-note", "Isi hanya bila ingin mengganti password login marketing ini."));
   }
 
-  form.append(identityGroup, linkGroup, passwordGroup);
+  form.append(identityGroup, bankGroup, linkGroup, passwordGroup);
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1294,6 +1339,11 @@ function affiliateFormView({
       status: String(formData.get("status") ?? "active"),
       password: String(formData.get("password") ?? ""),
       password_confirmation: String(formData.get("password_confirmation") ?? ""),
+      bank_type: String(formData.get("bank_type") ?? "").trim(),
+      bank_account_number: String(formData.get("bank_account_number") ?? "").trim(),
+      bank_account_name: String(formData.get("bank_account_name") ?? "").trim(),
+      // Hanya untuk pemeriksaan di halaman (tidak dikirim ke server).
+      stored_bank: storedBank,
     });
   });
   form.addEventListener("input", () => onDraftChange?.(collectFormDraft(form)));
@@ -1428,7 +1478,52 @@ function collectFormDraft(form) {
     status: String(formData.get("status") ?? "active"),
     password: String(formData.get("password") ?? ""),
     password_confirmation: String(formData.get("password_confirmation") ?? ""),
+    bank_type: String(formData.get("bank_type") ?? ""),
+    bank_account_number: String(formData.get("bank_account_number") ?? ""),
+    bank_account_name: String(formData.get("bank_account_name") ?? ""),
   };
+}
+
+/** Daftar bank dari Master Bank (dimuat rute seller.affiliates). */
+function masterBanks() {
+  const master = sellerState.snapshot("masterBank", null);
+  return Array.isArray(master?.data?.banks) ? master.data.banks : [];
+}
+
+/** "BCA · 1234567890 · a.n. Budi", atau "" bila rekening belum lengkap. */
+function affiliateBankLine(affiliate) {
+  return bankAccountLine(affiliate, masterBanks());
+}
+
+/**
+ * Rekening komisi di form pemilik: boleh kosong ketiganya; bila salah satu
+ * diisi ketiganya wajib; rekening tersimpan tidak bisa dikosongkan. Sama
+ * dengan aturan server (BankAccountInput).
+ */
+function affiliateBankError(payload) {
+  const bank = String(payload.bank_type ?? "").trim();
+  const number = String(payload.bank_account_number ?? "").trim();
+  const name = String(payload.bank_account_name ?? "").trim();
+  if (!bank && !number && !name) {
+    return payload.stored_bank ? "Rekening yang sudah tersimpan tidak bisa dikosongkan. Isi Bank, Nomor rekening, dan Atas nama rekening." : "";
+  }
+  if (!bank) {
+    return "Pilih bank rekening marketing.";
+  }
+  if (!number) {
+    return "Nomor rekening wajib diisi.";
+  }
+  const numberError = accountNumberError("Nomor rekening", number);
+  if (numberError) {
+    return numberError;
+  }
+  if (!name) {
+    return "Atas nama rekening wajib diisi.";
+  }
+  if (name.length > BANK_ACCOUNT_NAME_MAX) {
+    return `Atas nama rekening maksimal ${BANK_ACCOUNT_NAME_MAX} karakter.`;
+  }
+  return "";
 }
 
 function filterAffiliates(affiliates, query) {
@@ -1590,6 +1685,10 @@ function validateAffiliatePayload(payload, mode) {
   const phoneError = phoneNumberError("Nomor WhatsApp marketing", payload.phone_number);
   if (phoneError) {
     return phoneError;
+  }
+  const bankError = affiliateBankError(payload);
+  if (bankError) {
+    return bankError;
   }
 
   const password = String(payload.password ?? "");
