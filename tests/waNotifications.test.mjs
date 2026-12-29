@@ -28,7 +28,8 @@ test("the event list is drawn from the server, not hard-coded in the page", asyn
   assert.match(component, /label\.append\(input, mark, textNode\("span", "", recipient\.label\)\);/);
   assert.match(component, /reset\.textContent = "Pakai teks awal";/);
   assert.match(component, /chip\.addEventListener\("click", \(\) => insertPlaceholder\(area, `\{\$\{placeholder\.key\}\}`\)\);/);
-  assert.match(component, /renderMessage\(preview, text \|\| fallback, labels\);/, "an emptied text previews the default the server will send");
+  assert.match(component, /"Teks dikosongkan, jadi teks awal yang dikirim\."/, "an emptied text tells the owner the default is sent");
+  assert.doesNotMatch(component, /slrwa-bubble|renderMessage/, "the owner chose no message preview (2026-12-29): the text box shows the text as sent");
 });
 
 test("rows stay compact; recipients and texts are edited in a modal that saves at once", async () => {
