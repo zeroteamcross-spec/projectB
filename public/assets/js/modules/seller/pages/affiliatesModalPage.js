@@ -5,6 +5,7 @@ import { bankAccountLine } from "../../../utils/bankAccountLine.js";
 import { bankLogo } from "../../../ui/primitives/bankLogo.js";
 import { SearchableSelect } from "../../../ui/primitives/searchableSelect.js";
 import { appStore } from "../../../state/store.js";
+import { writePreloadSnapshot } from "../../../state/sync/sharedMutationSync.js";
 import { menuTitleNode } from "../state/sellerMenuLabels.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
@@ -37,6 +38,8 @@ const STATUS_FILTERS = [
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const affiliateFormDraft = {
   key: "",
+  // updated_at marketing saat isi form diambil (mode edit).
+  version: "",
   draft: null,
   dirty: false,
 };
@@ -477,7 +480,11 @@ function affiliateModalSignature({ mode, selectedAffiliate, runtime }) {
   const id = mode === "create" ? "new" : String(selectedAffiliate?.id ?? "missing");
   const detailVersion = mode === "detail"
     ? `${selectedAffiliate?.updated_at ?? ""}:${selectedAffiliate?.status ?? ""}`
-    : "";
+    : mode === "edit"
+      // Berubah hanya saat isi form diambil ulang dari data yang lebih baru
+      // (ensureAffiliateFormDraft), supaya form yang tampil ikut diganti.
+      ? affiliateFormDraft.version
+      : "";
 
   return [
     mode,
@@ -504,8 +511,15 @@ function affiliateModalSignature({ mode, selectedAffiliate, runtime }) {
 
 function ensureAffiliateFormDraft({ mode, affiliate = null }) {
   const key = affiliateDraftKey(mode, affiliate);
-  if (affiliateFormDraft.key !== key || !affiliateFormDraft.draft) {
+  // Form Edit bisa terbuka dari salinan daftar di browser yang lebih lama,
+  // lalu daftar baru dari server datang. Selama pemilik belum mengetik, isi
+  // form ikut data baru supaya nilai lama (mis. rekening kosong) tidak ikut
+  // tersimpan lagi.
+  const version = mode === "edit" ? String(affiliate?.updated_at ?? "") : "";
+  const outdated = !affiliateFormDraft.dirty && affiliateFormDraft.version !== version;
+  if (affiliateFormDraft.key !== key || !affiliateFormDraft.draft || outdated) {
     affiliateFormDraft.key = key;
+    affiliateFormDraft.version = version;
     affiliateFormDraft.draft = seedAffiliateDraft(mode, affiliate);
     affiliateFormDraft.dirty = false;
   }
@@ -528,6 +542,7 @@ function updateAffiliateFormDraft(draft = {}) {
 
 function clearAffiliateFormDraft() {
   affiliateFormDraft.key = "";
+  affiliateFormDraft.version = "";
   affiliateFormDraft.draft = null;
   affiliateFormDraft.dirty = false;
   clearSlugCheckTimer();
@@ -1588,13 +1603,13 @@ function upsertAffiliate(affiliate) {
 
 function syncAffiliateSnapshot() {
   const workingPayload = appStore.get("working.sellerAffiliates.affiliates.data", { affiliates: [], meta: {} }) ?? { affiliates: [], meta: {} };
-  appStore.patchState("snapshot.seller.affiliates", {
-    data: workingPayload,
-    fetchedAt: Date.now(),
+  // Salinan di browser ikut diganti. Tanpa ini, memuat ulang halaman dalam
+  // 2 menit setelah menyimpan menampilkan data sebelum disimpan.
+  writePreloadSnapshot("seller", "affiliates", workingPayload, {
     ttl: 120,
     version: "seller-affiliates-v1",
-    stale: false,
-  }, "seller-affiliates:snapshot-sync");
+    source: "seller-affiliates:snapshot-sync",
+  });
 }
 
 function summarizeMetrics(affiliates) {
