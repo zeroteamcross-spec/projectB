@@ -9,8 +9,9 @@ namespace App\Modules\DealerVisits\Support;
  * untuk tab Alur Komisi Marketing (AffiliateFlowReport) dan garis waktu
  * transaksi pembeli/showroom (TransactionService::detail()):
  * kunjungan `visited` di showroom pemilik yang sama, dengan akun pembeli yang
- * sama atau nomor WA pembeli yang sama, paling lambat saat unit diserahkan
- * atau diretur; mobil yang sama didahulukan, lalu yang paling awal.
+ * sama atau nomor WA pembeli yang sama, paling lambat di hari unit diserahkan
+ * (serah terima hanya dicatat tanggalnya, tersimpan jam 00.00) atau saat
+ * diretur; mobil yang sama didahulukan, lalu yang paling awal.
  */
 final class DealerVisitMatch
 {
@@ -21,7 +22,8 @@ final class DealerVisitMatch
      */
     public static function pick(array $transaction, array $candidates): ?array
     {
-        $end = (string) ($transaction['delivered_at'] ?? '') ?: (string) ($transaction['returned_at'] ?? '');
+        $deliveredOn = substr((string) ($transaction['delivered_at'] ?? ''), 0, 10);
+        $end = $deliveredOn !== '' ? $deliveredOn . ' 23:59:59' : (string) ($transaction['returned_at'] ?? '');
         if ($end !== '') {
             $candidates = array_values(array_filter(
                 $candidates,

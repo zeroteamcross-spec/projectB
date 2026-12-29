@@ -63,7 +63,7 @@ class TransactionDealerVisitStepTest extends TransactionStatusTransitionTest
     private function visitAfterHandoverOrOtherOwnerIsIgnored(): void
     {
         [$pdo, $service] = $this->visitService();
-        $pdo->exec("UPDATE transactions SET transaction_status = 'completed', delivered_at = '2026-01-05 10:00:00' WHERE id = 1");
+        $pdo->exec("UPDATE transactions SET transaction_status = 'completed', delivered_at = '2026-01-05 00:00:00' WHERE id = 1");
         $this->insertVisit($pdo, ['buyer_user_id' => 1, 'car_id' => 10, 'visited_at' => '2026-01-06 10:00:00']);
         $this->insertVisit($pdo, ['buyer_user_id' => 1, 'car_id' => 10, 'showroom_id' => 2, 'visited_at' => '2026-01-01 10:00:00']);
         $this->insertVisit($pdo, ['buyer_user_id' => 1, 'car_id' => 10, 'visit_status' => 'no_show', 'visited_at' => null]);
@@ -104,6 +104,13 @@ class TransactionDealerVisitStepTest extends TransactionStatusTransitionTest
             ['id' => 3, 'car_id' => 10, 'visited_at' => '2026-01-03 08:00:00'],
         ]);
         $this->assertSame(1, $pick['id'] ?? null, 'Sesudah diretur tidak dihitung; sama-sama mobil lain: paling awal, lalu id terkecil.');
+
+        // Serah terima tersimpan jam 00.00: kunjungan di hari itu tetap dihitung, besoknya tidak.
+        $delivered = ['car_id' => 10, 'delivered_at' => '2026-12-29 00:00:00', 'returned_at' => null];
+        $this->assertSame(4, DealerVisitMatch::pick($delivered, [['id' => 4, 'car_id' => 10, 'visited_at' => '2026-12-29 10:30:00']])['id'] ?? null);
+        $this->assertSame(null, DealerVisitMatch::pick($delivered, [['id' => 5, 'car_id' => 10, 'visited_at' => '2026-12-30 08:00:00']]));
+        $returned = ['car_id' => 10, 'delivered_at' => null, 'returned_at' => '2026-12-29 09:00:00'];
+        $this->assertSame(null, DealerVisitMatch::pick($returned, [['id' => 6, 'car_id' => 10, 'visited_at' => '2026-12-29 10:30:00']]), 'Retur memakai jamnya.');
     }
 
     /** @return array{0: \PDO, 1: TransactionService} */
