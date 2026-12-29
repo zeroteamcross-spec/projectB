@@ -6,6 +6,7 @@ use App\Core\Router;
 use App\Modules\Affiliate\Controllers\AffiliateApplicationController;
 use App\Modules\Affiliate\Controllers\AffiliateController;
 use App\Modules\Affiliate\Controllers\AffiliateClickReportController;
+use App\Modules\Affiliate\Controllers\AffiliateFlowReportController;
 use App\Modules\Affiliate\Controllers\AffiliateSalesReportController;
 use App\Modules\Auth\Middleware\AuthenticatedUserMiddleware;
 
@@ -53,6 +54,8 @@ return static function (Router $router): void {
     // Report Penjualan Marketing (Komisi Marketing + kartu Dashboard).
     $router->get('/api/seller/affiliate-sales-report', [AffiliateSalesReportController::class, 'seller'], [AuthenticatedUserMiddleware::class]);
     $router->get('/api/seller/affiliate-click-report', [AffiliateClickReportController::class, 'seller'], [AuthenticatedUserMiddleware::class]);
+    // Tab Booking Fee, Dibagikan, Pelunasan, dan Alur (tugas 080-083).
+    $router->get('/api/seller/affiliate-flow-report', [AffiliateFlowReportController::class, 'seller'], [AuthenticatedUserMiddleware::class]);
     $router->get('/api/seller/marketing-summary', [AffiliateClickReportController::class, 'summary'], [AuthenticatedUserMiddleware::class]);
 
     $router->group('/api/seller/affiliate-slugs', static function (Router $router): void {

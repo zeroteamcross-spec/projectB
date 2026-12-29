@@ -619,14 +619,19 @@ export function clickReportWorkbook(report, { marketing = "Marketing", showroom 
   ];
 }
 
-/** Satu file: Report Penjualan (Ringkasan ikut memuat angka klik) lalu Report Klik. */
-export function marketingReportWorkbook(sales, clicks, { marketing = "Marketing", showroom = "" } = {}) {
+/**
+ * Satu file: Report Penjualan (Ringkasan ikut memuat angka klik), Report
+ * Klik, lalu (bila ada) tab Booking Fee, Dibagikan, Pelunasan, dan Alur.
+ * flowSheets: { summaryRows, sheets } dari sellerAffiliateFlowReport.js.
+ */
+export function marketingReportWorkbook(sales, clicks, { marketing = "Marketing", showroom = "", flowSheets = null } = {}) {
   const sheets = salesReportWorkbook(sales, { marketing, showroom });
   const [summary, ...rest] = sheets;
   return [
-    { ...summary, title: [`Report ${marketing}`, summary.title[1]], rows: [...summary.rows, ...clickSummaryRows(clicks)] },
+    { ...summary, title: [`Report ${marketing}`, summary.title[1]], rows: [...summary.rows, ...clickSummaryRows(clicks), ...(flowSheets?.summaryRows ?? [])] },
     ...rest,
     ...clickReportWorkbook(clicks, { marketing, showroom }),
+    ...(flowSheets?.sheets ?? []),
   ];
 }
 

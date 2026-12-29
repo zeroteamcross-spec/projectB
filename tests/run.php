@@ -66,6 +66,7 @@ $tests = [
     Tests\Unit\AffiliateDashboardStatsTest::class,
     Tests\Unit\AffiliateSalesReportTest::class,
     Tests\Unit\AffiliateClickReportTest::class,
+    Tests\Unit\AffiliateFlowReportTest::class,
     Tests\Unit\AffiliateMarketingSummaryTest::class,
     Tests\Unit\ProfileAvatarTest::class,
     Tests\Unit\PublicCarExposureTest::class,

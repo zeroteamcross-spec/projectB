@@ -219,8 +219,10 @@ export function createSellerAffiliateSalesReport({ router = null, filters = crea
 }
 
 /**
- * Tab utama halaman Komisi Marketing: Report Penjualan | Report Klik | Aturan Komisi.
- * tabs: [{ key, label, icon }]
+ * Tab utama halaman Komisi Marketing: Report Penjualan | Report Klik |
+ * Booking Fee | Dibagikan | Pelunasan | Alur | Aturan Komisi.
+ * tabs: [{ key, label, icon }]. Bila tidak muat (HP), baris tab digeser dan
+ * tab yang aktif dibawa ke tengah.
  */
 export function SellerPageTabs({ id = "slrafc_tabs", tabs = [], active = "", label = "", onChange = null } = {}) {
   ensureStyle();
@@ -245,6 +247,15 @@ export function SellerPageTabs({ id = "slrafc_tabs", tabs = [], active = "", lab
     });
     bar.append(button);
   });
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => {
+      const activeTab = bar.querySelector(".slrafr-tab.is-active");
+      if (activeTab && bar.scrollWidth > bar.clientWidth) {
+        const offset = activeTab.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+        bar.scrollLeft += offset - (bar.clientWidth - activeTab.offsetWidth) / 2;
+      }
+    });
+  }
   return bar;
 }
 
@@ -672,11 +683,12 @@ function ensureStyle() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    /* Tab utama halaman: Report Penjualan | Report Klik | Aturan Komisi.
-       Lebar tab mengikuti teksnya; layar sempit tanpa ikon supaya ketiganya muat. */
-    .slrafr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 0.25rem; min-width: 0; padding: 0.3125rem; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--slrs-line, #e7dccd); border-radius: 999px; background: var(--pb-surface-card, #ffffff); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+    /* Tab utama halaman Komisi Marketing (7 tab). Lebar tab mengikuti
+       teksnya; bila tidak muat, baris tab digeser ke samping (tanpa ikon di
+       layar sempit) dan tab aktif dibawa ke tengah (SellerPageTabs). */
+    .slrafr-tabs { display: flex; gap: 0.125rem; min-width: 0; max-width: 100%; padding: 0.3125rem; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--slrs-line, #e7dccd); border-radius: 999px; background: var(--pb-surface-card, #ffffff); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
     .slrafr-tabs::-webkit-scrollbar { display: none; }
-    .slrafr-tab { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.75rem; padding: 0.5rem 1.25rem; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--slrs-muted, #6f665e); cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
+    .slrafr-tab { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.75rem; padding: 0.5rem 0.875rem; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--slrs-muted, #6f665e); cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
     .slrafr-tab:hover { color: var(--slrs-ink, #0b4f6c); background: var(--slrs-tint, #eef6fa); }
     .slrafr-tab.is-active { background: var(--slrs-c, #1e81b0); color: #ffffff; box-shadow: 0 8px 18px -10px var(--slrs-c, #1e81b0); cursor: default; }
     .slrafr-tab:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }

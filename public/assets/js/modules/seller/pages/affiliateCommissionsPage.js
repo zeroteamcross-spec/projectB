@@ -25,19 +25,27 @@ import {
   marketingText,
 } from "../components/sellerAffiliateSalesReport.js";
 import { createSellerAffiliateClickReport, marketingReportWorkbook } from "../components/sellerAffiliateClickReport.js";
+import { FLOW_TABS, createSellerAffiliateFlowReports, flowReportWorkbook, flowSummaryRows } from "../components/sellerAffiliateFlowReport.js";
 import { xlsxBlob } from "../../../utils/xlsxWorkbook.js";
 import { downloadBlobFile } from "../../transactions/paymentDownload.js";
 import { apiErrorMessage } from "../../../utils/apiErrorMessage.js";
 
 const RUNTIME_KEY = "sellerAffiliateCommissions";
-// Tiga tab halaman: Report Penjualan (bawaan), Report Klik (?tab=klik), dan
-// Aturan Komisi (?tab=aturan). Modal aturan (mode=...) selalu berada di tab
-// Aturan Komisi.
+// Tab halaman: Report Penjualan (bawaan), Report Klik (?tab=klik), Booking
+// Fee, Dibagikan, Pelunasan, Alur (?tab=booking-fee|dibagikan|pelunasan|alur,
+// tugas 080-083), dan Aturan Komisi (?tab=aturan). Modal aturan (mode=...)
+// selalu berada di tab Aturan Komisi.
 const PAGE_PATH = "/seller/affiliate-commissions";
 const RULES_TAB = "aturan";
 const RULES_PATH = `${PAGE_PATH}?tab=${RULES_TAB}`;
 const CLICKS_TAB = "klik";
-const CLICKS_PATH = `${PAGE_PATH}?tab=${CLICKS_TAB}`;
+// ?tab= -> bagian report di createSellerAffiliateFlowReports().
+const FLOW_VIEWS = {
+  [FLOW_TABS.booking]: "booking",
+  [FLOW_TABS.shared]: "shared",
+  [FLOW_TABS.payoff]: "payoff",
+  [FLOW_TABS.flow]: "flow",
+};
 // Pindah tab = navigasi baru (halaman dibuat ulang oleh router), jadi
 // periode + Marketing yang dipilih dibawa ke halaman berikutnya.
 let carriedFilters = null;
@@ -111,7 +119,7 @@ export function SellerAffiliateCommissionsPage() {
     },
     switchTab(tab) {
       carriedFilters = reports ? { values: reports.filters.get(), at: Date.now() } : null;
-      currentContext?.router?.navigate(tab === RULES_TAB ? RULES_PATH : (tab === CLICKS_TAB ? CLICKS_PATH : PAGE_PATH));
+      currentContext?.router?.navigate(tab === "report" ? PAGE_PATH : `${PAGE_PATH}?tab=${encodeURIComponent(tab)}`);
     },
     applyFilters(nextFilters) {
       setRuntime({
@@ -233,34 +241,37 @@ function createReports(router, period = "") {
   const filters = createReportFilters(carried);
   const sales = createSellerAffiliateSalesReport({ router, filters });
   const clicks = createSellerAffiliateClickReport({ filters });
+  const flow = createSellerAffiliateFlowReports({ router, filters });
   const downloadButton = Button({
     id: "slrafr_download_button",
     label: "Unduh Excel",
     variant: "netral",
-    onClick: () => downloadReports(downloadButton, sales, clicks),
+    onClick: () => downloadReports(downloadButton, sales, clicks, flow),
   });
   downloadButton.classList.add("slraf-main-btn", "slrafr-download");
   downloadButton.prepend(createIcon("download", { className: "h-4 w-4" }));
-  return { filters, sales, clicks, downloadButton };
+  return { filters, sales, clicks, flow, downloadButton };
 }
 
 function disposeReports(reports) {
   reports?.sales.dispose();
   reports?.clicks.dispose();
+  reports?.flow.dispose();
 }
 
-/** Satu file Excel: Report Penjualan + Report Klik untuk saringan yang dipilih. */
-async function downloadReports(button, sales, clicks) {
+/** Satu file Excel: semua tab report untuk saringan yang dipilih. */
+async function downloadReports(button, sales, clicks, flow) {
   if (button.disabled) {
     return;
   }
   button.disabled = true;
   button.setAttribute("aria-busy", "true");
   try {
-    const [salesData, clickData] = await Promise.all([sales.ensureReport(), clicks.ensureReport()]);
+    const [salesData, clickData, flowData] = await Promise.all([sales.ensureReport(), clicks.ensureReport(), flow.ensureReport()]);
     const marketing = marketingText();
     const showroom = sellerState.snapshot("showroom", null)?.name ?? "";
-    const blob = xlsxBlob(marketingReportWorkbook(salesData, clickData, { marketing, showroom }));
+    const flowSheets = { summaryRows: flowSummaryRows(flowData), sheets: flowReportWorkbook(flowData, { marketing, showroom }) };
+    const blob = xlsxBlob(marketingReportWorkbook(salesData, clickData, { marketing, showroom, flowSheets }));
     downloadBlobFile(blob, marketingReportFileName(salesData, marketing));
   } catch (error) {
     showToast("File Excel gagal dibuat. Coba lagi.", { type: "error" });
@@ -327,14 +338,18 @@ function render(root, context, actions, reports = null) {
       tabs: [
         { key: "report", label: "Report Penjualan", icon: "chart" },
         { key: CLICKS_TAB, label: "Report Klik", icon: "link" },
+        { key: FLOW_TABS.booking, label: "Booking Fee", icon: "transaction" },
+        { key: FLOW_TABS.shared, label: "Dibagikan", icon: "chain" },
+        { key: FLOW_TABS.payoff, label: "Pelunasan", icon: "circleCheck" },
+        { key: FLOW_TABS.flow, label: "Alur", icon: "sitemap" },
         { key: RULES_TAB, label: "Aturan Komisi", icon: "commission" },
       ],
       onChange: (next) => actions.switchTab(next),
     }),
   );
 
-  if (tab === "report" || tab === CLICKS_TAB) {
-    const report = tab === CLICKS_TAB ? reports.clicks : reports.sales;
+  if (tab === "report" || tab === CLICKS_TAB || FLOW_VIEWS[tab]) {
+    const report = FLOW_VIEWS[tab] ? reports.flow[FLOW_VIEWS[tab]] : (tab === CLICKS_TAB ? reports.clicks : reports.sales);
     frame.append(report.node);
     // Muat ulang bila periode/Marketing diganti di tab report lainnya.
     report.activate();
@@ -377,7 +392,10 @@ function activeTab(query, reports) {
   if (!reports?.sales || query?.tab === RULES_TAB || query?.mode || query?.rule_id) {
     return RULES_TAB;
   }
-  return query?.tab === CLICKS_TAB ? CLICKS_TAB : "report";
+  if (query?.tab === CLICKS_TAB || FLOW_VIEWS[query?.tab]) {
+    return query.tab;
+  }
+  return "report";
 }
 
 /** Tombol kanan atas mengikuti tab: Unduh Excel di kedua Report, Tambah aturan di Aturan Komisi. */

@@ -86,6 +86,12 @@ export const affiliatesResource = {
     return response.data?.report ?? null;
   },
 
+  /** Tab Booking Fee, Dibagikan, Pelunasan, dan Alur di Komisi Marketing (saringan sama). */
+  async sellerFlowReport(params = {}, options = {}) {
+    const response = await apiClient.get(`/seller/affiliate-flow-report${reportQuery(params)}`, options);
+    return response.data?.report ?? null;
+  },
+
   async sellerUpsertGlobalCommissionRule(payload = {}, options = {}) {
     const response = await apiClient.patch("/seller/affiliate-commission-rules/global", payload, options);
     return response.data?.rule ?? null;

@@ -294,8 +294,11 @@ final class AffiliateClickReport
         ];
     }
 
-    /** Pengunjung = IP + perangkat; tanpa keduanya setiap klik dianggap pengunjung sendiri. */
-    private static function visitorKey(array $row, int $index): string
+    /**
+     * Pengunjung = IP + perangkat; tanpa keduanya setiap klik dianggap
+     * pengunjung sendiri. Dipakai juga oleh AffiliateFlowReport (tab Dibagikan).
+     */
+    public static function visitorKey(array $row, int $index): string
     {
         $ip = trim((string) ($row['ip_address'] ?? ''));
         $agent = trim((string) ($row['user_agent'] ?? ''));
