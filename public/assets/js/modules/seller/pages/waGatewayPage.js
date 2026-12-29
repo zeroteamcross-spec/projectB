@@ -651,7 +651,7 @@ function ensureWaGatewayStyle() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    .slrwa { max-width: 760px; }
+    /* Lebar standar halaman seller (.slrs, 1080px), sama dengan halaman lain. */
     .slrwa .slrs-sec { margin-bottom: 1rem; }
     .slrwa-text { font-size: 0.8125rem; line-height: 1.375rem; color: var(--slrs-muted); }
     .slrwa-alert {
