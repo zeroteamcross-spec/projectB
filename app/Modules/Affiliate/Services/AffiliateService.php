@@ -954,7 +954,8 @@ class AffiliateService
             ],
             $today,
             6,
-            14
+            14,
+            $this->repository->journeyCountsByAffiliate($affiliateId)
         );
     }
 

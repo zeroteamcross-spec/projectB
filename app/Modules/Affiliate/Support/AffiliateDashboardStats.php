@@ -14,6 +14,9 @@ namespace App\Modules\Affiliate\Support;
  * - commission_statuses: jumlah & nilai komisi per status, semua waktu.
  * - top_landings: link marketing yang paling sering diklik.
  * - totals: total semua waktu (sama dengan angka di halaman lain).
+ * - journey: tahap pembeli semua waktu, untuk slide Status (posisi saat ini)
+ *   dan kartu Perjalanan pembeli (tugas 090/091).
+ * - generated_at: waktu data dihitung (ditampilkan "Diperbarui pukul").
  */
 final class AffiliateDashboardStats
 {
@@ -31,6 +34,7 @@ final class AffiliateDashboardStats
      * @param array<string, array{count: int, amount: float}> $statusTotals
      * @param array<int, array{landing_url: string, total: int}> $topLandings
      * @param array{clicks: int, today_clicks: int, transactions: int, commission: float} $totals
+     * @param array<string, int> $journey hasil AffiliateRepository::journeyCountsByAffiliate
      */
     public static function build(
         array $dailyClicks,
@@ -40,7 +44,8 @@ final class AffiliateDashboardStats
         array $totals,
         string $today,
         int $months = 6,
-        int $days = 14
+        int $days = 14,
+        array $journey = []
     ): array {
         $months = max(1, min($months, 12));
         $days = max(1, min($days, 31));
@@ -98,6 +103,35 @@ final class AffiliateDashboardStats
                 'transactions' => (int) ($totals['transactions'] ?? 0),
                 'commission' => (float) ($totals['commission'] ?? 0),
             ],
+            'journey' => self::journey($journey, $totals, $statusTotals),
+            'generated_at' => $today,
+        ];
+    }
+
+    /**
+     * Visit = semua klik link (sama dengan kartu Klik), Pencairan fee = komisi
+     * yang sudah dibayar; sisanya dari tabel transaksi.
+     *
+     * @param array<string, int> $counts
+     * @param array<string, mixed> $totals
+     * @param array<string, array{count: int, amount: float}> $statusTotals
+     * @return array<string, int>
+     */
+    public static function journey(array $counts, array $totals, array $statusTotals): array
+    {
+        $count = static fn (string $key): int => max(0, (int) ($counts[$key] ?? 0));
+
+        return [
+            'visits' => (int) ($totals['clicks'] ?? 0),
+            'today_visits' => (int) ($totals['today_clicks'] ?? 0),
+            'booking_fee' => $count('booking_fee'),
+            'booking_fee_waiting' => $count('booking_fee_waiting'),
+            'paid_off' => $count('paid_off'),
+            'paid_off_cash' => $count('paid_off_cash'),
+            'paid_off_credit' => $count('paid_off_credit'),
+            'awaiting_delivery' => $count('awaiting_delivery'),
+            'delivered' => $count('delivered'),
+            'fee_paid' => (int) ($statusTotals['paid_out']['count'] ?? 0),
         ];
     }
 

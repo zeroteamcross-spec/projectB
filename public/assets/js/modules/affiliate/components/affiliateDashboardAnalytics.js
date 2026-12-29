@@ -1,10 +1,10 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
-import { LEDGER_STATUS_LABELS } from "../../../utils/affiliateLedgerText.js";
 
 /*
  * Grafik Dashboard marketing: kartu angka, slider grafik (klik harian,
- * komisi bulanan, status komisi, link terpopuler) dan corong konversi.
+ * komisi bulanan, posisi pembeli saat ini, link terpopuler) dan kartu
+ * Perjalanan pembeli (Visit sampai Pencairan fee).
  * Semua angka dari GET /affiliate/me/stats (AffiliateDashboardStats.php).
  * Bentuk dan animasinya mengikuti grafik Dashboard showroom.
  */
@@ -25,14 +25,11 @@ const COLOR = {
   accrued: "#257de0",
   paid_out: "#0aac23",
   voided: "#dc3c3d",
+  // Tahap pembeli, sama dengan warna kartu Dashboard showroom.
+  paidoff: "#7c4ddb",
+  delivered: "#0f9f7a",
+  fee: "#a16207",
 };
-
-const STATUS_ITEMS = [
-  { key: "accrued", icon: "wallet" },
-  { key: "pending", icon: "clock" },
-  { key: "paid_out", icon: "circleCheck" },
-  { key: "voided", icon: "circleXmark" },
-];
 
 const STYLE_ID = "afd-analytics-style";
 const SLIDE_INTERVAL = 3500;
@@ -66,6 +63,7 @@ export function AffiliateDashboardAnalytics({ stats = null, state = "loading", o
   const statuses = stats.commission_statuses ?? {};
   const landings = Array.isArray(stats.top_landings) ? stats.top_landings : [];
   const totals = stats.totals ?? {};
+  const journey = stats.journey ?? { visits: totals.clicks, today_visits: totals.today_clicks };
 
   section.append(
     kpiRow(monthly, statuses),
@@ -94,10 +92,10 @@ export function AffiliateDashboardAnalytics({ stats = null, state = "loading", o
       {
         key: "status",
         tab: "Status",
-        title: "Status komisi",
-        subtitle: "Komposisi nilai semua komisi Anda",
-        period: "Semua waktu",
-        build: () => [statusSlide(statuses)],
+        title: "Posisi pembeli",
+        subtitle: "Tahap pembeli dari link Anda saat ini",
+        period: "Saat ini",
+        build: () => [stageSlide(journey, stats.generated_at)],
       },
       {
         key: "links",
@@ -108,7 +106,7 @@ export function AffiliateDashboardAnalytics({ stats = null, state = "loading", o
         build: () => [landingList(landings, landingPath)],
       },
     ]),
-    funnelCard(totals, statuses),
+    funnelCard(journey),
   );
   section.querySelectorAll(".afd-card").forEach((node, index) => node.style.setProperty("--afd-delay", `${index * 70}ms`));
   return section;
@@ -567,83 +565,59 @@ function commissionChart(monthly, width) {
   return wrap;
 }
 
-/* ---------- Slide status komisi ---------- */
+/* ---------- Slide posisi pembeli saat ini (tugas 090) ---------- */
 
-function statusSlide(statuses) {
+/**
+ * Posisi pembeli dari link Marketing sekarang: Visit (semua klik link),
+ * Booking Fee (sudah bayar Booking Fee, belum lunas), dan Pelunasan (sudah
+ * lunas, termasuk yang unitnya sudah diserahkan). Dihitung ulang setiap
+ * dashboard dibuka; jam hitungnya ikut tampil.
+ */
+function stageSlide(journey, generatedAt) {
   const wrap = document.createElement("div");
-  wrap.className = "afd-split";
-  const items = STATUS_ITEMS.map((item) => ({
-    ...item,
-    label: LEDGER_STATUS_LABELS[item.key] ?? item.key,
-    color: COLOR[item.key],
-    amount: Number(statuses[item.key]?.amount ?? 0),
-    count: Number(statuses[item.key]?.count ?? 0),
-  }));
-  const sum = items.reduce((total, item) => total + item.amount, 0);
-  const count = items.reduce((total, item) => total + item.count, 0);
+  wrap.className = "grid min-w-0 gap-3";
+  const awaiting = Number(journey.awaiting_delivery ?? 0);
+  const stages = [
+    { key: "visit", label: "Visit", icon: "eye", color: COLOR.clicks, value: Number(journey.visits ?? 0), note: `${number(journey.today_visits)} hari ini` },
+    { key: "booking", label: "Booking Fee", icon: "transaction", color: COLOR.transactions, value: Number(journey.booking_fee_waiting ?? 0), note: "Menunggu pelunasan" },
+    { key: "paidoff", label: "Pelunasan", icon: "circleCheck", color: COLOR.paidoff, value: Number(journey.paid_off ?? 0), note: awaiting > 0 ? `${number(awaiting)} menunggu serah terima` : "Sudah lunas" },
+  ];
 
-  const size = 132;
-  const radius = 52;
-  const svg = svgNode("svg", { width: size, height: size, viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": "Diagram donat status komisi" });
-  const group = svgNode("g", { class: "afd-anim-donut" });
-  group.append(svgNode("circle", { cx: size / 2, cy: size / 2, r: radius, fill: "none", stroke: "#f3f4f6", "stroke-width": 14 }));
-  let offset = 0;
-  const visible = items.filter((item) => item.amount > 0);
-  const gap = visible.length > 1 ? 1.2 : 0;
-  visible.forEach((item) => {
-    const pct = (item.amount / Math.max(1, sum)) * 100;
-    const length = Math.max(0.1, pct - gap);
-    group.append(svgNode("circle", {
-      cx: size / 2, cy: size / 2, r: radius, fill: "none", stroke: item.color, "stroke-width": 14, "stroke-linecap": "butt",
-      pathLength: 100, "stroke-dasharray": `${length} ${100 - length}`, "stroke-dashoffset": -offset,
-      transform: `rotate(-90 ${size / 2} ${size / 2})`,
-    }));
-    offset += pct;
-  });
-  svg.append(group);
-  const center = document.createElement("div");
-  center.className = "afd-donut-center";
-  center.append(
-    textNode("p", "text-base font-bold tabular-nums text-gray-950", `Rp ${compactRupiah(sum)}`),
-    textNode("p", "text-[11px] text-gray-500", `${number(count)} komisi`),
-  );
-  const donut = document.createElement("div");
-  donut.className = "afd-donut";
-  donut.append(svg, center);
-
-  const list = document.createElement("ul");
-  list.className = "grid min-w-0 gap-2.5";
-  if (sum === 0) {
-    list.append(emptyNote("Belum ada komisi. Komisi tercatat saat pembeli dari link Anda membayar booking."));
-  }
-  items.forEach((item) => {
-    if (sum === 0) return;
-    const percent = Math.round((item.amount / sum) * 100);
+  const list = document.createElement("ol");
+  list.className = "afd-stages";
+  stages.forEach((stage, index) => {
     const li = document.createElement("li");
-    li.id = `afd_status_${item.key}`;
-    li.className = "grid min-w-0 gap-1.5";
-    const head = document.createElement("div");
-    head.className = "flex min-w-0 items-center justify-between gap-2 text-xs";
-    const label = document.createElement("span");
-    label.className = "flex min-w-0 items-center gap-1.5 font-semibold leading-4 text-gray-700";
-    const icon = createIcon(item.icon, { className: "h-3.5 w-3.5 shrink-0" });
-    icon.style.color = item.color;
-    label.append(icon, textNode("span", "min-w-0 break-words", item.label));
-    head.append(label, textNode("span", "shrink-0 font-semibold tabular-nums text-gray-900", `${percent}%`));
-    const amount = textNode("p", "text-[11px] tabular-nums text-gray-500", `${formatCurrency(item.amount)} · ${number(item.count)} komisi`);
-    const track = document.createElement("div");
-    track.className = "h-1.5 w-full overflow-hidden rounded-full bg-gray-100";
-    const fill = document.createElement("span");
-    fill.className = "afd-anim-x block h-full rounded-full";
-    fill.style.width = `${percent}%`;
-    fill.style.background = item.color;
-    track.append(fill);
-    li.append(head, track, amount);
+    li.id = `afd_stage_${stage.key}`;
+    li.className = "afd-stage afd-anim-stage";
+    li.style.setProperty("--afd-step", stage.color);
+    li.style.setProperty("--afd-delay", `${120 + index * 140}ms`);
+    const icon = document.createElement("span");
+    icon.className = "afd-stage-icon";
+    icon.append(createIcon(stage.icon, { className: "h-4 w-4" }));
+    const value = textNode("p", "afd-stage-value", number(stage.value));
+    if (ANIMATE && stage.value > 0) {
+      countUp(value, { to: stage.value, format: number });
+    }
+    li.append(icon, textNode("p", "afd-stage-label", stage.label), value, textNode("p", "afd-stage-note", stage.note));
     list.append(li);
   });
+  wrap.append(list);
 
-  wrap.append(donut, list);
+  const time = clockText(generatedAt);
+  if (time) {
+    const updated = document.createElement("p");
+    updated.id = "afd_stage_updated";
+    updated.className = "afd-stage-time";
+    updated.append(createIcon("refresh", { className: "h-3 w-3 shrink-0" }), document.createTextNode(`Diperbarui pukul ${time}`));
+    wrap.append(updated);
+  }
   return wrap;
+}
+
+/** "2026-12-29 10:15:03" (waktu server, WIB) -> "10.15". */
+function clockText(value) {
+  const match = String(value ?? "").match(/\d{4}-\d{2}-\d{2}[ T](\d{2}):(\d{2})/);
+  return match ? `${match[1]}.${match[2]}` : "";
 }
 
 /* ---------- Slide link terpopuler ---------- */
@@ -738,9 +712,16 @@ export function describeLanding(url, landingPath = "") {
   return { label: clean, detail: "" };
 }
 
-/* ---------- Corong konversi ---------- */
+/* ---------- Perjalanan pembeli (tugas 091) ---------- */
 
-function funnelCard(totals, statuses) {
+/**
+ * Alur pembeli dari link Marketing, semua waktu: Visit -> Booking Fee ->
+ * Pelunasan (rincian Cash / Kredit (DP)) -> Pengiriman unit -> Pencairan fee.
+ * Batang dibanding langkah terbesar; persen dari langkah sebelumnya, untuk
+ * Pencairan fee dari Pelunasan (komisi cair sejak pelunasan, bukan sejak
+ * serah terima). Persen paling tinggi 100%.
+ */
+function funnelCard(journey) {
   const node = document.createElement("section");
   node.id = "afd_funnel";
   node.className = "afd-card grid min-w-0 gap-4 p-4";
@@ -750,34 +731,31 @@ function funnelCard(totals, statuses) {
   titles.className = "grid min-w-0 gap-0.5";
   titles.append(
     textNode("h2", "text-base font-bold text-gray-950", "Perjalanan pembeli"),
-    textNode("p", "text-xs text-gray-500", "Dari klik link sampai komisi dibayar"),
+    textNode("p", "text-xs text-gray-500", "Dari visit sampai fee dicairkan"),
   );
   head.append(titles, textNode("span", "afd-period", "Semua waktu"));
   node.append(head);
 
-  const clicks = Number(totals.clicks ?? 0);
-  const transactions = Number(totals.transactions ?? 0);
-  const paid = Number(statuses.paid_out?.count ?? 0);
-  if (clicks === 0 && transactions === 0) {
-    node.append(emptyNote("Belum ada klik. Angka di sini terisi begitu link Anda mulai dibuka."));
+  const visits = Number(journey.visits ?? 0);
+  const booking = Number(journey.booking_fee ?? 0);
+  const paidOff = Number(journey.paid_off ?? 0);
+  const delivered = Number(journey.delivered ?? 0);
+  const feePaid = Number(journey.fee_paid ?? 0);
+  if (visits === 0 && booking === 0 && paidOff === 0) {
+    node.append(emptyNote("Belum ada visit. Angka di sini terisi begitu link Anda mulai dibuka."));
     return node;
   }
 
-  const steps = [
-    { key: "clicks", label: "Klik link", value: clicks, icon: "link", color: COLOR.clicks },
-    { key: "transactions", label: "Transaksi", value: transactions, icon: "transaction", color: COLOR.transactions },
-    { key: "paid", label: "Komisi dibayar", value: paid, icon: "circleCheck", color: COLOR.paid_out },
-  ];
-  // Tiap langkah satu baris yang rata: ikon, nama, angka, lalu batang yang
-  // panjangnya dibanding jumlah klik, dan persentase dari langkah sebelumnya.
-  // Persen paling tinggi 100%: transaksi bisa lebih banyak dari klik (satu
-  // pembeli bertransaksi berkali-kali, atau transaksi dicatat showroom).
   const share = (part, whole) => percentText(Math.min(100, (part / whole) * 100));
-  const captions = [
-    () => "Berapa kali link Anda dibuka",
-    () => (clicks > 0 ? [share(transactions, clicks), " dari klik"] : "Belum ada klik"),
-    () => (transactions > 0 ? [share(paid, transactions), " dari transaksi"] : "Belum ada transaksi"),
+  const fromPaidOff = (value) => (paidOff > 0 ? [share(value, paidOff), " dari pelunasan"] : "Belum ada pelunasan");
+  const steps = [
+    { key: "visits", label: "Visit", value: visits, icon: "eye", color: COLOR.clicks, caption: "Berapa kali link Anda dibuka" },
+    { key: "booking", label: "Booking Fee", value: booking, icon: "transaction", color: COLOR.transactions, caption: visits > 0 ? [share(booking, visits), " dari visit"] : "Belum ada visit" },
+    { key: "paidoff", label: "Pelunasan", value: paidOff, icon: "circleCheck", color: COLOR.paidoff, caption: booking > 0 ? [share(paidOff, booking), " dari Booking Fee"] : "Belum ada Booking Fee", detail: paidOffDetail(journey) },
+    { key: "delivered", label: "Pengiriman unit", value: delivered, icon: "truck", color: COLOR.delivered, caption: fromPaidOff(delivered) },
+    { key: "fee", label: "Pencairan fee", value: feePaid, icon: "wallet", color: COLOR.fee, caption: fromPaidOff(feePaid) },
   ];
+  const base = Math.max(1, ...steps.map((step) => step.value));
   const list = document.createElement("ol");
   list.className = "afd-funnel";
   steps.forEach((step, index) => {
@@ -792,9 +770,9 @@ function funnelCard(totals, statuses) {
 
     const body = document.createElement("div");
     body.className = "grid min-w-0 gap-1.5";
-    const head = document.createElement("div");
-    head.className = "flex min-w-0 items-baseline justify-between gap-3";
-    head.append(
+    const top = document.createElement("div");
+    top.className = "flex min-w-0 items-baseline justify-between gap-3";
+    top.append(
       textNode("span", "min-w-0 truncate text-[13px] font-semibold text-gray-800", step.label),
       textNode("strong", "shrink-0 text-base font-bold tabular-nums text-gray-950", number(step.value)),
     );
@@ -802,23 +780,39 @@ function funnelCard(totals, statuses) {
     track.className = "afd-funnel-track";
     const fill = document.createElement("span");
     fill.className = "afd-funnel-fill afd-anim-x";
-    fill.style.width = `${clicks > 0 ? Math.min(100, (step.value / clicks) * 100) : 0}%`;
-    fill.style.setProperty("--afd-delay", `${250 + index * 150}ms`);
+    fill.style.width = `${Math.min(100, (step.value / base) * 100)}%`;
+    fill.style.setProperty("--afd-delay", `${250 + index * 130}ms`);
     track.append(fill);
     const caption = document.createElement("p");
     caption.className = "afd-funnel-caption";
-    const text = captions[index]();
-    if (Array.isArray(text)) {
-      caption.append(textNode("strong", "", text[0]), document.createTextNode(text[1]));
+    if (Array.isArray(step.caption)) {
+      caption.append(textNode("strong", "", step.caption[0]), document.createTextNode(step.caption[1]));
     } else {
-      caption.textContent = text;
+      caption.textContent = step.caption;
     }
-    body.append(head, track, caption);
+    body.append(top, track, caption);
+    if (step.detail) {
+      const detail = textNode("p", "afd-funnel-detail", step.detail);
+      detail.id = `afd_funnel_${step.key}_detail`;
+      body.append(detail);
+    }
     li.append(icon, body);
     list.append(li);
   });
   node.append(list);
   return node;
+}
+
+/** "3 Cash · 2 Kredit (DP)", ditambah "· N tanpa jenis" untuk data lama. */
+function paidOffDetail(journey) {
+  const paidOff = Number(journey.paid_off ?? 0);
+  if (paidOff <= 0) {
+    return "";
+  }
+  const cash = Number(journey.paid_off_cash ?? 0);
+  const credit = Number(journey.paid_off_credit ?? 0);
+  const unknown = Math.max(0, paidOff - cash - credit);
+  return [`${number(cash)} Cash`, `${number(credit)} Kredit (DP)`, unknown > 0 ? `${number(unknown)} tanpa jenis` : ""].filter(Boolean).join(" · ");
 }
 
 /* ---------- Bagian umum ---------- */
@@ -1195,11 +1189,15 @@ function ensureStyle() {
     .afd-mini-stat dt { font-size: 10.5px; font-weight: 600; color: #6b7280; }
     .afd-mini-stat dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
 
-    .afd-split { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 1rem; align-items: center; }
-    .afd-donut { position: relative; justify-self: center; width: 132px; height: 132px; }
-    @media (max-width: 359px) { .afd-split { grid-template-columns: minmax(0, 1fr); } }
-    .afd-donut svg { width: 100%; height: 100%; }
-    .afd-donut-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+    .afd-stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.65rem; }
+    .afd-stage { position: relative; display: grid; min-width: 0; justify-items: center; align-content: start; gap: 0.15rem; padding: 0.9rem 0.45rem 0.8rem; border-radius: 1rem; text-align: center; background: color-mix(in srgb, var(--afd-step) 7%, #ffffff); border: 1px solid color-mix(in srgb, var(--afd-step) 22%, transparent); }
+    .afd-stage:not(:last-child)::after { content: ""; position: absolute; z-index: 1; top: 1.85rem; right: -0.6rem; width: 0.5rem; height: 0.5rem; border-top: 2px solid #c3cad5; border-right: 2px solid #c3cad5; transform: rotate(45deg); }
+    .afd-stage-icon { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-bottom: 0.3rem; border-radius: 0.8rem; color: #ffffff; background: var(--afd-step); box-shadow: 0 8px 16px -10px var(--afd-step); }
+    .afd-stage-label { max-width: 100%; font-size: 11px; font-weight: 700; line-height: 1rem; color: #374151; }
+    .afd-stage-value { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 1.35rem; font-weight: 800; line-height: 1.8rem; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .afd-stage-note { font-size: 10.5px; line-height: 0.9rem; color: #6b7280; }
+    .afd-stage-time { display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; font-size: 11px; color: #6b7280; }
+    .afd-funnel-detail { font-size: 11px; font-weight: 600; color: #4b5563; font-variant-numeric: tabular-nums; }
 
     .afd-landing { grid-template-columns: 1.75rem minmax(0, 1fr); }
     .afd-landing-rank { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.6rem; font-size: 12px; font-weight: 800; color: var(--afd-rank); background: color-mix(in srgb, var(--afd-rank) 13%, white); }
@@ -1224,7 +1222,7 @@ function ensureStyle() {
     @keyframes afdDraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
     @keyframes afdFade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes afdPop { 0% { opacity: 0; transform: scale(0); } 70% { opacity: 1; transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
-    @keyframes afdDonut { from { opacity: 0; transform: rotate(-140deg) scale(0.6); } to { opacity: 1; transform: none; } }
+    @keyframes afdStageIn { from { opacity: 0; transform: translateY(12px) scale(0.92); } to { opacity: 1; transform: none; } }
     @keyframes afdProgress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
     @keyframes afdTitleIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     @keyframes afdShimmer { from { background-position: 100% 50%; } to { background-position: 0 50%; } }
@@ -1235,7 +1233,7 @@ function ensureStyle() {
     .afd-play .afd-anim-fade { animation: afdFade 500ms ease 900ms both; }
     .afd-play .afd-anim-dot { transform-box: fill-box; transform-origin: center; animation: afdPop 420ms ease both; animation-delay: var(--afd-delay, 300ms); }
     .afd-play .afd-anim-x, .afd-anim #afd_funnel .afd-anim-x { transform-origin: left; animation: afdGrowX 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--afd-delay, 350ms); }
-    .afd-play .afd-anim-donut { transform-box: fill-box; transform-origin: center; animation: afdDonut 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+    .afd-play .afd-anim-stage { animation: afdStageIn 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: var(--afd-delay, 120ms); }
     .afd-tooltip { min-width: 8.5rem; transition: opacity 120ms ease; }
     .afd svg text { font-family: inherit; font-variant-numeric: tabular-nums; }
     @media (prefers-reduced-motion: reduce) {

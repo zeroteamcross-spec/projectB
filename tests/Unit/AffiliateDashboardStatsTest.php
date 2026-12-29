@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Modules\Affiliate\Repositories\AffiliateClickLogRepository;
 use App\Modules\Affiliate\Repositories\AffiliateCommissionLedgerRepository;
+use App\Modules\Affiliate\Repositories\AffiliateRepository;
 use App\Modules\Affiliate\Support\AffiliateDashboardStats;
 use PDO;
 use Tests\TestCase;
@@ -122,6 +123,42 @@ class AffiliateDashboardStatsTest extends TestCase
         $this->assertSame(['count' => 2, 'amount' => 1150000.0], $stats['commission_statuses']['accrued']);
         $this->assertSame(['landing_url' => 'https://carlynk.id/m/abc', 'clicks' => 4], $stats['top_landings'][0]);
         $this->assertSame(['clicks' => 6, 'today_clicks' => 2, 'transactions' => 4, 'commission' => 1250000.0], $stats['totals']);
+
+        // Tahap pembeli (tugas 090/091): hanya transaksi Marketing ini yang tidak terhapus.
+        $pdo->exec('CREATE TABLE transactions (
+            id INTEGER PRIMARY KEY, affiliate_id INTEGER NULL, payment_type TEXT, transaction_status TEXT,
+            paid_at TEXT NULL, completion_method TEXT NULL, deleted_at TEXT NULL
+        )');
+        $trx = $pdo->prepare('INSERT INTO transactions (affiliate_id, payment_type, transaction_status, paid_at, completion_method, deleted_at) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach ([
+            [5, 'dp', 'pending', null, null, null],                         // belum bayar Booking Fee
+            [5, 'dp', 'dp_paid', '2026-12-20 10:00:00', null, null],        // masih di Booking Fee
+            [5, 'dp', 'dp_paid', '2026-12-21 10:00:00', null, null],
+            [5, 'dp', 'paid', '2026-12-10 10:00:00', 'credit', null],       // lunas, menunggu serah terima
+            [5, 'dp', 'completed', '2026-12-01 10:00:00', 'cash', null],    // sudah diserahkan
+            [5, 'dp', 'completed', '2026-11-01 10:00:00', null, null],      // data lama tanpa jenis pelunasan
+            [5, 'dp', 'returned', '2026-11-05 10:00:00', null, null],       // diretur: tetap pernah Booking Fee
+            [5, 'dp', 'expired', null, null, null],
+            [5, 'dp', 'completed', '2026-11-01 10:00:00', 'cash', '2026-12-02 00:00:00'], // terhapus
+            [6, 'dp', 'completed', '2026-11-01 10:00:00', 'cash', null],    // Marketing lain
+            [null, 'dp', 'dp_paid', '2026-12-21 10:00:00', null, null],     // tanpa Marketing
+        ] as $values) {
+            $trx->execute($values);
+        }
+        $journeyCounts = (new AffiliateRepository($pdo))->journeyCountsByAffiliate(5);
+        $this->assertSame([
+            'booking_fee' => 6, 'booking_fee_waiting' => 2, 'paid_off' => 3, 'paid_off_cash' => 1,
+            'paid_off_credit' => 1, 'awaiting_delivery' => 1, 'delivered' => 2,
+        ], $journeyCounts);
+        $this->assertSame(array_fill_keys(array_keys($journeyCounts), 0), (new AffiliateRepository($pdo))->journeyCountsByAffiliate(99));
+
+        $withJourney = AffiliateDashboardStats::build($daily, $rows, $statusTotals, [], ['clicks' => 6, 'today_clicks' => 2], '2026-12-21 20:00:00', 6, 14, $journeyCounts);
+        $this->assertSame([
+            'visits' => 6, 'today_visits' => 2, 'booking_fee' => 6, 'booking_fee_waiting' => 2, 'paid_off' => 3,
+            'paid_off_cash' => 1, 'paid_off_credit' => 1, 'awaiting_delivery' => 1, 'delivered' => 2, 'fee_paid' => 1,
+        ], $withJourney['journey']);
+        $this->assertSame('2026-12-21 20:00:00', $withJourney['generated_at']);
+        $this->assertSame(0, $stats['journey']['booking_fee'], 'Tanpa data tahap, semua tahap transaksi nol.');
 
         // Awal tahun: 6 bulan terakhir melewati pergantian tahun.
         $january = AffiliateDashboardStats::build([], [], [], [], [], '2027-01-05 08:00:00', 6, 3);

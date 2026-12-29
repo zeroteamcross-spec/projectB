@@ -121,6 +121,36 @@ class AffiliateRepository
         return $affiliate ?: null;
     }
 
+    /**
+     * Tahap transaksi lewat link Marketing ini, semua waktu (tugas 090/091).
+     * Aturannya sama dengan Report Penjualan showroom: Booking Fee = DP yang
+     * sudah dibayar (termasuk yang kemudian diretur), Pelunasan = lunas atau
+     * sudah diserahterimakan. Posisi saat ini: dp_paid = masih di Booking Fee,
+     * paid = lunas menunggu serah terima, completed = unit sudah diserahkan.
+     *
+     * @return array<string, int>
+     */
+    public function journeyCountsByAffiliate(int $affiliateId): array
+    {
+        $paidOff = "transaction_status IN ('paid', 'completed')";
+        $stmt = $this->pdo->prepare(
+            "SELECT
+                COALESCE(SUM(CASE WHEN payment_type = 'dp' AND paid_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS booking_fee,
+                COALESCE(SUM(CASE WHEN transaction_status = 'dp_paid' THEN 1 ELSE 0 END), 0) AS booking_fee_waiting,
+                COALESCE(SUM(CASE WHEN {$paidOff} THEN 1 ELSE 0 END), 0) AS paid_off,
+                COALESCE(SUM(CASE WHEN {$paidOff} AND completion_method = 'cash' THEN 1 ELSE 0 END), 0) AS paid_off_cash,
+                COALESCE(SUM(CASE WHEN {$paidOff} AND completion_method = 'credit' THEN 1 ELSE 0 END), 0) AS paid_off_credit,
+                COALESCE(SUM(CASE WHEN transaction_status = 'paid' THEN 1 ELSE 0 END), 0) AS awaiting_delivery,
+                COALESCE(SUM(CASE WHEN transaction_status = 'completed' THEN 1 ELSE 0 END), 0) AS delivered
+             FROM transactions
+             WHERE affiliate_id = :affiliate_id AND deleted_at IS NULL"
+        );
+        $stmt->execute(['affiliate_id' => $affiliateId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        return array_map('intval', $row);
+    }
+
     public function findByUserId(int $userId): ?array
     {
         $stmt = $this->pdo->prepare(
