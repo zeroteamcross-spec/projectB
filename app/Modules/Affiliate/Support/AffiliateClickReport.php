@@ -10,7 +10,7 @@ namespace App\Modules\Affiliate\Support;
  *   perangkat yang sama) dihitung sekali per hari walau membuka banyak
  *   halaman. Halaman dibuka = setiap halaman yang tercatat.
  * - Booking = Booking Fee dibayar di periode (sama dengan Report Penjualan).
- * - Konversi = Booking / Klik, dalam persen.
+ * - Konversi = Booking / Klik, dalam persen, paling tinggi 100%.
  * - Mobil: pengunjung unik per hari yang membuka detail atau form booking
  *   mobil itu; hanya mobil milik showroom ini.
  */
@@ -306,9 +306,14 @@ final class AffiliateClickReport
         return sha1($ip . '|' . $agent);
     }
 
-    /** Persen dengan satu angka di belakang koma; null bila belum ada klik. */
+    /**
+     * Persen dengan satu angka di belakang koma; null bila belum ada klik.
+     * Paling tinggi 100%: booking bisa lebih banyak dari klik (satu pengunjung
+     * booking berkali-kali, klik di periode lain, atau transaksi yang dicatat
+     * showroom), dan angka di atas 100% membingungkan (permintaan 29 Des 2026).
+     */
     private static function rate(int $bookings, int $visitors): ?float
     {
-        return $visitors > 0 ? round($bookings / $visitors * 100, 1) : null;
+        return $visitors > 0 ? min(100.0, round($bookings / $visitors * 100, 1)) : null;
     }
 }

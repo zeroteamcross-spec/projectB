@@ -83,6 +83,19 @@ class AffiliateClickReportTest extends TestCase
         $this->assertSame(['visitors' => 2, 'page_views' => 2, 'booking_count' => 2, 'conversion_rate' => 100.0], $one['summary']);
         $this->assertSame(2, $one['affiliate_id']);
 
+        // Booking lebih banyak dari klik (3 booking, 1 klik): Konversi tampil 100%, bukan 300%.
+        $capped = AffiliateClickReport::build(
+            ['key' => 'this_month', 'label' => 'Bulan ini', 'from' => '2026-12-01 00:00:00', 'to' => '2027-01-01 00:00:00'],
+            [['id' => 1, 'name' => 'Budi', 'status' => 'active']],
+            [['id' => 1, 'affiliate_id' => 1, 'clicked_at' => '2026-12-05 09:00:00', 'ip_address' => '10.0.0.1', 'user_agent' => 'HP-A', 'landing_url' => '']],
+            ['total' => 3, 'per_affiliate' => [1 => 3]],
+            [],
+            null,
+            $now
+        );
+        $this->assertSame([1, 3, 100.0], [$capped['summary']['visitors'], $capped['summary']['booking_count'], $capped['summary']['conversion_rate']]);
+        $this->assertSame([3, 100.0], [$capped['affiliates'][0]['booking_count'], $capped['affiliates'][0]['conversion_rate']]);
+
         $this->expectException(ValidationException::class, fn () => $service->sellerReport($seller, ['affiliate_id' => '5'], $now), 'affiliate_id');
         $this->expectException(ForbiddenException::class, fn () => $service->sellerReport(['id' => 7, 'role' => 'buyer'], [], $now));
         $this->expectException(ForbiddenException::class, fn () => $service->sellerReport(['id' => 7, 'role' => 'seller_staff'], [], $now));
