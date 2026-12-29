@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../../js/modules/transactions/paymentDownload.js"],
+  "sourcesContent": ["export function downloadBlobFile(blob, filename) {\r\n  const objectUrl = URL.createObjectURL(blob);\r\n  const link = document.createElement(\"a\");\r\n  link.href = objectUrl;\r\n  link.download = filename;\r\n  link.style.display = \"none\";\r\n  document.body.append(link);\r\n  link.click();\r\n  link.remove();\r\n  URL.revokeObjectURL(objectUrl);\r\n}\r\n"],
+  "mappings": "AAAO,SAASA,EAAiBC,EAAMC,EAAU,CAC/C,IAAMC,EAAY,IAAI,gBAAgBF,CAAI,EACpCG,EAAO,SAAS,cAAc,GAAG,EACvCA,EAAK,KAAOD,EACZC,EAAK,SAAWF,EAChBE,EAAK,MAAM,QAAU,OACrB,SAAS,KAAK,OAAOA,CAAI,EACzBA,EAAK,MAAM,EACXA,EAAK,OAAO,EACZ,IAAI,gBAAgBD,CAAS,CAC/B",
+  "names": ["downloadBlobFile", "blob", "filename", "objectUrl", "link"]
+}
