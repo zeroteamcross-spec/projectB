@@ -15,6 +15,7 @@ use App\Modules\Affiliate\Requests\CreateCommissionLedgerRequest;
 use App\Modules\Affiliate\Requests\CreateAffiliateSettlementRequest;
 use App\Modules\Affiliate\Requests\GenerateReferralCodeRequest;
 use App\Modules\Affiliate\Requests\RecordClickRequest;
+use App\Modules\Affiliate\Requests\SettleAffiliateSettlementRequest;
 use App\Modules\Affiliate\Requests\UpdateAffiliateSettlementStatusRequest;
 use App\Modules\Affiliate\Requests\UpsertCommissionRuleRequest;
 use App\Modules\Affiliate\Requests\UpsertSellerAffiliateRequest;
@@ -364,14 +365,14 @@ class AffiliateController extends Controller
         ], 'Status settlement affiliate berhasil diperbarui.');
     }
 
+    /** POST /api/admin/affiliate-settlements/{id}/settle (multipart, bukti transfer wajib di field "proof"). */
     public function settleSettlement(Request $request): JsonResponse
     {
         $user = $this->user($request);
-        $payload = (new UpdateAffiliateSettlementStatusRequest($request))->validate();
-        $payload['status'] = 'settled';
+        $payload = (new SettleAffiliateSettlementRequest($request))->validate();
 
         return JsonResponse::success([
-            'settlement' => $this->service->updateSettlementBatchStatus($user, (int) $request->routeParam('settlement_batch_id'), $payload),
+            'settlement' => $this->service->settleSettlementBatch($user, (int) $request->routeParam('settlement_batch_id'), $payload),
         ], 'Settlement affiliate berhasil ditandai dibayar.');
     }
 

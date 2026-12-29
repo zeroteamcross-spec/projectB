@@ -103,8 +103,13 @@ export const adminSessionService = {
     return response.data?.settlement ?? null;
   },
 
-  async settleSettlement(settlementBatchId, payload = {}, options = {}) {
-    const response = await apiClient.post(`/admin/affiliate-settlements/${encodeURIComponent(settlementBatchId)}/settle`, payload, options);
+  /** "Tandai dibayar": bukti transfer wajib, referensi dan catatan boleh kosong. */
+  async settleSettlement(settlementBatchId, { proof, paymentReference = "", paymentNote = "" } = {}, options = {}) {
+    const body = new FormData();
+    body.append("proof", proof);
+    body.append("payment_reference", paymentReference);
+    body.append("payment_note", paymentNote);
+    const response = await apiClient.post(`/admin/affiliate-settlements/${encodeURIComponent(settlementBatchId)}/settle`, body, options);
     return response.data?.settlement ?? null;
   },
 

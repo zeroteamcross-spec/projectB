@@ -4,6 +4,7 @@ import { syncBusinessSettlement } from "../../../state/sync/businessStatusSync.j
 import { openModal } from "../../../ui/primitives/modal.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { AdminSettlementList, bankLine } from "../components/adminSettlementList.js";
+import { openCancelSettlementModal, openSettleSettlementModal } from "../components/adminSettlementPaymentModals.js";
 import { adminAffiliateFinanceService } from "../services/adminAffiliateFinanceService.js";
 import { adminSessionService } from "../services/adminSessionService.js";
 import { adminShowroomFilterService } from "../services/adminShowroomFilterService.js";
@@ -67,28 +68,37 @@ export function AdminSettlementsPage() {
         settlementId: settlement.id,
       }));
     },
-    async updateStatus(settlement, status) {
-      state.isUpdatingId = settlement.id;
-      rerender();
-
-      try {
-        const updated = status === "settled"
-          ? await adminSessionService.settleSettlement(settlement.id, { status })
-          : await adminSessionService.cancelSettlement(settlement.id, { status });
-        const nextSettlement = updated ?? { ...settlement, status };
-        syncBusinessSettlement(nextSettlement, {
-          primaryRole: "admin",
-          source: "admin-settlements:status-snapshot-upsert",
-        });
-        showToast(`Settlement batch berhasil ditandai ${status}.`, { type: "success" });
-      } catch (error) {
-        showToast(error.message || "Gagal memperbarui status settlement.", { type: "error" });
-      } finally {
-        state.isUpdatingId = null;
-        rerender();
-      }
+    // Dua aksi uang ini selalu lewat popup: "Tandai dibayar" wajib bukti
+    // transfer, "Batalkan batch" minta konfirmasi (temuan simulasi 29 Des 2026).
+    markSettled(settlement) {
+      openSettleSettlementModal(settlement, {
+        save: (payload) => runStatusChange(settlement, "settled", () => adminSessionService.settleSettlement(settlement.id, payload)),
+        onSaved: () => showToast(`Batch #${settlement.id} tercatat dibayar ${settlement.requestedAmountLabel}. Marketing mendapat notifikasi.`, { type: "success" }),
+      });
+    },
+    cancelBatch(settlement) {
+      openCancelSettlementModal(settlement, {
+        cancelBatch: () => runStatusChange(settlement, "cancelled", () => adminSessionService.cancelSettlement(settlement.id, { status: "cancelled" })),
+        onCancelled: () => showToast(`Batch #${settlement.id} dibatalkan. Komisinya kembali siap dicairkan.`, { type: "success" }),
+      });
     },
   };
+
+  async function runStatusChange(settlement, status, request) {
+    state.isUpdatingId = settlement.id;
+    rerender();
+    try {
+      const updated = await request();
+      syncBusinessSettlement(updated ?? { ...settlement, status }, {
+        primaryRole: "admin",
+        source: "admin-settlements:status-snapshot-upsert",
+      });
+      return updated;
+    } finally {
+      state.isUpdatingId = null;
+      rerender();
+    }
+  }
 
   function ensureShowroomData(showroomId) {
     const requestedId = String(showroomId ?? "");
@@ -256,8 +266,8 @@ function render(root, context, state, actions) {
     totalItems,
     isUpdatingId: state.isUpdatingId,
     onView: (settlement) => actions.viewDetail(settlement),
-    onMarkSettled: (settlement) => actions.updateStatus(settlement, "settled"),
-    onCancel: (settlement) => actions.updateStatus(settlement, "cancelled"),
+    onMarkSettled: (settlement) => actions.markSettled(settlement),
+    onCancel: (settlement) => actions.cancelBatch(settlement),
     onPageChange: (nextPage) => actions.changePage(nextPage),
     onPerPageChange: (nextPerPage) => actions.changePerPage(nextPerPage),
   }), "admin.settlements.list"));
@@ -501,7 +511,7 @@ function settlementDetailContent(settlement) {
     ["Metode", settlement.payment_method || "-"],
     ["Referensi", settlement.payment_reference || "-"],
     ["Catatan", settlement.payment_note || settlement.notes || "-"],
-    ["Proof URL", settlement.proof_file_url || "-"],
+    ["Bukti transfer", proofLinkNode(settlement)],
     ["Paid by", settlement.paid_by ? `User #${settlement.paid_by}` : "-"],
     ["Paid at", settlement.settled_at || "-"],
     ["Cancelled by", settlement.cancelled_by ? `User #${settlement.cancelled_by}` : "-"],
@@ -567,9 +577,25 @@ function detailRow(label, value) {
   row.className = "grid min-w-0 gap-1";
   row.append(
     textNode("p", "text-[10px] font-black uppercase tracking-normal text-gray-500", label),
-    textNode("p", "break-words text-xs font-semibold text-gray-900", String(value ?? "-")),
+    value instanceof Node ? value : textNode("p", "break-words text-xs font-semibold text-gray-900", String(value ?? "-")),
   );
   return row;
+}
+
+/** Bukti tersimpan dibuka lewat endpoint terjaga; bukti lama bisa berupa tautan luar. */
+function proofLinkNode(settlement) {
+  const href = String(settlement.proof_file_url ?? "").trim();
+  if (!href) {
+    return "-";
+  }
+  const link = document.createElement("a");
+  link.id = `adst_detail_proof_link_${settlement.id}`;
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.className = "adu-linkbtn";
+  link.textContent = "Lihat bukti transfer";
+  return link;
 }
 
 async function collectAllPages(listPage, filters, collectionKey) {

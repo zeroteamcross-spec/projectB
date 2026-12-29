@@ -884,6 +884,8 @@ Index:
 Catatan:
 - batch ini tidak melakukan transfer bank otomatis
 - batch hanya menjadi catatan operasional bahwa sekumpulan ledger sedang diproses atau sudah dibayar
+- status `settled` wajib punya `proof_file_url` (29 Desember 2026); server menolak `settled` tanpa bukti lewat endpoint mana pun
+- `POST /api/admin/affiliate-settlements/{id}/settle` berupa multipart: `proof` wajib (jpeg/png/webp/pdf, maks 5 MB; gambar disimpan sebagai .webp), `payment_reference`, `payment_method`, dan `payment_note` boleh kosong. Berkas disimpan di folder privat `settlements/{id}/` dan dibuka lewat `GET /api/affiliate/settlements/{id}/proof`
 
 ---
 

@@ -57,6 +57,8 @@ class WebpUploadTest extends TestCase
             'Showrooms/Services/ShowroomService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
             'Showrooms/Services/ShowroomAddonService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
             'Partners/Services/PartnerAdminService.php' => [1, 'WebpUpload::convert($data[\'proof\'], null, WebpUpload::PROOF)'],
+            // Bukti transfer komisi Marketing saat admin menandai settlement dibayar.
+            'Affiliate/Services/AffiliateService.php' => [1, 'WebpUpload::convert($data[\'proof\'], $data[\'mime_type\'] ?? null, WebpUpload::PROOF)'],
             // Foto KTP pendaftar Marketing: mutu bukti transfer, supaya tulisannya tajam.
             'Affiliate/Services/AffiliateApplicationService.php' => [1, 'WebpUpload::convert($file, $mime, WebpUpload::PROOF)'],
             // Upload Inspeksi: gambar diubah ke WebP, PDF disimpan apa adanya.

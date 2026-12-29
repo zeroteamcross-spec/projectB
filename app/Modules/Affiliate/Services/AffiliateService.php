@@ -10,6 +10,7 @@ use App\Core\Exceptions\ValidationException;
 use App\Core\Validation\BankAccountInput;
 use App\Infrastructure\Storage\StorageServiceInterface;
 use App\Infrastructure\Storage\TransferProofFile;
+use App\Infrastructure\Storage\WebpUpload;
 use App\Modules\Affiliate\Mappers\AffiliateMapper;
 use App\Modules\Affiliate\Policies\AffiliatePolicy;
 use App\Modules\Affiliate\Repositories\AffiliateClickLogRepository;
@@ -1343,6 +1344,14 @@ class AffiliateService
             ]);
         }
 
+        // Komisi tidak boleh tercatat dibayar tanpa bukti transfer, lewat
+        // endpoint mana pun (temuan simulasi 29 Desember 2026).
+        if ($status === 'settled' && trim((string) ($data['proof_file_url'] ?? ($batch['proof_file_url'] ?? ''))) === '') {
+            throw new ValidationException([
+                'proof' => 'Bukti transfer wajib diunggah sebelum komisi ditandai dibayar.',
+            ]);
+        }
+
         $ledgerIds = $this->settlementLedgerIds($batchId);
         $ledgerStatus = $status === 'settled' ? 'paid_out' : 'accrued';
 
@@ -1384,6 +1393,50 @@ class AffiliateService
         }
 
         return AffiliateMapper::settlement($updated);
+    }
+
+    /**
+     * "Tandai dibayar": admin mencatat transfer komisi satu batch beserta
+     * buktinya. Gambar disimpan sebagai .webp di folder settlements/, yang
+     * tidak bisa dibuka langsung (public/index.php); Marketing dan admin
+     * melihatnya lewat GET /api/affiliate/settlements/{id}/proof.
+     */
+    public function settleSettlementBatch(array $user, int $batchId, array $data): array
+    {
+        AffiliatePolicy::ensureCanManageSettlement($user);
+        $batch = $this->requireSettlementBatch($batchId);
+
+        if (($batch['status'] ?? null) !== 'pending') {
+            throw new ValidationException([
+                'status' => 'Batch ini sudah tidak menunggu pembayaran. Muat ulang halaman.',
+            ]);
+        }
+
+        if ($this->storage === null) {
+            throw new ValidationException(['proof' => 'Bukti transfer belum bisa disimpan. Coba lagi nanti.']);
+        }
+
+        $proof = WebpUpload::convert($data['proof'], $data['mime_type'] ?? null, WebpUpload::PROOF)['file'];
+        $stored = $this->storage->storeUploadedFile($proof, 'settlements/' . $batchId);
+
+        try {
+            return $this->updateSettlementBatchStatus($user, $batchId, [
+                'status' => 'settled',
+                'payment_method' => $data['payment_method'] ?? null,
+                'payment_reference' => $data['payment_reference'] ?? null,
+                'payment_note' => $data['payment_note'] ?? null,
+                'proof_file_url' => $stored['file_path'],
+            ]);
+        } catch (Throwable $exception) {
+            // Berkas dibuang hanya bila batch-nya tidak jadi tercatat dibayar;
+            // gagal kirim notifikasi sesudah tersimpan tidak menghapus bukti.
+            $current = $this->settlements->findBatchById($batchId);
+            if (($current['proof_file_url'] ?? null) !== $stored['file_path']) {
+                $this->storage->delete($stored['file_path']);
+            }
+
+            throw $exception;
+        }
     }
 
     public function settlementDetail(array $user, int $batchId): array
