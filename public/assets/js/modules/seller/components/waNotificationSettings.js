@@ -1,6 +1,7 @@
 import { showroomsResource } from "../../../resources/showroomsResource.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { showToast } from "../../../ui/primitives/toast.js";
+import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { formatDate } from "../../../utils/formatDate.js";
 import { formatWaPhone } from "../../../utils/planWaGateway.js";
@@ -14,8 +15,9 @@ import { ShowroomSectionCard } from "./sellerShowroomView.js";
  * Daftar kejadian datang dari server (WaNotificationCatalog) dan ditambah
  * bertahap; kejadian baru langsung tampil di sini.
  *
- * Tiap kejadian yang dinyalakan menampilkan tujuan dan contoh pesannya;
- * kotak teks baru terbuka lewat "Ubah teks" supaya daftar tetap ringkas.
+ * Tiap kejadian tampil sebagai baris ringkas; tujuan, contoh pesan, dan
+ * kotak teksnya diatur di modal "Atur" yang langsung menyimpan, supaya
+ * daftar tetap pendek.
  * Isian {kunci} di contoh pesan tampil sebagai kotak berwarna, dan *tebal*
  * ditampilkan tebal seperti di WhatsApp. Teks yang dikosongkan memakai teks
  * awal (aturan server ShowroomWaNotificationSettingsService::update()).
@@ -47,8 +49,10 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
   footer.append(status, footerActions);
   body.append(info, warning, list, footer);
 
-  const serialize = () => (state.data?.events ?? []).map((event) => {
-    const draft = state.draft.get(event.key);
+  // override = { key, draft }: salinan dari modal Atur, dipakai menggantikan
+  // draft kejadian itu tanpa mengubah draft halaman sebelum tersimpan.
+  const serialize = (override = null) => (state.data?.events ?? []).map((event) => {
+    const draft = override?.key === event.key ? override.draft : state.draft.get(event.key);
     const allowed = event.recipients.map((recipient) => recipient.key);
     return {
       event_key: event.key,
@@ -77,7 +81,7 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     info.replaceChildren(
       createIcon(connected ? "circleCheck" : "info", { className: "h-4 w-4 shrink-0" }),
       textNode("p", "", connected
-        ? "Pesan dikirim dari nomor pengirim di atas, hanya saat kejadiannya terjadi. Kotak berwarna di contoh pesan diisi otomatis."
+        ? "Pesan dikirim dari nomor pengirim di atas, hanya saat kejadiannya terjadi. Tekan Atur untuk memilih tujuan dan mengubah teks pesan."
         : "Pengaturan bisa disiapkan sekarang. Pesan baru terkirim setelah WhatsApp tersambung."),
     );
     info.classList.toggle("is-ready", connected);
@@ -162,6 +166,11 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     }));
   }
 
+  /**
+   * Baris ringkas: nama, keterangan, saklar. Bila aktif, satu baris
+   * "Kirim ke: ..." dan tombol Atur yang membuka modal (tujuan + teks pesan),
+   * supaya daftar tetap pendek dan tidak perlu menggulir jauh.
+   */
   function eventRow(event) {
     const id = safeId(event.key);
     const draft = state.draft.get(event.key);
@@ -171,58 +180,160 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     const title = textNode("strong", "", event.label);
     title.id = `slrwa_notif_title_${id}`;
     copy.append(title, textNode("span", "", event.description));
-    const detail = node("div", `slrwa_notif_detail_${id}`, "slrwa-notif-detail");
+    const summary = node("div", `slrwa_notif_summary_${id}`, "slrwa-notif-summary");
+    const to = node("p", "", "slrwa-notif-to");
+    const open = document.createElement("button");
+    open.type = "button";
+    open.id = `slrwa_notif_open_${id}`;
+    open.className = "slrwa-edit";
+    open.setAttribute("aria-haspopup", "dialog");
+    open.setAttribute("aria-label", `Atur tujuan dan teks ${event.label}`);
+    open.append(createIcon("edit", { className: "h-3.5 w-3.5" }), document.createTextNode("Atur"));
+    summary.append(to, open);
     const error = textNode("p", "slrwa-notif-error", "Pilih minimal satu tujuan.");
     error.id = `slrwa_notif_error_${id}`;
     error.hidden = true;
 
+    const paint = () => {
+      row.classList.toggle("is-on", draft.is_enabled);
+      summary.hidden = !draft.is_enabled;
+      const names = event.recipients.filter((recipient) => draft.recipients.has(recipient.key)).map((recipient) => recipient.label);
+      const changed = event.recipients.some((recipient) => draft.recipients.has(recipient.key)
+        && (draft.templates[recipient.key] ?? "") !== (event.default_templates?.[recipient.key] ?? ""));
+      to.replaceChildren(textNode("span", "slrwa-notif-to-key", "Kirim ke:"), document.createTextNode(" "), textNode("strong", "", names.length ? names.join(", ") : "belum dipilih"));
+      to.classList.toggle("is-empty", names.length === 0);
+      if (changed) {
+        to.append(document.createTextNode(" "), textNode("span", "slrwa-notif-tag", "Teks diubah"));
+      }
+    };
     const toggle = switchInput(`slrwa_notif_on_${id}`, `Kirim notifikasi ${event.label}`, draft.is_enabled, (checked) => {
       draft.is_enabled = checked;
-      detail.hidden = !checked;
-      row.classList.toggle("is-on", checked);
       error.hidden = true;
+      paint();
       refresh();
+      // Baru dinyalakan dan belum punya tujuan: langsung minta dipilih.
+      if (checked && draft.recipients.size === 0) {
+        openEventModal(event, { enabling: true, toggle: toggle.querySelector("input") });
+        return;
+      }
+      keepAboveSaveBar(row);
     });
+    open.addEventListener("click", () => openEventModal(event, { enabling: false, toggle: toggle.querySelector("input") }));
     head.append(copy, toggle);
-    row.classList.toggle("is-on", draft.is_enabled);
-    detail.hidden = !draft.is_enabled;
+    paint();
+    row.append(head, summary, error);
+    return row;
+  }
 
-    const recipients = node("fieldset", `slrwa_notif_to_${id}`, "slrwa-to");
+  /**
+   * Modal Atur: tujuan pesan dan teksnya untuk satu kejadian. Bekerja pada
+   * salinan; Simpan langsung menyimpan ke server (beserta perubahan lain yang
+   * belum disimpan), Batal membuang salinannya. Modal hanya tertutup lewat
+   * tombolnya sendiri (aturan modal.js).
+   */
+  function openEventModal(event, { enabling, toggle }) {
+    const id = safeId(event.key);
+    const current = state.draft.get(event.key);
+    const copy = {
+      is_enabled: enabling ? true : current.is_enabled,
+      recipients: new Set(current.recipients),
+      templates: { ...current.templates },
+    };
+    const content = node("div", "slrwa_modal_body", "slrwa-modal");
+    if (!copy.is_enabled) {
+      content.append(textNode("p", "slrwa-alert", "Notifikasi ini sedang mati. Pengaturannya tetap disimpan dan dipakai saat dinyalakan."));
+    }
+    const recipients = node("fieldset", "slrwa_modal_to", "slrwa-to");
     recipients.append(textNode("legend", "", "Kirim ke"));
     const picks = node("div", "", "slrwa-picks");
     const messages = node("div", "", "slrwa-messages");
+    const error = textNode("p", "slrwa-notif-error", "Pilih minimal satu tujuan.");
+    error.id = "slrwa_modal_error";
+    error.hidden = true;
+    const empty = textNode("p", "slrwa-modal-empty", "Pilih tujuan di atas untuk melihat dan mengubah pesannya.");
+    const syncEmpty = () => {
+      empty.hidden = copy.recipients.size > 0;
+    };
     for (const recipient of event.recipients) {
-      const block = messageBlock(event, recipient, draft);
-      block.hidden = !draft.recipients.has(recipient.key);
+      const block = messageBlock(event, recipient, copy);
+      block.hidden = !copy.recipients.has(recipient.key);
       const label = node("label", "", "slrwa-pick");
       const input = document.createElement("input");
       input.type = "checkbox";
       input.id = `slrwa_notif_to_${id}_${safeId(recipient.key)}`;
-      input.checked = draft.recipients.has(recipient.key);
+      input.checked = copy.recipients.has(recipient.key);
       const mark = node("span", "", "slrwa-pick-mark");
       mark.setAttribute("aria-hidden", "true");
       mark.append(createIcon("circleCheck", { className: "h-3.5 w-3.5" }));
       const sync = () => label.classList.toggle("is-on", input.checked);
       input.addEventListener("change", () => {
         if (input.checked) {
-          draft.recipients.add(recipient.key);
+          copy.recipients.add(recipient.key);
         } else {
-          draft.recipients.delete(recipient.key);
+          copy.recipients.delete(recipient.key);
         }
         block.hidden = !input.checked;
         sync();
+        syncEmpty();
         error.hidden = true;
-        refresh();
       });
       sync();
       label.append(input, mark, textNode("span", "", recipient.label));
       picks.append(label);
       messages.append(block);
     }
+    syncEmpty();
     recipients.append(picks);
-    detail.append(recipients, error, messages);
-    row.append(head, detail);
-    return row;
+    const hint = textNode("p", "slrwa-modal-hint", "Kotak berwarna di contoh pesan diisi otomatis saat pesan dikirim.");
+    content.append(recipients, error, empty, hint, messages);
+
+    const actions = node("div", "slrwa_modal_actions", "slrwa-modal-actions");
+    const cancel = Button({ id: "slrwa_modal_cancel_button", label: "Batal", variant: "ghost", onClick: () => close(false) });
+    const submit = Button({ id: "slrwa_modal_save_button", label: "Simpan", variant: "ya", onClick: () => submitModal() });
+    actions.append(cancel, submit);
+
+    const focusRow = () => requestAnimationFrame(() => {
+      const target = list.querySelector(`#slrwa_notif_open_${id}`);
+      (target && !target.closest("[hidden]") ? target : list.querySelector(`#slrwa_notif_on_${id}`))?.focus();
+    });
+    function close(saved) {
+      closeModal({ notify: false });
+      // Dibatalkan saat baru dinyalakan: tanpa tujuan, saklarnya kembali mati.
+      if (!saved && enabling && toggle && state.draft.get(event.key)?.recipients.size === 0) {
+        toggle.checked = false;
+        toggle.dispatchEvent(new Event("change"));
+      }
+      focusRow();
+    }
+    async function submitModal() {
+      if (copy.is_enabled && copy.recipients.size === 0) {
+        error.hidden = false;
+        picks.querySelector("input")?.focus();
+        return;
+      }
+      cancel.disabled = true;
+      submit.disabled = true;
+      submit.textContent = "Menyimpan...";
+      const saved = await save({ key: event.key, draft: copy });
+      if (saved) {
+        close(true);
+        return;
+      }
+      cancel.disabled = false;
+      submit.disabled = false;
+      submit.textContent = "Simpan";
+    }
+
+    openModal(content, {
+      key: "seller-wa-notification-event",
+      title: event.label,
+      description: event.description,
+      size: "md",
+      footer: null,
+      headerActions: actions,
+      panelId: "slrwa_notif_modal",
+    });
+    requestAnimationFrame(() => picks.querySelector("input")?.focus());
   }
 
   /** Contoh pesan untuk satu tujuan, dengan kotak teks yang dibuka lewat "Ubah teks". */
@@ -303,14 +414,10 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
         area.focus();
       }
     });
-    area.addEventListener("input", () => {
-      sync();
-      refresh();
-    });
+    area.addEventListener("input", () => sync());
     reset.addEventListener("click", () => {
       area.value = fallback;
       sync();
-      refresh();
       area.focus();
     });
     sync();
@@ -331,6 +438,21 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     area.focus();
     area.setSelectionRange(start + token.length, start + token.length);
     area.dispatchEvent(new Event("input"));
+  }
+
+  /** Baris yang baru diubah jangan sampai tertutup bilah simpan yang melayang. */
+  function keepAboveSaveBar(row) {
+    requestAnimationFrame(() => {
+      if (!footer.classList.contains("is-floating")) {
+        return;
+      }
+      const barTop = footer.getBoundingClientRect().top;
+      const rowBox = row.getBoundingClientRect();
+      if (rowBox.bottom > barTop - 8 && rowBox.top < barTop) {
+        const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        window.scrollBy({ top: rowBox.bottom - barTop + 16, behavior: smooth ? "smooth" : "auto" });
+      }
+    });
   }
 
   function revert() {
@@ -363,30 +485,37 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     }
   }
 
-  async function save() {
-    if (state.saving || !dirty()) {
-      return;
+  /** Menyimpan semua pengaturan; true bila tersimpan (atau tidak ada yang berubah). */
+  async function save(override = null) {
+    if (state.saving || !state.draft) {
+      return false;
+    }
+    const payload = serialize(override);
+    if (JSON.stringify(payload) === state.saved) {
+      return true;
     }
     const missing = (state.data?.events ?? []).find((event) => {
-      const draft = state.draft.get(event.key);
+      const draft = override?.key === event.key ? override.draft : state.draft.get(event.key);
       return draft.is_enabled && draft.recipients.size === 0;
     });
     if (missing) {
       const error = list.querySelector(`#slrwa_notif_error_${safeId(missing.key)}`);
-      if (error) {
+      if (error && override?.key !== missing.key) {
         error.hidden = false;
         error.scrollIntoView({ block: "center", behavior: "smooth" });
       }
       showToast(`Pilih minimal satu tujuan untuk "${missing.label}".`, { type: "error" });
-      return;
+      return false;
     }
     state.saving = true;
     refresh();
     try {
-      adopt(await showroomsResource.waNotificationsUpdate(showroomId, serialize()));
+      adopt(await showroomsResource.waNotificationsUpdate(showroomId, payload));
       showToast("Pengaturan Notifikasi WA disimpan.", { type: "success" });
+      return true;
     } catch (error) {
       showToast(errorMessage(error, "Pengaturan gagal disimpan. Coba lagi."), { type: "error" });
+      return false;
     } finally {
       state.saving = false;
       refresh();
@@ -630,15 +759,24 @@ export const WA_NOTIFICATION_STYLE = `
   .slrwa-group-count { flex: none; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
   .slrwa-group-count.is-on { background: #e7f8ee; color: #1a7a43; }
   .slrwa-group-rows { display: grid; overflow: hidden; border: 1px solid var(--slrs-line); border-radius: 1rem; background: #ffffff; }
-  .slrwa-notif { display: grid; gap: 0.75rem; padding: 0.875rem 1rem; }
+  .slrwa-notif { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; }
   .slrwa-notif + .slrwa-notif { border-top: 1px solid var(--slrs-line); }
   .slrwa-notif.is-on { background: #fbfefc; box-shadow: inset 3px 0 0 #16a34a; }
   .slrwa-notif-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
   .slrwa-notif-copy { display: grid; gap: 0.125rem; min-width: 0; }
   .slrwa-notif-copy strong { font-size: 0.875rem; color: var(--pb-text-strong, #2b2622); }
   .slrwa-notif-copy span { font-size: 0.75rem; line-height: 1.125rem; color: var(--slrs-muted); }
-  .slrwa-notif-detail { display: grid; gap: 0.75rem; }
-  .slrwa-notif-detail[hidden], .slrwa-message[hidden], .slrwa-editor[hidden], .slrwa-bubble[hidden], .slrwa-message-note[hidden] { display: none; }
+  .slrwa-notif-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; min-width: 0; }
+  .slrwa-notif-to { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; min-width: 0; font-size: 0.75rem; line-height: 1.125rem; color: var(--slrs-muted); }
+  .slrwa-notif-to strong { font-weight: 600; color: #14532d; overflow-wrap: anywhere; }
+  .slrwa-notif-to.is-empty strong { color: #b42318; }
+  .slrwa-notif-tag { padding: 0 0.375rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
+  .slrwa-modal { display: grid; gap: 0.875rem; min-width: 0; }
+  .slrwa-modal .slrwa-alert { margin-bottom: 0; }
+  .slrwa-modal-hint, .slrwa-modal-empty { font-size: 0.75rem; line-height: 1.125rem; color: var(--slrs-muted); }
+  .slrwa-modal-empty { padding: 0.75rem; border: 1px dashed var(--slrs-line); border-radius: 0.75rem; text-align: center; }
+  .slrwa-modal-actions { display: flex; flex: none; align-items: center; gap: 0.5rem; }
+  .slrwa-notif-summary[hidden], .slrwa-notif-error[hidden], .slrwa-modal-empty[hidden], .slrwa-message[hidden], .slrwa-editor[hidden], .slrwa-bubble[hidden], .slrwa-message-note[hidden] { display: none; }
   .slrwa-to { display: grid; gap: 0.375rem; margin: 0; padding: 0; border: 0; min-width: 0; }
   .slrwa-to legend { margin-bottom: 0.375rem; padding: 0; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
   .slrwa-picks { display: flex; flex-wrap: wrap; gap: 0.5rem; }

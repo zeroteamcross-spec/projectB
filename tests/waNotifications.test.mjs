@@ -31,6 +31,15 @@ test("the event list is drawn from the server, not hard-coded in the page", asyn
   assert.match(component, /renderMessage\(preview, text \|\| fallback, labels\);/, "an emptied text previews the default the server will send");
 });
 
+test("rows stay compact; recipients and texts are edited in a modal that saves at once", async () => {
+  const component = await read("../public/assets/js/modules/seller/components/waNotificationSettings.js");
+  assert.match(component, /open\.addEventListener\("click", \(\) => openEventModal\(event, \{ enabling: false/);
+  assert.match(component, /if \(checked && draft\.recipients\.size === 0\) \{\s+openEventModal\(event, \{ enabling: true/, "switching on without a recipient asks for one");
+  assert.match(component, /const saved = await save\(\{ key: event\.key, draft: copy \}\);/, "the modal saves straight to the server");
+  assert.match(component, /headerActions: actions,/, "Batal and Simpan stay visible at the top of the modal");
+  assert.doesNotMatch(component, /addEventListener\("keydown"/, "modals close only through their own buttons");
+});
+
 test("an active event needs a recipient before saving, and same-number sending is warned about", async () => {
   const component = await read("../public/assets/js/modules/seller/components/waNotificationSettings.js");
   assert.match(component, /return draft\.is_enabled && draft\.recipients\.size === 0;/);
