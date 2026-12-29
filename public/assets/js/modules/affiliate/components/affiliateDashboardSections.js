@@ -188,11 +188,7 @@ export function AffiliateDashboardShowroom({ affiliate = null } = {}) {
   text.className = "grid min-w-0 gap-0.5";
   const name = textNode("p", "afd-sr-name", showroom?.name || seller?.name || "Belum ada showroom");
   name.id = "afd_showroom_name";
-  const address = document.createElement("p");
-  address.id = "afd_showroom_address";
-  address.className = "afd-sr-address";
-  address.append(createIcon("location", { className: "h-3 w-3 shrink-0" }), document.createTextNode(showroom?.address || "Alamat showroom belum diisi."));
-  text.append(name, address);
+  text.append(name);
   row.append(text);
   band.append(top, row);
   section.append(band);
@@ -201,15 +197,34 @@ export function AffiliateDashboardShowroom({ affiliate = null } = {}) {
   facts.id = "afd_showroom_facts";
   facts.className = "afd-facts afd-sr-facts";
   [
-    ["Pemilik", seller?.name || "-"],
-    ["Telepon", showroom?.phone_number || seller?.phone_number || "-"],
-  ].forEach(([label, value]) => {
+    ["pemilik", "Pemilik", seller?.name || "-"],
+    ["telepon", "Telepon", showroom?.phone_number || seller?.phone_number || "-"],
+    ["alamat", "Alamat", showroomAddress(showroom) || "Alamat showroom belum diisi."],
+  ].forEach(([key, label, value]) => {
     const cell = document.createElement("div");
-    cell.append(textNode("dt", "", label), textNode("dd", "", value));
+    cell.id = `afd_showroom_${key}`;
+    if (key === "alamat") {
+      cell.className = "afd-sr-fact-wide";
+      const head = document.createElement("dt");
+      head.append(createIcon("location", { className: "h-3 w-3 shrink-0" }), document.createTextNode(label));
+      cell.append(head, textNode("dd", "", value));
+    } else {
+      cell.append(textNode("dt", "", label), textNode("dd", "", value));
+    }
     facts.append(cell);
   });
   section.append(facts);
   return section;
+}
+
+/** Alamat + kota: "Sidoarjo" + "Kabupaten Sidoarjo" -> "Sidoarjo, Kabupaten Sidoarjo". */
+export function showroomAddress(showroom) {
+  const address = String(showroom?.address ?? "").trim();
+  const city = String(showroom?.city_name ?? "").trim();
+  if (!city || address.toLowerCase().includes(city.toLowerCase())) {
+    return address;
+  }
+  return address ? `${address}, ${city}` : city;
 }
 
 /** Ikon persegi showroom (favicon) bila ada, selain itu ikon showroom. */
@@ -315,11 +330,12 @@ function ensureStyle() {
     .afd-sr-avatar { display: grid; flex-shrink: 0; place-items: center; overflow: hidden; width: 3rem; height: 3rem; border-radius: 0.95rem; color: var(--afd-sr); background: #ffffff; box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.45); }
     .afd-sr-avatar img { width: 100%; height: 100%; object-fit: cover; }
     .afd-sr-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1rem; font-weight: 800; line-height: 1.3rem; overflow-wrap: anywhere; }
-    .afd-sr-address { display: flex; min-width: 0; align-items: flex-start; gap: 0.3rem; font-size: 12px; line-height: 1.1rem; opacity: 0.85; }
-    .afd-sr-address svg { margin-top: 0.2rem; }
     .afd-sr-facts { padding: 0.85rem 1rem 1rem; }
     .afd-sr .afd-sr-facts > div { background: color-mix(in srgb, var(--afd-sr) 7%, white); }
     .afd-sr .afd-sr-facts dt { color: color-mix(in srgb, var(--afd-sr) 45%, #4b5563); }
+    .afd-sr .afd-sr-fact-wide { grid-column: 1 / -1; }
+    .afd-sr .afd-sr-fact-wide dt { display: flex; align-items: center; gap: 0.3rem; }
+    .afd-sr .afd-sr-fact-wide dd { overflow: visible; white-space: normal; line-height: 1.15rem; overflow-wrap: anywhere; }
     .afd-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
     .afd-facts > div { display: grid; gap: 0.1rem; min-width: 0; border-radius: 0.85rem; background: #f6f8fb; padding: 0.55rem 0.7rem; }
     .afd-facts dt { font-size: 10.5px; font-weight: 600; color: #6b7280; }

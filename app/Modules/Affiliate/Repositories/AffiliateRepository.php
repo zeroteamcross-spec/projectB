@@ -214,7 +214,7 @@ class AffiliateRepository
                     s.name AS seller_name, s.email AS seller_email, s.phone_number AS seller_phone_number,
                     sh.id AS showroom_id, sh.slug AS showroom_slug, sh.name AS showroom_name, sh.address AS showroom_address, sh.phone_number AS showroom_phone_number,
                     sh.header_logo_url AS showroom_header_logo_url, sh.header_color AS showroom_header_color,
-                    sh.icon_url AS showroom_icon_url, sh.tab_title AS showroom_tab_title
+                    sh.icon_url AS showroom_icon_url, sh.tab_title AS showroom_tab_title, sh.city_name AS showroom_city_name
              FROM affiliates AS a
              INNER JOIN users AS u ON u.id = a.user_id
              INNER JOIN users AS s ON s.id = a.seller_user_id

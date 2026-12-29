@@ -239,7 +239,7 @@ class AffiliateBankAccountTest extends TestCase
         $pdo->exec("INSERT INTO users (id, role, name, email, account_status, is_approved) VALUES (1, 'seller', 'Pemilik', 'pemilik@example.test', 'active', 1)");
         $pdo->exec('CREATE TABLE showrooms (
             id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT NULL, name TEXT, address TEXT NULL, phone_number TEXT NULL,
-            header_logo_url TEXT NULL, header_color TEXT NULL, icon_url TEXT NULL, tab_title TEXT NULL, selected_plan_marketing_limit INTEGER NULL,
+            header_logo_url TEXT NULL, header_color TEXT NULL, icon_url TEXT NULL, tab_title TEXT NULL, city_name TEXT NULL, selected_plan_marketing_limit INTEGER NULL,
             selected_plan_allows_custom_domain INTEGER NULL, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0,
             created_at TEXT, deleted_at TEXT
         )');

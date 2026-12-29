@@ -789,6 +789,8 @@ class AffiliateService
                     // halaman buyer showroom itu.
                     'icon_url' => $affiliate['showroom_icon_url'] ?? null,
                     'tab_title' => $affiliate['showroom_tab_title'] ?? null,
+                    // Kota untuk kotak Alamat di kartu Showroom Anda.
+                    'city_name' => $affiliate['showroom_city_name'] ?? null,
                 ]
                 : null,
             'recent_ledgers' => AffiliateMapper::ledgers($recentLedgers),

@@ -48,6 +48,7 @@ class AffiliateMainShowroomTest extends TestCase
         // Tab browser akun marketing memakai ikon dan judul tab showroom utamanya.
         $this->assertSame('/uploads/ikon-utama.webp', $mine['showroom_icon_url'] ?? null);
         $this->assertSame('Utama Motor', $mine['showroom_tab_title'] ?? null);
+        $this->assertSame('Kabupaten Sidoarjo', $mine['showroom_city_name'] ?? null);
 
         $context = $repository->findPublicContextByReferralCode('kode-andi');
         $this->assertNotNull($context);
@@ -93,7 +94,7 @@ class AffiliateMainShowroomTest extends TestCase
         $pdo->exec('CREATE TABLE showrooms (
             id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, name TEXT, address TEXT,
             phone_number TEXT, header_logo_url TEXT, header_color TEXT, icon_url TEXT,
-            tab_title TEXT, is_active INTEGER DEFAULT 1, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0,
+            tab_title TEXT, city_name TEXT, is_active INTEGER DEFAULT 1, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0,
             created_at TEXT, deleted_at TEXT
         )');
         $pdo->exec('CREATE TABLE affiliates (
@@ -108,11 +109,11 @@ class AffiliateMainShowroomTest extends TestCase
             (2, 'Pemilik Lain', 'lain@example.test', 'seller', '0812'),
             (21, 'Andi', 'andi@example.test', 'affiliate_admin', '0813'),
             (22, 'Budi', 'budi@example.test', 'affiliate_admin', '0814')");
-        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, name, header_color, icon_url, tab_title, created_at, deleted_at) VALUES
-            (50, 1, 'cabang-lama', 'Cabang Lama', '#000000', NULL, NULL, '2026-01-01 00:00:00', '2026-02-01 00:00:00'),
-            (200, 1, 'cabang-dua', 'Cabang Dua', '#654321', NULL, NULL, '2026-06-01 00:00:00', NULL),
-            (100, 1, 'showroom-utama', 'Showroom Utama', '#123456', '/uploads/ikon-utama.webp', 'Utama Motor', '2026-03-01 00:00:00', NULL),
-            (300, 2, 'showroom-lain', 'Showroom Lain', '#abcdef', NULL, NULL, '2026-01-15 00:00:00', NULL)");
+        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, name, header_color, icon_url, tab_title, city_name, created_at, deleted_at) VALUES
+            (50, 1, 'cabang-lama', 'Cabang Lama', '#000000', NULL, NULL, NULL, '2026-01-01 00:00:00', '2026-02-01 00:00:00'),
+            (200, 1, 'cabang-dua', 'Cabang Dua', '#654321', NULL, NULL, NULL, '2026-06-01 00:00:00', NULL),
+            (100, 1, 'showroom-utama', 'Showroom Utama', '#123456', '/uploads/ikon-utama.webp', 'Utama Motor', 'Kabupaten Sidoarjo', '2026-03-01 00:00:00', NULL),
+            (300, 2, 'showroom-lain', 'Showroom Lain', '#abcdef', NULL, NULL, NULL, '2026-01-15 00:00:00', NULL)");
         $pdo->exec("INSERT INTO affiliates
             (id, user_id, seller_user_id, referral_code, commission_type, commission_percent, commission_flat,
              total_clicks, total_transactions, total_commission, status, created_at, updated_at, deleted_at)
