@@ -165,6 +165,16 @@ class DealerVisitRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
+    /** Nomor WA di akun pengguna (belum dinormalkan); null bila kosong. */
+    public function userPhone(int $userId): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT phone_number FROM users WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $userId]);
+        $phone = trim((string) ($stmt->fetchColumn() ?: ''));
+
+        return $phone !== '' ? $phone : null;
+    }
+
     public function findCar(int $carId): ?array
     {
         $stmt = $this->pdo->prepare('SELECT id, seller_user_id, showroom_id, listing_status, brand_name, model_name, sub_model_name

@@ -6,9 +6,11 @@ import { completionSession, hasActiveCompletionVa, hasPendingCompletionTransfer 
 
 /**
  * Langkah alur transaksi setelah dibayar, dipakai showroom dan pembeli:
- * Booking Fee -> Pelunasan -> Serah terima unit (bayar penuh: Pembayaran ->
- * Serah terima unit). Status: dp_paid = menunggu pelunasan, paid = lunas
- * (menunggu serah terima), completed = unit diserahkan.
+ * [Visit ->] Booking Fee -> Pelunasan -> Serah terima unit (bayar penuh:
+ * [Visit ->] Pembayaran -> Serah terima unit). Status: dp_paid = menunggu
+ * pelunasan, paid = lunas (menunggu serah terima), completed = unit diserahkan.
+ * Visit (kunjungan ke dealer, `dealer_visit` dari detail transaksi) hanya
+ * tampil bila pembeli sudah datang atau sudah menjadwalkan.
  */
 
 export const FLOW_STATUSES = Object.freeze(["dp_paid", "paid", "completed"]);
@@ -21,14 +23,27 @@ const TEXT = {
     completionVa: (bank, until) => `Pembeli sedang membayar lewat ${bank}${until ? `, berlaku sampai ${until}` : ""}.`,
     completionProof: "Pembeli mengirim bukti transfer pelunasan. Periksa lalu konfirmasi.",
     deliveryWaiting: "Tandai setelah unit diterima pembeli.",
+    visitScheduled: (when) => `Pembeli menjadwalkan datang ${when}.`,
   },
   buyer: {
     completionWaiting: (remaining) => `Sisa ${formatCurrency(remaining)}, dilunasi di aplikasi atau di showroom.`,
     completionVa: (bank) => `Menunggu pembayaran ${bank}.`,
     completionProof: "Bukti transfer menunggu konfirmasi showroom.",
     deliveryWaiting: "Showroom akan menghubungi Anda untuk jadwal serah terima.",
+    visitScheduled: (when) => `Jadwal datang ke dealer ${when}.`,
   },
 };
+
+/** Langkah Visit: null bila pembeli belum datang dan belum menjadwalkan. */
+function visitStep(visit, text) {
+  if (visit?.status === "visited" && visit.visited_at) {
+    return { key: "visit", title: "Visit", state: "done", lines: [`Datang ke dealer · ${formatDate(visit.visited_at)}`] };
+  }
+  if (visit?.status === "scheduled" && visit.scheduled_at) {
+    return { key: "visit", title: "Visit", state: "current", lines: [text.visitScheduled(formatDate(visit.scheduled_at))] };
+  }
+  return null;
+}
 
 /** Jalur pelunasan yang tercatat: lewat aplikasi (VA) atau transfer ke rekening showroom. */
 export function completionChannelText(completion) {
@@ -51,6 +66,10 @@ export function transactionFlowSteps(transaction, { audience = "seller" } = {}) 
   const completion = transaction?.completion ?? null;
   const delivery = transaction?.delivery ?? null;
   const steps = [];
+  const visit = visitStep(transaction?.dealer_visit, text);
+  if (visit) {
+    steps.push(visit);
+  }
 
   if (isBooking) {
     steps.push({

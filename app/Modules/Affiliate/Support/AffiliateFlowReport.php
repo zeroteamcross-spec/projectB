@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Affiliate\Support;
 
+use App\Modules\DealerVisits\Support\DealerVisitMatch;
+
 /**
  * Hitungan tab Booking Fee, Dibagikan, Pelunasan, dan Alur di Komisi
  * Marketing (tanpa database). Setiap tahap dihitung pada tanggalnya sendiri
@@ -332,34 +334,17 @@ final class AffiliateFlowReport
         return static function (array $transaction) use ($byBuyer, $byPhone): ?string {
             $phone = self::phone($transaction['buyer_phone'] ?? null);
             $candidates = array_merge($byBuyer[(int) ($transaction['buyer_user_id'] ?? 0)] ?? [], $phone !== '' ? ($byPhone[$phone] ?? []) : []);
-            $end = (string) ($transaction['delivered_at'] ?? '') ?: (string) ($transaction['returned_at'] ?? '');
-            if ($end !== '') {
-                $candidates = array_values(array_filter($candidates, static fn (array $visit): bool => (string) $visit['visited_at'] <= $end));
-            }
-            if ($candidates === []) {
-                return null;
-            }
-            $carId = (int) ($transaction['car_id'] ?? 0);
-            $sameCar = array_values(array_filter($candidates, static fn (array $visit): bool => (int) ($visit['car_id'] ?? 0) === $carId));
-            $pick = $sameCar !== [] ? $sameCar : $candidates;
-            usort($pick, static fn (array $a, array $b): int => (string) $a['visited_at'] <=> (string) $b['visited_at']);
+            // Aturan yang sama dipakai garis waktu transaksi (TransactionService::detail()).
+            $pick = DealerVisitMatch::pick($transaction, $candidates);
 
-            return (string) $pick[0]['visited_at'];
+            return $pick !== null ? (string) $pick['visited_at'] : null;
         };
     }
 
     /** Nomor WA format 62... (sama dengan Data Pelanggan); '' bila kosong. */
     private static function phone(mixed $value): string
     {
-        $digits = preg_replace('/\D+/', '', (string) ($value ?? '')) ?? '';
-        if ($digits === '') {
-            return '';
-        }
-        if (str_starts_with($digits, '0')) {
-            return '62' . substr($digits, 1);
-        }
-
-        return str_starts_with($digits, '8') ? '62' . $digits : $digits;
+        return DealerVisitMatch::phone($value);
     }
 
     private static function name(mixed $name, int $id): string

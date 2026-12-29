@@ -118,6 +118,7 @@ $tests = [
     Tests\Unit\ShowroomSliderTest::class,
     Tests\Unit\InspectionUploadTest::class,
     Tests\Unit\DealerVisitTest::class,
+    Tests\Unit\TransactionDealerVisitStepTest::class,
 ];
 
 $passed = 0;

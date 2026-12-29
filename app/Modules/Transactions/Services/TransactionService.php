@@ -17,6 +17,9 @@ use App\Modules\Auth\Services\AuthService;
 use App\Modules\Auth\Support\BuyerSessionShowroom;
 use App\Modules\Email\Services\TransactionPaymentEmailService;
 use App\Modules\MasterData\Services\MasterDataService;
+use App\Modules\CustomerContacts\Services\CustomerContactService;
+use App\Modules\DealerVisits\Repositories\DealerVisitRepository;
+use App\Modules\DealerVisits\Support\DealerVisitMatch;
 use App\Modules\Notifications\Services\NotificationService;
 use App\Modules\Transactions\Mappers\TransactionMapper;
 use App\Modules\Transactions\Policies\TransactionPaymentModePolicy;
@@ -48,6 +51,8 @@ class TransactionService
 
     private TransactionPaymentOperationRepository $paymentOperations;
 
+    private ?DealerVisitRepository $dealerVisits;
+
     private PaymentLogService $paymentLogs;
 
     private PaymentProviderInterface $paymentProvider;
@@ -74,7 +79,8 @@ class TransactionService
         ?NotificationService $notificationService = null,
         ?AuthService $authService = null,
         ?MasterDataService $masterData = null,
-        ?TransactionPaymentEmailService $paymentEmails = null
+        ?TransactionPaymentEmailService $paymentEmails = null,
+        ?DealerVisitRepository $dealerVisits = null
     ) {
         $this->pdo = $pdo;
         $this->transactions = $transactions;
@@ -87,6 +93,7 @@ class TransactionService
         $this->authService = $authService;
         $this->masterData = $masterData;
         $this->paymentEmails = $paymentEmails;
+        $this->dealerVisits = $dealerVisits;
     }
 
     public function createOfflineBooking(array $user, array $data): array
@@ -2061,7 +2068,45 @@ class TransactionService
         $transaction = $this->requireTransaction($transactionId);
         TransactionPolicy::ensureCanView($user, $transaction);
 
-        return $this->mapTransaction($transaction, $this->paymentLogs->latestByTransaction($transactionId), null, true);
+        return $this->mapTransaction($transaction, $this->paymentLogs->latestByTransaction($transactionId), null, true)
+            + ['dealer_visit' => $this->dealerVisitFor($transaction)];
+    }
+
+    /**
+     * Langkah Visit di garis waktu transaksi pembeli dan showroom: kunjungan
+     * dealer yang sudah datang (aturan tab Alur, DealerVisitMatch), atau bila
+     * belum ada, jadwal Visit Dealer pembeli untuk mobil ini yang masih
+     * menunggu. Null = langkah Visit tidak ditampilkan.
+     */
+    private function dealerVisitFor(array $transaction): ?array
+    {
+        if ($this->dealerVisits === null) {
+            return null;
+        }
+        $sellerUserId = (int) ($transaction['seller_user_id'] ?? 0);
+        $buyerUserId = (int) ($transaction['buyer_user_id'] ?? 0);
+
+        try {
+            $phone = CustomerContactService::normalizePhone((string) ($this->dealerVisits->userPhone($buyerUserId) ?? ''));
+            $visit = DealerVisitMatch::pick(
+                $transaction,
+                $this->dealerVisits->visitedForPeople($sellerUserId, [$buyerUserId], $phone !== '' ? [$phone] : [])
+            );
+            if ($visit !== null) {
+                return ['status' => 'visited', 'visited_at' => (string) $visit['visited_at'], 'scheduled_at' => null];
+            }
+
+            $open = ! in_array((string) ($transaction['transaction_status'] ?? ''), ['completed', 'returned', 'cancelled', 'expired'], true);
+            $scheduled = $open ? $this->dealerVisits->findScheduledForBuyer($buyerUserId, (int) ($transaction['car_id'] ?? 0)) : null;
+            if ($scheduled !== null && (int) ($scheduled['showroom_owner_user_id'] ?? 0) === $sellerUserId) {
+                return ['status' => 'scheduled', 'visited_at' => null, 'scheduled_at' => (string) $scheduled['scheduled_at']];
+            }
+        } catch (Throwable $exception) {
+            // Langkah Visit hanya pelengkap: detail transaksi tetap tampil.
+            error_log('[transactions] dealer visit ' . (int) ($transaction['id'] ?? 0) . ' failed: ' . $exception->getMessage());
+        }
+
+        return null;
     }
 
     public function status(array $user, int $transactionId): array

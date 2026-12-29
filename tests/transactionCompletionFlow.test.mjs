@@ -83,6 +83,28 @@ test("langkah alur mengikuti status dan data pelunasan/serah terima", () => {
   assert.deepEqual(full.map((step) => [step.key, step.state]), [["payment", "done"], ["delivery", "current"]]);
 });
 
+test("langkah Visit tampil di awal bila pembeli sudah datang atau menjadwalkan", () => {
+  const base = { payment_type: "dp", car_price: 150000000, dp_amount: 5000000, paid_at: "2026-12-20 10:00:00", transaction_status: "dp_paid" };
+
+  const visited = transactionFlowSteps({ ...base, dealer_visit: { status: "visited", visited_at: "2026-12-19 10:30:00", scheduled_at: null } }, { audience: "buyer" });
+  assert.deepEqual(visited.map((step) => [step.key, step.state]), [["visit", "done"], ["booking_fee", "done"], ["completion", "current"], ["delivery", "todo"]]);
+  assert.equal(visited[0].title, "Visit");
+  assert.match(visited[0].lines[0], /^Datang ke dealer · /);
+
+  const scheduledBuyer = transactionFlowSteps({ ...base, dealer_visit: { status: "scheduled", visited_at: null, scheduled_at: "2026-12-30 13:00:00" } }, { audience: "buyer" });
+  assert.deepEqual(scheduledBuyer[0], { ...scheduledBuyer[0], key: "visit", state: "current" });
+  assert.match(scheduledBuyer[0].lines[0], /^Jadwal datang ke dealer /);
+  const scheduledSeller = transactionFlowSteps({ ...base, dealer_visit: { status: "scheduled", visited_at: null, scheduled_at: "2026-12-30 13:00:00" } });
+  assert.match(scheduledSeller[0].lines[0], /^Pembeli menjadwalkan datang /);
+
+  for (const dealerVisit of [undefined, null, { status: "visited", visited_at: null }, { status: "cancelled", scheduled_at: "2026-12-30" }]) {
+    assert.equal(transactionFlowSteps({ ...base, dealer_visit: dealerVisit })[0].key, "booking_fee", "Belum datang dan belum menjadwalkan: langkah Visit disembunyikan.");
+  }
+
+  const full = transactionFlowSteps({ payment_type: "full", car_price: 90000000, transaction_status: "paid", paid_at: "2026-12-20", dealer_visit: { status: "visited", visited_at: "2026-12-19" } });
+  assert.deepEqual(full.map((step) => step.key), ["visit", "payment", "delivery"]);
+});
+
 test("isian Catat Pelunasan dan Unit Sudah Diserahkan diperiksa sebelum dikirim", () => {
   const today = "2026-12-28";
   assert.deepEqual(readCompletionInput({ method: "credit", amount: "145.000.000", paidAt: "2026-12-27", note: "  Leasing  " }, { today, minDate: "2026-12-20" }), {
