@@ -3,7 +3,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 
 /*
  * Grafik Dashboard marketing: kartu angka, slider grafik (klik harian,
- * komisi bulanan, posisi pembeli saat ini, link terpopuler) dan kartu
+ * komisi bulanan, posisi pembeli saat ini, data pelanggan) dan kartu
  * Perjalanan pembeli (Visit dealer sampai Pencairan fee). Visit = pelanggan
  * dari link ini yang datang ke dealer (Visit Dealer), bukan klik link.
  * Semua angka dari GET /affiliate/me/stats (AffiliateDashboardStats.php).
@@ -30,6 +30,9 @@ const COLOR = {
   paidoff: "#7c4ddb",
   delivered: "#0f9f7a",
   fee: "#a16207",
+  // Slide Data pelanggan.
+  customers: "#0891b2",
+  customersLight: "#22b8d6",
 };
 
 const STYLE_ID = "afd-analytics-style";
@@ -42,7 +45,7 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
 }
 
-export function AffiliateDashboardAnalytics({ stats = null, state = "loading", onRetry = null, animate = false, landingPath = "" } = {}) {
+export function AffiliateDashboardAnalytics({ stats = null, state = "loading", onRetry = null, animate = false } = {}) {
   ensureStyle();
   ANIMATE = Boolean(animate) && !prefersReducedMotion();
   const section = document.createElement("section");
@@ -62,7 +65,7 @@ export function AffiliateDashboardAnalytics({ stats = null, state = "loading", o
   const monthly = Array.isArray(stats.monthly) ? stats.monthly : [];
   const daily = Array.isArray(stats.daily_clicks) ? stats.daily_clicks : [];
   const statuses = stats.commission_statuses ?? {};
-  const landings = Array.isArray(stats.top_landings) ? stats.top_landings : [];
+  const customers = stats.customers ?? { total: 0, daily: [] };
   const totals = stats.totals ?? {};
   const journey = stats.journey ?? { visits: 0, today_visits: 0 };
 
@@ -99,12 +102,12 @@ export function AffiliateDashboardAnalytics({ stats = null, state = "loading", o
         build: () => [stageSlide(journey, stats.generated_at)],
       },
       {
-        key: "links",
-        tab: "Link",
-        title: "Link terpopuler",
-        subtitle: "Halaman yang paling sering dibuka dari link Anda",
-        period: "Semua waktu",
-        build: () => [landingList(landings, landingPath)],
+        key: "customers",
+        tab: "Pelanggan",
+        title: "Data pelanggan",
+        subtitle: "Pelanggan baru per hari dari link Anda",
+        period: "14 hari",
+        build: () => customersSlide(customers),
       },
     ]),
     funnelCard(journey),
@@ -410,29 +413,33 @@ function clicksSlide(daily, totals) {
   if (sum === 0) {
     nodes.push(emptyNote("Belum ada klik dalam 14 hari terakhir. Bagikan link Anda supaya calon pembeli mulai datang."));
   } else {
-    nodes.push(responsiveChart((width) => dailyBarChart(daily, width)));
+    nodes.push(responsiveChart((width) => dailyBarChart(daily, width, CLICK_BARS)));
   }
   nodes.push(dataTable("Tabel klik per hari", ["Tanggal", "Klik"], daily.map((row) => [dayLong(row.date), number(row.clicks)])));
   return nodes;
 }
 
-function dailyBarChart(daily, width) {
+const CLICK_BARS = Object.freeze({ key: "clicks", label: "Klik", aria: "Grafik klik per hari", color: COLOR.clicks, light: "#4f9bf0", gradientId: "afdBarFill" });
+const CUSTOMER_BARS = Object.freeze({ key: "count", label: "Pelanggan baru", aria: "Grafik pelanggan baru per hari", color: COLOR.customers, light: COLOR.customersLight, gradientId: "afdCustomerFill" });
+
+/** Batang per hari; bars: kunci nilai, label tooltip, dan warnanya. Hari ini oranye. */
+function dailyBarChart(daily, width, bars) {
   const height = 190;
   const pad = { top: 14, right: 4, bottom: 26, left: 28 };
   const plotW = Math.max(10, width - pad.left - pad.right);
   const plotH = height - pad.top - pad.bottom;
-  const maxValue = Math.max(1, ...daily.map((row) => Number(row.clicks ?? 0)));
+  const maxValue = Math.max(1, ...daily.map((row) => Number(row[bars.key] ?? 0)));
   const ticks = niceTicks(maxValue);
   const top = ticks[ticks.length - 1];
   const y = (value) => pad.top + plotH - (value / top) * plotH;
 
   const wrap = chartWrap();
-  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "Grafik klik per hari" });
+  const svg = svgNode("svg", { width, height, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": bars.aria });
   const defs = svgNode("defs", {});
-  const gradient = svgNode("linearGradient", { id: "afdBarFill", x1: 0, y1: 0, x2: 0, y2: 1 });
+  const gradient = svgNode("linearGradient", { id: bars.gradientId, x1: 0, y1: 0, x2: 0, y2: 1 });
   gradient.append(
-    svgNode("stop", { offset: "0%", "stop-color": "#4f9bf0" }),
-    svgNode("stop", { offset: "100%", "stop-color": COLOR.clicks }),
+    svgNode("stop", { offset: "0%", "stop-color": bars.light }),
+    svgNode("stop", { offset: "100%", "stop-color": bars.color }),
   );
   defs.append(gradient);
   svg.append(defs);
@@ -444,11 +451,11 @@ function dailyBarChart(daily, width) {
   svg.append(hover);
 
   daily.forEach((row, index) => {
-    const value = Number(row.clicks ?? 0);
+    const value = Number(row[bars.key] ?? 0);
     const cx = pad.left + step * index + step / 2;
     const isToday = index === daily.length - 1;
     if (value > 0) {
-      const bar = svgNode("path", { d: roundedTopBar(cx - barW / 2, y(value), barW, y(0) - y(value)), fill: isToday ? COLOR.transactions : "url(#afdBarFill)", class: "afd-anim-bar" });
+      const bar = svgNode("path", { d: roundedTopBar(cx - barW / 2, y(value), barW, y(0) - y(value)), fill: isToday ? COLOR.transactions : `url(#${bars.gradientId})`, class: "afd-anim-bar" });
       bar.style.setProperty("--afd-delay", `${150 + index * 45}ms`);
       svg.append(bar);
     }
@@ -461,7 +468,7 @@ function dailyBarChart(daily, width) {
     const showTip = () => {
       hover.setAttribute("x", String(pad.left + step * index));
       hover.setAttribute("opacity", "1");
-      showTooltip(wrap, cx, y(value), dayLong(row.date), [["Klik", number(value), isToday ? COLOR.transactions : COLOR.clicks]]);
+      showTooltip(wrap, cx, y(value), dayLong(row.date), [[bars.label, number(value), isToday ? COLOR.transactions : bars.color]]);
     };
     hit.addEventListener("pointerenter", showTip);
     hit.addEventListener("pointerdown", showTip);
@@ -622,96 +629,49 @@ function clockText(value) {
   return match ? `${match[1]}.${match[2]}` : "";
 }
 
-/* ---------- Slide link terpopuler ---------- */
+/* ---------- Slide data pelanggan ---------- */
 
-function landingList(landings, landingPath) {
-  const wrap = document.createElement("div");
-  wrap.className = "grid min-w-0 gap-3";
-  if (!landings.length) {
-    wrap.append(emptyNote("Belum ada link yang diklik."));
-    return wrap;
-  }
-  const rows = mergeLandings(landings, landingPath);
-  const max = Math.max(1, ...rows.map((row) => Number(row.clicks ?? 0)));
-  const palette = [COLOR.clicks, COLOR.commission, COLOR.transactions, "#7c4ddb", COLOR.pending];
-  const list = document.createElement("ol");
-  list.className = "grid min-w-0 gap-3";
-  rows.forEach((row, index) => {
-    const meta = row.meta;
-    const li = document.createElement("li");
-    li.id = `afd_landing_${index + 1}`;
-    li.className = "afd-landing grid min-w-0 items-center gap-3";
-    const rank = textNode("span", "afd-landing-rank", String(index + 1));
-    rank.style.setProperty("--afd-rank", palette[index % palette.length]);
-    const body = document.createElement("div");
-    body.className = "grid min-w-0 gap-1";
-    const head = document.createElement("div");
-    head.className = "flex min-w-0 items-center justify-between gap-2 text-xs";
-    const name = textNode("span", "min-w-0 truncate font-semibold text-gray-800", meta.label);
-    name.title = row.landing_url;
-    head.append(name, textNode("span", "shrink-0 font-semibold tabular-nums text-gray-900", `${number(row.clicks)} klik`));
-    const track = document.createElement("div");
-    track.className = "h-2 w-full overflow-hidden rounded-full bg-gray-100";
-    const fill = document.createElement("span");
-    fill.className = "afd-anim-x block h-full rounded-full";
-    fill.style.width = `${Math.max(4, (Number(row.clicks ?? 0) / max) * 100)}%`;
-    fill.style.background = palette[index % palette.length];
-    fill.style.setProperty("--afd-delay", `${300 + index * 90}ms`);
-    track.append(fill);
-    body.append(head, track);
-    if (meta.detail) {
-      body.append(textNode("span", "truncate text-[11px] text-gray-400", meta.detail));
-    }
-    li.append(rank, body);
-    list.append(li);
-  });
-  wrap.append(list);
-  return wrap;
+/** Angka ringkas slide Data pelanggan (GET /affiliate/me/stats: customers). */
+export function customerSummary(customers) {
+  const daily = Array.isArray(customers?.daily) ? customers.daily : [];
+  const sum = daily.reduce((total, row) => total + Number(row.count ?? 0), 0);
+  const today = Number(daily[daily.length - 1]?.count ?? 0);
+  return { total: Number(customers?.total ?? 0), sum, today, daily };
 }
 
-/**
- * Link yang sama dengan parameter berbeda (mis. ?utm=wa) dihitung satu
- * baris: jumlah kliknya digabung, lalu diurutkan lagi.
- */
-export function mergeLandings(landings, landingPath = "") {
-  const byKey = new Map();
-  (Array.isArray(landings) ? landings : []).forEach((row) => {
-    const meta = describeLanding(row.landing_url, landingPath);
-    const key = meta.detail || meta.label;
-    const current = byKey.get(key);
-    if (current) {
-      current.clicks += Number(row.clicks ?? 0);
-    } else {
-      byKey.set(key, { landing_url: row.landing_url, clicks: Number(row.clicks ?? 0), meta });
-    }
+/** Pelanggan = Data Pelanggan Marketing ini (sama dengan halaman Pelanggan). */
+function customersSlide(customers) {
+  const summary = customerSummary(customers);
+  const stats = document.createElement("dl");
+  stats.id = "afd_customer_stats";
+  stats.className = "afd-mini-stats";
+  [
+    ["afd_customer_total", "Total pelanggan", number(summary.total)],
+    ["afd_customer_14d", "14 hari", number(summary.sum)],
+    ["afd_customer_today", "Hari ini", number(summary.today)],
+  ].forEach(([id, label, value]) => {
+    const cell = document.createElement("div");
+    cell.id = id;
+    cell.className = "afd-mini-stat";
+    cell.append(textNode("dt", "", label), textNode("dd", "", value));
+    stats.append(cell);
   });
-  return [...byKey.values()].sort((a, b) => b.clicks - a.clicks);
-}
 
-/** Nama yang mudah dibaca untuk link yang diklik (link utama / link mobil). */
-export function describeLanding(url, landingPath = "") {
-  let path = String(url ?? "");
-  try {
-    path = decodeURIComponent(new URL(path, "https://carlynk.id").pathname);
-  } catch (error) {
-    // Biarkan teks aslinya.
+  const nodes = [stats];
+  if (summary.sum === 0) {
+    nodes.push(emptyNote("Belum ada pelanggan baru dalam 14 hari terakhir. Pelanggan tercatat saat calon pembeli chat lewat link Anda."));
+  } else {
+    nodes.push(responsiveChart((width) => dailyBarChart(summary.daily, width, CUSTOMER_BARS)));
   }
-  const base = (() => {
-    try {
-      return decodeURIComponent(String(landingPath ?? ""));
-    } catch (error) {
-      return String(landingPath ?? "");
-    }
-  })().replace(/\/+$/, "");
-  const clean = path.replace(/\/+$/, "") || "/";
-  const car = clean.match(/\/cars\/([^/]+)$/);
-  if (car) {
-    return { label: `Detail mobil #${car[1]}`, detail: clean };
-  }
-  if (base && clean === base) {
-    return { label: "Katalog (link utama)", detail: clean };
-  }
-  return { label: clean, detail: "" };
+  nodes.push(dataTable("Tabel pelanggan baru per hari", ["Tanggal", "Pelanggan baru"], summary.daily.map((row) => [dayLong(row.date), number(row.count)])));
+
+  const more = document.createElement("a");
+  more.id = "afd_customers_more_link";
+  more.href = "/affiliate/pelanggan";
+  more.className = "afd-more";
+  more.append(textNode("span", "", "Lihat semua"), createIcon("chevronRight", { className: "h-3.5 w-3.5" }));
+  nodes.push(more);
+  return nodes;
 }
 
 /* ---------- Perjalanan pembeli (tugas 091) ---------- */
@@ -1174,8 +1134,9 @@ function ensureStyle() {
     /* Tab = tombol kapsul, semua memakai warna utama tema: yang aktif penuh,
        yang lain warna yang sama tapi pucat. Garis putih tipis di dalam tombol
        aktif menunjukkan sisa waktu sebelum grafik berganti. */
-    .afd-slider-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
-    .afd-slider-tab { position: relative; display: flex; min-width: 0; min-height: 2.35rem; align-items: center; justify-content: center; overflow: hidden; border-radius: 9999px; border: 1px solid color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 28%, transparent); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 9%, #ffffff); padding: 0.4rem 0.5rem 0.5rem; font-size: 0.75rem; font-weight: 700; color: var(--pb-btn-primary-to, #0a5f9e); transition: background-color 180ms, color 180ms, box-shadow 180ms, transform 180ms; }
+    /* Lebar sama, tapi tab tidak lebih sempit dari teksnya ("Pelanggan" tidak terpotong di HP). */
+    .afd-slider-tabs { display: flex; gap: 0.4rem; }
+    .afd-slider-tab { position: relative; display: flex; flex: 1 1 0; min-width: max-content; min-height: 2.35rem; align-items: center; justify-content: center; overflow: hidden; border-radius: 9999px; border: 1px solid color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 28%, transparent); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 9%, #ffffff); padding: 0.4rem 0.5rem 0.5rem; font-size: 0.75rem; font-weight: 700; color: var(--pb-btn-primary-to, #0a5f9e); transition: background-color 180ms, color 180ms, box-shadow 180ms, transform 180ms; }
     .afd-slider-tab:hover { background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 16%, #ffffff); }
     .afd-slider-tab:active { transform: scale(0.97); }
     .afd-slider-tab:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
@@ -1201,8 +1162,9 @@ function ensureStyle() {
     .afd-stage-time { display: flex; align-items: center; justify-content: flex-end; gap: 0.3rem; font-size: 11px; color: #6b7280; }
     .afd-funnel-detail { font-size: 11px; font-weight: 600; color: #4b5563; font-variant-numeric: tabular-nums; }
 
-    .afd-landing { grid-template-columns: 1.75rem minmax(0, 1fr); }
-    .afd-landing-rank { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.6rem; font-size: 12px; font-weight: 800; color: var(--afd-rank); background: color-mix(in srgb, var(--afd-rank) 13%, white); }
+    .afd-more { display: inline-flex; align-items: center; justify-content: center; gap: 0.25rem; justify-self: center; min-height: 2.25rem; padding: 0.4rem 1rem; border-radius: 999px; font-size: 12px; font-weight: 700; color: #0e7490; background: color-mix(in srgb, ${COLOR.customers} 11%, white); text-decoration: none; }
+    .afd-more:hover { background: color-mix(in srgb, ${COLOR.customers} 18%, white); }
+    .afd-more:focus-visible { outline: 2px solid ${COLOR.customers}; outline-offset: 2px; }
 
     .afd-funnel { display: grid; min-width: 0; gap: 1rem; }
     .afd-funnel-step { position: relative; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: 0.75rem; align-items: start; min-width: 0; }

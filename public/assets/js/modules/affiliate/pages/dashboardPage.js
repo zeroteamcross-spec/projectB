@@ -228,7 +228,6 @@ function render(root, context, notFound, view, actions) {
           state: view.analytics.state,
           animate: view.analytics.animate,
           onRetry: view.analytics.onRetry,
-          landingPath: affiliateDashboardService.landingPath(affiliate),
         }), "affiliate.dashboard.summary"),
       },
       {

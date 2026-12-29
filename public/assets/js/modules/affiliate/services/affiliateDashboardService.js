@@ -36,10 +36,6 @@ export const affiliateDashboardService = {
     return sellerAffiliateService.landingUrl(affiliate?.referral_code ?? "", affiliate?.showroom?.slug ?? "");
   },
 
-  landingPath(affiliate = null) {
-    return sellerAffiliateService.landingPath(affiliate?.referral_code ?? "", affiliate?.showroom?.slug ?? "");
-  },
-
   carLandingUrl(affiliate = null, carId = "") {
     return sellerAffiliateService.carLandingUrl(affiliate?.referral_code ?? "", carId, affiliate?.showroom?.slug ?? "");
   },

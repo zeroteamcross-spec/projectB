@@ -946,7 +946,7 @@ class AffiliateService
             $this->clickLogs->dailyCountsByAffiliate($affiliateId, $since),
             $this->ledgers->dashboardRowsByAffiliate($affiliateId, $since),
             $this->ledgers->statusTotalsByAffiliate($affiliateId),
-            $this->clickLogs->topLandingsByAffiliate($affiliateId, 5),
+            $this->repository->customerCountsByAffiliate($affiliateId, AffiliateDashboardStats::dailySince($today, 14)),
             [
                 'clicks' => $this->clickLogs->countByAffiliate($affiliateId),
                 'today_clicks' => $this->clickLogs->todayCountByAffiliate($affiliateId),

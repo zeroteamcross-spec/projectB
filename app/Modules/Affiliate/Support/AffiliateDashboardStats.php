@@ -12,7 +12,8 @@ namespace App\Modules\Affiliate\Support;
  *   yang dibatalkan (voided) tidak dihitung.
  * - daily_clicks: klik per hari, M hari terakhir (termasuk hari ini).
  * - commission_statuses: jumlah & nilai komisi per status, semua waktu.
- * - top_landings: link marketing yang paling sering diklik.
+ * - customers: slide Data pelanggan: total pelanggan semua waktu dan
+ *   pelanggan baru per hari, M hari terakhir (sama dengan daily_clicks).
  * - totals: total semua waktu (sama dengan angka di halaman lain).
  * - journey: tahap pembeli semua waktu, untuk slide Status (posisi saat ini)
  *   dan kartu Perjalanan pembeli (tugas 090/091).
@@ -28,11 +29,19 @@ final class AffiliateDashboardStats
         return date('Y-m-01 00:00:00', self::firstMonth($today, $months));
     }
 
+    /** Tanggal mulai (00:00:00) untuk grafik harian M hari terakhir (termasuk hari ini). */
+    public static function dailySince(string $today, int $days): string
+    {
+        $days = max(1, min($days, 31));
+
+        return date('Y-m-d 00:00:00', strtotime('-' . ($days - 1) . ' days', strtotime(date('Y-m-d', strtotime($today)))));
+    }
+
     /**
      * @param array<string, int> $dailyClicks tanggal (Y-m-d) => jumlah klik
      * @param array<int, array<string, mixed>> $ledgerRows baris accrual: transaction_id, amount, ledger_status, earned_at
      * @param array<string, array{count: int, amount: float}> $statusTotals
-     * @param array<int, array{landing_url: string, total: int}> $topLandings
+     * @param array{total?: int, daily?: array<string, int>} $customers AffiliateRepository::customerCountsByAffiliate
      * @param array{clicks: int, today_clicks: int, transactions: int, commission: float} $totals
      * @param array<string, int> $journey hasil AffiliateRepository::journeyCountsByAffiliate
      */
@@ -40,7 +49,7 @@ final class AffiliateDashboardStats
         array $dailyClicks,
         array $ledgerRows,
         array $statusTotals,
-        array $topLandings,
+        array $customers,
         array $totals,
         string $today,
         int $months = 6,
@@ -83,20 +92,23 @@ final class AffiliateDashboardStats
         }
 
         $daily = [];
+        $dailyCustomers = [];
+        $customerDays = is_array($customers['daily'] ?? null) ? $customers['daily'] : [];
         $todayStart = strtotime(date('Y-m-d', strtotime($today)));
         for ($i = $days - 1; $i >= 0; $i--) {
             $date = date('Y-m-d', strtotime('-' . $i . ' days', $todayStart));
             $daily[] = ['date' => $date, 'clicks' => (int) ($dailyClicks[$date] ?? 0)];
+            $dailyCustomers[] = ['date' => $date, 'count' => (int) ($customerDays[$date] ?? 0)];
         }
 
         return [
             'monthly' => array_values($monthly),
             'daily_clicks' => $daily,
             'commission_statuses' => self::statuses($statusTotals),
-            'top_landings' => array_map(static fn (array $row): array => [
-                'landing_url' => (string) ($row['landing_url'] ?? ''),
-                'clicks' => (int) ($row['total'] ?? 0),
-            ], $topLandings),
+            'customers' => [
+                'total' => (int) ($customers['total'] ?? 0),
+                'daily' => $dailyCustomers,
+            ],
             'totals' => [
                 'clicks' => (int) ($totals['clicks'] ?? 0),
                 'today_clicks' => (int) ($totals['today_clicks'] ?? 0),

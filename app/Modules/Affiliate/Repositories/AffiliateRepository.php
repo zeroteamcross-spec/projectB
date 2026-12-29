@@ -122,6 +122,35 @@ class AffiliateRepository
     }
 
     /**
+     * Pelanggan Marketing ini (Data Pelanggan, customer_contacts) untuk slide
+     * Data pelanggan di Dashboard: total semua waktu (sama dengan halaman
+     * Pelanggan) dan pelanggan baru per hari sejak $since, dihitung dari
+     * tanggal chat pertamanya (created_at).
+     *
+     * @return array{total: int, daily: array<string, int>}
+     */
+    public function customerCountsByAffiliate(int $affiliateId, string $since): array
+    {
+        $total = $this->pdo->prepare('SELECT COUNT(*) FROM customer_contacts WHERE affiliate_id = :affiliate_id');
+        $total->execute(['affiliate_id' => $affiliateId]);
+
+        $stmt = $this->pdo->prepare(
+            'SELECT SUBSTR(created_at, 1, 10) AS day, COUNT(*) AS total
+             FROM customer_contacts
+             WHERE affiliate_id = :affiliate_id
+             AND created_at >= :since
+             GROUP BY SUBSTR(created_at, 1, 10)'
+        );
+        $stmt->execute(['affiliate_id' => $affiliateId, 'since' => $since]);
+        $daily = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $daily[(string) $row['day']] = (int) $row['total'];
+        }
+
+        return ['total' => (int) $total->fetchColumn(), 'daily' => $daily];
+    }
+
+    /**
      * Tahap transaksi lewat link Marketing ini, semua waktu (tugas 090/091).
      * Aturannya sama dengan Report Penjualan showroom: Booking Fee = DP yang
      * sudah dibayar (termasuk yang kemudian diretur), Pelunasan = lunas atau
