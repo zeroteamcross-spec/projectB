@@ -770,10 +770,13 @@ function funnelCard(totals, statuses) {
   ];
   // Tiap langkah satu baris yang rata: ikon, nama, angka, lalu batang yang
   // panjangnya dibanding jumlah klik, dan persentase dari langkah sebelumnya.
+  // Persen paling tinggi 100%: transaksi bisa lebih banyak dari klik (satu
+  // pembeli bertransaksi berkali-kali, atau transaksi dicatat showroom).
+  const share = (part, whole) => percentText(Math.min(100, (part / whole) * 100));
   const captions = [
     () => "Berapa kali link Anda dibuka",
-    () => (clicks > 0 ? [percentText((transactions / clicks) * 100), " dari klik"] : "Belum ada klik"),
-    () => (transactions > 0 ? [percentText((paid / transactions) * 100), " dari transaksi"] : "Belum ada transaksi"),
+    () => (clicks > 0 ? [share(transactions, clicks), " dari klik"] : "Belum ada klik"),
+    () => (transactions > 0 ? [share(paid, transactions), " dari transaksi"] : "Belum ada transaksi"),
   ];
   const list = document.createElement("ol");
   list.className = "afd-funnel";
