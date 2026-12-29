@@ -196,22 +196,6 @@ class CustomerContactService
         ];
     }
 
-    /** 6281234567890 -> 0812•••••890; nomor luar negeri diawali +kode negara. */
-    public static function maskPhone(string $phone): string
-    {
-        $digits = preg_replace('/\D+/', '', $phone) ?? '';
-        if ($digits === '') {
-            return '';
-        }
-        $text = substr($digits, 0, 2) === '62' ? '0' . substr($digits, 2) : '+' . $digits;
-        $length = strlen($text);
-        if ($length <= 7) {
-            return substr($text, 0, 2) . str_repeat('•', max(1, $length - 2));
-        }
-
-        return substr($text, 0, 4) . str_repeat('•', $length - 7) . substr($text, -3);
-    }
-
     /**
      * Nomor WhatsApp dalam format internasional tanpa tanda: 0812... dan
      * +62 812... sama-sama menjadi 62812..., supaya nomor yang sama tidak
@@ -277,8 +261,9 @@ class CustomerContactService
         return [
             'id' => (int) $row['id'],
             'customer_name' => (string) $row['customer_name'],
+            // Nomor hanya dikirim untuk chat ke WA Marketing ini sendiri;
+            // chat yang dialihkan ke WA showroom dikelola Admin Showroom.
             'customer_phone' => $isChatTarget ? $phone : null,
-            'customer_phone_masked' => $isChatTarget ? null : self::maskPhone($phone),
             // false = chatnya dialihkan ke nomor showroom.
             'is_chat_target' => $isChatTarget,
             'showroom_id' => (int) $row['showroom_id'],

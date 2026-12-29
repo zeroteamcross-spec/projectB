@@ -8,7 +8,7 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * Halaman Pelanggan akun Marketing (tugas 093): isian popup "Chat" dari
  * pembeli yang datang lewat link Marketing ini. Chat yang dialihkan ke
- * showroom datang dengan nomor samaran (customer_phone_masked) saja.
+ * showroom datang tanpa nomor (customer_phone null, is_chat_target false).
  */
 export const affiliateCustomerService = {
   /** Loader preload: semua pelanggan Marketing ini (pagination di frontend). */

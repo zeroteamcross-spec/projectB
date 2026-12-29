@@ -18,7 +18,7 @@ export const customerContactsResource = {
 
   /**
    * Akun Marketing: pelanggan dari link-nya sendiri (pagination di frontend).
-   * Chat yang dialihkan ke showroom hanya membawa customer_phone_masked.
+   * Chat yang dialihkan ke showroom datang tanpa nomor (customer_phone null).
    */
   async listForAffiliate(options = {}) {
     const response = await apiClient.get("/affiliate/me/customer-contacts", options);

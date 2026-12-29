@@ -5,8 +5,9 @@ import { ensureLedgerStyle } from "./affiliateLedgerView.js";
 /*
  * Tampilan halaman Pelanggan akun Marketing (tugas 093). Isinya mengikuti
  * Data Pelanggan showroom (nama, nomor WhatsApp, jumlah chat, chat terakhir,
- * tombol Chat), dengan gaya halaman Komisi marketing (afl-*). Chat yang
- * dialihkan ke showroom tampil dengan nomor samaran dan tanpa tombol Chat.
+ * tombol Chat), dengan gaya halaman Komisi marketing (afl-*). Nomor hanya
+ * tampil untuk chat ke WA Marketing sendiri; chat yang dialihkan ke WA
+ * showroom tampil tanpa nomor dan tanpa tombol Chat.
  */
 
 const STYLE_ID = "afc-style";
@@ -154,9 +155,11 @@ function customerItem(contact, index, manyShowrooms, onChat) {
   const copy = document.createElement("div");
   copy.className = "grid min-w-0 gap-0.5";
   copy.append(textNode("p", "afl-item-title", name || "Tanpa nama"));
-  const phone = textNode("p", "afc-phone", mine ? displayCustomerPhone(contact.customer_phone) : String(contact?.customer_phone_masked || "-"));
-  phone.id = `afc_phone_${id}`;
-  copy.append(phone);
+  if (mine) {
+    const phone = textNode("p", "afc-phone", displayCustomerPhone(contact.customer_phone));
+    phone.id = `afc_phone_${id}`;
+    copy.append(phone);
+  }
   body.append(copy, mine ? chatButton(contact, name, onChat) : redirectedPill(id));
 
   const chips = document.createElement("div");
@@ -171,8 +174,9 @@ function customerItem(contact, index, manyShowrooms, onChat) {
   body.append(chips);
   if (!mine) {
     const note = document.createElement("p");
+    note.id = `afc_redirected_note_${id}`;
     note.className = "afl-note";
-    note.append(createIcon("lock", { className: "h-3 w-3 shrink-0" }), document.createTextNode("Chat ini dialihkan ke WhatsApp showroom, jadi nomornya disamarkan."));
+    note.append(createIcon("lock", { className: "h-3 w-3 shrink-0" }), document.createTextNode("Chat akan dikelola oleh Admin Showroom, Anda tetap mendapatkan komisi penuh saat transaksi berhasil."));
     body.append(note);
   }
 

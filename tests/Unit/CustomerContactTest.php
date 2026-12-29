@@ -59,23 +59,21 @@ class CustomerContactTest extends TestCase
         $this->assertSame(['Rohim Cabang', 'Rohim Pusat'], array_column($rohim['contacts'], 'customer_name'), 'Hanya miliknya, terbaru dulu, semua cabang.');
         $first = $rohim['contacts'][0];
         $this->assertSame('6281244444444', $first['customer_phone']);
-        $this->assertSame(null, $first['customer_phone_masked']);
         $this->assertSame(true, $first['is_chat_target']);
         $this->assertSame('Sinar Jaya Cabang', $first['showroom_name']);
         foreach (['whatsapp_target', 'ip_address', 'affiliate'] as $hidden) {
             $this->assertTrue(! array_key_exists($hidden, $first), $hidden . ' tidak dikirim ke Marketing.');
         }
 
-        // Chat dialihkan ke showroom: nama tampil, nomor hanya versi samaran.
+        // Chat dialihkan ke showroom: nama tampil, nomornya tidak dikirim sama sekali.
         $alih = $service->listForAffiliate(['id' => 71, 'role' => 'affiliate_admin']);
         $this->assertSame(['Dialihkan'], array_column($alih['contacts'], 'customer_name'));
         $this->assertSame(null, $alih['contacts'][0]['customer_phone']);
-        $this->assertSame('0812•••••890', $alih['contacts'][0]['customer_phone_masked']);
+        $this->assertTrue(! array_key_exists('customer_phone_masked', $alih['contacts'][0]), 'Nomor samaran tidak dikirim lagi.');
         $this->assertSame(false, $alih['contacts'][0]['is_chat_target']);
-        $this->assertTrue(strpos(json_encode($alih), '567890') === false, 'Nomor utuh tidak ikut terkirim.');
-
-        $this->assertSame('+659••••321', CustomerContactService::maskPhone('6591234321'));
-        $this->assertSame('', CustomerContactService::maskPhone(''));
+        foreach (['567890', '890', '0812', '62812'] as $part) {
+            $this->assertTrue(strpos(json_encode($alih), $part) === false, 'Tidak ada potongan nomor yang terkirim: ' . $part);
+        }
 
         foreach ([self::OWNER, ['id' => 55, 'role' => 'seller_staff'], ['id' => 99, 'role' => 'buyer'], ['id' => 1, 'role' => 'admin']] as $user) {
             $this->expectException(ForbiddenException::class, static function () use ($service, $user): void {
