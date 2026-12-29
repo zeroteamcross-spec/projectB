@@ -7,7 +7,6 @@ import { AffiliateDashboardAnalytics } from "../components/affiliateDashboardAna
 import {
   AffiliateDashboardHero,
   AffiliateDashboardRecent,
-  AffiliateDashboardShortcuts,
   AffiliateDashboardShowroom,
 } from "../components/affiliateDashboardSections.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
@@ -15,8 +14,9 @@ import { AffiliateAccountLayout, affiliateAccountActions } from "../components/a
 
 /*
  * Dashboard marketing: kepala dengan link marketing, grafik (klik, komisi,
- * status komisi, link terpopuler, corong konversi), aksi cepat, komisi
- * terbaru, dan showroom. Grafik dari GET /affiliate/me/stats, dimuat di
+ * status pembeli, data pelanggan), komisi terbaru, dan showroom. Kartu Aksi
+ * cepat (Bagikan mobil, Aktivitas klik) disembunyikan 2026-12-29 atas
+ * permintaan pemilik produk; halamannya tetap bisa dibuka lewat alamatnya. Grafik dari GET /affiliate/me/stats, dimuat di
  * halaman (seperti Dashboard showroom); profil dari preload rute.
  *
  * Tiap bagian digambar ulang hanya kalau isinya berubah, supaya perubahan
@@ -229,11 +229,6 @@ function render(root, context, notFound, view, actions) {
           animate: view.analytics.animate,
           onRetry: view.analytics.onRetry,
         }), "affiliate.dashboard.summary"),
-      },
-      {
-        slot: "shortcuts",
-        key: "1",
-        build: () => applyDesignHook(AffiliateDashboardShortcuts({ onNavigate: (path) => actions.navigate(path) }), "affiliate.dashboard.quick_actions"),
       },
       {
         slot: "recent",
