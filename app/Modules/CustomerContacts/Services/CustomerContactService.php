@@ -182,11 +182,13 @@ class CustomerContactService
         }
 
         $affiliateId = (int) $affiliate['id'];
-        $ownPhone = self::normalizePhone((string) ($affiliate['user_phone_number'] ?? ''));
+        // Saklar "Alihkan chat ke Showroom" ada di showroom utama pemilik.
+        $setting = $this->affiliates->findChatSettingForSeller((int) ($affiliate['seller_user_id'] ?? 0));
+        $chatToShowroom = (int) ($setting['is_affiliate_chat_to_showroom'] ?? 0) === 1;
 
         return [
             'contacts' => array_map(
-                static fn (array $row): array => self::serializeForAffiliate($row, $ownPhone),
+                static fn (array $row): array => self::serializeForAffiliate($row, $chatToShowroom),
                 $this->contacts->listForAffiliate($affiliateId, self::LIST_LIMIT)
             ),
             'meta' => [
@@ -253,18 +255,19 @@ class CustomerContactService
     }
 
     /** Untuk akun Marketing: tanpa nomor tujuan, alamat IP, atau data Marketing lain. */
-    private static function serializeForAffiliate(array $row, string $ownPhone): array
+    private static function serializeForAffiliate(array $row, bool $chatToShowroom): array
     {
-        $isChatTarget = $ownPhone !== '' && $ownPhone === (string) $row['whatsapp_target'];
+        $isChatTarget = self::isMarketingChat($row, $chatToShowroom);
         $phone = (string) $row['customer_phone'];
 
         return [
             'id' => (int) $row['id'],
             'customer_name' => (string) $row['customer_name'],
-            // Nomor hanya dikirim untuk chat ke WA Marketing ini sendiri;
-            // chat yang dialihkan ke WA showroom dikelola Admin Showroom.
+            // Nomor hanya dikirim bila showroom memakai "Chat ke WA
+            // masing-masing marketing" dan chatnya memang tidak masuk ke WA
+            // showroom; selain itu chatnya dikelola Admin Showroom.
             'customer_phone' => $isChatTarget ? $phone : null,
-            // false = chatnya dialihkan ke nomor showroom.
+            // false = chatnya dikelola showroom (dialihkan).
             'is_chat_target' => $isChatTarget,
             'showroom_id' => (int) $row['showroom_id'],
             'showroom_name' => isset($row['showroom_name']) ? (string) $row['showroom_name'] : null,
@@ -272,6 +275,25 @@ class CustomerContactService
             'first_contacted_at' => (string) $row['created_at'],
             'last_contacted_at' => (string) $row['last_contacted_at'],
         ];
+    }
+
+    /**
+     * Chat milik Marketing bila saklar "Alihkan chat ke Showroom" sedang mati
+     * (atau showroom belum punya nomor, sehingga chat tetap ke marketing) dan
+     * chat itu tidak masuk ke nomor showroom. Tidak dibandingkan dengan nomor
+     * Marketing saat ini: chat lama ke nomor lama Marketing tetap miliknya.
+     */
+    private static function isMarketingChat(array $row, bool $chatToShowroom): bool
+    {
+        $showroomPhone = self::normalizePhone((string) ($row['showroom_phone_number'] ?? ''));
+        $ownerPhone = self::normalizePhone((string) ($row['owner_phone_number'] ?? ''));
+        $showroomNumber = $showroomPhone !== '' ? $showroomPhone : $ownerPhone;
+        if ($chatToShowroom && $showroomNumber !== '') {
+            return false;
+        }
+        $target = (string) $row['whatsapp_target'];
+
+        return $target === '' || ! in_array($target, array_filter([$showroomPhone, $ownerPhone]), true);
     }
 
     private function guardNewContactRate(int $showroomId, ?string $ipAddress): void

@@ -39,11 +39,11 @@ class CustomerContactTest extends TestCase
         $this->newContactsFromOneAddressAreLimited();
         $this->onlyTheOwnerCanListContacts();
         $this->listIsNewestFirstAndScopedToShowroom();
-        $this->marketingSeesOnlyOwnCustomersAndRedirectedNumbersAreMasked();
+        $this->marketingSeesOnlyOwnCustomersAndNumbersFollowTheChatSetting();
     }
 
     /** Tugas 093 (keputusan 2026-12-29): halaman Pelanggan akun Marketing. */
-    private function marketingSeesOnlyOwnCustomersAndRedirectedNumbersAreMasked(): void
+    private function marketingSeesOnlyOwnCustomersAndNumbersFollowTheChatSetting(): void
     {
         [$service, $pdo] = $this->make();
 
@@ -74,6 +74,20 @@ class CustomerContactTest extends TestCase
         foreach (['567890', '890', '0812', '62812'] as $part) {
             $this->assertTrue(strpos(json_encode($alih), $part) === false, 'Tidak ada potongan nomor yang terkirim: ' . $part);
         }
+
+        // Nomor Marketing diganti: chat lama ke nomor lamanya tetap miliknya.
+        $pdo->exec("UPDATE customer_contacts SET whatsapp_target = '6285700000000' WHERE customer_name = 'Rohim Cabang'");
+        $rohim = $service->listForAffiliate(['id' => 70, 'role' => 'affiliate_admin']);
+        $this->assertSame(['6281244444444', '6281222222222'], array_column($rohim['contacts'], 'customer_phone'));
+        $this->assertSame([true, true], array_column($rohim['contacts'], 'is_chat_target'));
+
+        // Saklar "Alihkan chat ke Showroom" menyala: semua nomor disembunyikan.
+        $pdo->exec('UPDATE showrooms SET is_affiliate_chat_to_showroom = 1 WHERE id = 1');
+        $rohim = $service->listForAffiliate(['id' => 70, 'role' => 'affiliate_admin']);
+        $this->assertSame([null, null], array_column($rohim['contacts'], 'customer_phone'));
+        $this->assertSame([false, false], array_column($rohim['contacts'], 'is_chat_target'));
+        $this->assertTrue(strpos(json_encode($rohim), '444444') === false && strpos(json_encode($rohim), '222222') === false, 'Nomor tidak terkirim saat saklar menyala.');
+        $pdo->exec('UPDATE showrooms SET is_affiliate_chat_to_showroom = 0 WHERE id = 1');
 
         foreach ([self::OWNER, ['id' => 55, 'role' => 'seller_staff'], ['id' => 99, 'role' => 'buyer'], ['id' => 1, 'role' => 'admin']] as $user) {
             $this->expectException(ForbiddenException::class, static function () use ($service, $user): void {
@@ -322,10 +336,10 @@ class CustomerContactTest extends TestCase
             updated_at TEXT NULL,
             UNIQUE (showroom_id, customer_phone, whatsapp_target)
         )');
-        $pdo->exec("INSERT INTO users (id, name, phone_number) VALUES (70, 'Rohim Marketing', '0857-4647-9996'), (71, 'Alih Marketing', '0838 1234 5678'), (72, 'Alih Tanpa Nomor', '')");
+        $pdo->exec("INSERT INTO users (id, name, phone_number) VALUES (10, 'Pemilik Sinar', '0899 0000 0000'), (20, 'Pemilik Hakim', NULL), (70, 'Rohim Marketing', '0857-4647-9996'), (71, 'Alih Marketing', '0838 1234 5678'), (72, 'Alih Tanpa Nomor', '')");
         $pdo->exec("INSERT INTO affiliates (id, user_id, referral_code) VALUES (7, 70, 'rohim'), (12, 71, 'alih'), (13, 72, 'alihtanpanomor')");
-        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
-        $pdo->exec("INSERT INTO showrooms (id, name) VALUES (1, 'Sinar Jaya'), (2, 'Sinar Jaya Cabang'), (3, 'Hakim')");
+        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, user_id INTEGER NULL, name TEXT NOT NULL, phone_number TEXT NULL, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0, created_at TEXT NULL, deleted_at TEXT NULL)');
+        $pdo->exec("INSERT INTO showrooms (id, user_id, name, phone_number, created_at) VALUES (1, 10, 'Sinar Jaya', '0812-1111-2222', '2026-01-01 08:00:00'), (2, 10, 'Sinar Jaya Cabang', '', '2026-02-01 08:00:00'), (3, 20, 'Hakim', '081335156914', '2026-01-01 08:00:00')");
 
         $showrooms = [
             'sinar-jaya' => ['id' => 1, 'user_id' => 10, 'phone_number' => '0812-1111-2222', 'seller_phone_number' => '0899 0000 0000', 'is_active' => 1],

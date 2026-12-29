@@ -128,9 +128,11 @@ class CustomerContactRepository
         $stmt = $this->pdo->prepare(
             'SELECT cc.id, cc.showroom_id, cc.customer_name, cc.customer_phone, cc.whatsapp_target,
                     cc.contact_count, cc.last_contacted_at, cc.created_at,
-                    s.name AS showroom_name
+                    s.name AS showroom_name, s.phone_number AS showroom_phone_number,
+                    o.phone_number AS owner_phone_number
              FROM customer_contacts AS cc
              LEFT JOIN showrooms AS s ON s.id = cc.showroom_id
+             LEFT JOIN users AS o ON o.id = s.user_id
              WHERE cc.affiliate_id = :affiliate_id
              ORDER BY cc.last_contacted_at DESC, cc.id DESC
              LIMIT ' . max(1, $limit)
