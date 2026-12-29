@@ -109,8 +109,11 @@ function customerRow(contact, onChat) {
     text("span", "slrcust-target-num slrcust-num", sellerCustomerService.displayPhone(contact?.whatsapp_target)),
   );
   const referrer = sellerCustomerService.referrerLabel(contact);
-  const via = referrer ? el("div", `slrcust_via_${id}_section`, "slrcust-target") : null;
+  const via = referrer ? el("div", `slrcust_via_${id}_section`, "slrcust-target slrcust-via") : null;
   via?.append(text("span", "slrcust-target-key", "Dari"), ShowroomPill(referrer, "info"));
+  // Satu sel untuk "Chat ke" dan "Dari": di layar lebar keduanya bertumpuk di kolom Chat ke.
+  const targets = el("div", "", "slrcust-targets");
+  targets.append(...[target, via].filter(Boolean));
 
   const count = el("p", "", "slrcust-count");
   const countValue = text("span", "slrcust-num", countText(contact));
@@ -129,7 +132,7 @@ function customerRow(contact, onChat) {
     text("p", "slrcust-first slrcust-num", `Pertama: ${sellerCustomerService.formatDateTime(contact?.first_contacted_at)}`),
   );
 
-  meta.append(...[target, via, count, time].filter(Boolean));
+  meta.append(targets, count, time);
 
   const action = el("div", "", "slrcust-act");
   action.append(chatButton(contact, name, onChat));

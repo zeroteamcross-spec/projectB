@@ -76,6 +76,7 @@ export function ensureSellerCustomersStyle() {
       grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.875rem;
       min-width: 0; padding-left: 3.25rem; font-size: 0.75rem; line-height: 1.4; font-weight: 400; color: var(--slrs-muted);
     }
+    .slrcust-targets { display: contents; }
     .slrcust-target { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; flex: 1 1 100%; }
     .slrcust-target .slrs-pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     .slrcust-target-key { font-weight: 400; }
@@ -175,15 +176,18 @@ export function ensureSellerCustomersStyle() {
       }
       .slrcust-row { align-items: center; padding: 0.75rem 0; }
       .slrcust-meta { display: contents; }
-      .slrcust-target { grid-column: 2; grid-row: 1; display: grid; justify-items: start; gap: 0.25rem; }
+      .slrcust-targets { grid-column: 2; grid-row: 1; display: grid; justify-items: start; gap: 0.5rem; min-width: 0; }
+      .slrcust-target { display: grid; justify-items: start; gap: 0.25rem; max-width: 100%; }
+      .slrcust-via { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; }
       .slrcust-count { grid-column: 3; grid-row: 1; font-size: 0.8125rem; font-weight: 500; color: var(--pb-text, #1c1917); }
       .slrcust-time { grid-column: 4; grid-row: 1; display: grid; gap: 0.125rem; font-size: 0.8125rem; font-weight: 500; color: var(--pb-text, #1c1917); }
       .slrcust-meta-icon, .slrcust-count-unit { display: none; }
-      .slrcust-target-key {
+      .slrcust-target:not(.slrcust-via) .slrcust-target-key {
         position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
         clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
       }
       .slrcust-target-num, .slrcust-first { display: block; font-size: 0.75rem; font-weight: 400; color: var(--slrs-muted); }
+      .slrcust-via .slrcust-target-key { font-size: 0.75rem; color: var(--slrs-muted); }
       .slrcust-act { grid-column: 5; }
       .slrcust-pager-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem; }
       .slrcust-pager-status { display: none; }
