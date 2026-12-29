@@ -59,7 +59,7 @@ untuk Manajemen
       <div class="pv-inspeksi-ringkas">${u("perisai")}<span>Laporan Inspeksi \xB7 12 poin diperiksa</span></div>
       <div class="pv-kisi2">
         <span class="pv-tombol pv-tombol--besar pv-tombol--biru">Booking Sekarang</span>
-        <span class="pv-tombol pv-tombol--besar pv-tombol--wa">Informasi</span>
+        <span class="pv-tombol pv-tombol--besar pv-tombol--wa">Konsultasi</span>
       </div>
     </div>`,{label:"Contoh halaman detail mobil di HP",latar:"#fff"})}function qa(){return w(`
     <div class="pv-wa">
