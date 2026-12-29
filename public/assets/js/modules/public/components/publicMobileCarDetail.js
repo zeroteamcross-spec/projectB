@@ -14,7 +14,7 @@ const STYLE_ID = "pb-public-mobile-car-detail-style";
 /**
  * Detail mobil versi HP (desain "UI Detail Mobil"): foto + thumbnail, nama
  * dan harga, kotak spesifikasi, laporan inspeksi, dan bar bawah Booking
- * Sekarang + Informasi (WhatsApp). Desktop tetap memakai tata letak lama.
+ * Sekarang + Konsultasi (WhatsApp). Desktop tetap memakai tata letak lama.
  * Menu bawah dan header shell disembunyikan selama halaman ini tampil.
  */
 export function PublicMobileCarDetail({ car, images = [], inspection = null, inspectionFiles = [], onBack = null, onBook = null, onInfo = null } = {}) {
@@ -432,7 +432,7 @@ function actionBar(car, onBook, onInfo) {
   info.type = "button";
   info.id = "pcdm_info_button";
   info.className = "pcdm-actions__info";
-  info.textContent = "Informasi";
+  info.textContent = "Konsultasi";
   info.addEventListener("click", () => onInfo?.(car));
 
   bar.append(book, info);

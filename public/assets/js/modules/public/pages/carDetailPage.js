@@ -355,7 +355,7 @@ function renderPhoneFramePreview(root, context, car, backgroundVideoLayer, previ
   title.textContent = "Pratinjau seperti di HP pembeli";
   const body = document.createElement("p");
   body.className = "text-sm leading-6 text-gray-600";
-  body.textContent = "Bingkai di samping menampilkan halaman mobil ini persis seperti yang dilihat pembeli di HP. Tombol Booking Sekarang dan Informasi tidak mengirim apa pun.";
+  body.textContent = "Bingkai di samping menampilkan halaman mobil ini persis seperti yang dilihat pembeli di HP. Tombol Booking Sekarang dan Konsultasi tidak mengirim apa pun.";
   const statusLine = document.createElement("p");
   statusLine.id = "slrc_car_preview_status";
   statusLine.className = "text-sm leading-6 text-gray-600";

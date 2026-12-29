@@ -61,7 +61,7 @@ test("seller preview uses the buyer phone component, and the form gets the live 
 
   const live = await read("../public/assets/js/modules/seller/pages/carLivePreviewPage.js");
   assert.match(live, /event\.origin !== window\.location\.origin \|\| event\.source !== window\.parent/, "Only the seller page itself may send preview data.");
-  assert.match(live, /onBook: previewOnlyNotice,\s*onInfo: previewOnlyNotice,/, "Booking and Informasi only show the preview note.");
+  assert.match(live, /onBook: previewOnlyNotice,\s*onInfo: previewOnlyNotice,/, "Booking and Konsultasi only show the preview note.");
 
   const cars = await read("../public/assets/js/modules/seller/pages/carsPage.js");
   assert.match(cars, /function setFormState\(form\) \{\s*livePreview\?\.update\(form\);/, "Every change in the form reaches the preview.");
