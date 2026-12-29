@@ -26,8 +26,10 @@ test("the event list is drawn from the server, not hard-coded in the page", asyn
   assert.match(component, /const events = state\.data\?\.events \?\? \[\];/);
   assert.doesNotMatch(component, /booking_fee_paid|application_approved/, "event keys live in WaNotificationCatalog only");
   assert.match(component, /label\.append\(input, mark, textNode\("span", "", recipient\.label\)\);/);
-  assert.match(component, /reset\.textContent = "Pakai teks awal";/);
-  assert.match(component, /chip\.addEventListener\("click", \(\) => insertPlaceholder\(area, `\{\$\{placeholder\.key\}\}`\)\);/);
+  assert.match(component, /reset\.setAttribute\("aria-label", "Pakai teks awal"\);/);
+  assert.match(component, /insertPlaceholder\(area, `\{\$\{insert\.value\}\}`\);/, "placeholders come from the event's own list");
+  assert.match(component, /bold\.addEventListener\("click", \(\) => makeBold\(area\)\);/);
+  assert.match(component, /\.slrwa-modal \{\s+--slrs-c:/, "the modal renders outside .slrs, so it carries the page colours itself");
   assert.match(component, /"Teks dikosongkan, jadi teks awal yang dikirim\."/, "an emptied text tells the owner the default is sent");
   assert.doesNotMatch(component, /slrwa-bubble|renderMessage/, "the owner chose no message preview (2026-12-29): the text box shows the text as sent");
 });

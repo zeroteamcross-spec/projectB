@@ -254,13 +254,14 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     // dan judul tebal di teks awalnya.
     const sampleKey = event.placeholders?.[0]?.key ?? "nama_showroom";
     const sampleBold = Object.values(event.default_templates ?? {}).map((text) => String(text).match(/\*[^*\n]+\*/)?.[0]).find(Boolean) ?? "*Penting*";
-    const hint = node("p", "slrwa_modal_hint", "slrwa-modal-hint");
-    hint.append(
-      document.createTextNode("Tulisan dalam kurung kurawal, misalnya "), textNode("code", "", `{${sampleKey}}`),
-      document.createTextNode(", diisi otomatis saat pesan dikirim. Tulisan di antara tanda bintang, misalnya "), textNode("code", "", sampleBold),
-      document.createTextNode(", tampil tebal di WhatsApp."),
+    const hint = node("div", "slrwa_modal_hint", "slrwa-modal-hint");
+    const hintText = node("p", "", "");
+    hintText.append(
+      textNode("code", "", `{${sampleKey}}`), document.createTextNode(" diisi otomatis saat pesan dikirim. "),
+      textNode("code", "", sampleBold), document.createTextNode(" tampil tebal di WhatsApp."),
     );
-    const empty = textNode("p", "slrwa-modal-empty", "Pilih tujuan di atas untuk melihat dan mengubah pesannya.");
+    hint.append(createIcon("info", { className: "h-3.5 w-3.5 shrink-0" }), hintText);
+    const empty = textNode("p", "slrwa-modal-empty", "Pilih tujuan di atas untuk menulis pesannya.");
     const syncEmpty = () => {
       empty.hidden = copy.recipients.size > 0;
       hint.hidden = copy.recipients.size === 0;
@@ -295,7 +296,7 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     }
     syncEmpty();
     recipients.append(picks);
-    content.append(recipients, error, empty, hint, messages);
+    content.append(recipients, error, empty, messages, hint);
 
     const actions = node("div", "slrwa_modal_actions", "slrwa-modal-actions");
     const cancel = Button({ id: "slrwa_modal_cancel_button", label: "Batal", variant: "ghost", onClick: () => close(false) });
@@ -348,21 +349,28 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     requestAnimationFrame(() => picks.querySelector("input")?.focus());
   }
 
-  /** Kotak teks pesan untuk satu tujuan, dengan isian otomatis dan "Pakai teks awal". */
+  /**
+   * Kotak tulis satu tujuan: kepala (tujuan + Teks awal), kotak teks, dan
+   * bilah alat (Sisipkan isian, Tebal, hitungan huruf) dalam satu bingkai.
+   */
   function messageBlock(event, recipient, draft) {
     const id = `${safeId(event.key)}_${safeId(recipient.key)}`;
     const max = Number(state.data?.template_max) || 1000;
     const fallback = event.default_templates?.[recipient.key] ?? "";
     const block = node("div", `slrwa_notif_text_block_${id}`, "slrwa-message");
+    const box = node("div", "", "slrwa-compose");
 
-    const head = node("div", "", "slrwa-message-head");
-    const label = textNode("label", "slrwa-message-label", `Pesan ke ${recipient.label}`);
+    const head = node("div", "", "slrwa-compose-head");
+    const label = node("label", "", "slrwa-compose-title");
     label.htmlFor = `slrwa_notif_text_${id}`;
+    label.append(createIcon("whatsapp", { className: "h-3.5 w-3.5 shrink-0" }), textNode("span", "", `Pesan ke ${recipient.label}`));
     const reset = document.createElement("button");
     reset.type = "button";
     reset.id = `slrwa_notif_reset_${id}`;
-    reset.className = "slrwa-link";
-    reset.textContent = "Pakai teks awal";
+    reset.className = "slrwa-tool";
+    reset.title = "Kembalikan ke teks awal dari Carlynk";
+    reset.append(createIcon("refresh", { className: "h-3 w-3" }), textNode("span", "", "Teks awal"));
+    reset.setAttribute("aria-label", "Pakai teks awal");
     head.append(label, reset);
 
     const area = document.createElement("textarea");
@@ -372,31 +380,56 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     area.maxLength = max;
     area.value = draft.templates[recipient.key] ?? "";
     area.dataset.recipient = recipient.key;
-    const note = textNode("p", "slrwa-message-note", "");
-    const counter = textNode("span", "slrwa-count", "");
-    const foot = node("div", "", "slrwa-editor-foot");
-    foot.append(note, counter);
+    area.spellcheck = false;
 
-    const chips = node("div", `slrwa_notif_chips_${id}`, "slrwa-chips");
-    chips.append(textNode("span", "slrwa-chips-title", "Sisipkan isian otomatis di posisi kursor:"));
+    const tools = node("div", "", "slrwa-compose-tools");
+    // Daftar isian sebagai pilihan bawaan HP/peramban: rapi, dan di HP
+    // muncul sebagai daftar pilihan yang besar. Posisi kursor di kotak teks
+    // tetap tersimpan walau fokus pindah ke pilihan ini.
+    const insertWrap = node("label", "", "slrwa-tool slrwa-insert");
+    const insert = document.createElement("select");
+    insert.id = `slrwa_notif_insert_${id}`;
+    insert.setAttribute("aria-label", `Sisipkan isian otomatis ke pesan untuk ${recipient.label}`);
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = "Sisipkan isian";
+    insert.append(first);
     for (const placeholder of event.placeholders ?? []) {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "slrwa-chip";
-      chip.textContent = placeholder.label;
-      chip.title = `{${placeholder.key}}`;
-      chip.setAttribute("aria-label", `Sisipkan isian ${placeholder.label}`);
-      // Tetap di kotak teks yang sedang diketik.
-      chip.addEventListener("mousedown", (pointer) => pointer.preventDefault());
-      chip.addEventListener("click", () => insertPlaceholder(area, `{${placeholder.key}}`));
-      chips.append(chip);
+      const option = document.createElement("option");
+      option.value = placeholder.key;
+      option.textContent = placeholder.label;
+      insert.append(option);
     }
+    insert.addEventListener("change", () => {
+      if (insert.value) {
+        insertPlaceholder(area, `{${insert.value}}`);
+      }
+      insert.value = "";
+    });
+    const insertChevron = node("span", "", "slrwa-insert-chevron");
+    insertChevron.append(createIcon("chevron-down", { className: "h-2.5 w-2.5" }));
+    insertWrap.append(createIcon("plus", { className: "h-3 w-3" }), textNode("span", "", "Sisipkan isian"), insertChevron, insert);
+    const bold = document.createElement("button");
+    bold.type = "button";
+    bold.id = `slrwa_notif_bold_${id}`;
+    bold.className = "slrwa-tool slrwa-bold";
+    bold.title = "Tebalkan teks yang dipilih";
+    bold.setAttribute("aria-label", "Tebalkan teks yang dipilih");
+    bold.append(textNode("strong", "", "B"), textNode("span", "", "Tebal"));
+    bold.addEventListener("mousedown", (pointer) => pointer.preventDefault());
+    bold.addEventListener("click", () => makeBold(area));
+    const counter = textNode("span", "slrwa-count", "");
+    tools.append(insertWrap, bold, counter);
+    box.append(head, area, tools);
 
+    const note = textNode("p", "slrwa-message-note", "");
     const sync = () => {
       draft.templates[recipient.key] = area.value;
       counter.textContent = `${area.value.length}/${max}`;
+      counter.classList.toggle("is-near", area.value.length >= max * 0.9);
       reset.disabled = area.value === fallback;
       note.textContent = area.value.trim() === "" ? "Teks dikosongkan, jadi teks awal yang dikirim." : (area.value === fallback ? "" : "Teks sudah Anda ubah.");
+      note.hidden = note.textContent === "";
     };
     area.addEventListener("input", () => sync());
     reset.addEventListener("click", () => {
@@ -405,8 +438,25 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
       area.focus();
     });
     sync();
-    block.append(head, area, foot, chips);
+    block.append(box, note);
     return block;
+  }
+
+  /** Bungkus teks terpilih dengan *...* (tebal di WhatsApp); tanpa pilihan, sisipkan contoh. */
+  function makeBold(area) {
+    const start = area.selectionStart ?? area.value.length;
+    const end = area.selectionEnd ?? start;
+    const picked = area.value.slice(start, end);
+    const inner = picked || "teks tebal";
+    const next = `${area.value.slice(0, start)}*${inner}*${area.value.slice(end)}`;
+    if (next.length > area.maxLength) {
+      showToast("Teks pesan sudah mencapai batas panjang.", { type: "error" });
+      return;
+    }
+    area.value = next;
+    area.focus();
+    area.setSelectionRange(start + 1, start + 1 + inner.length);
+    area.dispatchEvent(new Event("input"));
   }
 
   function insertPlaceholder(area, token) {
@@ -719,10 +769,27 @@ export const WA_NOTIFICATION_STYLE = `
   .slrwa-notif-to strong { font-weight: 600; color: #14532d; overflow-wrap: anywhere; }
   .slrwa-notif-to.is-empty strong { color: #b42318; }
   .slrwa-notif-tag { padding: 0 0.375rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
-  .slrwa-modal { display: grid; gap: 0.875rem; min-width: 0; }
+  /* Modal tampil di #modal-root, di luar .slrs yang memegang warna halaman
+     seller; warna yang sama dipasang lagi di sini (sumber: .slrs di
+     sellerShowroomView.js). */
+  .slrwa-modal {
+    --slrs-c: var(--slr-header-start, #1e81b0);
+    --slrs-ink: color-mix(in srgb, var(--slrs-c) 74%, #000000);
+    --slrs-tint: color-mix(in srgb, var(--slrs-c) 10%, #ffffff);
+    --slrs-line: var(--pb-border, #e7dccd);
+    --slrs-muted: var(--pb-text-muted, #6f665e);
+    --slrs-soft: var(--pb-surface-muted, #faf4ed);
+    --slrs-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    display: grid; gap: 0.875rem; min-width: 0;
+  }
   .slrwa-modal .slrwa-alert { margin-bottom: 0; }
   .slrwa-modal-hint, .slrwa-modal-empty { font-size: 0.75rem; line-height: 1.125rem; color: var(--slrs-muted); }
-  .slrwa-modal-hint code { padding: 0 0.25rem; border-radius: 0.25rem; background: var(--slrs-soft); font-family: var(--slrs-mono, monospace); font-size: 0.6875rem; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-modal-hint { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--slrs-soft); }
+  .slrwa-modal-hint > :first-child { margin-top: 0.125rem; }
+  .slrwa-modal-hint code {
+    padding: 0.0625rem 0.3125rem; border: 1px solid var(--slrs-line); border-radius: 0.3125rem; background: #ffffff;
+    font-family: var(--slrs-mono, monospace); font-size: 0.6875rem; color: var(--pb-text-strong, #2b2622); white-space: nowrap;
+  }
   .slrwa-modal-empty { padding: 0.75rem; border: 1px dashed var(--slrs-line); border-radius: 0.75rem; text-align: center; }
   .slrwa-modal-actions { display: flex; flex: none; align-items: center; gap: 0.5rem; }
   .slrwa-notif-summary[hidden], .slrwa-notif-error[hidden], .slrwa-modal-empty[hidden], .slrwa-message[hidden], .slrwa-modal-hint[hidden] { display: none; }
@@ -741,34 +808,55 @@ export const WA_NOTIFICATION_STYLE = `
   .slrwa-pick.is-on .slrwa-pick-mark > * { visibility: visible; }
   .slrwa-pick:focus-within { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
   .slrwa-notif-error { font-size: 0.75rem; font-weight: 600; color: #b42318; }
-  .slrwa-messages { display: grid; gap: 1.25rem; }
-  .slrwa-message { display: grid; gap: 0.5rem; min-width: 0; }
-  .slrwa-message-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .slrwa-message-label { min-width: 0; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-messages { display: grid; gap: 1rem; }
+  .slrwa-message { display: grid; gap: 0.375rem; min-width: 0; }
+  .slrwa-compose {
+    display: grid; min-width: 0; overflow: hidden; border: 1px solid var(--pb-form-border, #d6cabb); border-radius: 0.875rem;
+    background: #ffffff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05); transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .slrwa-compose:focus-within { border-color: var(--pb-form-focus, #1e81b0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pb-form-focus, #1e81b0) 18%, transparent); }
+  .slrwa-compose-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-height: 2.5rem; padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+    border-bottom: 1px solid var(--slrs-line); background: var(--slrs-soft);
+  }
+  .slrwa-compose-title { display: flex; align-items: center; gap: 0.375rem; min-width: 0; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-compose-title > :first-child { color: #1a8a4a; }
+  .slrwa-compose-tools {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; min-height: 2.75rem; padding: 0.375rem;
+    border-top: 1px solid var(--slrs-line); background: #ffffff;
+  }
+  .slrwa-tool {
+    position: relative; display: inline-flex; flex: none; align-items: center; gap: 0.375rem; min-height: 2rem; padding: 0 0.625rem;
+    border: 1px solid var(--slrs-line); border-radius: 0.625rem; background: #ffffff;
+    font: inherit; font-size: 0.75rem; font-weight: 600; color: var(--pb-text-strong, #2b2622); cursor: pointer;
+  }
+  .slrwa-tool:hover:not(:disabled) { border-color: color-mix(in srgb, var(--slrs-ink) 35%, var(--slrs-line)); background: var(--slrs-tint); }
+  .slrwa-tool:focus-visible, .slrwa-insert:focus-within { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+  .slrwa-tool:disabled { border-color: transparent; background: none; color: var(--slrs-muted); opacity: 0.6; cursor: default; }
+  .slrwa-compose-head .slrwa-tool { border-color: transparent; background: none; color: var(--slrs-ink); }
+  .slrwa-compose-head .slrwa-tool:disabled { color: var(--slrs-muted); }
+  .slrwa-insert { padding-right: 0.5rem; }
+  .slrwa-insert select {
+    position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 1rem;
+  }
+  .slrwa-insert-chevron { display: inline-flex; color: var(--slrs-muted); }
+  .slrwa-bold strong { display: grid; place-items: center; width: 1rem; font-size: 0.8125rem; font-weight: 800; }
+  .slrwa-count { margin-left: auto; padding: 0 0.375rem; font-size: 0.6875rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
+  .slrwa-count.is-near { color: #b45309; font-weight: 600; }
   .slrwa-edit {
     display: inline-flex; flex: none; align-items: center; gap: 0.375rem; min-height: 32px; padding: 0 0.75rem; border: 1px solid var(--slrs-line);
     border-radius: 999px; background: #ffffff; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer;
   }
   .slrwa-edit:focus-visible, .slrwa-refresh:focus-visible, .slrwa-filter:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
-  .slrwa-message-note { min-width: 0; margin-right: auto; font-size: 0.6875rem; color: var(--slrs-muted); }
+  .slrwa-message-note { padding: 0 0.25rem; font-size: 0.6875rem; color: var(--slrs-muted); }
+  .slrwa-message-note[hidden] { display: none; }
   .slrwa-textarea {
-    width: 100%; min-height: 9rem; padding: 0.625rem 0.75rem; border: 1px solid var(--pb-form-border, #d6cabb); border-radius: 0.75rem;
-    background: #ffffff; font-size: 0.875rem; line-height: 1.375rem; color: var(--pb-text-strong, #2b2622); resize: vertical;
+    display: block; width: 100%; min-height: 10rem; padding: 0.75rem 0.875rem; border: 0; border-radius: 0;
+    background: #ffffff; font-size: 0.875rem; line-height: 1.5rem; color: var(--pb-text-strong, #2b2622); resize: vertical;
   }
-  .slrwa-textarea:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 1px; }
-  .slrwa-editor-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .slrwa-count { font-size: 0.6875rem; color: var(--slrs-muted); font-variant-numeric: tabular-nums; }
+  .slrwa-textarea:focus, .slrwa-textarea:focus-visible { outline: none; box-shadow: none; }
   .slrwa-link { min-height: 32px; padding: 0 0.25rem; border: 0; background: none; font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer; }
   .slrwa-link:disabled { color: var(--slrs-muted); cursor: default; }
-  .slrwa-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0.625rem; border-radius: 0.75rem; background: var(--slrs-soft); }
-  .slrwa-chips-title { width: 100%; font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); }
-  .slrwa-chip {
-    min-height: 32px; padding: 0 0.625rem; border: 1px solid var(--slrs-line); border-radius: 999px; background: #ffffff;
-    font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); cursor: pointer;
-  }
-  .slrwa-chip:hover { border-color: color-mix(in srgb, var(--slrs-ink) 35%, var(--slrs-line)); background: var(--slrs-tint); }
-  .slrwa-chip::before { content: "+ "; }
-  .slrwa-chip:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
   /* overflow: clip (bukan hidden) tetap memotong sudut kartu, tapi tidak
      menghalangi bilah simpan yang melayang. */
   #slrwa_notif_section { overflow: clip; }
