@@ -40,8 +40,8 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
   const footer = node("div", "slrwa_notif_footer", "slrwa-savebar");
   const status = node("p", "slrwa_notif_status", "slrwa-savebar-status");
   status.setAttribute("aria-live", "polite");
-  const revertButton = Button({ id: "slrwa_notif_revert_button", label: "Batalkan perubahan", variant: "ghost", onClick: () => revert() });
-  const saveButton = Button({ id: "slrwa_notif_save_button", label: "Simpan pengaturan", variant: "ya", disabled: true, onClick: () => save() });
+  const revertButton = Button({ id: "slrwa_notif_revert_button", label: "Batalkan", variant: "ghost", onClick: () => revert() });
+  const saveButton = Button({ id: "slrwa_notif_save_button", label: "Simpan", variant: "ya", disabled: true, onClick: () => save() });
   const footerActions = node("div", "", "slrwa-savebar-actions");
   footerActions.append(revertButton, saveButton);
   footer.append(status, footerActions);
@@ -107,11 +107,14 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
       ? "Menyimpan..."
       : changed ? "Ada perubahan yang belum disimpan" : (active > 0 ? `${active} dari ${events.length} notifikasi aktif` : "Belum ada notifikasi yang aktif")));
     if (!state.saving && changed) {
-      status.append(textNode("span", "", "Tekan Simpan pengaturan supaya mulai berlaku."));
+      status.append(textNode("span", "", "Tekan Simpan supaya mulai berlaku."));
     }
     footer.classList.toggle("is-dirty", changed && !state.saving);
+    // Melayang di bawah layar selama ada perubahan (dan selama menyimpan),
+    // supaya tidak perlu menggulir ke ujung daftar hanya untuk menyimpan.
+    footer.classList.toggle("is-floating", changed || state.saving);
     saveButton.disabled = !changed || state.saving;
-    saveButton.textContent = state.saving ? "Menyimpan..." : "Simpan pengaturan";
+    saveButton.textContent = state.saving ? "Menyimpan..." : "Simpan";
     revertButton.hidden = !changed || state.saving;
     footer.hidden = !state.data;
 
@@ -684,13 +687,26 @@ export const WA_NOTIFICATION_STYLE = `
   }
   .slrwa-chip::before { content: "+ "; }
   .slrwa-chip:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+  /* overflow: clip (bukan hidden) tetap memotong sudut kartu, tapi tidak
+     menghalangi bilah simpan yang melayang. */
+  #slrwa_notif_section { overflow: clip; }
   .slrwa-savebar {
-    position: sticky; bottom: 0.75rem; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem;
+    position: relative; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem;
     margin-top: 1.25rem; padding: 0.75rem 0.875rem; border: 1px solid var(--slrs-line); border-radius: 1rem; background: #ffffff;
     box-shadow: 0 10px 24px -16px rgba(15, 23, 42, 0.45);
   }
   .slrwa-savebar[hidden] { display: none; }
   .slrwa-savebar.is-dirty { border-color: #f2c46d; background: #fffaf0; }
+  .slrwa-savebar.is-floating {
+    position: sticky; bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 18px 36px -12px rgba(15, 23, 42, 0.4), 0 2px 6px rgba(15, 23, 42, 0.08);
+    animation: slrwa-float-in 0.2s ease-out;
+  }
+  @keyframes slrwa-float-in { from { opacity: 0; transform: translateY(0.5rem); } }
+  @media (prefers-reduced-motion: reduce) { .slrwa-savebar.is-floating { animation: none; } }
+  @container slrs-sec (max-width: 30rem) {
+    .slrwa-savebar.is-floating .slrwa-savebar-status span { display: none; }
+  }
   .slrwa-savebar-status { display: grid; gap: 0.125rem; min-width: 0; font-size: 0.8125rem; color: var(--slrs-muted); }
   .slrwa-savebar-status strong { color: var(--pb-text-strong, #2b2622); }
   .slrwa-savebar.is-dirty .slrwa-savebar-status strong { color: #8a5a00; }
