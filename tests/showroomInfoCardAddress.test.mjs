@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { showroomAddress } from "../public/assets/js/modules/affiliate/components/affiliateDashboardSections.js";
+import { showroomAddress } from "../public/assets/js/modules/public/components/showroomInfoCard.js";
 
-test("kotak Alamat Showroom Anda menggabungkan alamat dan kota tanpa mengulang kota", () => {
+test("kotak Alamat kartu info showroom menggabungkan alamat dan kota tanpa mengulang kota", () => {
   assert.equal(showroomAddress({ address: "Sidoarjo", city_name: "Kabupaten Sidoarjo" }), "Sidoarjo, Kabupaten Sidoarjo");
   assert.equal(showroomAddress({ address: "Jl. Raya 12, Kabupaten Sidoarjo", city_name: "kabupaten sidoarjo" }), "Jl. Raya 12, Kabupaten Sidoarjo");
   assert.equal(showroomAddress({ address: " Jl. Mawar 3 ", city_name: "" }), "Jl. Mawar 3");

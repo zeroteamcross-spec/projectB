@@ -28,5 +28,10 @@ export function sliderPreviewShowroom(showroom) {
     name: String(showroom.name ?? "").trim(),
     logoUrl: String(showroom.header_logo_url ?? "").trim(),
     headerColor: String(showroom.header_color ?? "").trim(),
+    // Kartu Info Showroom di bawah Beranda (lihat buyerHomeShowroomService).
+    iconUrl: String(showroom.icon_url ?? "").trim(),
+    phone: String(showroom.phone_number ?? "").trim(),
+    address: String(showroom.address ?? "").trim(),
+    cityName: String(showroom.city_name ?? "").trim(),
   };
 }

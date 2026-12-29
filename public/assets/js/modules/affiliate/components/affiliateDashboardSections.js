@@ -1,7 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
-import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate } from "../../../utils/formatDate.js";
+import { ShowroomInfoCard } from "../../public/components/showroomInfoCard.js";
 import { LEDGER_STATUS_LABELS, LEDGER_STATUS_TONES, ledgerActivityNote, ledgerCarLabel } from "../../../utils/affiliateLedgerText.js";
 
 /*
@@ -151,108 +151,15 @@ export function AffiliateDashboardRecent({ ledgers = [], total = 0, onOpenLedger
 /* ---------- Kartu showroom ---------- */
 
 export function AffiliateDashboardShowroom({ affiliate = null } = {}) {
-  ensureStyle();
   const showroom = affiliate?.showroom ?? null;
   const seller = affiliate?.seller ?? null;
-  // Warna header, logo, dan ikon rancangan showroom (Showroom Saya), sama
-  // dengan header katalog showroom itu. Kosong = hijau tua bawaan.
-  const color = normalizeHeaderColor(showroom?.header_color) || DEFAULT_SHOWROOM_HEADER_COLOR;
-  const section = document.createElement("section");
-  section.id = "afd_showroom";
-  section.className = "afd-panel afd-sr grid min-w-0";
-  section.style.setProperty("--afd-sr", color);
-  section.style.setProperty("--afd-sr-bg", headerColorGradient(color, "135deg"));
-  section.style.setProperty("--afd-sr-fg", headerColorText(color));
-
-  const band = document.createElement("div");
-  band.id = "afd_showroom_band";
-  band.className = "afd-sr-band";
-  const top = document.createElement("div");
-  top.className = "afd-sr-top";
-  top.append(textNode("h2", "afd-sr-label", "Showroom Anda"));
-  const logoUrl = imageUrl(showroom?.header_logo_url);
-  if (logoUrl) {
-    const logo = document.createElement("img");
-    logo.id = "afd_showroom_logo";
-    logo.className = "afd-sr-logo";
-    logo.src = logoUrl;
-    logo.alt = "";
-    logo.addEventListener("error", () => logo.remove(), { once: true });
-    top.append(logo);
-  }
-
-  const row = document.createElement("div");
-  row.className = "afd-sr-row";
-  row.append(showroomAvatar(showroom));
-  const text = document.createElement("div");
-  text.className = "grid min-w-0 gap-0.5";
-  const name = textNode("p", "afd-sr-name", showroom?.name || seller?.name || "Belum ada showroom");
-  name.id = "afd_showroom_name";
-  text.append(name);
-  row.append(text);
-  band.append(top, row);
-  section.append(band);
-
-  const facts = document.createElement("dl");
-  facts.id = "afd_showroom_facts";
-  facts.className = "afd-facts afd-sr-facts";
-  [
-    ["pemilik", "Pemilik", seller?.name || "-"],
-    ["telepon", "Telepon", showroom?.phone_number || seller?.phone_number || "-"],
-    ["alamat", "Alamat", showroomAddress(showroom) || "Alamat showroom belum diisi."],
-  ].forEach(([key, label, value]) => {
-    const cell = document.createElement("div");
-    cell.id = `afd_showroom_${key}`;
-    if (key === "alamat") {
-      cell.className = "afd-sr-fact-wide";
-      const head = document.createElement("dt");
-      head.append(createIcon("location", { className: "h-3 w-3 shrink-0" }), document.createTextNode(label));
-      cell.append(head, textNode("dd", "", value));
-    } else {
-      cell.append(textNode("dt", "", label), textNode("dd", "", value));
-    }
-    facts.append(cell);
+  return ShowroomInfoCard({
+    id: "afd_showroom",
+    title: "Showroom Anda",
+    showroom: showroom ?? { name: seller?.name ?? "" },
+    ownerName: seller?.name || "-",
+    phone: showroom?.phone_number || seller?.phone_number || "-",
   });
-  section.append(facts);
-  return section;
-}
-
-/** Alamat + kota: "Sidoarjo" + "Kabupaten Sidoarjo" -> "Sidoarjo, Kabupaten Sidoarjo". */
-export function showroomAddress(showroom) {
-  const address = String(showroom?.address ?? "").trim();
-  const city = String(showroom?.city_name ?? "").trim();
-  if (!city || address.toLowerCase().includes(city.toLowerCase())) {
-    return address;
-  }
-  return address ? `${address}, ${city}` : city;
-}
-
-/** Ikon persegi showroom (favicon) bila ada, selain itu ikon showroom. */
-function showroomAvatar(showroom) {
-  const box = document.createElement("span");
-  box.id = "afd_showroom_avatar";
-  box.className = "afd-sr-avatar";
-  box.setAttribute("aria-hidden", "true");
-  const fallback = () => createIcon("showroom", { className: "h-5 w-5" });
-  const iconUrl = imageUrl(showroom?.icon_url);
-  if (iconUrl) {
-    const image = document.createElement("img");
-    image.src = iconUrl;
-    image.alt = "";
-    image.addEventListener("error", () => image.replaceWith(fallback()), { once: true });
-    box.append(image);
-  } else {
-    box.append(fallback());
-  }
-  return box;
-}
-
-function imageUrl(url) {
-  const value = String(url ?? "").trim();
-  if (!value) {
-    return "";
-  }
-  return /^(https?:|data:|blob:)/.test(value) || value.startsWith("/") ? value : `/${value}`;
 }
 
 /* ---------- Utilitas ---------- */
@@ -320,26 +227,6 @@ function ensureStyle() {
     .afd-empty { display: grid; justify-items: center; gap: 0.35rem; border-radius: 1rem; background: #f8fafc; padding: 1.25rem 1rem; text-align: center; font-size: 0.85rem; }
     .afd-empty-icon { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; margin-bottom: 0.25rem; border-radius: 9999px; color: var(--pb-btn-primary-to, #0a5f9e); background: color-mix(in srgb, var(--pb-btn-primary-from, #1e81b0) 12%, white); }
 
-    .afd-sr { overflow: hidden; gap: 0; padding: 0; }
-    .afd-sr-band { position: relative; isolation: isolate; overflow: hidden; display: grid; gap: 0.85rem; padding: 1rem; color: var(--afd-sr-fg); background: var(--afd-sr-bg); }
-    .afd-sr-band::after { content: ""; position: absolute; right: -2.5rem; bottom: -3.5rem; z-index: -1; width: 9rem; height: 9rem; border-radius: 999px; background: color-mix(in srgb, var(--afd-sr-fg) 9%, transparent); }
-    .afd-sr-top { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 0.75rem; }
-    .afd-sr-label { font-size: 0.8rem; font-weight: 700; opacity: 0.85; }
-    .afd-sr-logo { display: block; max-width: 45%; height: 1.6rem; object-fit: contain; object-position: right center; }
-    .afd-sr-row { display: flex; min-width: 0; align-items: center; gap: 0.75rem; }
-    .afd-sr-avatar { display: grid; flex-shrink: 0; place-items: center; overflow: hidden; width: 3rem; height: 3rem; border-radius: 0.95rem; color: var(--afd-sr); background: #ffffff; box-shadow: 0 6px 14px -8px rgba(0, 0, 0, 0.45); }
-    .afd-sr-avatar img { width: 100%; height: 100%; object-fit: cover; }
-    .afd-sr-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 1rem; font-weight: 800; line-height: 1.3rem; overflow-wrap: anywhere; }
-    .afd-sr-facts { padding: 0.85rem 1rem 1rem; }
-    .afd-sr .afd-sr-facts > div { background: color-mix(in srgb, var(--afd-sr) 7%, white); }
-    .afd-sr .afd-sr-facts dt { color: color-mix(in srgb, var(--afd-sr) 45%, #4b5563); }
-    .afd-sr .afd-sr-fact-wide { grid-column: 1 / -1; }
-    .afd-sr .afd-sr-fact-wide dt { display: flex; align-items: center; gap: 0.3rem; }
-    .afd-sr .afd-sr-fact-wide dd { overflow: visible; white-space: normal; line-height: 1.15rem; overflow-wrap: anywhere; }
-    .afd-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-    .afd-facts > div { display: grid; gap: 0.1rem; min-width: 0; border-radius: 0.85rem; background: #f6f8fb; padding: 0.55rem 0.7rem; }
-    .afd-facts dt { font-size: 10.5px; font-weight: 600; color: #6b7280; }
-    .afd-facts dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; font-weight: 700; color: #111827; }
 
     @keyframes afdSectionIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
     /* Grafik (.afd) punya animasi masuknya sendiri. */

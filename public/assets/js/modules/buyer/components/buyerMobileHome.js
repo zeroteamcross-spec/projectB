@@ -1,4 +1,5 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { ShowroomInfoCard } from "../../public/components/showroomInfoCard.js";
 import { headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_FAVORITES_SECTION_ID, setCapsuleNavAccent } from "./buyerCapsuleFooterNav.js";
@@ -62,9 +63,37 @@ export function BuyerMobileHome({
     favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), loading: favoritesLoading, failed: favoritesFailed, actions }),
     latestSection({ cars: latest, loading: latestLoading, searching: Boolean(search), failed: latestFailed, actions }),
   );
+  const info = showroomInfoCard(showroom);
+  if (info) {
+    body.append(info);
+  }
 
   page.append(header({ user, showroom, actions }), top, body);
   return page;
+}
+
+/**
+ * Kartu Info Showroom paling bawah Beranda: rancangan showroom yang sama
+ * dengan kartu Showroom Anda akun Marketing, tanpa nama pemilik. Tidak
+ * tampil selama showroom dimuat atau bila tidak ada showroom.
+ */
+function showroomInfoCard(showroom) {
+  if (!showroom || showroom === NO_SHOWROOM || !showroom.id) {
+    return null;
+  }
+  return ShowroomInfoCard({
+    id: "byrm_showroom_info",
+    title: "Info Showroom",
+    showroom: {
+      name: showroom.name,
+      address: showroom.address,
+      city_name: showroom.cityName,
+      header_color: showroom.headerColor,
+      header_logo_url: showroom.logoUrl,
+      icon_url: showroom.iconUrl,
+    },
+    phone: showroom.phone ?? "",
+  });
 }
 
 /**

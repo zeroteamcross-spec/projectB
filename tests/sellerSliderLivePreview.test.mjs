@@ -7,12 +7,12 @@ const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const { sliderPreviewShowroom, SLIDER_LIVE_PREVIEW_PATH } = await import("../public/assets/js/modules/seller/services/sliderLivePreviewFrame.js");
 const { previewFrameSrc } = await import("../public/assets/js/modules/public/services/carPreviewFrame.js");
 
-test("the phone frame header uses the owner's showroom like the buyer home header", () => {
+test("the phone frame header and Info Showroom card use the owner's showroom like the buyer home", () => {
   assert.deepEqual(
-    sliderPreviewShowroom({ id: "5", slug: "toko-jaya", name: " Toko Jaya ", header_logo_url: " /storage/logo.webp ", header_color: "#0f766e", phone_number: "0812" }),
-    { id: 5, slug: "toko-jaya", name: "Toko Jaya", logoUrl: "/storage/logo.webp", headerColor: "#0f766e" },
+    sliderPreviewShowroom({ id: "5", slug: "toko-jaya", name: " Toko Jaya ", header_logo_url: " /storage/logo.webp ", header_color: "#0f766e", phone_number: "0812", icon_url: "/storage/icon.webp", address: " Jl. Mawar 3 ", city_name: "Kota Surabaya" }),
+    { id: 5, slug: "toko-jaya", name: "Toko Jaya", logoUrl: "/storage/logo.webp", headerColor: "#0f766e", iconUrl: "/storage/icon.webp", phone: "0812", address: "Jl. Mawar 3", cityName: "Kota Surabaya" },
   );
-  assert.deepEqual(sliderPreviewShowroom({ id: 7 }), { id: 7, slug: "", name: "", logoUrl: "", headerColor: "" });
+  assert.deepEqual(sliderPreviewShowroom({ id: 7 }), { id: 7, slug: "", name: "", logoUrl: "", headerColor: "", iconUrl: "", phone: "", address: "", cityName: "" });
   assert.equal(sliderPreviewShowroom(null), null);
 });
 

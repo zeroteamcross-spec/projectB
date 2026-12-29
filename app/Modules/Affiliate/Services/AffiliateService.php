@@ -602,6 +602,8 @@ class AffiliateService
                     'slug' => $affiliate['showroom_slug'] ?? null,
                     'name' => $affiliate['showroom_name'] ?? null,
                     'address' => $affiliate['showroom_address'] ?? null,
+                    // Kota untuk kartu Info Showroom di Beranda buyer.
+                    'city_name' => $affiliate['showroom_city_name'] ?? null,
                     'phone_number' => $affiliate['showroom_phone_number'] ?? null,
                     'header_logo_url' => $affiliate['showroom_header_logo_url'] ?? null,
                     'header_color' => $affiliate['showroom_header_color'] ?? null,

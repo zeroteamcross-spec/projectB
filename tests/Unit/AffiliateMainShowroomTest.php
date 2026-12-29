@@ -55,6 +55,7 @@ class AffiliateMainShowroomTest extends TestCase
         $this->assertSame(100, (int) $context['showroom_id']);
         $this->assertSame('showroom-utama', $context['showroom_slug']);
         $this->assertSame('#123456', $context['showroom_header_color']);
+        $this->assertSame('Kabupaten Sidoarjo', $context['showroom_city_name'] ?? null);
     }
 
     private function deletedMainShowroomFallsBackToNextBranch(): void

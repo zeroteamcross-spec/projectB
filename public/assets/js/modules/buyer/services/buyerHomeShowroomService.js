@@ -37,6 +37,7 @@ export function loadBuyerHomeShowroom({ signal } = {}) {
         name: String(result.showroom.name ?? "").trim(),
         logoUrl: String(result.showroom.header_logo_url ?? "").trim(),
         headerColor: String(result.showroom.header_color ?? "").trim(),
+        ...showroomInfo(result.showroom),
         whatsapp: String(result.contact_whatsapp ?? result.showroom.phone_number ?? result.seller?.phone_number ?? "").trim(),
       };
     })
@@ -45,6 +46,16 @@ export function loadBuyerHomeShowroom({ signal } = {}) {
       return null;
     });
   return cachedPromise;
+}
+
+/** Isi kartu Info Showroom di Beranda (ShowroomInfoCard): ikon, telepon, alamat, kota. */
+function showroomInfo(showroom) {
+  return {
+    iconUrl: String(showroom?.icon_url ?? "").trim(),
+    phone: String(showroom?.phone_number ?? "").trim(),
+    address: String(showroom?.address ?? "").trim(),
+    cityName: String(showroom?.city_name ?? "").trim(),
+  };
 }
 
 let headerPath = "";
@@ -69,6 +80,7 @@ export async function loadBuyerHeaderShowroom() {
         name: String(showroom.name ?? "").trim(),
         logoUrl: String(showroom.header_logo_url ?? "").trim(),
         headerColor: String(showroom.header_color ?? "").trim(),
+        ...showroomInfo(showroom),
       })
       .catch(() => {
         headerPromise = null;
