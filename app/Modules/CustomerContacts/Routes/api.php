@@ -17,4 +17,11 @@ return static function (Router $router): void {
         [CustomerContactController::class, 'listForShowroom'],
         [AuthenticatedUserMiddleware::class]
     );
+
+    // Halaman Pelanggan akun Marketing (role affiliate_admin, dicek di service).
+    $router->get(
+        '/api/affiliate/me/customer-contacts',
+        [CustomerContactController::class, 'listForAffiliate'],
+        [AuthenticatedUserMiddleware::class]
+    );
 };

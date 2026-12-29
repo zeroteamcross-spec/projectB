@@ -122,6 +122,32 @@ class CustomerContactRepository
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
+    /** Data Pelanggan satu Marketing (semua cabang pemiliknya), terbaru dulu. */
+    public function listForAffiliate(int $affiliateId, int $limit): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT cc.id, cc.showroom_id, cc.customer_name, cc.customer_phone, cc.whatsapp_target,
+                    cc.contact_count, cc.last_contacted_at, cc.created_at,
+                    s.name AS showroom_name
+             FROM customer_contacts AS cc
+             LEFT JOIN showrooms AS s ON s.id = cc.showroom_id
+             WHERE cc.affiliate_id = :affiliate_id
+             ORDER BY cc.last_contacted_at DESC, cc.id DESC
+             LIMIT ' . max(1, $limit)
+        );
+        $stmt->execute(['affiliate_id' => $affiliateId]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+
+    public function countForAffiliate(int $affiliateId): int
+    {
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM customer_contacts WHERE affiliate_id = :affiliate_id');
+        $stmt->execute(['affiliate_id' => $affiliateId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     public function countForShowroom(int $showroomId): int
     {
         $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM customer_contacts WHERE showroom_id = :showroom_id');

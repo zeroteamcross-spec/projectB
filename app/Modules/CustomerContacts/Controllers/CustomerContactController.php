@@ -41,6 +41,16 @@ class CustomerContactController extends Controller
         ], 'Data pelanggan berhasil diambil.', $result['meta']);
     }
 
+    /** Halaman Pelanggan akun Marketing: hanya pelanggan dari link-nya sendiri. */
+    public function listForAffiliate(Request $request): JsonResponse
+    {
+        $result = $this->service->listForAffiliate($this->user($request));
+
+        return JsonResponse::success([
+            'contacts' => $result['contacts'],
+        ], 'Data pelanggan berhasil diambil.', $result['meta']);
+    }
+
     /**
      * Sengaja hanya REMOTE_ADDR: alamat ini dipakai untuk membatasi kiriman
      * beruntun, dan header X-Forwarded-For bisa diisi bebas oleh pengirim.

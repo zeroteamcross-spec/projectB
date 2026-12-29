@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\CustomerContacts\Services;
 
+use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\HttpException;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
@@ -160,6 +161,58 @@ class CustomerContactService
     }
 
     /**
+     * Halaman Pelanggan akun Marketing (tugas 093): pelanggan yang datang dari
+     * link Marketing ini, di semua cabang pemiliknya. Chat yang dialihkan ke
+     * nomor showroom ("Alihkan chat ke Showroom") tetap tampil, tetapi
+     * nomornya disamarkan di sini dan tidak pernah dikirim utuh, karena
+     * showroom yang menangani chat itu (keputusan pemilik produk 2026-12-29).
+     * Sama dengan Data Pelanggan showroom: chat ke Marketing = nomor tujuan
+     * sama dengan nomor Marketing saat ini.
+     */
+    public function listForAffiliate(array $user): array
+    {
+        if (($user['role'] ?? null) !== 'affiliate_admin') {
+            throw new ForbiddenException('Data pelanggan ini hanya untuk akun marketing.');
+        }
+
+        $affiliate = $this->affiliates->findByUserId((int) ($user['id'] ?? 0));
+
+        if (! $affiliate) {
+            throw new NotFoundException('Akun marketing tidak ditemukan.');
+        }
+
+        $affiliateId = (int) $affiliate['id'];
+        $ownPhone = self::normalizePhone((string) ($affiliate['user_phone_number'] ?? ''));
+
+        return [
+            'contacts' => array_map(
+                static fn (array $row): array => self::serializeForAffiliate($row, $ownPhone),
+                $this->contacts->listForAffiliate($affiliateId, self::LIST_LIMIT)
+            ),
+            'meta' => [
+                'total' => $this->contacts->countForAffiliate($affiliateId),
+                'limit' => self::LIST_LIMIT,
+            ],
+        ];
+    }
+
+    /** 6281234567890 -> 0812•••••890; nomor luar negeri diawali +kode negara. */
+    public static function maskPhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if ($digits === '') {
+            return '';
+        }
+        $text = substr($digits, 0, 2) === '62' ? '0' . substr($digits, 2) : '+' . $digits;
+        $length = strlen($text);
+        if ($length <= 7) {
+            return substr($text, 0, 2) . str_repeat('•', max(1, $length - 2));
+        }
+
+        return substr($text, 0, 4) . str_repeat('•', $length - 7) . substr($text, -3);
+    }
+
+    /**
      * Nomor WhatsApp dalam format internasional tanpa tanda: 0812... dan
      * +62 812... sama-sama menjadi 62812..., supaya nomor yang sama tidak
      * tercatat dua kali hanya karena cara menulisnya berbeda.
@@ -212,6 +265,27 @@ class CustomerContactService
                 // dialihkan ke nomor showroom ("Alihkan chat ke Showroom").
                 'is_chat_target' => $affiliatePhone !== '' && $affiliatePhone === (string) $row['whatsapp_target'],
             ] : null,
+        ];
+    }
+
+    /** Untuk akun Marketing: tanpa nomor tujuan, alamat IP, atau data Marketing lain. */
+    private static function serializeForAffiliate(array $row, string $ownPhone): array
+    {
+        $isChatTarget = $ownPhone !== '' && $ownPhone === (string) $row['whatsapp_target'];
+        $phone = (string) $row['customer_phone'];
+
+        return [
+            'id' => (int) $row['id'],
+            'customer_name' => (string) $row['customer_name'],
+            'customer_phone' => $isChatTarget ? $phone : null,
+            'customer_phone_masked' => $isChatTarget ? null : self::maskPhone($phone),
+            // false = chatnya dialihkan ke nomor showroom.
+            'is_chat_target' => $isChatTarget,
+            'showroom_id' => (int) $row['showroom_id'],
+            'showroom_name' => isset($row['showroom_name']) ? (string) $row['showroom_name'] : null,
+            'contact_count' => (int) $row['contact_count'],
+            'first_contacted_at' => (string) $row['created_at'],
+            'last_contacted_at' => (string) $row['last_contacted_at'],
         ];
     }
 

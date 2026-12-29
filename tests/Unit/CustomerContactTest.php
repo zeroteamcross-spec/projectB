@@ -39,6 +39,52 @@ class CustomerContactTest extends TestCase
         $this->newContactsFromOneAddressAreLimited();
         $this->onlyTheOwnerCanListContacts();
         $this->listIsNewestFirstAndScopedToShowroom();
+        $this->marketingSeesOnlyOwnCustomersAndRedirectedNumbersAreMasked();
+    }
+
+    /** Tugas 093 (keputusan 2026-12-29): halaman Pelanggan akun Marketing. */
+    private function marketingSeesOnlyOwnCustomersAndRedirectedNumbersAreMasked(): void
+    {
+        [$service, $pdo] = $this->make();
+
+        $service->record($this->payload(['customer_name' => 'Langsung', 'customer_phone' => '081211111111']), '1.1.1.1');
+        $service->record($this->payload(['customer_name' => 'Rohim Pusat', 'customer_phone' => '081222222222', 'referral_code' => 'rohim']), '1.1.1.1');
+        $service->record($this->payload(['customer_name' => 'Rohim Cabang', 'customer_phone' => '081244444444', 'referral_code' => 'rohim', 'showroom_slug' => 'sinar-jaya-cabang']), '1.1.1.1');
+        $service->record($this->payload(['customer_name' => 'Dialihkan', 'customer_phone' => '081234567890', 'referral_code' => 'alih']), '1.1.1.1');
+        $service->record($this->payload(['customer_name' => 'Marketing Lain', 'customer_phone' => '081255555555', 'referral_code' => 'lain', 'showroom_slug' => 'hakim']), '1.1.1.1');
+        $pdo->exec("UPDATE customer_contacts SET last_contacted_at = '2000-01-01 08:00:00' WHERE customer_name = 'Rohim Pusat'");
+
+        $rohim = $service->listForAffiliate(['id' => 70, 'role' => 'affiliate_admin']);
+        $this->assertSame(2, $rohim['meta']['total']);
+        $this->assertSame(['Rohim Cabang', 'Rohim Pusat'], array_column($rohim['contacts'], 'customer_name'), 'Hanya miliknya, terbaru dulu, semua cabang.');
+        $first = $rohim['contacts'][0];
+        $this->assertSame('6281244444444', $first['customer_phone']);
+        $this->assertSame(null, $first['customer_phone_masked']);
+        $this->assertSame(true, $first['is_chat_target']);
+        $this->assertSame('Sinar Jaya Cabang', $first['showroom_name']);
+        foreach (['whatsapp_target', 'ip_address', 'affiliate'] as $hidden) {
+            $this->assertTrue(! array_key_exists($hidden, $first), $hidden . ' tidak dikirim ke Marketing.');
+        }
+
+        // Chat dialihkan ke showroom: nama tampil, nomor hanya versi samaran.
+        $alih = $service->listForAffiliate(['id' => 71, 'role' => 'affiliate_admin']);
+        $this->assertSame(['Dialihkan'], array_column($alih['contacts'], 'customer_name'));
+        $this->assertSame(null, $alih['contacts'][0]['customer_phone']);
+        $this->assertSame('0812•••••890', $alih['contacts'][0]['customer_phone_masked']);
+        $this->assertSame(false, $alih['contacts'][0]['is_chat_target']);
+        $this->assertTrue(strpos(json_encode($alih), '567890') === false, 'Nomor utuh tidak ikut terkirim.');
+
+        $this->assertSame('+659••••321', CustomerContactService::maskPhone('6591234321'));
+        $this->assertSame('', CustomerContactService::maskPhone(''));
+
+        foreach ([self::OWNER, ['id' => 55, 'role' => 'seller_staff'], ['id' => 99, 'role' => 'buyer'], ['id' => 1, 'role' => 'admin']] as $user) {
+            $this->expectException(ForbiddenException::class, static function () use ($service, $user): void {
+                $service->listForAffiliate($user);
+            });
+        }
+        $this->expectException(NotFoundException::class, static function () use ($service): void {
+            $service->listForAffiliate(['id' => 404, 'role' => 'affiliate_admin']);
+        });
     }
 
     private function phoneNumbersAreNormalized(): void
@@ -280,6 +326,8 @@ class CustomerContactTest extends TestCase
         )');
         $pdo->exec("INSERT INTO users (id, name, phone_number) VALUES (70, 'Rohim Marketing', '0857-4647-9996'), (71, 'Alih Marketing', '0838 1234 5678'), (72, 'Alih Tanpa Nomor', '')");
         $pdo->exec("INSERT INTO affiliates (id, user_id, referral_code) VALUES (7, 70, 'rohim'), (12, 71, 'alih'), (13, 72, 'alihtanpanomor')");
+        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+        $pdo->exec("INSERT INTO showrooms (id, name) VALUES (1, 'Sinar Jaya'), (2, 'Sinar Jaya Cabang'), (3, 'Hakim')");
 
         $showrooms = [
             'sinar-jaya' => ['id' => 1, 'user_id' => 10, 'phone_number' => '0812-1111-2222', 'seller_phone_number' => '0899 0000 0000', 'is_active' => 1],
@@ -289,12 +337,12 @@ class CustomerContactTest extends TestCase
             'tanpa-nomor' => ['id' => 5, 'user_id' => 40, 'phone_number' => null, 'seller_phone_number' => '', 'is_active' => 1],
         ];
         $affiliates = [
-            'rohim' => ['id' => 7, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '0857-4647-9996'],
+            'rohim' => ['id' => 7, 'user_id' => 70, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '0857-4647-9996'],
             'tanpanomor' => ['id' => 8, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => ''],
             'lain' => ['id' => 9, 'seller_user_id' => 20, 'status' => 'active', 'affiliate_phone_number' => '0811 2222 3333'],
             'nonaktif' => ['id' => 11, 'seller_user_id' => 10, 'status' => 'inactive', 'affiliate_phone_number' => '0822 1111 0000'],
             // Pemilik showroom ini menyalakan "Alihkan chat ke Showroom".
-            'alih' => ['id' => 12, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '0838 1234 5678', 'showroom_is_affiliate_chat_to_showroom' => 1],
+            'alih' => ['id' => 12, 'user_id' => 71, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '0838 1234 5678', 'showroom_is_affiliate_chat_to_showroom' => 1],
             'alihtanpanomor' => ['id' => 13, 'seller_user_id' => 10, 'status' => 'active', 'affiliate_phone_number' => '', 'showroom_is_affiliate_chat_to_showroom' => 1],
         ];
 
@@ -342,6 +390,17 @@ class CustomerContactTest extends TestCase
                 }
 
                 return $affiliate + ['referral_code' => $referralCode];
+            }
+
+            public function findByUserId(int $userId): ?array
+            {
+                foreach ($this->byCode as $referralCode => $affiliate) {
+                    if ((int) ($affiliate['user_id'] ?? 0) === $userId) {
+                        return $affiliate + ['referral_code' => $referralCode, 'user_phone_number' => $affiliate['affiliate_phone_number'] ?? ''];
+                    }
+                }
+
+                return null;
             }
         };
 

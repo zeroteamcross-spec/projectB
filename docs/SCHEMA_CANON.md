@@ -1278,6 +1278,7 @@ Catatan:
 - paling banyak 20 baris baru per alamat IP per showroom dalam satu jam (HTTP 429); chat ulang ke baris yang sudah ada tidak dibatasi.
 - popup selalu muncul dan sudah terisi nama dan nomor terakhir yang diisi di browser itu (tetap bisa diubah); setiap chat yang dibuka dicatat.
 - endpoint: `POST /api/customer-contacts` (publik: customer_name, customer_phone, showroom_slug, referral_code opsional) dan `GET /api/showrooms/{showroom_id}/mine/customer-contacts` (pemilik showroom; staf ditolak). Daftar dikirim utuh, maksimal 2000 baris terbaru, pagination di frontend.
+- halaman Pelanggan akun Marketing (sejak 2026-12-29, tugas 093): `GET /api/affiliate/me/customer-contacts` (role `affiliate_admin` saja) mengirim baris dengan `affiliate_id` milik Marketing itu, di semua cabang pemiliknya, maksimal 2000 terbaru. Tanpa `whatsapp_target`, `ip_address`, dan data Marketing lain; membawa `showroom_id`/`showroom_name`. Chat ke nomor Marketing (`whatsapp_target` sama dengan nomor Marketing saat ini) membawa `customer_phone` utuh dan `is_chat_target = true`; chat yang dialihkan ke showroom hanya membawa `customer_phone_masked` (contoh `0812•••••890`) dan `is_chat_target = false`, nomor utuhnya tidak dikirim (keputusan pemilik produk).
 - tidak memakai `deleted_at`: baris ikut terhapus bersama showroom-nya.
 - patch: `scripts/sql/20261215_customer_contacts.sql`; menu sidebar `seller.customers`: `scripts/sql/20261215_customer_contacts_sidebar_menu.sql`.
 

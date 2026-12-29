@@ -2,6 +2,8 @@ import { affiliateDashboardService } from "./services/affiliateDashboardService.
 import { affiliateActivityService } from "./services/affiliateActivityService.js";
 import { affiliateLedgerService } from "./services/affiliateLedgerService.js";
 import { affiliateSettlementService } from "./services/affiliateSettlementService.js";
+import { affiliateCustomerService } from "./services/affiliateCustomerService.js";
+import { AffiliateCustomersPage } from "./pages/customersPage.js";
 import { AffiliateActivityPage } from "./pages/activityPage.js";
 import { AffiliateCarsPage } from "./pages/carsPage.js";
 import { AffiliateDashboardPage } from "./pages/dashboardPage.js";
@@ -68,6 +70,22 @@ export const affiliateRoutes = [
         {
           key: "ledgers",
           loader: ({ signal }) => affiliateLedgerService.list({ limit: 30 }, { signal }).catch(() => ({ ledgers: [], summary: {}, meta: {} })),
+        },
+      ],
+    },
+  },
+  {
+    name: "affiliate.customers",
+    path: "/affiliate/pelanggan",
+    shell: "app",
+    role: "affiliate_admin",
+    page: AffiliateCustomersPage,
+    workingStateKey: "affiliateCustomers",
+    preload: {
+      working: [
+        {
+          key: "customers",
+          loader: ({ signal }) => affiliateCustomerService.load({ signal }),
         },
       ],
     },

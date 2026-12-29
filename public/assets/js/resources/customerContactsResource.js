@@ -16,6 +16,18 @@ export const customerContactsResource = {
     }, { keepalive: true });
   },
 
+  /**
+   * Akun Marketing: pelanggan dari link-nya sendiri (pagination di frontend).
+   * Chat yang dialihkan ke showroom hanya membawa customer_phone_masked.
+   */
+  async listForAffiliate(options = {}) {
+    const response = await apiClient.get("/affiliate/me/customer-contacts", options);
+    return {
+      contacts: response.data?.contacts ?? [],
+      meta: response.meta ?? {},
+    };
+  },
+
   /** Pemilik showroom: semua data pelanggan satu cabang (pagination di frontend). */
   async listForShowroom(showroomId, options = {}) {
     const response = await apiClient.get(`/showrooms/${encodeURIComponent(showroomId)}/mine/customer-contacts`, options);
