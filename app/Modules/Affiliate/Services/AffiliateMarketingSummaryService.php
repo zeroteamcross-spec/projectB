@@ -10,23 +10,27 @@ use App\Modules\Affiliate\Repositories\AffiliateSalesReportRepository;
 use App\Modules\Affiliate\Support\AffiliateClickReport;
 use App\Modules\Affiliate\Support\AffiliateMarketingSummary;
 use App\Modules\Affiliate\Support\AffiliateSalesReport;
+use App\Modules\DealerVisits\Repositories\DealerVisitRepository;
 
 /**
- * Kartu Dashboard showroom, semuanya dari link Marketing: Leads (klik =
+ * Kartu Dashboard showroom, semuanya dari Marketing: Leads (klik link =
  * pengunjung unik per hari), Booking, Pelunasan (nilai + unit), Total Komisi,
- * dan Total Visit (semua halaman yang dibuka). Hitungannya sama dengan
- * Report Penjualan dan Report Klik, plus periode pembanding untuk naik/turun.
+ * dan Total Visit (pelanggan yang datang ke dealer, Visit Dealer). Hitungannya
+ * sama dengan Report Penjualan, Report Klik, dan tab Alur, plus periode
+ * pembanding untuk naik/turun.
  * details = grafik per hari/bulan dan angka per Marketing (tugas 087).
  */
 class AffiliateMarketingSummaryService
 {
     private AffiliateClickReportRepository $clicks;
     private AffiliateSalesReportRepository $sales;
+    private DealerVisitRepository $visits;
 
-    public function __construct(AffiliateClickReportRepository $clicks, AffiliateSalesReportRepository $sales)
+    public function __construct(AffiliateClickReportRepository $clicks, AffiliateSalesReportRepository $sales, DealerVisitRepository $visits)
     {
         $this->clicks = $clicks;
         $this->sales = $sales;
+        $this->visits = $visits;
     }
 
     public function sellerSummary(array $user, array $filters, ?int $now = null): array
@@ -61,10 +65,11 @@ class AffiliateMarketingSummaryService
         $sales = $report['summary'];
         $clickRows = $this->clicks->clicks($sellerUserId, $period['from'], $period['to'], null);
         $clicks = AffiliateClickReport::totals($clickRows);
+        $visits = $this->visits->visitedForSeller($sellerUserId, $period['from'], $period['to']);
 
         $totals = [
             'leads' => $clicks['visitors'],
-            'visits' => $clicks['page_views'],
+            'visits' => count($visits),
             'booking_count' => (int) $sales['booking_count'],
             'paid_off_value' => (int) $sales['sales_value'],
             'paid_off_count' => (int) $sales['sold_count'],
@@ -73,7 +78,7 @@ class AffiliateMarketingSummaryService
 
         return [
             $totals,
-            $withDetails ? AffiliateMarketingSummary::details($period, $affiliates, $report, AffiliateClickReport::daily($clickRows), $now) : null,
+            $withDetails ? AffiliateMarketingSummary::details($period, $affiliates, $report, AffiliateClickReport::daily($clickRows), $now, $visits) : null,
         ];
     }
 }

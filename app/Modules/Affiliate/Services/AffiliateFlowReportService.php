@@ -12,6 +12,8 @@ use App\Modules\Affiliate\Repositories\AffiliateSalesReportRepository;
 use App\Modules\Affiliate\Support\AffiliateClickReport;
 use App\Modules\Affiliate\Support\AffiliateFlowReport;
 use App\Modules\Affiliate\Support\AffiliateSalesReport;
+use App\Modules\CustomerContacts\Services\CustomerContactService;
+use App\Modules\DealerVisits\Repositories\DealerVisitRepository;
 
 /**
  * Tab Booking Fee, Dibagikan, Pelunasan, dan Alur di Komisi Marketing
@@ -23,12 +25,14 @@ class AffiliateFlowReportService
     private AffiliateFlowReportRepository $flows;
     private AffiliateClickReportRepository $clicks;
     private AffiliateSalesReportRepository $sales;
+    private DealerVisitRepository $visits;
 
-    public function __construct(AffiliateFlowReportRepository $flows, AffiliateClickReportRepository $clicks, AffiliateSalesReportRepository $sales)
+    public function __construct(AffiliateFlowReportRepository $flows, AffiliateClickReportRepository $clicks, AffiliateSalesReportRepository $sales, DealerVisitRepository $visits)
     {
         $this->flows = $flows;
         $this->clicks = $clicks;
         $this->sales = $sales;
+        $this->visits = $visits;
     }
 
     public function sellerReport(array $user, array $filters, ?int $now = null): array
@@ -46,6 +50,13 @@ class AffiliateFlowReportService
         $transactions = $this->flows->transactions($sellerUserId, $period['from'], $period['to'], $affiliateId);
         $clicks = $this->clicks->clicks($sellerUserId, $period['from'], $period['to'], $affiliateId);
         $cars = $this->clicks->cars($sellerUserId, AffiliateClickReport::carIds($clicks));
+        // Visit = pelanggan datang ke dealer (Visit Dealer), bukan klik link.
+        $visits = $this->visits->visitedForSeller($sellerUserId, $period['from'], $period['to'], $affiliateId);
+        $customerVisits = $this->visits->visitedForPeople(
+            $sellerUserId,
+            array_map(static fn (array $row): int => (int) ($row['buyer_user_id'] ?? 0), $transactions),
+            array_map(static fn (array $row): string => CustomerContactService::normalizePhone((string) ($row['buyer_phone'] ?? '')), $transactions)
+        );
 
         $report = AffiliateFlowReport::build(
             $period,
@@ -54,7 +65,9 @@ class AffiliateFlowReportService
             $clicks,
             $cars,
             $affiliateId,
-            count($clicks) >= AffiliateClickReportRepository::MAX_ROWS || count($transactions) >= AffiliateFlowReportRepository::MAX_ROWS
+            count($clicks) >= AffiliateClickReportRepository::MAX_ROWS || count($transactions) >= AffiliateFlowReportRepository::MAX_ROWS,
+            $visits,
+            $customerVisits
         );
         $report['affiliate_options'] = AffiliateSalesReport::affiliateOptions($affiliates);
 

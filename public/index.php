@@ -833,12 +833,13 @@ function serveStorageUpload(string $basePath): bool
     }
 
     // Bukti transfer (transaksi, langganan showroom, komisi marketing, komisi
-    // Mitra Carlynk) dan foto KTP pendaftar Marketing hanya dibuka lewat
+    // Mitra Carlynk), foto KTP pendaftar Marketing, dan foto bukti Visit
+    // Dealer hanya dibuka lewat
     // endpoint API-nya, yang memeriksa siapa yang meminta.
     // Diperiksa dari lokasi berkas yang sebenarnya, supaya bentuk alamat
     // seperti "./transactions" ikut tertutup.
     $storedPath = str_replace(DIRECTORY_SEPARATOR, '/', substr($file, strlen($root) + 1));
-    if (preg_match('#^(transactions|settlements|showrooms/[^/]+/subscription|partner-payouts|affiliate-applications)/#', $storedPath) === 1) {
+    if (preg_match('#^(transactions|settlements|showrooms/[^/]+/subscription|partner-payouts|affiliate-applications|dealer-visits)/#', $storedPath) === 1) {
         http_response_code(404);
         return true;
     }

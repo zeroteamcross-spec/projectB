@@ -133,7 +133,8 @@ function marketingLinks(router, period) {
   return {
     listing: isMenuHidden(appStore, "seller.cars") ? null : open("/seller/cars"),
     leads: report ? open(`/seller/affiliate-commissions?tab=klik&${query}`) : null,
-    visits: report ? open(`/seller/affiliate-commissions?tab=klik&${query}`) : null,
+    // Total Visit = kunjungan dealer: daftarnya di Data Pelanggan, tab Visit Dealer.
+    visits: isMenuHidden(appStore, "seller.customers") ? null : open("/seller/customers?tab=visit"),
     bookings: report ? open(`/seller/affiliate-commissions?${query}`) : null,
     paidOff: report ? open(`/seller/affiliate-commissions?${query}`) : null,
     commission: report ? open(`/seller/affiliate-commissions?${query}`) : null,

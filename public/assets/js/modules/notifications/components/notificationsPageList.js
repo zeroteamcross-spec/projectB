@@ -136,6 +136,8 @@ const TYPE_LABELS = {
   addon_payment_rejected: "Add-on",
   subscription_limit_reduced: "Langganan",
   affiliate_application_new: "Pendaftar Marketing",
+  dealer_visit_scheduled: "Visit Dealer",
+  dealer_visit_visited: "Visit Dealer",
 };
 
 function typeBadge(item, flat = false) {

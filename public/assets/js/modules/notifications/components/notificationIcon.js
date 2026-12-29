@@ -25,6 +25,8 @@ const ICON_MAP = {
   listing_approved: "car",
   listing_rejected: "triangleWarning",
   system_message: "bell",
+  dealer_visit_scheduled: "calendar",
+  dealer_visit_visited: "circleCheck",
 };
 
 const TONE_MAP = {
@@ -51,6 +53,8 @@ const TONE_MAP = {
   listing_approved: "green",
   listing_rejected: "red",
   system_message: "blue",
+  dealer_visit_scheduled: "blue",
+  dealer_visit_visited: "green",
 };
 
 export function NotificationIcon({ item = {} } = {}) {

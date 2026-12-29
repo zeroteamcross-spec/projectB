@@ -452,7 +452,8 @@ export const MARKETING_SUMMARY_PERIODS = Object.freeze([
 /**
  * 6 kartu Dashboard pemilik showroom, semuanya dari link Marketing kecuali
  * Listing: hijau Listing, biru Leads (klik), orange Booking, ungu Pelunasan,
- * kuning emas Total Komisi, merah muda Total Visit. Periode bawaan 1 bulan
+ * kuning emas Total Komisi, merah muda Total Visit (pelanggan dibawa
+ * Marketing yang datang ke dealer, Visit Dealer). Periode bawaan 1 bulan
  * (Bulan ini), dibandingkan dengan periode sebelumnya.
  *
  * links: { listing, leads, bookings, paidOff, commission, visits } -> fungsi
@@ -522,7 +523,7 @@ export function SellerMarketingKpis({ summary = null, carStats = null, state = "
     kpiTile({ key: "bookings", icon: "transaction", label: "Booking", ...plain("booking_count"), sub: "Booking Fee dibayar", delta: delta("booking_count"), onClick: links.bookings, chevron: true }),
     kpiTile({ key: "paidoff", icon: "circleCheck", label: "Pelunasan", ...money("paid_off_value"), sub: `${number(current.paid_off_count)} unit lunas`, delta: delta("paid_off_value"), onClick: links.paidOff, chevron: true }),
     kpiTile({ key: "commission", icon: "commission", label: commissionLabel, ...money("commission_amount"), sub: "dari unit lunas", delta: delta("commission_amount"), onClick: links.commission, chevron: true }),
-    kpiTile({ key: "visits", icon: "eye", label: "Total Visit", ...plain("visits"), sub: "link yang dibuka pembeli", delta: delta("visits"), onClick: links.visits, chevron: true }),
+    kpiTile({ key: "visits", icon: "showroom", label: "Total Visit", ...plain("visits"), sub: "pelanggan datang ke dealer", delta: delta("visits"), onClick: links.visits, chevron: true }),
   );
   // Kartu yang grafiknya sedang tampil di slider ikut menyala, dengan garis
   // waktu di bawahnya sampai slide berikutnya.
@@ -618,9 +619,9 @@ function marketingSlider({ summary, carStats, wordText = "Marketing", links = {}
       )],
     },
     {
-      ...base("visits", "eye", "Visit", `Visit ${per}`),
+      ...base("visits", "showroom", "Visit dealer", `Visit dealer ${per}`),
       build: () => [split(
-        heatCalendar(points, unit, { metric: "visits", color: MKT_COLOR.visits, label: "Visit" }),
+        heatCalendar(points, unit, { metric: "visits", color: MKT_COLOR.visits, label: "Visit dealer" }),
         rankPanel(perMarketing, people, { metric: "visits", more: links.visits, id: "slr_dash_rank_visits" }),
       )],
     },
@@ -1098,15 +1099,18 @@ function rankPanel(title, rows, { metric, money = false, sub = null, more = null
   return panel;
 }
 
-/* Alur Visit -> Leads -> Booking -> Pelunasan; persen dibanding Visit. */
+/*
+ * Alur Leads (klik link) -> Visit dealer -> Booking -> Pelunasan; persen
+ * dibanding Leads. Visit = pelanggan datang ke dealer (Visit Dealer).
+ */
 function marketingFunnel(current) {
   const wrap = document.createElement("div");
   wrap.id = "slr_dash_funnel";
   wrap.className = "slr-mkt-funnel grid min-w-0 content-start gap-3.5";
-  const visits = Number(current.visits ?? 0);
+  const leads = Number(current.leads ?? 0);
   const stages = [
-    ["visits", "Visit", visits, MKT_COLOR.visits, ""],
-    ["leads", "Leads (klik)", Number(current.leads ?? 0), MKT_COLOR.leads, ""],
+    ["leads", "Leads (klik)", leads, MKT_COLOR.leads, ""],
+    ["visits", "Visit dealer", Number(current.visits ?? 0), MKT_COLOR.visits, ""],
     ["bookings", "Booking", Number(current.booking_count ?? 0), MKT_COLOR.bookings, ""],
     ["paidoff", "Pelunasan", Number(current.paid_off_count ?? 0), MKT_COLOR.paidoff, " unit"],
   ];
@@ -1129,8 +1133,8 @@ function marketingFunnel(current) {
     num.dataset.count = String(value);
     num.dataset.suffix = suffix;
     right.append(num);
-    if (index > 0 && visits > 0) {
-      right.append(textNode("span", "text-[11px] font-semibold text-gray-400", `${percentText((value / visits) * 100)} dari Visit`));
+    if (index > 0 && leads > 0) {
+      right.append(textNode("span", "text-[11px] font-semibold text-gray-400", `${percentText(Math.min(100, (value / leads) * 100))} dari Leads`));
     }
     line.append(name, right);
     const track = document.createElement("span");

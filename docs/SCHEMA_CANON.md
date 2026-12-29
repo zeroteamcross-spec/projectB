@@ -78,6 +78,7 @@ lazim di pasar.
 | `transaction_status = 'returned'` | Diretur |
 | `showrooms.city_name` | Kota |
 | `customer_contacts` | Data Pelanggan |
+| `dealer_visits` | Visit Dealer (kunjungan pelanggan ke dealer; "Visit" di Report Alur dan kartu Total Visit) |
 | `users.role = 'affiliate_admin'`, `affiliates` | Marketing (tenaga penjual milik showroom) |
 | `users.role = 'partner'`, `partners` | Mitra Carlynk (orang luar yang menjual langganan Carlynk) |
 
@@ -136,6 +137,7 @@ Daftar tabel inti untuk `projectB`:
 44. `car_inspection_files`
 45. `showroom_wa_notification_settings`
 46. `showroom_wa_messages`
+47. `dealer_visits`
 
 Catatan:
 - beberapa tabel adalah hasil normalisasi dari struktur lama
@@ -1749,7 +1751,7 @@ Catatan:
 ## 4.43 `showroom_wa_notification_settings`
 
 Tujuan:
-Notifikasi WA (tugas 084, sejak 2026-12-28): pemilik showroom mengatur di halaman WA Gateway kejadian mana yang dikirim lewat nomor WhatsApp showroom (sesi WAHA `showroom-{id}`), ke siapa, dan teks pesannya. Pesan hanya untuk kejadian sistem (pembayaran, serah terima, pendaftar marketing, komisi), tidak untuk klik/kunjungan. Daftar kejadian ada di kode (`WaNotificationCatalog`) dan ditambah bertahap; kejadian tanpa baris di sini = mati. Per showroom (cabang). Hanya paket yang termasuk WA Gateway (`data_json.plans[].allows_wa_gateway`) yang bisa menyimpan dan mengirim.
+Notifikasi WA (tugas 084, sejak 2026-12-28): pemilik showroom mengatur di halaman WA Gateway kejadian mana yang dikirim lewat nomor WhatsApp showroom (sesi WAHA `showroom-{id}`), ke siapa, dan teks pesannya. Pesan hanya untuk kejadian sistem (pembayaran, serah terima, pendaftar marketing, komisi, dan sejak 2026-12-29 Visit Dealer), tidak untuk klik link. Daftar kejadian ada di kode (`WaNotificationCatalog`) dan ditambah bertahap; kejadian tanpa baris di sini = mati. Per showroom (cabang). Hanya paket yang termasuk WA Gateway (`data_json.plans[].allows_wa_gateway`) yang bisa menyimpan dan mengirim.
 
 Field:
 - `id` bigint unsigned, PK, auto increment
@@ -1782,8 +1784,8 @@ Field:
 - `event_key` varchar(80) not null
 - `recipient_key` varchar(30) not null -- `showroom` | `affiliate`
 - `recipient_phone` varchar(20) null -- nomor tujuan format 62...; null bila nomornya kosong
-- `source_type` varchar(40) not null -- `transaction`, `affiliate_application`, `affiliate_commission_ledger`, `affiliate_settlement`
-- `source_id` varchar(80) not null -- id sumbernya; bukti transfer memakai `{id transaksi}:{waktu kirim bukti}` supaya bukti yang dikirim ulang setelah ditolak dikabarkan lagi
+- `source_type` varchar(40) not null -- `transaction`, `affiliate_application`, `affiliate_commission_ledger`, `affiliate_settlement`, `dealer_visit`
+- `source_id` varchar(80) not null -- id sumbernya; bukti transfer memakai `{id transaksi}:{waktu kirim bukti}` supaya bukti yang dikirim ulang setelah ditolak dikabarkan lagi; jadwal Visit Dealer memakai `{id kunjungan}@{angka waktu jadwal}` supaya jadwal yang diubah dikabarkan lagi
 - `message_text` text not null -- teks yang dikirim (isian sudah diisi)
 - `status` enum(`sent`, `failed`, `skipped`) not null -- `failed` = WhatsApp tidak tersambung atau WAHA tidak bisa dihubungi; `skipped` = nomor tujuan kosong
 - `error_message` varchar(255) null -- alasan gagal/dilewati dalam bahasa pengguna
@@ -1796,6 +1798,47 @@ Index:
 
 Catatan:
 - patch: `scripts/sql/20261228_showroom_wa_notifications.sql`.
+
+---
+
+## 4.45 `dealer_visits`
+
+Tujuan:
+Visit Dealer (sejak 2026-12-29): kunjungan offline pelanggan ke dealer. Inilah "Visit" di tab Alur Komisi Marketing dan kartu Total Visit Dashboard showroom (yang dihitung hanya yang sudah datang), bukan klik atau buka halaman. Dua sumber: pembeli menjadwalkan dari tombol Visit Dealer di halaman mobil (wajib login Google), atau pemilik showroom mencatat pelanggan yang datang langsung dan memilih Marketing yang membawanya. Hanya pemilik showroom yang menandai datang/tidak datang dan menghapus; Marketing hanya melihat.
+
+Field:
+- `id` bigint unsigned, PK, auto increment
+- `showroom_id` bigint unsigned not null, FK -> `showrooms.id` (on delete cascade) -- cabang tujuan kunjungan
+- `car_id` bigint unsigned null, FK -> `cars.id` (on delete set null) -- mobil yang dilihat; boleh kosong untuk pelanggan yang datang langsung
+- `affiliate_id` bigint unsigned null, FK -> `affiliates.id` (on delete set null) -- Marketing pembawa: dari link yang dipakai pembeli (kode tak dikenal, nonaktif, atau milik showroom lain diabaikan), atau dipilih pemilik saat mencatat
+- `buyer_user_id` bigint unsigned null, FK -> `users.id` (on delete set null) -- akun pembeli yang menjadwalkan; null untuk catatan showroom
+- `source` enum(`buyer`, `showroom`) not null
+- `visit_status` enum(`scheduled`, `visited`, `no_show`, `cancelled`) not null
+- `customer_name` varchar(100) not null
+- `customer_phone` varchar(20) null -- nomor WA format 62...; wajib untuk jadwal pembeli, boleh kosong untuk catatan showroom
+- `scheduled_at` datetime null -- rencana datang (pembeli): paling cepat sekarang, paling lambat 60 hari lagi
+- `visited_at` datetime null -- waktu datang, diisi showroom dari jam HP-nya; form menolak lebih dari 10 menit ke depan, server paling lambat 2 jam 10 menit setelah jam WIB (showroom di WITA/WIT)
+- `proof_photo_path` varchar(255) null -- foto bukti kunjungan (WebP), privat: `/storage/uploads/dealer-visits/{showroom_id}/<acak>.webp`
+- `note` varchar(500) null -- catatan showroom
+- `recorded_by_user_id` bigint unsigned null, FK -> `users.id` (on delete set null) -- yang terakhir mencatat datang/tidak datang
+- `created_at` datetime not null
+- `updated_at` datetime null
+- `deleted_at` datetime null -- hapus oleh pemilik showroom
+
+Index:
+- index (`showroom_id`, `visit_status`, `visited_at`)
+- index (`showroom_id`, `scheduled_at`)
+- index (`affiliate_id`, `visited_at`)
+- index (`buyer_user_id`, `car_id`)
+- index on `car_id`
+
+Catatan:
+- satu jadwal aktif per pembeli per mobil: menjadwalkan lagi memperbarui baris `scheduled` yang sama (Marketing ikut diganti bila pembeli datang dari link lain). Pembeli harus login di showroom pemilik mobil (aturan login pembeli per showroom), mobil harus tayang, showroom aktif, dan pembeli bukan pemilik mobil.
+- `scheduled` -> `visited` | `no_show` | `cancelled` (dibatalkan pembeli); `no_show` masih bisa ditandai `visited`. Catatan showroom langsung `visited`.
+- tahap Visit per transaksi di tab Alur: kunjungan `visited` di showroom pemilik yang sama dengan akun pembeli yang sama atau nomor WA pembeli yang sama, sebelum unit diserahkan/diretur; mobil yang sama didahulukan, yang paling awal dipakai.
+- notifikasi `dealer_visit_scheduled` (pemilik + Marketing) dan `dealer_visit_visited` (Marketing); Notifikasi WA `visit.scheduled` (showroom + Marketing) dan `visit.visited` (Marketing), mati sampai dinyalakan pemilik.
+- API: pembeli `GET /api/dealer-visits/mine?car_id=`, `POST /api/dealer-visits`, `POST /api/dealer-visits/{id}/cancel`; pemilik showroom `GET`/`POST /api/showrooms/{showroom_id}/mine/dealer-visits` (POST multipart = catat pelanggan datang langsung), `POST .../{id}/visited` (multipart `visited_at`, `note`, `photo`), `POST .../{id}/no-show`, `DELETE .../{id}`, `GET .../{id}/photo`; Marketing `GET /api/affiliate/dealer-visits` (tanpa nomor, catatan, dan foto).
+- patch: `scripts/sql/20261229_dealer_visits.sql`.
 
 ---
 
@@ -2043,6 +2086,8 @@ Keterangan: `done` menampilkan badge `Sudah Dikerjakan`; status ini tidak mengon
 - `security_alert`
 - `system_message`
 - `affiliate_application_new`
+- `dealer_visit_scheduled`
+- `dealer_visit_visited`
 
 ### 6.15 Notification priority
 - `low`
@@ -2066,6 +2111,16 @@ Keterangan: `done` menampilkan badge `Sudah Dikerjakan`; status ini tidak mengon
 - `zoom`
 - `rise`
 - `none`
+
+### 6.18 Dealer visit status
+- `scheduled` (Terjadwal)
+- `visited` (Datang)
+- `no_show` (Tidak datang)
+- `cancelled` (Dibatalkan pembeli)
+
+### 6.19 Dealer visit source
+- `buyer` (dijadwalkan pembeli)
+- `showroom` (dicatat showroom)
 
 ---
 

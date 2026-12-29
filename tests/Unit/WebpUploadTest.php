@@ -63,6 +63,8 @@ class WebpUploadTest extends TestCase
             'Affiliate/Services/AffiliateApplicationService.php' => [1, 'WebpUpload::convert($file, $mime, WebpUpload::PROOF)'],
             // Upload Inspeksi: gambar diubah ke WebP, PDF disimpan apa adanya.
             'Inspection/Services/InspectionFileService.php' => [1, 'WebpUpload::convert($file, $mimeType)'],
+            // Foto bukti Visit Dealer: mutu foto biasa, disimpan privat.
+            'DealerVisits/Services/DealerVisitService.php' => [1, 'WebpUpload::convert($data[\'photo\'], $data[\'photo_mime_type\'] ?? null)'],
         ];
 
         foreach ($paths as $path => [$uploads, $conversion]) {

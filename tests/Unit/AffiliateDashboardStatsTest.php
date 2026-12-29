@@ -145,8 +145,22 @@ class AffiliateDashboardStatsTest extends TestCase
         ] as $values) {
             $trx->execute($values);
         }
-        $journeyCounts = (new AffiliateRepository($pdo))->journeyCountsByAffiliate(5);
+        // Visit = datang ke dealer (Visit Dealer), bukan klik link.
+        $pdo->exec('CREATE TABLE dealer_visits (id INTEGER PRIMARY KEY, affiliate_id INTEGER NULL, visit_status TEXT, visited_at TEXT NULL, deleted_at TEXT NULL)');
+        $visit = $pdo->prepare('INSERT INTO dealer_visits (affiliate_id, visit_status, visited_at, deleted_at) VALUES (?, ?, ?, ?)');
+        foreach ([
+            [5, 'visited', '2026-12-21 09:00:00', null],   // datang hari ini
+            [5, 'visited', '2026-12-10 09:00:00', null],
+            [5, 'visited', '2026-12-21 08:00:00', '2026-12-21 10:00:00'], // dihapus showroom
+            [5, 'scheduled', null, null],                 // baru dijadwalkan
+            [5, 'no_show', null, null],
+            [6, 'visited', '2026-12-21 09:00:00', null],   // Marketing lain
+        ] as $values) {
+            $visit->execute($values);
+        }
+        $journeyCounts = (new AffiliateRepository($pdo))->journeyCountsByAffiliate(5, '2026-12-21');
         $this->assertSame([
+            'visits' => 2, 'today_visits' => 1,
             'booking_fee' => 6, 'booking_fee_waiting' => 2, 'paid_off' => 3, 'paid_off_cash' => 1,
             'paid_off_credit' => 1, 'awaiting_delivery' => 1, 'delivered' => 2,
         ], $journeyCounts);
@@ -154,7 +168,7 @@ class AffiliateDashboardStatsTest extends TestCase
 
         $withJourney = AffiliateDashboardStats::build($daily, $rows, $statusTotals, [], ['clicks' => 6, 'today_clicks' => 2], '2026-12-21 20:00:00', 6, 14, $journeyCounts);
         $this->assertSame([
-            'visits' => 6, 'today_visits' => 2, 'booking_fee' => 6, 'booking_fee_waiting' => 2, 'paid_off' => 3,
+            'visits' => 2, 'today_visits' => 1, 'booking_fee' => 6, 'booking_fee_waiting' => 2, 'paid_off' => 3,
             'paid_off_cash' => 1, 'paid_off_credit' => 1, 'awaiting_delivery' => 1, 'delivered' => 2, 'fee_paid' => 1,
         ], $withJourney['journey']);
         $this->assertSame('2026-12-21 20:00:00', $withJourney['generated_at']);

@@ -7,6 +7,7 @@ namespace App\Modules\Showrooms\Services;
 use App\Infrastructure\WhatsApp\WahaClient;
 use App\Modules\Affiliate\Repositories\AffiliateApplicationRepository;
 use App\Modules\CustomerContacts\Services\CustomerContactService;
+use App\Modules\DealerVisits\Support\DealerVisitTime;
 use App\Modules\Email\Services\DeferredEmailQueue;
 use App\Modules\Showrooms\Repositories\ShowroomWaNotificationRepository;
 use App\Modules\Showrooms\Support\WaNotificationCatalog;
@@ -81,6 +82,15 @@ class ShowroomWaNotifier
     public function commissionAccrued(int $ledgerId): void
     {
         $this->later(fn () => $this->sendCommission($ledgerId));
+    }
+
+    /**
+     * Visit Dealer (visit.scheduled / visit.visited). $sourceId membedakan
+     * jadwal yang diubah ("{id}@{waktu}"), supaya jadwal baru dikirim lagi.
+     */
+    public function dealerVisit(string $eventKey, int $visitId, string $sourceId): void
+    {
+        $this->later(fn () => $this->sendDealerVisit($eventKey, $visitId, $sourceId));
     }
 
     public function settlementPaid(int $settlementId): void
@@ -240,6 +250,37 @@ class ShowroomWaNotifier
                 'phone' => $affiliate['phone_number'] ?? null,
                 'link' => self::hostUrl('affiliate', '/affiliate/settlements'),
                 'missing' => 'Nomor HP marketing belum diisi.',
+            ],
+        ]);
+    }
+
+    private function sendDealerVisit(string $eventKey, int $visitId, string $sourceId): void
+    {
+        $visit = $this->notifications->dealerVisit($visitId);
+        $expected = $eventKey === 'visit.scheduled' ? 'scheduled' : 'visited';
+        if (! $visit || ($visit['visit_status'] ?? null) !== $expected) {
+            return;
+        }
+        // Jadwal sudah diubah lagi sebelum pesan ini terkirim: yang terbaru menyusul.
+        if ($eventKey === 'visit.scheduled' && $sourceId !== $visitId . '@' . preg_replace('/\D+/', '', (string) ($visit['scheduled_at'] ?? ''))) {
+            return;
+        }
+        $affiliate = (int) ($visit['affiliate_id'] ?? 0) > 0 ? $this->notifications->affiliateContact((int) $visit['affiliate_id']) : null;
+        $car = trim(implode(' ', array_filter([(string) ($visit['brand_name'] ?? ''), (string) ($visit['model_name'] ?? ''), (string) ($visit['sub_model_name'] ?? '')])));
+        $when = DealerVisitTime::label($eventKey === 'visit.scheduled' ? ($visit['scheduled_at'] ?? null) : ($visit['visited_at'] ?? null));
+
+        $this->deliver((int) $visit['showroom_id'], $eventKey, 'dealer_visit', $sourceId, [
+            'nama_pelanggan' => (string) ($visit['customer_name'] ?? ''),
+            'nomor_pelanggan' => (string) ($visit['customer_phone'] ?? ''),
+            'mobil' => $car !== '' ? $car : 'mobil',
+            'waktu_kunjungan' => $when,
+            'nama_marketing' => (string) ($affiliate['name'] ?? ''),
+        ], [
+            WaNotificationCatalog::RECIPIENT_SHOWROOM => ['link' => self::hostUrl('seller', '/seller/customers?tab=visit')],
+            WaNotificationCatalog::RECIPIENT_AFFILIATE => [
+                'phone' => $affiliate['phone_number'] ?? null,
+                'link' => self::hostUrl('affiliate', '/affiliate/pelanggan?tab=visit'),
+                'missing' => $affiliate !== null ? 'Nomor HP marketing belum diisi.' : null,
             ],
         ]);
     }

@@ -192,6 +192,22 @@ class ShowroomWaNotificationRepository
         return $row ?: null;
     }
 
+    /** Visit Dealer: satu kunjungan beserta mobilnya (null bila sudah dihapus). */
+    public function dealerVisit(int $visitId): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT v.id, v.showroom_id, v.affiliate_id, v.visit_status, v.customer_name, v.customer_phone,
+                    v.scheduled_at, v.visited_at, c.brand_name, c.model_name, c.sub_model_name
+             FROM dealer_visits AS v
+             LEFT JOIN cars AS c ON c.id = v.car_id
+             WHERE v.id = :id AND v.deleted_at IS NULL LIMIT 1'
+        );
+        $stmt->execute(['id' => $visitId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
     public function commissionLedger(int $ledgerId): ?array
     {
         $stmt = $this->pdo->prepare(

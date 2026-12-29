@@ -15,6 +15,7 @@ import { PublicSpecSummary } from "../components/publicSpecSummary.js";
 import { PublicStickyCta } from "../components/publicStickyCta.js";
 import { PublicMobileCarDetail, PublicMobileCarDetailSkeleton } from "../components/publicMobileCarDetail.js";
 import { closePhotoViewer } from "../components/publicPhotoViewer.js";
+import { consumeVisitReturnParam, openDealerVisit } from "../components/publicDealerVisitDialog.js";
 import { applyShowroomActionColor, syncShowroomActionColor } from "../services/publicShowroomColorService.js";
 import { isPreviewFrame, loadPreviewShowroomColor, markPreviewFrame, previewFrameSrc, previewOnlyNotice } from "../services/carPreviewFrame.js";
 import { PhonePreviewFrame } from "../../../ui/composites/phonePreviewFrame.js";
@@ -224,6 +225,7 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
         onBack: inFrame ? previewOnlyNotice : () => context.router.navigate(previewBasePath),
         onBook: previewOnlyNotice,
         onInfo: previewOnlyNotice,
+        onVisit: previewOnlyNotice,
       }));
       applySellerPreviewColor(root.querySelector("#pcdm_page"), car, previewColor);
       return;
@@ -243,8 +245,14 @@ function render(root, context, getBackgroundVideoLayer, previewOptions) {
       onBack: () => context.router.navigate(publicContextService.catalogPath()),
       onBook: (selectedCar) => startTransactionEntry(context, selectedCar),
       onInfo: (selectedCar) => publicContactService.openWhatsAppConsultation(selectedCar),
+      onVisit: (selectedCar) => openDealerVisit(selectedCar),
     }));
     syncShowroomActionColor(root.querySelector("#pcdm_page"), car);
+    // Kembali dari login Google untuk Visit Dealer (?visit=1): buka lagi
+    // jendelanya setelah status login diketahui.
+    if (appStore.get("auth.checked", false) && consumeVisitReturnParam() && !getListingLockStatus({ car }).locked) {
+      openDealerVisit(car);
+    }
     return;
   }
 

@@ -8,8 +8,9 @@ namespace App\Modules\Affiliate\Support;
  * Hitungan tab Booking Fee, Dibagikan, Pelunasan, dan Alur di Komisi
  * Marketing (tanpa database). Setiap tahap dihitung pada tanggalnya sendiri
  * di periode yang dipilih:
- * - Visit = halaman dibuka dari link Marketing (sama dengan kartu Total
- *   Visit di Dashboard); pengunjung = unik per hari (Report Klik).
+ * - Visit = pelanggan dibawa Marketing yang datang ke dealer (Visit Dealer,
+ *   dicatat pemilik showroom), pada tanggal datangnya. Sama dengan kartu
+ *   Total Visit di Dashboard. Klik link ada di Report Klik.
  * - Booking Fee = Booking Fee dibayar (termasuk yang kemudian diretur atau
  *   dibatalkan), sama dengan Booking di Report Penjualan.
  * - Lunas = transaksi lunas pada tanggal pelunasan, sama dengan Terjual.
@@ -29,8 +30,11 @@ final class AffiliateFlowReport
      * @param list<array<string, mixed>> $transactions AffiliateFlowReportRepository::transactions
      * @param list<array<string, mixed>> $clicks AffiliateClickReportRepository::clicks
      * @param list<array<string, mixed>> $cars mobil showroom ini (AffiliateClickReportRepository::cars)
+     * @param list<array<string, mixed>> $visits kunjungan dealer di periode (DealerVisitRepository::visitedForSeller)
+     * @param list<array<string, mixed>> $customerVisits kunjungan para pembeli transaksi ini, kapan pun
+     *        (DealerVisitRepository::visitedForPeople), untuk tahap Visit per transaksi
      */
-    public static function build(array $period, array $affiliates, array $transactions, array $clicks, array $cars, ?int $affiliateId, bool $truncated = false): array
+    public static function build(array $period, array $affiliates, array $transactions, array $clicks, array $cars, ?int $affiliateId, bool $truncated = false, array $visits = [], array $customerVisits = []): array
     {
         $inPeriod = static function (mixed $value) use ($period): bool {
             $value = (string) ($value ?? '');
@@ -57,20 +61,22 @@ final class AffiliateFlowReport
 
         $summary = [
             'visits' => 0,
-            'visitors' => 0,
             'booking_count' => 0,
             'paid_off_count' => 0,
             'delivered_count' => 0,
             'commission_paid_count' => 0,
             'commission_paid_amount' => 0,
         ];
-        foreach (AffiliateClickReport::daily($clicks)['affiliates'] as $id => $row) {
-            $perAffiliate[$id] ??= self::flowRow((int) $id, $names[$id] ?? self::name(null, (int) $id), 'inactive');
-            $perAffiliate[$id]['visits'] += (int) $row['page_views'];
-            $perAffiliate[$id]['visitors'] += (int) $row['visitors'];
-            $summary['visits'] += (int) $row['page_views'];
-            $summary['visitors'] += (int) $row['visitors'];
+        foreach ($visits as $row) {
+            $id = (int) ($row['affiliate_id'] ?? 0);
+            if ($id <= 0 || ($affiliateId !== null && $id !== $affiliateId)) {
+                continue;
+            }
+            $perAffiliate[$id] ??= self::flowRow($id, $names[$id] ?? self::name(null, $id), 'inactive');
+            $perAffiliate[$id]['visits']++;
+            $summary['visits']++;
         }
+        $visitOf = self::customerVisitFinder($customerVisits);
 
         $bookings = [];
         $payoffs = [];
@@ -78,6 +84,7 @@ final class AffiliateFlowReport
         $bookedCars = [];
         foreach ($transactions as $row) {
             $item = self::item($row);
+            $item['visited_at'] = $visitOf($row);
             $stages = [
                 'booking' => $item['booked_at'] !== null && $inPeriod($item['booked_at']),
                 'paid_off' => $item['paid_off_at'] !== null && $inPeriod($item['paid_off_at']),
@@ -112,7 +119,10 @@ final class AffiliateFlowReport
                 $summary['commission_paid_count']++;
                 $summary['commission_paid_amount'] += $item['commission_paid_amount'];
             }
-            $flow[] = $item + ['stages_in_period' => $stages, 'last_stage_at' => self::lastStageAt($item)];
+            $flow[] = $item + [
+                'stages_in_period' => ['visit' => $item['visited_at'] !== null && $inPeriod($item['visited_at'])] + $stages,
+                'last_stage_at' => self::lastStageAt($item),
+            ];
         }
 
         self::sortByDate($bookings, 'booked_at');
@@ -288,13 +298,68 @@ final class AffiliateFlowReport
             'name' => $name,
             'status' => $status,
             'visits' => 0,
-            'visitors' => 0,
             'booking_count' => 0,
             'paid_off_count' => 0,
             'delivered_count' => 0,
             'commission_paid_count' => 0,
             'commission_paid_amount' => 0,
         ];
+    }
+
+    /**
+     * Tahap Visit satu transaksi: kunjungan dealer pembelinya (akun yang sama
+     * saat menjadwalkan, atau nomor WA yang sama saat dicatat showroom) yang
+     * terjadi sebelum unit diserahkan / diretur. Kunjungan untuk mobil yang
+     * sama didahulukan; yang paling awal dipakai.
+     *
+     * @return callable(array): ?string
+     */
+    private static function customerVisitFinder(array $customerVisits): callable
+    {
+        $byBuyer = [];
+        $byPhone = [];
+        usort($customerVisits, static fn (array $a, array $b): int => [(string) $a['visited_at'], (int) $a['id']] <=> [(string) $b['visited_at'], (int) $b['id']]);
+        foreach ($customerVisits as $visit) {
+            if ((int) ($visit['buyer_user_id'] ?? 0) > 0) {
+                $byBuyer[(int) $visit['buyer_user_id']][] = $visit;
+            }
+            $phone = self::phone($visit['customer_phone'] ?? null);
+            if ($phone !== '') {
+                $byPhone[$phone][] = $visit;
+            }
+        }
+
+        return static function (array $transaction) use ($byBuyer, $byPhone): ?string {
+            $phone = self::phone($transaction['buyer_phone'] ?? null);
+            $candidates = array_merge($byBuyer[(int) ($transaction['buyer_user_id'] ?? 0)] ?? [], $phone !== '' ? ($byPhone[$phone] ?? []) : []);
+            $end = (string) ($transaction['delivered_at'] ?? '') ?: (string) ($transaction['returned_at'] ?? '');
+            if ($end !== '') {
+                $candidates = array_values(array_filter($candidates, static fn (array $visit): bool => (string) $visit['visited_at'] <= $end));
+            }
+            if ($candidates === []) {
+                return null;
+            }
+            $carId = (int) ($transaction['car_id'] ?? 0);
+            $sameCar = array_values(array_filter($candidates, static fn (array $visit): bool => (int) ($visit['car_id'] ?? 0) === $carId));
+            $pick = $sameCar !== [] ? $sameCar : $candidates;
+            usort($pick, static fn (array $a, array $b): int => (string) $a['visited_at'] <=> (string) $b['visited_at']);
+
+            return (string) $pick[0]['visited_at'];
+        };
+    }
+
+    /** Nomor WA format 62... (sama dengan Data Pelanggan); '' bila kosong. */
+    private static function phone(mixed $value): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) ($value ?? '')) ?? '';
+        if ($digits === '') {
+            return '';
+        }
+        if (str_starts_with($digits, '0')) {
+            return '62' . substr($digits, 1);
+        }
+
+        return str_starts_with($digits, '8') ? '62' . $digits : $digits;
     }
 
     private static function name(mixed $name, int $id): string

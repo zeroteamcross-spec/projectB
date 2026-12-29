@@ -25,6 +25,8 @@ const TYPE_TONES = {
   partner_commission_accrued: { color: LEDGER_STATUS_TONES.accrued.color, icon: "commission" },
   partner_showroom_registered: { color: "#257de0", icon: "showroom" },
   partner_payout_transferred: { color: LEDGER_STATUS_TONES.paid_out.color, icon: "bank" },
+  dealer_visit_scheduled: { color: "#b45309", icon: "calendar" },
+  dealer_visit_visited: { color: "#15803d", icon: "circleCheck" },
 };
 const DEFAULT_TONE = { color: "#257de0", icon: "bell" };
 

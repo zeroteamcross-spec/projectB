@@ -14,10 +14,11 @@ const STYLE_ID = "pb-public-mobile-car-detail-style";
 /**
  * Detail mobil versi HP (desain "UI Detail Mobil"): foto + thumbnail, nama
  * dan harga, kotak spesifikasi, laporan inspeksi, dan bar bawah Booking
- * Sekarang + Konsultasi (WhatsApp). Desktop tetap memakai tata letak lama.
+ * Sekarang + Visit Dealer + ikon WA (Konsultasi). Desktop tetap memakai tata
+ * letak lama.
  * Menu bawah dan header shell disembunyikan selama halaman ini tampil.
  */
-export function PublicMobileCarDetail({ car, images = [], inspection = null, inspectionFiles = [], onBack = null, onBook = null, onInfo = null } = {}) {
+export function PublicMobileCarDetail({ car, images = [], inspection = null, inspectionFiles = [], onBack = null, onBook = null, onInfo = null, onVisit = null } = {}) {
   ensureStyles();
   const root = document.createElement("main");
   root.id = "pcdm_page";
@@ -47,7 +48,7 @@ export function PublicMobileCarDetail({ car, images = [], inspection = null, ins
     specGrid(car),
     ...(description ? [description] : []),
     ...(inspectionSection ? [inspectionSection] : []),
-    actionBar(car, onBook, onInfo),
+    actionBar(car, onBook, onInfo, onVisit),
   );
   return root;
 }
@@ -103,7 +104,7 @@ export function PublicMobileCarDetailSkeleton({ onBack = null } = {}) {
 
   const bar = document.createElement("div");
   bar.className = "pcdm-actions pcdm-actions--loading";
-  bar.append(bone("pcdm-bone--button"), bone("pcdm-bone--button"));
+  bar.append(bone("pcdm-bone--button"), bone("pcdm-bone--button"), bone("pcdm-bone--button pcdm-bone--round"));
 
   root.append(topBar, bone("pcdm-bone--photo"), title, specs, description, bar);
   return root;
@@ -412,7 +413,11 @@ function statusChip(label, tone, total = null) {
   return chip;
 }
 
-function actionBar(car, onBook, onInfo) {
+/**
+ * Booking Sekarang, Visit Dealer (jadwal datang ke showroom), lalu tombol
+ * kecil ikon WA untuk Konsultasi (keputusan pemilik produk 2026-12-29).
+ */
+function actionBar(car, onBook, onInfo, onVisit) {
   const bar = document.createElement("div");
   bar.id = "pcdm_action_bar";
   bar.className = "pcdm-actions";
@@ -428,14 +433,26 @@ function actionBar(car, onBook, onInfo) {
     book.addEventListener("click", () => onBook?.(car));
   }
 
+  const visit = document.createElement("button");
+  visit.type = "button";
+  visit.id = "pcdm_visit_button";
+  visit.className = "pcdm-actions__visit";
+  visit.textContent = "Visit Dealer";
+  visit.disabled = lock.locked;
+  if (!lock.locked) {
+    visit.addEventListener("click", () => onVisit?.(car));
+  }
+
   const info = document.createElement("button");
   info.type = "button";
   info.id = "pcdm_info_button";
   info.className = "pcdm-actions__info";
-  info.textContent = "Konsultasi";
+  info.setAttribute("aria-label", "Konsultasi lewat WhatsApp");
+  info.title = "Konsultasi lewat WhatsApp";
+  info.append(createIcon("whatsapp"));
   info.addEventListener("click", () => onInfo?.(car));
 
-  bar.append(book, info);
+  bar.append(book, visit, info);
   return bar;
 }
 
@@ -580,7 +597,7 @@ function ensureStyles() {
     .pcdm-actions {
       position: fixed; z-index: 30;
       left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; gap: 8px;
       padding: 8px 10px; background: #fff;
       border: 1px solid #cfcfcf; border-radius: 999px;
       box-shadow: 0 6px 24px rgba(0, 0, 0, 0.08);
@@ -591,9 +608,18 @@ function ensureStyles() {
     }
     .pcdm-actions__book { background: var(--pb-action, #0a9a0a); color: var(--pb-action-on, #fff); border: 2px solid var(--pb-action, #0a9a0a); }
     .pcdm-actions__book:disabled { background: #d9d9d9; border-color: #d9d9d9; color: #6b6b6b; }
-    .pcdm-actions__info { background: #fff; color: var(--pb-action-text, #0a9a0a); border: 2px solid var(--pb-action, #0a9a0a); }
+    .pcdm-actions__visit { background: #fff; color: var(--pb-action-text, #0a9a0a); border: 2px solid var(--pb-action, #0a9a0a); }
+    .pcdm-actions__visit:disabled { color: #8a8a8a; border-color: #d9d9d9; }
+    .pcdm-actions .pcdm-actions__info {
+      display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
+      background: #fff; color: #1fa855; border: 2px solid #1fa855; font-size: 20px;
+    }
+    .pcdm-actions--loading .pcdm-bone--round { width: 40px; }
     @media (max-width: 345px) {
-      .pcdm-actions button { padding: 0 4px; font-size: 12px; }
+      /* HP sangat kecil (lebar 320): tiga tombol tetap muat tanpa teks terpotong. */
+      .pcdm-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; gap: 6px; padding: 8px; }
+      .pcdm-actions button { padding: 0 4px; font-size: 11px; }
+      .pcdm-actions .pcdm-actions__info { width: 36px; height: 36px; font-size: 18px; }
     }
     /* Kerangka pemuatan */
     .pcdm-bone {

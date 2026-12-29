@@ -49,8 +49,12 @@ const CAR_STATUS = {
   draft: ["Draft", "muted"],
 };
 
-/** Tahap per transaksi di tab Alur (Visit tidak bisa dikaitkan ke satu transaksi). */
+/**
+ * Tahap per transaksi di tab Alur. Visit = pembelinya datang ke dealer
+ * (Visit Dealer: akun atau nomor WA yang sama), boleh dilewati.
+ */
 const STEPS = [
+  ["visit", "Visit", "visited_at"],
   ["booking", "Booking Fee", "booked_at"],
   ["paid_off", "Lunas", "paid_off_at"],
   ["delivered", "Diserahkan", "delivered_at"],
@@ -316,7 +320,7 @@ function payoffBody(report, { state, tabs, panel, repaint, openTransaction }) {
 function flowTiles(report) {
   const summary = report.flow?.summary ?? {};
   return [
-    kpiTile({ id: "slraflf_summary_visits", tone: "pink", icon: "eye", label: "1. Visit", value: count(summary.visits), help: `${count(summary.visitors)} pengunjung unik` }),
+    kpiTile({ id: "slraflf_summary_visits", tone: "pink", icon: "showroom", label: "1. Visit dealer", value: count(summary.visits), help: "pelanggan datang ke dealer" }),
     kpiTile({ id: "slraflf_summary_bookings", tone: "orange", icon: "transaction", label: "2. Booking Fee", value: count(summary.booking_count), help: "Booking Fee dibayar" }),
     kpiTile({ id: "slraflf_summary_paid_off", tone: "indigo", icon: "circleCheck", label: "3. Lunas", value: count(summary.paid_off_count), help: "transaksi lunas" }),
     kpiTile({ id: "slraflf_summary_delivered", tone: "green", icon: "truck", label: "4. Unit diserahkan", value: count(summary.delivered_count), help: "serah terima unit" }),
@@ -370,7 +374,7 @@ function flowTable(rows, summary, { onPick }) {
   table.setAttribute("aria-label", `Alur per ${word}`);
   const head = node("div", "", "slrafr-trow slrafr-thead");
   head.setAttribute("role", "row");
-  [word, "Visit", "Booking Fee", "Lunas", "Diserahkan", "Komisi cair"].forEach((label) => {
+  [word, "Visit dealer", "Booking Fee", "Lunas", "Diserahkan", "Komisi cair"].forEach((label) => {
     const cellNode = textNode("span", "", label);
     cellNode.setAttribute("role", "columnheader");
     head.append(cellNode);
@@ -395,7 +399,7 @@ function flowTable(rows, summary, { onPick }) {
     }
     const bar = node("span", "", "slrafr-share");
     const share = Math.round((Number(row.visits ?? 0) / top) * 100);
-    bar.setAttribute("aria-label", `${share}% dari Visit`);
+    bar.setAttribute("aria-label", `${share}% dari Visit dealer`);
     const fill = textNode("span", "slrafr-share-fill", "");
     fill.style.width = `${share}%`;
     bar.append(fill);
@@ -405,7 +409,7 @@ function flowTable(rows, summary, { onPick }) {
 
     line.append(
       name,
-      cell("Visit", count(row.visits)),
+      cell("Visit dealer", count(row.visits)),
       cell("Booking Fee", count(row.booking_count)),
       cell("Lunas", count(row.paid_off_count), "is-strong"),
       cell("Diserahkan", count(row.delivered_count)),
@@ -416,7 +420,7 @@ function flowTable(rows, summary, { onPick }) {
   return table;
 }
 
-/** Satu transaksi dengan keempat tahapnya; tahap di periode ini disorot. */
+/** Satu transaksi dengan kelima tahapnya; tahap di periode ini disorot. */
 function stepRow(item, onOpen) {
   const row = document.createElement("button");
   row.type = "button";
@@ -442,8 +446,9 @@ function stepRow(item, onOpen) {
   STEPS.forEach(([key, name, field]) => {
     const date = item[field];
     const step = node("span", "", "slrafl-step");
-    step.dataset.state = date ? (inPeriod[key] ? "now" : "done") : (stopped ? "stopped" : "todo");
-    const text = date ? formatDateOnly(date) : (stopped && key !== "booking" ? "Berhenti" : "Belum");
+    step.dataset.state = date ? (inPeriod[key] ? "now" : "done") : (key === "visit" ? "skipped" : (stopped ? "stopped" : "todo"));
+    // Visit boleh dilewati (pembeli langsung booking): "Tidak visit", bukan "Belum".
+    const text = date ? formatDateOnly(date) : (key === "visit" ? "Tidak visit" : (stopped && key !== "booking" ? "Berhenti" : "Belum"));
     step.append(textNode("span", "slrafl-step-dot", ""), textNode("span", "slrafl-step-name", name), textNode("span", "slrafl-step-date", text));
     steps.append(step);
   });
@@ -647,12 +652,11 @@ export function flowReportWorkbook(report, { marketing = "Marketing", showroom =
     },
     {
       name: `Alur per ${marketing}`,
-      title: [`Alur ${marketing}: Visit, Booking Fee, Lunas, Unit diserahkan, Komisi cair`, subtitle],
+      title: [`Alur ${marketing}: Visit dealer, Booking Fee, Lunas, Unit diserahkan, Komisi cair`, subtitle],
       columns: [
         { header: marketing, width: 28 },
         { header: "Status", width: 12 },
-        { header: "Visit", width: 10, type: "number" },
-        { header: "Pengunjung unik", width: 16, type: "number" },
+        { header: "Visit dealer", width: 14, type: "number" },
         { header: "Booking Fee", width: 12, type: "number" },
         { header: "Lunas", width: 10, type: "number" },
         { header: "Unit diserahkan", width: 16, type: "number" },
@@ -664,14 +668,13 @@ export function flowReportWorkbook(report, { marketing = "Marketing", showroom =
           row.name,
           row.status === "active" ? "Aktif" : "Nonaktif",
           row.visits ?? 0,
-          row.visitors ?? 0,
           row.booking_count ?? 0,
           row.paid_off_count ?? 0,
           row.delivered_count ?? 0,
           row.commission_paid_count ?? 0,
           row.commission_paid_amount ?? 0,
         ]),
-        { bold: true, cells: ["Total", "", flowSummary.visits ?? 0, flowSummary.visitors ?? 0, flowSummary.booking_count ?? 0, flowSummary.paid_off_count ?? 0, flowSummary.delivered_count ?? 0, flowSummary.commission_paid_count ?? 0, flowSummary.commission_paid_amount ?? 0] },
+        { bold: true, cells: ["Total", "", flowSummary.visits ?? 0, flowSummary.booking_count ?? 0, flowSummary.paid_off_count ?? 0, flowSummary.delivered_count ?? 0, flowSummary.commission_paid_count ?? 0, flowSummary.commission_paid_amount ?? 0] },
       ],
     },
     {
@@ -682,6 +685,7 @@ export function flowReportWorkbook(report, { marketing = "Marketing", showroom =
         { header: "Mobil", width: 26 },
         { header: "Pembeli", width: 24 },
         { header: marketing, width: 24 },
+        { header: "Visit dealer", width: 16 },
         { header: "Booking Fee dibayar", width: 18 },
         { header: "Lunas", width: 16 },
         { header: "Unit diserahkan", width: 16 },
@@ -693,6 +697,7 @@ export function flowReportWorkbook(report, { marketing = "Marketing", showroom =
         item.car_label || "",
         item.buyer_name || "",
         item.affiliate_name || "",
+        dateText(item.visited_at),
         dateText(item.booked_at),
         dateText(item.paid_off_at),
         dateText(item.delivered_at),
@@ -741,7 +746,7 @@ function ensureStyle() {
     .slrafl-step-row:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: -2px; }
     .slrafl-step-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: start; min-width: 0; }
     .slrafl-step-head .slrafr-tx-main, .slrafl-step-head .slrafr-tx-status { grid-column: auto; grid-row: auto; }
-    .slrafl-steps { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.25rem; min-width: 0; }
+    .slrafl-steps { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.25rem; min-width: 0; }
     .slrafl-steps::before { content: ""; position: absolute; top: 0.3125rem; left: 12.5%; right: 12.5%; height: 2px; background: var(--slrs-line, #e7dccd); }
     .slrafl-step { position: relative; display: grid; justify-items: center; gap: 0.125rem; min-width: 0; text-align: center; }
     .slrafl-step-dot { width: 0.75rem; height: 0.75rem; border-radius: 999px; border: 2px solid var(--slrs-line, #e7dccd); background: #ffffff; }
@@ -752,6 +757,7 @@ function ensureStyle() {
     .slrafl-step[data-state="now"] .slrafl-step-dot { border-color: #047857; background: #047857; box-shadow: 0 0 0 3px color-mix(in srgb, #047857 22%, transparent); }
     .slrafl-step[data-state="now"] .slrafl-step-name, .slrafl-step[data-state="now"] .slrafl-step-date { color: #047857; font-weight: 700; }
     .slrafl-step[data-state="stopped"] .slrafl-step-dot { border-style: dashed; }
+    .slrafl-step[data-state="skipped"] .slrafl-step-dot { border-style: dotted; opacity: 0.7; }
     @container slrafr (min-width: 44rem) {
       .slrafl-step-row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr); align-items: center; padding: 0.75rem; }
       .slrafl-step-name, .slrafl-step-date { font-size: 0.75rem; }

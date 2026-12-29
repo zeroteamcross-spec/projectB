@@ -7,7 +7,9 @@ namespace App\Modules\Affiliate\Support;
 /**
  * Rincian grafik di bawah kartu Ringkasan Marketing Dashboard (tugas 087),
  * tanpa database. Angkanya sama dengan kartu dan report:
- * - Leads = pengunjung unik per hari, Visit = halaman dibuka (Report Klik).
+ * - Leads = pengunjung unik per hari dari link (Report Klik).
+ * - Visit = pelanggan dibawa Marketing yang datang ke dealer (Visit Dealer),
+ *   per tanggal datang (sama dengan tab Alur).
  * - Booking per tanggal Booking Fee dibayar; Pelunasan dan Komisi per
  *   tanggal pelunasan (Report Penjualan).
  * Titik grafik per hari sampai 62 hari, lebih panjang per bulan.
@@ -19,8 +21,9 @@ final class AffiliateMarketingSummary
     /**
      * @param array $sales  hasil AffiliateSalesReport::build untuk periode yang sama
      * @param array $clicks hasil AffiliateClickReport::daily untuk periode yang sama
+     * @param list<array> $visits kunjungan dealer di periode (DealerVisitRepository::visitedForSeller)
      */
-    public static function details(array $period, array $affiliates, array $sales, array $clicks, int $now): array
+    public static function details(array $period, array $affiliates, array $sales, array $clicks, int $now, array $visits = []): array
     {
         $empty = array_fill_keys(self::METRICS, 0);
         $days = [];
@@ -33,7 +36,9 @@ final class AffiliateMarketingSummary
         };
         foreach ($clicks['days'] ?? [] as $date => $row) {
             $add((string) $date, 'leads', (int) $row['visitors']);
-            $add((string) $date, 'visits', (int) $row['page_views']);
+        }
+        foreach ($visits as $row) {
+            $add(substr((string) ($row['visited_at'] ?? ''), 0, 10), 'visits', 1);
         }
         foreach ($sales['transactions'] ?? [] as $row) {
             if (! empty($row['booked_in_period'])) {
@@ -65,12 +70,12 @@ final class AffiliateMarketingSummary
 
         return [
             'series' => ['unit' => $shape['unit'], 'points' => array_values($points)],
-            'affiliates' => self::affiliates($affiliates, $sales['affiliates'] ?? [], $clicks['affiliates'] ?? [], $empty),
+            'affiliates' => self::affiliates($affiliates, $sales['affiliates'] ?? [], $clicks['affiliates'] ?? [], $visits, $empty),
         ];
     }
 
     /** Angka per Marketing; Marketing nonaktif hanya tampil bila ada angka di periode ini. */
-    private static function affiliates(array $affiliates, array $salesRows, array $clickRows, array $empty): array
+    private static function affiliates(array $affiliates, array $salesRows, array $clickRows, array $visits, array $empty): array
     {
         $list = [];
         foreach (AffiliateSalesReport::affiliateOptions($affiliates) as $option) {
@@ -88,7 +93,14 @@ final class AffiliateMarketingSummary
             $id = (int) $id;
             $list[$id] ??= ['id' => $id, 'name' => 'Marketing #' . $id, 'status' => 'inactive'] + $empty;
             $list[$id]['leads'] = (int) $row['visitors'];
-            $list[$id]['visits'] = (int) $row['page_views'];
+        }
+        foreach ($visits as $row) {
+            $id = (int) ($row['affiliate_id'] ?? 0);
+            if ($id <= 0) {
+                continue;
+            }
+            $list[$id] ??= ['id' => $id, 'name' => 'Marketing #' . $id, 'status' => 'inactive'] + $empty;
+            $list[$id]['visits']++;
         }
 
         $list = array_values(array_filter($list, static function (array $row): bool {

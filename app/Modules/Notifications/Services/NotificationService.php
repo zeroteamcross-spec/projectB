@@ -8,6 +8,7 @@ use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Modules\Affiliate\Support\CommissionPayoutDeadline;
 use App\Modules\Auth\Support\BuyerSessionShowroom;
+use App\Modules\DealerVisits\Support\DealerVisitTime;
 use App\Modules\Notifications\Mappers\NotificationMapper;
 use App\Modules\Notifications\Repositories\NotificationRepository;
 use App\Modules\Showrooms\Services\ShowroomWaNotifier;
@@ -63,6 +64,11 @@ class NotificationService
         'transaction_completion_paid',
         'completion_transfer_submitted',
         'completion_transfer_rejected',
+        // Visit Dealer: pembeli menjadwalkan datang ke dealer (ke pemilik
+        // showroom dan Marketing pembawanya) dan pelanggan sudah datang
+        // (ke Marketing pembawanya).
+        'dealer_visit_scheduled',
+        'dealer_visit_visited',
     ];
 
     private const ICON_KEYS = [
@@ -801,6 +807,99 @@ class NotificationService
         [$year, $month, $day] = array_map('intval', explode('-', substr($date, 0, 10)) + [0, 0, 0]);
 
         return $month >= 1 && $month <= 12 ? sprintf('%d %s %d', $day, $months[$month - 1], $year) : $date;
+    }
+
+    /**
+     * Visit Dealer: pembeli menjadwalkan (atau mengubah jadwal) datang ke
+     * dealer. Pemilik showroom dan Marketing pembawanya diberi tahu, juga lewat
+     * WA Gateway bila dinyalakan. Satu notifikasi per jadwal (jadwal baru =
+     * notifikasi baru). $visit: baris DealerVisitRepository::find().
+     */
+    public function createDealerVisitScheduledNotifications(array $visit, ?array $affiliate = null): void
+    {
+        $visitId = (int) ($visit['id'] ?? 0);
+        $scheduledAt = (string) ($visit['scheduled_at'] ?? '');
+        if ($visitId <= 0 || $scheduledAt === '') {
+            return;
+        }
+        $sourceId = $visitId . '@' . preg_replace('/\D+/', '', $scheduledAt);
+        if ($this->waNotifier !== null) {
+            $this->waNotifier->dealerVisit('visit.scheduled', $visitId, $sourceId);
+        }
+        $name = trim((string) ($visit['customer_name'] ?? '')) ?: 'Pembeli';
+        $car = trim(implode(' ', array_filter([$visit['brand_name'] ?? '', $visit['model_name'] ?? '']))) ?: 'mobil';
+        $when = DealerVisitTime::label($scheduledAt);
+        $showroomId = (int) ($visit['showroom_id'] ?? 0);
+        $data = ['dealer_visit_id' => $visitId, 'car_id' => (int) ($visit['car_id'] ?? 0) ?: null, 'scheduled_at' => $scheduledAt];
+
+        $ownerUserId = (int) ($visit['showroom_owner_user_id'] ?? 0);
+        if ($ownerUserId > 0) {
+            $this->createOnce([
+                'user_id' => $ownerUserId,
+                'role' => 'seller',
+                'showroom_id' => $showroomId ?: null,
+                'type' => 'dealer_visit_scheduled',
+                'title' => 'Jadwal Visit Dealer',
+                'body' => sprintf('%s akan datang %s untuk melihat %s.', $name, $when, $car),
+                'data' => $data,
+                'link_url' => '/seller/customers?tab=visit',
+                'icon_key' => 'showroom',
+                'priority' => 'high',
+                'source_type' => 'dealer_visit',
+                'source_id' => $sourceId,
+            ]);
+        }
+
+        $affiliateUserId = (int) ($affiliate['user_id'] ?? 0);
+        if ($affiliateUserId > 0) {
+            $this->createOnce([
+                'user_id' => $affiliateUserId,
+                'role' => 'affiliate_admin',
+                'type' => 'dealer_visit_scheduled',
+                'title' => 'Pelanggan menjadwalkan Visit Dealer',
+                'body' => sprintf('Pelanggan Anda, %s, akan datang ke %s %s untuk melihat %s.', $name, (string) ($visit['showroom_name'] ?? 'showroom'), $when, $car),
+                'data' => $data,
+                'link_url' => '/affiliate/pelanggan?tab=visit',
+                'icon_key' => 'showroom',
+                'priority' => 'normal',
+                'source_type' => 'dealer_visit',
+                'source_id' => $sourceId,
+            ]);
+        }
+    }
+
+    /** Visit Dealer: pelanggan sudah datang (dicatat pemilik showroom); ke Marketing pembawanya. */
+    public function createDealerVisitVisitedNotification(array $visit, ?array $affiliate = null): ?array
+    {
+        $visitId = (int) ($visit['id'] ?? 0);
+        if ($visitId <= 0) {
+            return null;
+        }
+        if ($this->waNotifier !== null && (int) ($visit['affiliate_id'] ?? 0) > 0) {
+            $this->waNotifier->dealerVisit('visit.visited', $visitId, (string) $visitId);
+        }
+        $affiliateUserId = (int) ($affiliate['user_id'] ?? 0);
+        if ($affiliateUserId <= 0) {
+            return null;
+        }
+        $name = trim((string) ($visit['customer_name'] ?? '')) ?: 'Pelanggan';
+        $car = trim(implode(' ', array_filter([$visit['brand_name'] ?? '', $visit['model_name'] ?? ''])));
+        $body = sprintf('Pelanggan Anda, %s, sudah datang ke %s', $name, (string) ($visit['showroom_name'] ?? 'showroom'));
+        $body .= $car !== '' ? ' untuk melihat ' . $car . '.' : '.';
+
+        return $this->createOnce([
+            'user_id' => $affiliateUserId,
+            'role' => 'affiliate_admin',
+            'type' => 'dealer_visit_visited',
+            'title' => 'Pelanggan datang ke dealer',
+            'body' => $body,
+            'data' => ['dealer_visit_id' => $visitId, 'visited_at' => $visit['visited_at'] ?? null],
+            'link_url' => '/affiliate/pelanggan?tab=visit',
+            'icon_key' => 'showroom',
+            'priority' => 'normal',
+            'source_type' => 'dealer_visit',
+            'source_id' => (string) $visitId,
+        ]);
     }
 
     public function createCommissionAccruedNotification(array $ledger, array $affiliate, array $transaction = []): ?array

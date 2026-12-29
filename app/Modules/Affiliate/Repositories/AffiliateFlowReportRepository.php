@@ -66,6 +66,7 @@ class AffiliateFlowReportRepository
             "SELECT t.id, t.transaction_code, t.affiliate_id, t.car_id, t.car_price, t.payment_type, t.dp_amount,
                     t.transaction_status, t.paid_at, t.completion_paid_at, {$deal} AS deal_at, t.delivered_at, t.returned_at,
                     c.brand_name, c.model_name, u.name AS affiliate_name, b.name AS buyer_name,
+                    t.buyer_user_id, b.phone_number AS buyer_phone,
                     (SELECT COALESCE(SUM(l.commission_amount), 0)
                      FROM affiliate_commission_ledgers AS l
                      WHERE l.transaction_id = t.id AND l.entry_type = 'accrual' AND l.deleted_at IS NULL

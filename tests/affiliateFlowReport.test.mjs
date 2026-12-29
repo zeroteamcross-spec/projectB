@@ -29,13 +29,13 @@ const flow = {
     ],
   },
   flow: {
-    summary: { visits: 7, visitors: 5, booking_count: 2, paid_off_count: 1, delivered_count: 1, commission_paid_count: 1, commission_paid_amount: 1000000 },
+    summary: { visits: 3, booking_count: 2, paid_off_count: 1, delivered_count: 1, commission_paid_count: 1, commission_paid_amount: 1000000 },
     affiliates: [
-      { id: 1, name: "Budi", status: "active", visits: 5, visitors: 3, booking_count: 1, paid_off_count: 1, delivered_count: 1, commission_paid_count: 1, commission_paid_amount: 1000000 },
-      { id: 3, name: "Cici", status: "inactive", visits: 2, visitors: 2, booking_count: 1, paid_off_count: 0, delivered_count: 0, commission_paid_count: 0, commission_paid_amount: 0 },
+      { id: 1, name: "Budi", status: "active", visits: 2, booking_count: 1, paid_off_count: 1, delivered_count: 1, commission_paid_count: 1, commission_paid_amount: 1000000 },
+      { id: 3, name: "Cici", status: "inactive", visits: 1, booking_count: 1, paid_off_count: 0, delivered_count: 0, commission_paid_count: 0, commission_paid_amount: 0 },
     ],
     transactions: [
-      { id: 1, transaction_code: "TRX-1", car_label: "Toyota Avanza", buyer_name: "Pembeli Satu", affiliate_name: "Budi", booked_at: "2026-12-02 10:00:00", paid_off_at: "2026-12-10 00:00:00", delivered_at: "2026-12-12 10:00:00", commission_paid_at: "2026-12-20 15:00:00", transaction_status: "completed" },
+      { id: 1, transaction_code: "TRX-1", car_label: "Toyota Avanza", buyer_name: "Pembeli Satu", affiliate_name: "Budi", visited_at: "2026-12-01 09:00:00", booked_at: "2026-12-02 10:00:00", paid_off_at: "2026-12-10 00:00:00", delivered_at: "2026-12-12 10:00:00", commission_paid_at: "2026-12-20 15:00:00", transaction_status: "completed" },
       { id: 4, transaction_code: "TRX-4", car_label: "Toyota Avanza", buyer_name: null, affiliate_name: "Ani", booked_at: "2026-12-03 10:00:00", paid_off_at: null, delivered_at: null, commission_paid_at: null, transaction_status: "returned" },
     ],
   },
@@ -56,10 +56,12 @@ test("report alur: sheet Excel Booking Fee, Dibagikan, Pelunasan, dan Alur", () 
   assert.deepEqual(sheets[1].rows[0], ["Toyota Avanza", "Terjual", "Budi", 2, 3, 1, 1, "6 Des 2026, 10.00"]);
   assert.deepEqual(sheets[1].rows.at(-1).cells, ["Total 1 mobil", "", "", 2, 3, 1, 1, ""]);
   assert.deepEqual(sheets[2].rows[0], ["TRX-1", "10 Des 2026", "Pembeli Satu", "Toyota Avanza", "Budi", 100000000, 1000000, "Unit diserahkan", "12 Des 2026"]);
-  assert.deepEqual(sheets[3].rows[1], ["Cici", "Nonaktif", 2, 2, 1, 0, 0, 0, 0]);
-  assert.deepEqual(sheets[3].rows.at(-1).cells, ["Total", "", 7, 5, 2, 1, 1, 1, 1000000]);
-  assert.deepEqual(sheets[4].rows[0], ["TRX-1", "Toyota Avanza", "Pembeli Satu", "Budi", "2 Des 2026", "10 Des 2026", "12 Des 2026", "20 Des 2026", "Unit diserahkan"]);
-  assert.deepEqual(sheets[4].rows[1].slice(4), ["3 Des 2026", "", "", "", "Diretur"]);
+  // Visit dealer = pelanggan datang ke dealer (bukan klik link).
+  assert.deepEqual(sheets[3].columns.map((column) => column.header).slice(2, 4), ["Visit dealer", "Booking Fee"]);
+  assert.deepEqual(sheets[3].rows[1], ["Cici", "Nonaktif", 1, 1, 0, 0, 0, 0]);
+  assert.deepEqual(sheets[3].rows.at(-1).cells, ["Total", "", 3, 2, 1, 1, 1, 1000000]);
+  assert.deepEqual(sheets[4].rows[0], ["TRX-1", "Toyota Avanza", "Pembeli Satu", "Budi", "1 Des 2026", "2 Des 2026", "10 Des 2026", "12 Des 2026", "20 Des 2026", "Unit diserahkan"]);
+  assert.deepEqual(sheets[4].rows[1].slice(4), ["", "3 Des 2026", "", "", "", "Diretur"]);
   // Laporan kosong tetap bisa dibuat.
   assert.deepEqual(flowReportWorkbook({}).map((sheet) => sheet.rows.length), [1, 1, 1, 1, 0]);
 });

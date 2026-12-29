@@ -10,6 +10,7 @@ use App\Modules\Affiliate\Repositories\AffiliateClickReportRepository;
 use App\Modules\Affiliate\Repositories\AffiliateFlowReportRepository;
 use App\Modules\Affiliate\Repositories\AffiliateSalesReportRepository;
 use App\Modules\Affiliate\Services\AffiliateFlowReportService;
+use App\Modules\DealerVisits\Repositories\DealerVisitRepository;
 use PDO;
 use Tests\TestCase;
 
@@ -26,7 +27,8 @@ class AffiliateFlowReportTest extends TestCase
         $service = new AffiliateFlowReportService(
             new AffiliateFlowReportRepository($pdo),
             new AffiliateClickReportRepository($pdo),
-            new AffiliateSalesReportRepository($pdo)
+            new AffiliateSalesReportRepository($pdo),
+            new DealerVisitRepository($pdo)
         );
         $seller = ['id' => 7, 'role' => 'seller'];
         $now = strtotime('2026-12-28 12:00:00');
@@ -56,10 +58,10 @@ class AffiliateFlowReportTest extends TestCase
         $this->assertSame(1, $shared['items'][1]['booking_count']);
         $this->assertSame(['car_count' => 2, 'visitors' => 4, 'page_views' => 5, 'form_visitors' => 1, 'booking_count' => 2], $shared['summary']);
 
-        // 083 Alur: Visit -> Booking Fee -> Lunas -> Unit diserahkan -> Komisi cair.
+        // 083 Alur: Visit dealer -> Booking Fee -> Lunas -> Unit diserahkan -> Komisi cair.
+        // Visit = pelanggan dibawa Marketing yang datang ke dealer bulan ini.
         $this->assertSame([
-            'visits' => 7,
-            'visitors' => 5,
+            'visits' => 3,
             'booking_count' => 3,
             'paid_off_count' => 3,
             'delivered_count' => 1,
@@ -67,16 +69,27 @@ class AffiliateFlowReportTest extends TestCase
             'commission_paid_amount' => 1500000,
         ], $month['flow']['summary']);
         $this->assertSame(['Budi', 'Ani', 'Cici', 'Eka'], array_column($month['flow']['affiliates'], 'name'));
-        $this->assertSame([5, 3, 2, 1, 1, 2, 1500000], $this->flowStats($month['flow']['affiliates'][0]));
-        $this->assertSame([2, 2, 1, 1, 0, 0, 0], $this->flowStats($month['flow']['affiliates'][1]));
+        $this->assertSame([2, 2, 1, 1, 2, 1500000], $this->flowStats($month['flow']['affiliates'][0]));
+        $this->assertSame([1, 1, 1, 0, 0, 0], $this->flowStats($month['flow']['affiliates'][1]));
         $this->assertSame('inactive', $month['flow']['affiliates'][2]['status']);
-        $this->assertSame([0, 0, 0, 1, 0, 0, 0], $this->flowStats($month['flow']['affiliates'][2]));
+        $this->assertSame([0, 0, 1, 0, 0, 0], $this->flowStats($month['flow']['affiliates'][2]));
         $this->assertSame([1, 2, 7, 5, 3, 4], array_column($month['flow']['transactions'], 'id'));
         $flow = array_column($month['flow']['transactions'], null, 'id');
         // Hanya komisinya yang cair bulan ini; tahap lain bulan-bulan sebelumnya.
-        $this->assertSame(['booking' => false, 'paid_off' => false, 'delivered' => false, 'commission_paid' => true], $flow[5]['stages_in_period']);
+        $this->assertSame(['visit' => false, 'booking' => false, 'paid_off' => false, 'delivered' => false, 'commission_paid' => true], $flow[5]['stages_in_period']);
         $this->assertSame('2026-12-15 09:00:00', $flow[5]['commission_paid_at']);
-        $this->assertSame(['booking' => true, 'paid_off' => true, 'delivered' => true, 'commission_paid' => true], $flow[1]['stages_in_period']);
+        $this->assertSame(['visit' => true, 'booking' => true, 'paid_off' => true, 'delivered' => true, 'commission_paid' => true], $flow[1]['stages_in_period']);
+        // Tahap Visit per transaksi: akun pembeli yang sama, atau nomor WA yang
+        // sama (dicatat showroom); mobil yang sama didahulukan; kunjungan
+        // sesudah serah terima / retur tidak dihitung.
+        $this->assertSame([
+            1 => '2026-12-01 09:00:00',
+            2 => '2026-12-19 10:00:00',
+            7 => '2026-12-19 10:00:00',
+            5 => null,
+            3 => '2026-12-01 09:00:00',
+            4 => null,
+        ], array_map(static fn (array $row): ?string => $row['visited_at'], $flow));
         $this->assertSame(false, $month['truncated']);
         $this->assertSame([2, 1, 3, 6], array_column($month['affiliate_options'], 'id'));
 
@@ -84,6 +97,7 @@ class AffiliateFlowReportTest extends TestCase
         $this->assertSame([4], array_column($one['bookings']['items'], 'id'));
         $this->assertSame([3], array_column($one['payoffs']['items'], 'id'));
         $this->assertSame(['Ani'], array_column($one['flow']['affiliates'], 'name'));
+        $this->assertSame(1, $one['flow']['summary']['visits']);
         $this->assertSame(['1|2', '2|2'], array_map(static fn (array $row): string => $row['car_id'] . '|' . $row['affiliate_id'], $one['shared_cars']['items']));
         $this->assertSame(2, $one['affiliate_id']);
 
@@ -102,12 +116,11 @@ class AffiliateFlowReportTest extends TestCase
         $this->expectException(ForbiddenException::class, fn () => $service->sellerReport(['id' => 7, 'role' => 'seller_staff'], [], $now));
     }
 
-    /** [visits, visitors, booking, lunas, diserahkan, komisi cair, nominal komisi cair] */
+    /** [visit dealer, booking, lunas, diserahkan, komisi cair, nominal komisi cair] */
     private function flowStats(array $row): array
     {
         return [
             $row['visits'],
-            $row['visitors'],
             $row['booking_count'],
             $row['paid_off_count'],
             $row['delivered_count'],
@@ -121,7 +134,12 @@ class AffiliateFlowReportTest extends TestCase
         $pdo = new PDO('sqlite::memory:');
         $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)');
+        $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, phone_number TEXT NULL)');
+        $pdo->exec('CREATE TABLE showrooms (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, deleted_at TEXT NULL)');
+        $pdo->exec('CREATE TABLE dealer_visits (
+            id INTEGER PRIMARY KEY, showroom_id INTEGER, car_id INTEGER NULL, affiliate_id INTEGER NULL, buyer_user_id INTEGER NULL,
+            visit_status TEXT, customer_phone TEXT NULL, visited_at TEXT NULL, deleted_at TEXT NULL
+        )');
         $pdo->exec('CREATE TABLE affiliates (id INTEGER PRIMARY KEY, user_id INTEGER, seller_user_id INTEGER, referral_code TEXT, status TEXT, deleted_at TEXT NULL)');
         $pdo->exec('CREATE TABLE cars (id INTEGER PRIMARY KEY, seller_user_id INTEGER, brand_name TEXT, model_name TEXT, listing_status TEXT, deleted_at TEXT NULL)');
         $pdo->exec('CREATE TABLE transactions (
@@ -139,6 +157,22 @@ class AffiliateFlowReportTest extends TestCase
 
         foreach ([[11, 'Budi'], [12, 'Ani'], [13, 'Cici'], [15, 'Lain'], [16, 'Eka'], [21, 'Pembeli Satu'], [22, 'Pembeli Dua']] as $user) {
             $pdo->prepare('INSERT INTO users (id, name) VALUES (?, ?)')->execute($user);
+        }
+        $pdo->exec("UPDATE users SET phone_number = '0812 2222 3333' WHERE id = 22");
+        $pdo->exec("INSERT INTO showrooms (id, user_id, name) VALUES (70, 7, 'Sinar Jaya'), (80, 8, 'Showroom Lain')");
+        $visit = $pdo->prepare('INSERT INTO dealer_visits (id, showroom_id, car_id, affiliate_id, buyer_user_id, visit_status, customer_phone, visited_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach ([
+            // id, showroom, mobil, Marketing, pembeli (akun), status, nomor WA, datang, dihapus
+            [1, 70, 1, 1, 21, 'visited', '6281211110000', '2026-12-01 09:00:00', null],
+            [2, 70, 2, 1, null, 'visited', '6281222223333', '2026-12-19 10:00:00', null], // dicatat showroom, nomor = Pembeli Dua
+            [3, 70, null, 2, null, 'visited', null, '2026-12-10 10:00:00', null],
+            [4, 70, 1, 3, 22, 'scheduled', '6281222223333', null, null],
+            [5, 70, 2, 1, 21, 'visited', '6281211110000', '2026-11-20 10:00:00', null],
+            [6, 80, 9, 5, 21, 'visited', '6281211110000', '2026-12-05 10:00:00', null],
+            [7, 70, 1, 1, 21, 'visited', '6281211110000', '2026-12-08 10:00:00', '2026-12-09 00:00:00'],
+            [8, 70, 1, null, null, 'visited', '6281299990000', '2026-12-08 10:00:00', null],
+        ] as $row) {
+            $visit->execute($row);
         }
         foreach ([
             [1, 11, 7, 'budi', 'active'],

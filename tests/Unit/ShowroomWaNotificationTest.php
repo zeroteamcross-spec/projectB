@@ -68,6 +68,7 @@ class ShowroomWaNotificationTest extends TestCase
             'transaction.booking_fee_paid', 'transaction.booking_fee_proof_submitted', 'transaction.completion_proof_submitted',
             'transaction.paid_in_full', 'transaction.completed', 'transaction.returned',
             'affiliate.application_submitted', 'affiliate.application_approved', 'affiliate.commission_accrued', 'affiliate.commission_paid',
+            'visit.scheduled', 'visit.visited',
         ], $keys);
         $this->assertSame("Halo Bu di, kode -.\n{lain}", WaNotificationCatalog::render("Halo {nama_marketing}, kode {kode_marketing}.\n{lain}", ['nama_marketing' => " Bu\x01di ", 'kode_marketing' => '']));
     }
@@ -76,7 +77,7 @@ class ShowroomWaNotificationTest extends TestCase
     {
         [$settings] = $this->world();
         $result = $settings->settings(self::OWNER, 100);
-        $this->assertSame(10, count($result['events']));
+        $this->assertSame(12, count($result['events']));
         $this->assertSame('6281100000100', $result['showroom_phone'], 'Nomor WA showroom dari profil showroom.');
         $first = $result['events'][0];
         $this->assertSame(false, $first['is_enabled']);

@@ -26,7 +26,7 @@ import { transactionEntryState } from "../state/transactionEntryState.js";
 import { tw } from "../../../theme/tailwindClasses.js";
 import { applyDesignHook } from "../../../theme/designStudioHooks.js";
 import { getListingLockStatus } from "../../../utils/transactionStatus.js";
-import { googleLoginService } from "../../auth/services/googleLoginService.js";
+import { redirectBuyerToGoogleLogin } from "../services/buyerGoogleLoginService.js";
 import { adminMasterService } from "../../admin/services/adminMasterService.js";
 import { BuyerMobileThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
 import { PageLoadFailed } from "../../../utils/pageLoadFailure.js";
@@ -462,16 +462,8 @@ async function logoutAndStay() {
 }
 
 async function redirectToGoogleLogin() {
-  await runAction(async () => {
-    const config = googleLoginService.configForSlug("buyer");
-    const nextPath = window.location.pathname + window.location.search || "/";
-    // Simpan showroom yang sedang dibuka sebagai showroom asal pembeli.
-    const showroomSlug = publicContextService.activeAffiliate()?.showroom?.slug
-      || publicContextService.activeShowroom()?.slug
-      || "";
-    const authUrl = await googleLoginService.begin(config, nextPath, showroomSlug);
-    window.location.assign(authUrl);
-  });
+  // Showroom yang sedang dibuka ikut disimpan sebagai showroom asal pembeli.
+  await runAction(() => redirectBuyerToGoogleLogin());
 }
 
 /**

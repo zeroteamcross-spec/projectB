@@ -31,6 +31,7 @@ final class WaNotificationCatalog
     public const GROUPS = [
         'transaction' => 'Transaksi',
         'affiliate' => 'Marketing',
+        'visit' => 'Visit Dealer',
     ];
 
     /** Nama isian otomatis {kunci} yang bisa dipakai di teks pesan. */
@@ -48,6 +49,9 @@ final class WaNotificationCatalog
         'nomor_pendaftar' => 'Nomor WA pendaftar',
         'kode_marketing' => 'Kode marketing',
         'komisi' => 'Komisi',
+        'nama_pelanggan' => 'Nama pelanggan',
+        'nomor_pelanggan' => 'Nomor WA pelanggan',
+        'waktu_kunjungan' => 'Waktu kunjungan',
         'link' => 'Link halaman',
     ];
 
@@ -170,6 +174,29 @@ final class WaNotificationCatalog
                 'placeholders' => ['nama_showroom', 'nama_marketing', 'komisi', 'link'],
                 'templates' => [
                     self::RECIPIENT_AFFILIATE => "*Komisi dibayarkan*\nHalo {nama_marketing}, komisi {komisi} dari {nama_showroom} sudah dibayarkan.\n\nLihat rincian: {link}",
+                ],
+            ],
+            [
+                'key' => 'visit.scheduled',
+                'group' => 'visit',
+                'label' => 'Jadwal Visit Dealer baru',
+                'description' => 'Pembeli menekan Visit Dealer di halaman mobil dan memilih kapan datang (juga saat jadwalnya diubah).',
+                'recipients' => [self::RECIPIENT_SHOWROOM => 'Nomor WA showroom', self::RECIPIENT_AFFILIATE => 'Marketing pembawa pembeli'],
+                'placeholders' => ['nama_showroom', 'nama_pelanggan', 'nomor_pelanggan', 'mobil', 'waktu_kunjungan', 'nama_marketing', 'link'],
+                'templates' => [
+                    self::RECIPIENT_SHOWROOM => "*Jadwal Visit Dealer*\n{nama_pelanggan} ({nomor_pelanggan}) akan datang {waktu_kunjungan} untuk melihat {mobil}.\nMarketing: {nama_marketing}\n\nLihat jadwal: {link}",
+                    self::RECIPIENT_AFFILIATE => "*Jadwal Visit Dealer*\nPelanggan Anda, {nama_pelanggan}, akan datang ke {nama_showroom} {waktu_kunjungan} untuk melihat {mobil}.\n\nLihat jadwal: {link}",
+                ],
+            ],
+            [
+                'key' => 'visit.visited',
+                'group' => 'visit',
+                'label' => 'Pelanggan datang ke dealer',
+                'description' => 'Anda mencatat pelanggan yang dibawa marketing sudah datang ke dealer.',
+                'recipients' => [self::RECIPIENT_AFFILIATE => 'Marketing pembawa pelanggan'],
+                'placeholders' => ['nama_showroom', 'nama_pelanggan', 'mobil', 'waktu_kunjungan', 'nama_marketing', 'link'],
+                'templates' => [
+                    self::RECIPIENT_AFFILIATE => "*Pelanggan datang*\nPelanggan Anda, {nama_pelanggan}, sudah datang ke {nama_showroom} pada {waktu_kunjungan} untuk melihat {mobil}.\n\nLihat kunjungan: {link}",
                 ],
             ],
         ];

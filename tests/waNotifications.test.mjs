@@ -51,7 +51,7 @@ test("the server sends only after the request and hooks every event the catalog 
   const notifications = await read("../app/Modules/Notifications/Services/NotificationService.php");
   const approvals = await read("../app/Modules/Affiliate/Services/AffiliateApplicationService.php");
   const keys = [...catalog.matchAll(/'key' => '([a-z_.]+)'/g)].map((match) => match[1]);
-  assert.equal(keys.length, 10);
+  assert.equal(keys.length, 12);
   for (const key of keys.filter((item) => item.startsWith("transaction."))) {
     assert.ok(notifications.includes(`'${key}'`), `${key} is queued from NotificationService`);
     assert.ok(notifier.includes(`'${key}' =>`), `${key} is re-checked before sending`);
@@ -60,5 +60,9 @@ test("the server sends only after the request and hooks every event the catalog 
   assert.match(notifications, /\$this->waNotifier->commissionAccrued\(/);
   assert.match(notifications, /\$this->waNotifier->settlementPaid\(/);
   assert.match(approvals, /\$this->waNotifier\?->applicationApproved\(/);
+  // Visit Dealer: jadwal baru/diubah dan pelanggan datang.
+  for (const key of keys.filter((item) => item.startsWith("visit."))) {
+    assert.ok(notifications.includes(`dealerVisit('${key}'`), `${key} is queued from NotificationService`);
+  }
   assert.match(notifier, /\$this->queue->defer\(/);
 });

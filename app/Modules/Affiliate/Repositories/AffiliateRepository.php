@@ -127,11 +127,23 @@ class AffiliateRepository
      * sudah dibayar (termasuk yang kemudian diretur), Pelunasan = lunas atau
      * sudah diserahterimakan. Posisi saat ini: dp_paid = masih di Booking Fee,
      * paid = lunas menunggu serah terima, completed = unit sudah diserahkan.
+     * Visit = pelanggan dari Marketing ini yang tercatat datang ke dealer
+     * (Visit Dealer, dicatat showroom), bukan klik link.
      *
+     * @param string|null $today tanggal hari ini (Y-m-d, WIB) untuk "datang hari ini"
      * @return array<string, int>
      */
-    public function journeyCountsByAffiliate(int $affiliateId): array
+    public function journeyCountsByAffiliate(int $affiliateId, ?string $today = null): array
     {
+        $visitStmt = $this->pdo->prepare(
+            "SELECT COUNT(*) AS visits,
+                COALESCE(SUM(CASE WHEN visited_at >= :today_start THEN 1 ELSE 0 END), 0) AS today_visits
+             FROM dealer_visits
+             WHERE affiliate_id = :affiliate_id AND visit_status = 'visited' AND visited_at IS NOT NULL AND deleted_at IS NULL"
+        );
+        $visitStmt->execute(['affiliate_id' => $affiliateId, 'today_start' => ($today ?? date('Y-m-d')) . ' 00:00:00']);
+        $visits = $visitStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
         $paidOff = "transaction_status IN ('paid', 'completed')";
         $stmt = $this->pdo->prepare(
             "SELECT
@@ -148,7 +160,10 @@ class AffiliateRepository
         $stmt->execute(['affiliate_id' => $affiliateId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-        return array_map('intval', $row);
+        return array_map('intval', [
+            'visits' => $visits['visits'] ?? 0,
+            'today_visits' => $visits['today_visits'] ?? 0,
+        ] + $row);
     }
 
     public function findByUserId(int $userId): ?array

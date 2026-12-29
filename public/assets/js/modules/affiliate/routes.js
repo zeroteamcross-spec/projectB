@@ -87,6 +87,10 @@ export const affiliateRoutes = [
           key: "customers",
           loader: ({ signal }) => affiliateCustomerService.load({ signal }),
         },
+        {
+          key: "visits",
+          loader: ({ signal }) => affiliateCustomerService.loadVisits({ signal }),
+        },
       ],
     },
   },

@@ -109,8 +109,9 @@ final class AffiliateDashboardStats
     }
 
     /**
-     * Visit = semua klik link (sama dengan kartu Klik), Pencairan fee = komisi
-     * yang sudah dibayar; sisanya dari tabel transaksi.
+     * Visit = pelanggan dari link ini yang datang ke dealer (Visit Dealer,
+     * dicatat showroom), bukan klik link; Pencairan fee = komisi yang sudah
+     * dibayar; sisanya dari tabel transaksi.
      *
      * @param array<string, int> $counts
      * @param array<string, mixed> $totals
@@ -122,8 +123,8 @@ final class AffiliateDashboardStats
         $count = static fn (string $key): int => max(0, (int) ($counts[$key] ?? 0));
 
         return [
-            'visits' => (int) ($totals['clicks'] ?? 0),
-            'today_visits' => (int) ($totals['today_clicks'] ?? 0),
+            'visits' => $count('visits'),
+            'today_visits' => $count('today_visits'),
             'booking_fee' => $count('booking_fee'),
             'booking_fee_waiting' => $count('booking_fee_waiting'),
             'paid_off' => $count('paid_off'),

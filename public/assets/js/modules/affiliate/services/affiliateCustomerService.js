@@ -1,4 +1,5 @@
 import { customerContactsResource } from "../../../resources/customerContactsResource.js";
+import { dealerVisitsResource } from "../../../resources/dealerVisitsResource.js";
 import { filterCustomerContacts } from "../../../utils/customerContactText.js";
 import { listLoadFailed } from "../../../utils/pageLoadFailure.js";
 
@@ -16,6 +17,15 @@ export const affiliateCustomerService = {
       return await customerContactsResource.listForAffiliate({ signal });
     } catch {
       return listLoadFailed({ contacts: [], meta: {} });
+    }
+  },
+
+  /** Loader preload tab Visit Dealer: kunjungan pelanggan Marketing ini (hanya lihat). */
+  async loadVisits({ signal } = {}) {
+    try {
+      return { visits: await dealerVisitsResource.affiliateList({ signal }) };
+    } catch {
+      return listLoadFailed({ visits: [], meta: {} });
     }
   },
 

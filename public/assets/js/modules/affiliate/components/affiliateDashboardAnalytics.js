@@ -4,7 +4,8 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 /*
  * Grafik Dashboard marketing: kartu angka, slider grafik (klik harian,
  * komisi bulanan, posisi pembeli saat ini, link terpopuler) dan kartu
- * Perjalanan pembeli (Visit sampai Pencairan fee).
+ * Perjalanan pembeli (Visit dealer sampai Pencairan fee). Visit = pelanggan
+ * dari link ini yang datang ke dealer (Visit Dealer), bukan klik link.
  * Semua angka dari GET /affiliate/me/stats (AffiliateDashboardStats.php).
  * Bentuk dan animasinya mengikuti grafik Dashboard showroom.
  */
@@ -63,7 +64,7 @@ export function AffiliateDashboardAnalytics({ stats = null, state = "loading", o
   const statuses = stats.commission_statuses ?? {};
   const landings = Array.isArray(stats.top_landings) ? stats.top_landings : [];
   const totals = stats.totals ?? {};
-  const journey = stats.journey ?? { visits: totals.clicks, today_visits: totals.today_clicks };
+  const journey = stats.journey ?? { visits: 0, today_visits: 0 };
 
   section.append(
     kpiRow(monthly, statuses),
@@ -568,7 +569,8 @@ function commissionChart(monthly, width) {
 /* ---------- Slide posisi pembeli saat ini (tugas 090) ---------- */
 
 /**
- * Posisi pembeli dari link Marketing sekarang: Visit (semua klik link),
+ * Posisi pembeli dari link Marketing sekarang: Visit dealer (pelanggan yang
+ * tercatat datang ke dealer),
  * Booking Fee (sudah bayar Booking Fee, belum lunas), dan Pelunasan (sudah
  * lunas, termasuk yang unitnya sudah diserahkan). Dihitung ulang setiap
  * dashboard dibuka; jam hitungnya ikut tampil.
@@ -578,7 +580,7 @@ function stageSlide(journey, generatedAt) {
   wrap.className = "grid min-w-0 gap-3";
   const awaiting = Number(journey.awaiting_delivery ?? 0);
   const stages = [
-    { key: "visit", label: "Visit", icon: "eye", color: COLOR.clicks, value: Number(journey.visits ?? 0), note: `${number(journey.today_visits)} hari ini` },
+    { key: "visit", label: "Visit dealer", icon: "showroom", color: COLOR.clicks, value: Number(journey.visits ?? 0), note: `${number(journey.today_visits)} datang hari ini` },
     { key: "booking", label: "Booking Fee", icon: "transaction", color: COLOR.transactions, value: Number(journey.booking_fee_waiting ?? 0), note: "Menunggu pelunasan" },
     { key: "paidoff", label: "Pelunasan", icon: "circleCheck", color: COLOR.paidoff, value: Number(journey.paid_off ?? 0), note: awaiting > 0 ? `${number(awaiting)} menunggu serah terima` : "Sudah lunas" },
   ];
@@ -715,7 +717,7 @@ export function describeLanding(url, landingPath = "") {
 /* ---------- Perjalanan pembeli (tugas 091) ---------- */
 
 /**
- * Alur pembeli dari link Marketing, semua waktu: Visit -> Booking Fee ->
+ * Alur pembeli dari link Marketing, semua waktu: Visit dealer -> Booking Fee ->
  * Pelunasan (rincian Cash / Kredit (DP)) -> Pengiriman unit -> Pencairan fee.
  * Batang dibanding langkah terbesar; persen dari langkah sebelumnya, untuk
  * Pencairan fee dari Pelunasan (komisi cair sejak pelunasan, bukan sejak
@@ -731,7 +733,7 @@ function funnelCard(journey) {
   titles.className = "grid min-w-0 gap-0.5";
   titles.append(
     textNode("h2", "text-base font-bold text-gray-950", "Perjalanan pembeli"),
-    textNode("p", "text-xs text-gray-500", "Dari visit sampai fee dicairkan"),
+    textNode("p", "text-xs text-gray-500", "Dari datang ke dealer sampai fee dicairkan"),
   );
   head.append(titles, textNode("span", "afd-period", "Semua waktu"));
   node.append(head);
@@ -742,15 +744,15 @@ function funnelCard(journey) {
   const delivered = Number(journey.delivered ?? 0);
   const feePaid = Number(journey.fee_paid ?? 0);
   if (visits === 0 && booking === 0 && paidOff === 0) {
-    node.append(emptyNote("Belum ada visit. Angka di sini terisi begitu link Anda mulai dibuka."));
+    node.append(emptyNote("Belum ada pelanggan. Angka di sini terisi begitu pembeli dari link Anda datang ke dealer atau membayar Booking Fee."));
     return node;
   }
 
   const share = (part, whole) => percentText(Math.min(100, (part / whole) * 100));
   const fromPaidOff = (value) => (paidOff > 0 ? [share(value, paidOff), " dari pelunasan"] : "Belum ada pelunasan");
   const steps = [
-    { key: "visits", label: "Visit", value: visits, icon: "eye", color: COLOR.clicks, caption: "Berapa kali link Anda dibuka" },
-    { key: "booking", label: "Booking Fee", value: booking, icon: "transaction", color: COLOR.transactions, caption: visits > 0 ? [share(booking, visits), " dari visit"] : "Belum ada visit" },
+    { key: "visits", label: "Visit dealer", value: visits, icon: "showroom", color: COLOR.clicks, caption: "Pelanggan Anda yang datang ke dealer" },
+    { key: "booking", label: "Booking Fee", value: booking, icon: "transaction", color: COLOR.transactions, caption: visits > 0 ? [share(booking, visits), " dari visit dealer"] : "Belum ada visit dealer" },
     { key: "paidoff", label: "Pelunasan", value: paidOff, icon: "circleCheck", color: COLOR.paidoff, caption: booking > 0 ? [share(paidOff, booking), " dari Booking Fee"] : "Belum ada Booking Fee", detail: paidOffDetail(journey) },
     { key: "delivered", label: "Pengiriman unit", value: delivered, icon: "truck", color: COLOR.delivered, caption: fromPaidOff(delivered) },
     { key: "fee", label: "Pencairan fee", value: feePaid, icon: "wallet", color: COLOR.fee, caption: fromPaidOff(feePaid) },

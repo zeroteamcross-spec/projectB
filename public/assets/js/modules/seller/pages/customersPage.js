@@ -9,6 +9,8 @@ import { SellerCustomersList } from "../components/sellerCustomersList.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerCustomersStyle } from "../components/sellerCustomersStyle.js";
 import { SellerStatTiles } from "../components/sellerStatTiles.js";
+import { SellerPageTabs } from "../components/sellerAffiliateSalesReport.js";
+import { SellerDealerVisitsPanel } from "../components/sellerDealerVisitsPanel.js";
 
 const WORKING_KEY = "sellerCustomers";
 const RUNTIME_KEY = "sellerCustomers";
@@ -18,6 +20,13 @@ const DEFAULT_RUNTIME = {
   perPage: 10,
 };
 const LOADING_NOTE = "Memuat data pelanggan...";
+const PAGE_PATH = "/seller/customers";
+/** ?tab=visit: tab Visit Dealer (tautan notifikasi dan pesan WA showroom). */
+const VISIT_TAB = "visit";
+const TABS = [
+  { key: "contacts", label: "Pelanggan", icon: "addressBook" },
+  { key: VISIT_TAB, label: "Visit Dealer", icon: "calendar" },
+];
 
 /**
  * Data Pelanggan (khusus pemilik showroom): nama dan nomor WhatsApp yang
@@ -27,6 +36,9 @@ const LOADING_NOTE = "Memuat data pelanggan...";
  * Kerangka halaman (judul, kartu, kolom cari) dibuat sekali saat mount; yang
  * digambar ulang hanya isi daftar, jadi kolom cari tidak dibuat ulang di
  * tengah ketikan.
+ *
+ * Tab kedua "Visit Dealer" (?tab=visit): kunjungan pelanggan ke dealer,
+ * lihat components/sellerDealerVisitsPanel.js.
  */
 export function SellerCustomersPage() {
   let root = null;
@@ -39,6 +51,7 @@ export function SellerCustomersPage() {
   let searchTimer = null;
   let renderedHydratedAt = null;
   let pageRouter = null;
+  let visitPanel = null;
 
   const renderList = () => {
     if (!listHost) {
@@ -115,6 +128,20 @@ export function SellerCustomersPage() {
       frame.id = "slrcust_page_section";
       frame.className = "slrs slrcust";
       frame.dataset.ds = "seller.customers.page";
+      const activeTab = new URLSearchParams(window.location.search).get("tab") === VISIT_TAB ? VISIT_TAB : "contacts";
+      const tabs = SellerPageTabs({
+        id: "slrcust_tabs",
+        tabs: TABS,
+        active: activeTab,
+        label: "Bagian Data Pelanggan",
+        onChange: (key) => pageRouter?.navigate(key === VISIT_TAB ? `${PAGE_PATH}?tab=${VISIT_TAB}` : PAGE_PATH),
+      });
+      if (activeTab === VISIT_TAB) {
+        visitPanel = SellerDealerVisitsPanel();
+        frame.append(pageHeader(() => pageRouter?.navigate("/seller")), tabs, visitPanel.element);
+        root.append(frame);
+        return root;
+      }
 
       countPill = ShowroomPill("", "info");
       countPill.id = "slrcust_count_pill";
@@ -150,7 +177,7 @@ export function SellerCustomersPage() {
       summaryHost.className = "slrcust-summary-host";
       summaryHost.hidden = true;
       summaryHydratedAt = null;
-      frame.append(pageHeader(() => pageRouter?.navigate("/seller")), summaryHost, card);
+      frame.append(pageHeader(() => pageRouter?.navigate("/seller")), tabs, summaryHost, card);
       root.append(frame);
       renderList();
       return root;
@@ -171,6 +198,8 @@ export function SellerCustomersPage() {
     },
     dispose() {
       window.clearTimeout(searchTimer);
+      visitPanel?.dispose();
+      visitPanel = null;
       root = null;
       listHost = null;
       toolbar = null;

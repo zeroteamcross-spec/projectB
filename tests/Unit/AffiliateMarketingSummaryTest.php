@@ -9,6 +9,7 @@ use App\Modules\Affiliate\Repositories\AffiliateClickReportRepository;
 use App\Modules\Affiliate\Repositories\AffiliateSalesReportRepository;
 use App\Modules\Affiliate\Services\AffiliateMarketingSummaryService;
 use App\Modules\Affiliate\Support\AffiliateSalesReport;
+use App\Modules\DealerVisits\Repositories\DealerVisitRepository;
 use Tests\TestCase;
 
 /**
@@ -29,14 +30,20 @@ class AffiliateMarketingSummaryTest extends TestCase
         $this->assertSame(['Des', '2025-12-01 00:00:00'], array_slice(array_values(AffiliateSalesReport::previousPeriod('this_month', strtotime('2026-01-10 08:00:00'))), 1, 2));
 
         $pdo = AffiliateClickReportTest::seed();
-        $service = new AffiliateMarketingSummaryService(new AffiliateClickReportRepository($pdo), new AffiliateSalesReportRepository($pdo));
+        // Visit = pelanggan dibawa Marketing yang datang ke dealer (Visit Dealer).
+        $pdo->exec('CREATE TABLE dealer_visits (id INTEGER PRIMARY KEY, affiliate_id INTEGER NULL, car_id INTEGER NULL, buyer_user_id INTEGER NULL, customer_phone TEXT NULL, visit_status TEXT, visited_at TEXT NULL, deleted_at TEXT NULL)');
+        $pdo->exec("INSERT INTO dealer_visits (affiliate_id, visit_status, visited_at, deleted_at) VALUES
+            (1, 'visited', '2026-12-05 10:00:00', NULL), (1, 'visited', '2026-12-20 10:00:00', NULL), (2, 'visited', '2026-12-06 09:00:00', NULL),
+            (1, 'visited', '2026-11-30 12:00:00', NULL), (1, 'scheduled', NULL, NULL), (2, 'visited', '2026-12-07 09:00:00', '2026-12-08 00:00:00'),
+            (5, 'visited', '2026-12-05 10:00:00', NULL), (NULL, 'visited', '2026-12-05 10:00:00', NULL)");
+        $service = new AffiliateMarketingSummaryService(new AffiliateClickReportRepository($pdo), new AffiliateSalesReportRepository($pdo), new DealerVisitRepository($pdo));
         $seller = ['id' => 7, 'role' => 'seller'];
 
         $month = $service->sellerSummary($seller, ['period' => 'this_month'], $now);
         $this->assertSame('this_month', $month['period']['key']);
         $this->assertSame([
             'leads' => 8,
-            'visits' => 10,
+            'visits' => 3,
             'booking_count' => 3,
             'paid_off_value' => 100000000,
             'paid_off_count' => 1,
@@ -49,7 +56,7 @@ class AffiliateMarketingSummaryTest extends TestCase
         $series = $month['details']['series'];
         $this->assertSame(['day', 28, '2026-12-01', '2026-12-28'], [$series['unit'], count($series['points']), $series['points'][0]['key'], $series['points'][27]['key']]);
         $byDay = array_column($series['points'], null, 'key');
-        $this->assertSame(['key' => '2026-12-05', 'leads' => 3, 'visits' => 5, 'booking_count' => 0, 'paid_off_value' => 0, 'paid_off_count' => 0, 'commission_amount' => 0], $byDay['2026-12-05']);
+        $this->assertSame(['key' => '2026-12-05', 'leads' => 3, 'visits' => 1, 'booking_count' => 0, 'paid_off_value' => 0, 'paid_off_count' => 0, 'commission_amount' => 0], $byDay['2026-12-05']);
         $this->assertSame([1, 1, 1], [$byDay['2026-12-06']['leads'], $byDay['2026-12-06']['visits'], $byDay['2026-12-06']['booking_count']]);
         $this->assertSame([100000000, 1, 1000000], [$byDay['2026-12-15']['paid_off_value'], $byDay['2026-12-15']['paid_off_count'], $byDay['2026-12-15']['commission_amount']]);
         foreach ($month['current'] as $metric => $total) {
@@ -58,14 +65,14 @@ class AffiliateMarketingSummaryTest extends TestCase
         // Per Marketing: Dodi (nonaktif, tanpa angka) tidak tampil; Cici (nonaktif) tampil karena ada klik.
         $people = array_column($month['details']['affiliates'], null, 'name');
         $this->assertSame(['Budi', 'Ani', 'Cici', 'Eka'], array_column($month['details']['affiliates'], 'name'));
-        $this->assertSame([5, 7, 1, 100000000, 1, 1000000], array_values(array_intersect_key($people['Budi'], array_flip(['leads', 'visits', 'booking_count', 'paid_off_value', 'paid_off_count', 'commission_amount']))));
-        $this->assertSame([2, 2, 2], [$people['Ani']['leads'], $people['Ani']['visits'], $people['Ani']['booking_count']]);
+        $this->assertSame([5, 2, 1, 100000000, 1, 1000000], array_values(array_intersect_key($people['Budi'], array_flip(['leads', 'visits', 'booking_count', 'paid_off_value', 'paid_off_count', 'commission_amount']))));
+        $this->assertSame([2, 1, 2], [$people['Ani']['leads'], $people['Ani']['visits'], $people['Ani']['booking_count']]);
         $this->assertSame(['inactive', 1], [$people['Cici']['status'], $people['Cici']['leads']]);
         $this->assertSame(['active', 0, 0], [$people['Eka']['status'], $people['Eka']['leads'], $people['Eka']['paid_off_value']]);
         $this->assertSame(null, $month['previous']['details'] ?? null);
 
         $days = $service->sellerSummary($seller, ['period' => 'last_30_days'], $now);
-        $this->assertSame([9, 11], [$days['current']['leads'], $days['current']['visits']]);
+        $this->assertSame([9, 4], [$days['current']['leads'], $days['current']['visits']]);
 
         $all = $service->sellerSummary($seller, ['period' => 'all'], $now);
         $this->assertSame([null, null, 9], [$all['previous_period'], $all['previous'], $all['current']['leads']]);
