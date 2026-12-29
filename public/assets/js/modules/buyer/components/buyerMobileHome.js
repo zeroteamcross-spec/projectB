@@ -1,5 +1,6 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { ShowroomInfoCard } from "../../public/components/showroomInfoCard.js";
+import { BuyerTransactionRecap } from "./buyerTransactionRecap.js";
 import { headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { NotificationBell } from "../../notifications/components/notificationBell.js";
 import { BUYER_FAVORITES_SECTION_ID, setCapsuleNavAccent } from "./buyerCapsuleFooterNav.js";
@@ -31,6 +32,8 @@ export function BuyerMobileHome({
   favoritesFailed = false,
   latestFailed = false,
   search = "",
+  // { transactions, loading, failed }: kartu Rekap Transaksi; null = tidak tampil.
+  transactionRecap = null,
   actions = {},
 } = {}) {
   ensureMobileHomeStyles();
@@ -63,6 +66,13 @@ export function BuyerMobileHome({
     favoritesSection({ cars: favorites, total: favoritesTotal, expanded: favoritesExpanded, searching: Boolean(search), loading: favoritesLoading, failed: favoritesFailed, actions }),
     latestSection({ cars: latest, loading: latestLoading, searching: Boolean(search), failed: latestFailed, actions }),
   );
+  if (transactionRecap) {
+    body.append(BuyerTransactionRecap({
+      ...transactionRecap,
+      onOpenHistory: actions.navigate ? () => actions.navigate("/buyer/portfolio") : null,
+      onOpenCatalog: actions.openCatalog ?? null,
+    }));
+  }
   const info = showroomInfoCard(showroom);
   if (info) {
     body.append(info);

@@ -46,8 +46,10 @@ export const buyerRoutes = [
           loader: ({ signal }) => favoritesStore.load({ force: true, signal }).catch(() => null),
         },
         {
+          // Rekap Transaksi Beranda menghitung dari daftar ini: ambil sebanyak
+          // halaman Riwayat (100), bukan 10 terbaru saja.
           key: "transactions",
-          loader: ({ signal }) => transactionsResource.list({ limit: 10 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
+          loader: ({ signal }) => transactionsResource.list({ limit: 100 }, { signal }).catch(() => listLoadFailed({ transactions: [] })),
         },
         {
           // Koleksi Terbaru di Home mobile: mobil terbaru showroom buyer.

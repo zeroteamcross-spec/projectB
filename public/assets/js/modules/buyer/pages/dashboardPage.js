@@ -297,6 +297,7 @@ function renderMobile(root, context, actions, uiState) {
     latestFailed: Boolean(latestEntry?.data?.loadFailed),
     favoritesFailed: favoritesFailed(),
     search: uiState.search,
+    transactionRecap: transactionRecapState(),
     actions,
   });
   const activePath = context?.path ?? appStore.get("app.currentRoute.path", "/buyer");
@@ -312,6 +313,18 @@ function renderMobile(root, context, actions, uiState) {
       document.getElementById(BUYER_FAVORITES_SECTION_ID)?.scrollIntoView({ block: "start" });
     });
   }
+}
+
+/** Data kartu Rekap Transaksi Beranda HP (transaksi showroom sesi ini, hingga 100). */
+function transactionRecapState() {
+  const working = appStore.get("working.buyerDashboard.transactions.data", null);
+  const snapshot = buyerState.snapshot("transactions", null);
+  const source = working && !working.loadFailed ? working : (snapshot ?? working);
+  return {
+    transactions: normalizeTransactions(source),
+    loading: !source,
+    failed: Boolean(source?.loadFailed),
+  };
 }
 
 function buyerDashboardStateSignature(state = {}) {
