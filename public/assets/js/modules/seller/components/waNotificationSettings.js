@@ -81,7 +81,7 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
     info.replaceChildren(
       createIcon(connected ? "circleCheck" : "info", { className: "h-4 w-4 shrink-0" }),
       textNode("p", "", connected
-        ? "Pesan dikirim dari nomor pengirim di atas, hanya saat kejadiannya terjadi. Tekan Atur untuk memilih tujuan dan mengubah teks pesan."
+        ? "Pesan dikirim dari nomor pengirim di atas, hanya saat kejadiannya terjadi. Tekan Atur (ikon pensil) untuk memilih tujuan dan mengubah teks pesan."
         : "Pengaturan bisa disiapkan sekarang. Pesan baru terkirim setelah WhatsApp tersambung."),
     );
     info.classList.toggle("is-ready", connected);
@@ -153,58 +153,90 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
       }
       group.events.push(event);
     }
-    list.replaceChildren(...groups.map((group) => {
-      const section = node("section", `slrwa_notif_group_${safeId(group.key)}`, "slrwa-group");
-      const head = node("div", "", "slrwa-group-head");
+    // Satu tabel; tiap kelompok jadi <tbody> dengan baris judul sendiri.
+    const table = node("table", "slrwa_notif_table", "slrwa-table");
+    const caption = textNode("caption", "slrwa-sr", "Daftar notifikasi WA");
+    const thead = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    [["Notifikasi", "slrwa-col-name"], ["Kirim ke", "slrwa-col-to"], ["Status", "slrwa-col-status"], ["Atur", "slrwa-col-action"]].forEach(([label, className]) => {
+      const th = textNode("th", className, label);
+      th.scope = "col";
+      headRow.append(th);
+    });
+    thead.append(headRow);
+    table.append(caption, thead, ...groups.map((group) => {
+      const section = node("tbody", `slrwa_notif_group_${safeId(group.key)}`, "slrwa-group");
+      const groupRow = node("tr", "", "slrwa-group-row");
+      const groupCell = document.createElement("th");
+      groupCell.colSpan = 4;
+      groupCell.scope = "colgroup";
+      const groupHead = node("div", "", "slrwa-group-head");
       const count = node("span", `slrwa_notif_group_count_${safeId(group.key)}`, "slrwa-group-count");
       count.dataset.groupCount = group.key;
-      head.append(textNode("h3", "slrwa-group-title", group.label), count);
-      const rows = node("div", "", "slrwa-group-rows");
-      rows.append(...group.events.map(eventRow));
-      section.append(head, rows);
+      groupHead.append(textNode("span", "slrwa-group-title", group.label), count);
+      groupCell.append(groupHead);
+      groupRow.append(groupCell);
+      section.append(groupRow, ...group.events.map(eventRow));
       return section;
     }));
+    const wrap = node("div", "", "slrwa-table-wrap");
+    wrap.append(table);
+    list.replaceChildren(wrap);
   }
 
   /**
-   * Baris ringkas: nama, keterangan, saklar. Bila aktif, satu baris
-   * "Kirim ke: ..." dan tombol Atur yang membuka modal (tujuan + teks pesan),
-   * supaya daftar tetap pendek dan tidak perlu menggulir jauh.
+   * Satu baris tabel per kejadian: nama (+ keterangan satu baris), Kirim ke,
+   * saklar Status, dan tombol Atur yang membuka modal (tujuan + teks pesan).
+   * Di layar sempit baris yang sama tersusun dua tingkat (lihat gaya
+   * .slrwa-table).
    */
   function eventRow(event) {
     const id = safeId(event.key);
     const draft = state.draft.get(event.key);
-    const row = node("div", `slrwa_notif_${id}`, "slrwa-notif");
-    const head = node("div", "", "slrwa-notif-head");
-    const copy = node("div", "", "slrwa-notif-copy");
+    const row = document.createElement("tr");
+    row.id = `slrwa_notif_${id}`;
+    row.className = "slrwa-notif";
+
+    const nameCell = node("td", "", "slrwa-cell-name");
     const title = textNode("strong", "", event.label);
     title.id = `slrwa_notif_title_${id}`;
-    copy.append(title, textNode("span", "", event.description));
-    const summary = node("div", `slrwa_notif_summary_${id}`, "slrwa-notif-summary");
-    const to = node("p", "", "slrwa-notif-to");
+    const description = textNode("span", "slrwa-cell-desc", event.description);
+    description.title = event.description;
+    const error = textNode("p", "slrwa-notif-error", "Pilih minimal satu tujuan.");
+    error.id = `slrwa_notif_error_${id}`;
+    error.hidden = true;
+    nameCell.append(title, description, error);
+
+    const toCell = node("td", "", "slrwa-cell-to");
+    const summary = node("div", `slrwa_notif_summary_${id}`, "slrwa-notif-to");
+
+    const statusCell = node("td", "", "slrwa-cell-status");
+    const actionCell = node("td", "", "slrwa-cell-action");
     const open = document.createElement("button");
     open.type = "button";
     open.id = `slrwa_notif_open_${id}`;
     open.className = "slrwa-edit";
     open.setAttribute("aria-haspopup", "dialog");
     open.setAttribute("aria-label", `Atur tujuan dan teks ${event.label}`);
-    open.append(createIcon("edit", { className: "h-3.5 w-3.5" }), document.createTextNode("Atur"));
-    summary.append(to, open);
-    const error = textNode("p", "slrwa-notif-error", "Pilih minimal satu tujuan.");
-    error.id = `slrwa_notif_error_${id}`;
-    error.hidden = true;
+    open.append(createIcon("edit", { className: "h-3.5 w-3.5" }), textNode("span", "", "Atur"));
+    actionCell.append(open);
 
     const paint = () => {
       row.classList.toggle("is-on", draft.is_enabled);
-      summary.hidden = !draft.is_enabled;
       const names = event.recipients.filter((recipient) => draft.recipients.has(recipient.key)).map((recipient) => recipient.label);
       const changed = event.recipients.some((recipient) => draft.recipients.has(recipient.key)
         && (draft.templates[recipient.key] ?? "") !== (event.default_templates?.[recipient.key] ?? ""));
-      to.replaceChildren(textNode("span", "slrwa-notif-to-key", "Kirim ke:"), document.createTextNode(" "), textNode("strong", "", names.length ? names.join(", ") : "belum dipilih"));
-      to.classList.toggle("is-empty", names.length === 0);
-      if (changed) {
-        to.append(document.createTextNode(" "), textNode("span", "slrwa-notif-tag", "Teks diubah"));
+      summary.replaceChildren(textNode("span", "slrwa-cell-key", "Kirim ke:"), document.createTextNode(" "));
+      if (names.length) {
+        // Koma tak terlihat supaya pembaca layar membaca nama tujuan terpisah.
+        names.forEach((name, index) => summary.append(...(index ? [textNode("span", "slrwa-sr", ", ")] : []), textNode("span", "slrwa-to-name", name)));
+      } else {
+        summary.append(textNode("span", "slrwa-to-none", draft.is_enabled ? "Belum dipilih" : "-"));
       }
+      if (changed) {
+        summary.append(document.createTextNode(" "), textNode("span", "slrwa-notif-tag", "Teks diubah"));
+      }
+      summary.classList.toggle("is-empty", names.length === 0 && draft.is_enabled);
     };
     const toggle = switchInput(`slrwa_notif_on_${id}`, `Kirim notifikasi ${event.label}`, draft.is_enabled, (checked) => {
       draft.is_enabled = checked;
@@ -219,9 +251,10 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
       keepAboveSaveBar(row);
     });
     open.addEventListener("click", () => openEventModal(event, { enabling: false, toggle: toggle.querySelector("input") }));
-    head.append(copy, toggle);
+    toCell.append(summary);
+    statusCell.append(toggle);
     paint();
-    row.append(head, summary, error);
+    row.append(nameCell, toCell, statusCell, actionCell);
     return row;
   }
 
@@ -481,7 +514,8 @@ export function createWaNotificationSettings({ showroomId, onSummary = null }) {
       }
       const barTop = footer.getBoundingClientRect().top;
       const rowBox = row.getBoundingClientRect();
-      if (rowBox.bottom > barTop - 8 && rowBox.top < barTop) {
+      // Baris (sebagian atau seluruhnya) di belakang bilah: geser ke atasnya.
+      if (rowBox.bottom > barTop - 8 && rowBox.top < window.innerHeight) {
         const smooth = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
         window.scrollBy({ top: rowBox.bottom - barTop + 16, behavior: smooth ? "smooth" : "auto" });
       }
@@ -750,25 +784,66 @@ export const WA_NOTIFICATION_STYLE = `
   }
   .slrwa-info > :first-child { margin-top: 0.125rem; }
   .slrwa-info.is-ready { background: #effaf3; color: #1f5f3a; }
-  .slrwa-notif-list { display: grid; gap: 1.25rem; }
-  .slrwa-group { display: grid; gap: 0.5rem; }
-  .slrwa-group-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
-  .slrwa-group-title { font-size: 0.8125rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
-  .slrwa-group-count { flex: none; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
+  /* Tabel notifikasi. Lebar: 4 kolom. Sempit (kartu < 36rem): tiap baris
+     dua tingkat, nama + saklar di atas, Kirim ke + Atur di bawah. */
+  .slrwa-table-wrap { overflow: hidden; border: 1px solid var(--slrs-line); border-radius: 1rem; background: #ffffff; }
+  .slrwa-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.8125rem; }
+  .slrwa-table thead th {
+    padding: 0.625rem 1rem; border-bottom: 1px solid var(--slrs-line); background: var(--slrs-soft);
+    font-size: 0.6875rem; font-weight: 700; color: var(--slrs-muted); text-align: left; white-space: nowrap;
+  }
+  .slrwa-col-to { width: 12.5rem; }
+  .slrwa-col-status { width: 7rem; }
+  .slrwa-col-action { width: 6rem; }
+  .slrwa-table thead .slrwa-col-action { text-align: right; }
+  .slrwa-group-row th { padding: 0.875rem 1rem 0.375rem; text-align: left; }
+  .slrwa-group:not(:first-of-type) .slrwa-group-row th { border-top: 1px solid var(--slrs-line); }
+  .slrwa-group-head { display: flex; align-items: center; gap: 0.5rem; }
+  .slrwa-group-title { font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-group-count { flex: none; padding: 0.0625rem 0.5rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
   .slrwa-group-count.is-on { background: #e7f8ee; color: #1a7a43; }
-  .slrwa-group-rows { display: grid; overflow: hidden; border: 1px solid var(--slrs-line); border-radius: 1rem; background: #ffffff; }
-  .slrwa-notif { display: grid; gap: 0.5rem; padding: 0.875rem 1rem; }
-  .slrwa-notif + .slrwa-notif { border-top: 1px solid var(--slrs-line); }
-  .slrwa-notif.is-on { background: #fbfefc; box-shadow: inset 3px 0 0 #16a34a; }
-  .slrwa-notif-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-  .slrwa-notif-copy { display: grid; gap: 0.125rem; min-width: 0; }
-  .slrwa-notif-copy strong { font-size: 0.875rem; color: var(--pb-text-strong, #2b2622); }
-  .slrwa-notif-copy span { font-size: 0.75rem; line-height: 1.125rem; color: var(--slrs-muted); }
-  .slrwa-notif-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 0.75rem; min-width: 0; }
-  .slrwa-notif-to { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.375rem; min-width: 0; font-size: 0.75rem; line-height: 1.125rem; color: var(--slrs-muted); }
-  .slrwa-notif-to strong { font-weight: 600; color: #14532d; overflow-wrap: anywhere; }
-  .slrwa-notif-to.is-empty strong { color: #b42318; }
-  .slrwa-notif-tag { padding: 0 0.375rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.6875rem; font-weight: 600; color: var(--slrs-muted); }
+  .slrwa-notif td { padding: 0.625rem 1rem; vertical-align: middle; }
+  .slrwa-group-row + .slrwa-notif td { padding-top: 0.5rem; }
+  .slrwa-notif + .slrwa-notif td { border-top: 1px solid color-mix(in srgb, var(--slrs-line) 60%, transparent); }
+  .slrwa-notif:hover td { background: color-mix(in srgb, var(--slrs-soft) 55%, transparent); }
+  .slrwa-cell-name { min-width: 0; }
+  .slrwa-cell-name strong { display: block; font-size: 0.8125rem; font-weight: 600; color: var(--pb-text-strong, #2b2622); }
+  .slrwa-cell-desc { display: block; overflow: hidden; font-size: 0.6875rem; line-height: 1.125rem; color: var(--slrs-muted); text-overflow: ellipsis; white-space: nowrap; }
+  .slrwa-notif-to { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; font-size: 0.75rem; line-height: 1.125rem; }
+  .slrwa-cell-key { display: none; color: var(--slrs-muted); }
+  .slrwa-to-name { width: 100%; overflow: hidden; color: var(--pb-text-strong, #2b2622); text-overflow: ellipsis; white-space: nowrap; }
+  .slrwa-notif:not(.is-on) .slrwa-to-name { color: var(--slrs-muted); }
+  .slrwa-to-none { color: var(--slrs-muted); }
+  .slrwa-notif-to.is-empty .slrwa-to-none { font-weight: 600; color: #b42318; }
+  .slrwa-notif-tag { padding: 0 0.375rem; border-radius: 999px; background: var(--slrs-soft); font-size: 0.625rem; font-weight: 600; color: var(--slrs-muted); }
+  .slrwa-cell-action { text-align: right; }
+  .slrwa-table .slrwa-switch { grid-auto-flow: column; justify-content: start; align-items: center; gap: 0.5rem; min-height: 40px; }
+  .slrwa-table .slrwa-switch-caption { min-width: 2rem; font-size: 0.75rem; }
+  .slrwa-table .slrwa-edit { min-height: 2rem; padding: 0 0.625rem; }
+  @container slrs-sec (max-width: 36rem) {
+    .slrwa-table, .slrwa-table tbody { display: block; }
+    .slrwa-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+    .slrwa-group-row { display: block; }
+    .slrwa-group-row th { display: block; padding: 0.875rem 0.875rem 0.25rem; }
+    .slrwa-notif {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name status action" "to to to";
+      align-items: center; gap: 0.375rem 0.625rem; padding: 0.75rem 0.875rem;
+    }
+    .slrwa-notif:not(.is-on) { grid-template-areas: "name status action"; }
+    .slrwa-notif:not(.is-on) .slrwa-cell-to { display: none !important; }
+    .slrwa-table .slrwa-switch-caption { display: none; }
+    .slrwa-table .slrwa-edit { justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; }
+    .slrwa-table .slrwa-edit span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+    .slrwa-notif + .slrwa-notif { border-top: 1px solid color-mix(in srgb, var(--slrs-line) 60%, transparent); }
+    .slrwa-notif td, .slrwa-group-row + .slrwa-notif td { display: block; padding: 0; border: 0 !important; background: none !important; }
+    .slrwa-cell-name { grid-area: name; }
+    .slrwa-cell-to { grid-area: to; }
+    .slrwa-cell-status { grid-area: status; }
+    .slrwa-cell-action { grid-area: action; }
+    .slrwa-cell-key { display: inline; }
+    .slrwa-to-name { width: auto; white-space: normal; }
+    .slrwa-sr + .slrwa-to-name::before { content: "· "; color: var(--slrs-muted); }
+  }
   /* Modal tampil di #modal-root, di luar .slrs yang memegang warna halaman
      seller; warna yang sama dipasang lagi di sini (sumber: .slrs di
      sellerShowroomView.js). */
@@ -792,7 +867,7 @@ export const WA_NOTIFICATION_STYLE = `
   }
   .slrwa-modal-empty { padding: 0.75rem; border: 1px dashed var(--slrs-line); border-radius: 0.75rem; text-align: center; }
   .slrwa-modal-actions { display: flex; flex: none; align-items: center; gap: 0.5rem; }
-  .slrwa-notif-summary[hidden], .slrwa-notif-error[hidden], .slrwa-modal-empty[hidden], .slrwa-message[hidden], .slrwa-modal-hint[hidden] { display: none; }
+  .slrwa-notif-error[hidden], .slrwa-modal-empty[hidden], .slrwa-message[hidden], .slrwa-modal-hint[hidden] { display: none; }
   .slrwa-to { display: grid; gap: 0.375rem; margin: 0; padding: 0; border: 0; min-width: 0; }
   .slrwa-to legend { margin-bottom: 0.375rem; padding: 0; font-size: 0.75rem; font-weight: 700; color: var(--pb-text-strong, #2b2622); }
   .slrwa-picks { display: flex; flex-wrap: wrap; gap: 0.5rem; }

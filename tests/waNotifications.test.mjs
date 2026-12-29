@@ -41,6 +41,7 @@ test("rows stay compact; recipients and texts are edited in a modal that saves a
   assert.match(component, /const saved = await save\(\{ key: event\.key, draft: copy \}\);/, "the modal saves straight to the server");
   assert.match(component, /footerNode: actions,\s+hideClose: true,/, "Batal and Simpan sit in the modal footer, outside the scrolling body");
   assert.doesNotMatch(component, /addEventListener\("keydown"/, "modals close only through their own buttons");
+  assert.match(component, /const table = node\("table", "slrwa_notif_table", "slrwa-table"\);/, "the list is one simple table (owner request 2026-12-29)");
 });
 
 test("an active event needs a recipient before saving, and same-number sending is warned about", async () => {
