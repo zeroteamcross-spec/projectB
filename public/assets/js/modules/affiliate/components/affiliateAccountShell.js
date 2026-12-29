@@ -6,6 +6,7 @@ import { AFFILIATE_ACCOUNT_NAV_ITEMS } from "./affiliateNavItems.js";
 import { attachProfileMenu } from "../../../layout/profileMenu.js";
 import { ShowroomThemedBar } from "../../buyer/components/buyerMobileThemedBar.js";
 import { affiliateHeaderShowroomSource } from "../services/affiliateHeaderShowroom.js";
+import { publicContextService } from "../../public/services/publicContextService.js";
 
 const STYLE_ID = "pb-affiliate-account-shell-style";
 
@@ -46,7 +47,29 @@ export function AffiliateAccountLayout({
   const root = document.createElement("section");
   root.className = "af-account-root grid min-w-0 w-full gap-4";
   root.append(affiliateShowroomHeader({ actions }), page);
+  syncAffiliateTabBranding();
   return root;
+}
+
+const ACCOUNT_PATH = /^\/(?:affiliate|profile|notifications)(?:\/|$)/;
+
+/**
+ * Ikon dan judul tab browser mengikuti showroom Marketing ini. Datanya
+ * sama dengan header (GET /affiliate/me, sekali per sesi); bila jawabannya
+ * datang sesudah pengguna meninggalkan akun marketing, tidak dipasang.
+ */
+function syncAffiliateTabBranding() {
+  const apply = (showroom) => {
+    if (showroom && authStore.role() === "affiliate_admin" && ACCOUNT_PATH.test(window.location.pathname)) {
+      publicContextService.applyAffiliateAccountBranding(showroom);
+    }
+  };
+  const known = affiliateHeaderShowroomSource.cached();
+  if (known !== undefined) {
+    apply(known);
+    return;
+  }
+  affiliateHeaderShowroomSource.load().then(apply).catch(() => {});
 }
 
 /**

@@ -785,6 +785,10 @@ class AffiliateService
                     // akun marketing memakai tampilan yang sama.
                     'header_logo_url' => $affiliate['showroom_header_logo_url'] ?? null,
                     'header_color' => $affiliate['showroom_header_color'] ?? null,
+                    // Ikon dan judul tab browser akun marketing, sama dengan
+                    // halaman buyer showroom itu.
+                    'icon_url' => $affiliate['showroom_icon_url'] ?? null,
+                    'tab_title' => $affiliate['showroom_tab_title'] ?? null,
                 ]
                 : null,
             'recent_ledgers' => AffiliateMapper::ledgers($recentLedgers),

@@ -45,6 +45,9 @@ class AffiliateMainShowroomTest extends TestCase
         $this->assertSame(100, (int) ($mine['showroom_id'] ?? 0));
         // Header akun marketing memakai warna header showroom utamanya.
         $this->assertSame('#123456', $mine['showroom_header_color'] ?? null);
+        // Tab browser akun marketing memakai ikon dan judul tab showroom utamanya.
+        $this->assertSame('/uploads/ikon-utama.webp', $mine['showroom_icon_url'] ?? null);
+        $this->assertSame('Utama Motor', $mine['showroom_tab_title'] ?? null);
 
         $context = $repository->findPublicContextByReferralCode('kode-andi');
         $this->assertNotNull($context);
@@ -105,11 +108,11 @@ class AffiliateMainShowroomTest extends TestCase
             (2, 'Pemilik Lain', 'lain@example.test', 'seller', '0812'),
             (21, 'Andi', 'andi@example.test', 'affiliate_admin', '0813'),
             (22, 'Budi', 'budi@example.test', 'affiliate_admin', '0814')");
-        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, name, header_color, created_at, deleted_at) VALUES
-            (50, 1, 'cabang-lama', 'Cabang Lama', '#000000', '2026-01-01 00:00:00', '2026-02-01 00:00:00'),
-            (200, 1, 'cabang-dua', 'Cabang Dua', '#654321', '2026-06-01 00:00:00', NULL),
-            (100, 1, 'showroom-utama', 'Showroom Utama', '#123456', '2026-03-01 00:00:00', NULL),
-            (300, 2, 'showroom-lain', 'Showroom Lain', '#abcdef', '2026-01-15 00:00:00', NULL)");
+        $pdo->exec("INSERT INTO showrooms (id, user_id, slug, name, header_color, icon_url, tab_title, created_at, deleted_at) VALUES
+            (50, 1, 'cabang-lama', 'Cabang Lama', '#000000', NULL, NULL, '2026-01-01 00:00:00', '2026-02-01 00:00:00'),
+            (200, 1, 'cabang-dua', 'Cabang Dua', '#654321', NULL, NULL, '2026-06-01 00:00:00', NULL),
+            (100, 1, 'showroom-utama', 'Showroom Utama', '#123456', '/uploads/ikon-utama.webp', 'Utama Motor', '2026-03-01 00:00:00', NULL),
+            (300, 2, 'showroom-lain', 'Showroom Lain', '#abcdef', NULL, NULL, '2026-01-15 00:00:00', NULL)");
         $pdo->exec("INSERT INTO affiliates
             (id, user_id, seller_user_id, referral_code, commission_type, commission_percent, commission_flat,
              total_clicks, total_transactions, total_commission, status, created_at, updated_at, deleted_at)

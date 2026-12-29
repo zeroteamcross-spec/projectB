@@ -21,6 +21,8 @@ let buyerShowroomBrandingContext = null;
 let buyerShowroomBrandingPromise = null;
 let buyerShowroomBrandingRequestSlug = "";
 let buyerShowroomBrandingAttemptedSlug = "";
+// Branding tab akun Marketing terakhir (applyAffiliateAccountBranding).
+let affiliateAccountBranding = null;
 let marketingRestorePromise = null;
 let marketingRestoreRejectedPath = "";
 // Kode marketing terakhir yang ada tetapi sudah nonaktif, beserta slug
@@ -135,7 +137,11 @@ function upsertShowroomIconLink(rel, href) {
   } else {
     nodes.forEach((extra, index) => index > 0 && extra.remove());
   }
-  node.href = href;
+  // Ikon yang sama tidak dipasang ulang: halaman akun marketing memanggil
+  // ini di setiap render.
+  if (node.getAttribute("href") !== href) {
+    node.href = href;
+  }
 }
 
 export const publicContextService = {
@@ -467,6 +473,24 @@ export const publicContextService = {
   },
 
   /**
+   * Akun Marketing (marketing.carlynk.id): ikon dan judul tab browser
+   * mengikuti showroom tempat Marketing terdaftar, sama dengan halaman buyer
+   * showroom itu (judul tab showroom, atau namanya). Showroom tanpa ikon tetap
+   * memakai ikon bawaan. showroom = headerShowroomFromAffiliate().
+   */
+  applyAffiliateAccountBranding(showroom) {
+    const id = Number(showroom?.id ?? 0);
+    if (!id) {
+      return;
+    }
+    affiliateAccountBranding = {
+      id,
+      showroom: { icon_url: showroom.iconUrl ?? "", tab_title: showroom.tabTitle ?? "", name: showroom.name ?? "" },
+    };
+    applyShowroomBranding(affiliateAccountBranding);
+  },
+
+  /**
    * Safety net for showroom branding (tab title/favicon/header logo): the
    * pages that activate a showroom's branding (catalog/car-detail/
    * transaction-entry, and now affiliate/marketing catalog pages too) are
@@ -507,6 +531,13 @@ export const publicContextService = {
         applyShowroomBranding({ id: activeAffiliate.showroom.id, showroom: activeAffiliate.showroom });
       } else {
         this.syncBuyerShowroomBranding(normalizedPath);
+      }
+      return;
+    }
+    if (authStore.role() === "affiliate_admin" && isAffiliateAccountPath(normalizedPath)) {
+      // Akun Marketing: tab tetap memakai ikon dan judul showroom-nya.
+      if (affiliateAccountBranding) {
+        applyShowroomBranding(affiliateAccountBranding);
       }
       return;
     }
@@ -777,6 +808,10 @@ export const publicContextService = {
     return `/transactions/new?car_id=${encodeURIComponent(carId)}`;
   },
 };
+
+function isAffiliateAccountPath(path = "") {
+  return /^\/(?:affiliate|profile|notifications)(?:\/|$)/.test(String(path ?? ""));
+}
 
 function isBuyerTabTitlePath(path = "") {
   const normalizedPath = String(path ?? "/").split(/[?#]/, 1)[0].replace(/\/+$/, "") || "/";

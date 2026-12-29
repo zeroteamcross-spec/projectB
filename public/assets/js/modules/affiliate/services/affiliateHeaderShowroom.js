@@ -26,6 +26,9 @@ export function headerShowroomFromAffiliate(affiliate) {
     name: String(showroom.name ?? "").trim(),
     logoUrl: String(showroom.header_logo_url ?? "").trim(),
     headerColor: String(showroom.header_color ?? "").trim(),
+    // Ikon dan judul tab browser (lihat syncAffiliateTabBranding).
+    iconUrl: String(showroom.icon_url ?? "").trim(),
+    tabTitle: String(showroom.tab_title ?? "").trim(),
   };
 }
 

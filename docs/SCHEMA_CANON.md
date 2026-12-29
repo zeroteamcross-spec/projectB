@@ -244,6 +244,7 @@ Catatan:
 - `city_name` dipilih dari master `locations.cities` dan disimpan sebagai nama kota, bukan id, mengikuti pola `cars.location_name` yang memakai master yang sama
 - `city_name` disimpan denormalized supaya nama kota historis tidak ikut berubah saat master kota disunting
 - `partner_id` hanya diisi dari kolom tersembunyi `partner_code` di formulir Daftar Showroom (kode link Mitra `carlynk.id/?sub={kode}` yang tersimpan di browser pendaftar), dan hanya bila kodenya milik Mitra `active`. Kode kosong, salah bentuk, tidak dikenal, atau milik Mitra nonaktif diabaikan tanpa pesan dan pendaftaran tetap jalan. Nilai `partner_id` dari isian `showroom` yang dikirim browser selalu dibuang. Showroom yang dibuat admin dan showroom lama tetap `NULL`
+- ikon tab (`icon_url`) dan judul tab (`tab_title`) showroom, yang diatur pemilik di Showroom Saya, juga dipakai tab browser akun Marketing (sejak 2026-12-29): `GET /api/affiliate/me` membawa `showroom.icon_url` dan `showroom.tab_title` dari showroom utama pemilik; judul tab = `tab_title`, kosong = `name`; ikon kosong = ikon bawaan aplikasi
 
 ---
 
