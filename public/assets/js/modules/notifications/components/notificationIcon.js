@@ -57,6 +57,14 @@ const TONE_MAP = {
   dealer_visit_visited: "green",
 };
 
+const TONE_COLORS = { blue: "#257de0", red: "#dc3c3d", green: "#15803d", purple: "#7c3aed" };
+
+/** Ikon + warna per jenis notifikasi, untuk daftar bergaya Marketing (akun showroom). */
+export function notificationToneFor(item = {}) {
+  const key = String(item.iconKey ?? item.icon_key ?? item.type ?? "system").trim() || "system";
+  return { icon: ICON_MAP[key] ?? "bell", color: TONE_COLORS[TONE_MAP[key] ?? "blue"] };
+}
+
 export function NotificationIcon({ item = {} } = {}) {
   const key = String(item.iconKey ?? item.icon_key ?? item.type ?? "system").trim() || "system";
   const iconName = ICON_MAP[key] ?? "bell";

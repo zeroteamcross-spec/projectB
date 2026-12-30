@@ -123,7 +123,8 @@ export function AffiliateNotificationsToolbar({ filter = "all", unreadCount = 0,
 
 /* ---------- Daftar ---------- */
 
-export function AffiliateNotificationsList({ items = [], markingIds = {}, onOpen = null, now = new Date() } = {}) {
+/** toneFor: pengganti warna/ikon per jenis notifikasi (akun showroom punya jenis sendiri). */
+export function AffiliateNotificationsList({ items = [], markingIds = {}, onOpen = null, now = new Date(), toneFor = null } = {}) {
   ensureStyles();
   const section = document.createElement("section");
   section.id = "afn_list";
@@ -137,7 +138,7 @@ export function AffiliateNotificationsList({ items = [], markingIds = {}, onOpen
     const list = document.createElement("ul");
     list.className = "afl-list";
     group.items.forEach((item) => {
-      list.append(notificationRow(item, { index, marking: Boolean(markingIds[item.id]), onOpen, now }));
+      list.append(notificationRow(item, { index, marking: Boolean(markingIds[item.id]), onOpen, now, toneFor }));
       index += 1;
     });
     block.append(textNode("h3", "afl-month-title", group.label), list);
@@ -146,8 +147,8 @@ export function AffiliateNotificationsList({ items = [], markingIds = {}, onOpen
   return section;
 }
 
-function notificationRow(item, { index, marking, onOpen, now }) {
-  const tone = TYPE_TONES[item.type] ?? DEFAULT_TONE;
+function notificationRow(item, { index, marking, onOpen, now, toneFor = null }) {
+  const tone = TYPE_TONES[item.type] ?? toneFor?.(item) ?? DEFAULT_TONE;
   const text = notificationDisplay(item);
   const unread = !item.isRead;
 
@@ -203,9 +204,10 @@ const EMPTY_COPY = {
   read: ["Belum ada yang dibaca", "Notifikasi yang sudah Anda buka akan pindah ke sini."],
 };
 
-export function AffiliateNotificationsEmpty({ filter = "all" } = {}) {
+/** copy: teks pengganti per filter, mis. untuk akun showroom ({ all: [judul, isi] }). */
+export function AffiliateNotificationsEmpty({ filter = "all", copy = null } = {}) {
   ensureStyles();
-  const [title, description] = EMPTY_COPY[filter] ?? EMPTY_COPY.all;
+  const [title, description] = copy?.[filter] ?? EMPTY_COPY[filter] ?? EMPTY_COPY.all;
   return statePanel({ id: "afn_empty", icon: filter === "unread" ? "circleCheck" : "bell", title, description });
 }
 

@@ -24,6 +24,8 @@ import { BuyerFlatPage, FlatChips, FlatEmpty } from "../../buyer/components/buye
 import { createPartnerAccountLayout } from "../../partner/components/partnerAccountLayout.js";
 import { PARTNER_NOTIFICATIONS_PATH } from "../../partner/services/partnerService.js";
 import { ensurePartnerNotificationsStyle, partnerNotificationsSummary } from "../../partner/components/partnerNotificationsParts.js";
+import { ensureShowroomPageStyle } from "../../seller/components/sellerShowroomView.js";
+import { notificationToneFor } from "../components/notificationIcon.js";
 
 const PAGE_SIZE = 20;
 
@@ -193,6 +195,7 @@ function render(root, context, state, actions) {
   const isBuyer = authStore.role() === "buyer" || authStore.user()?.role === "buyer";
   const isAffiliate = authStore.role() === "affiliate_admin" || authStore.user()?.role === "affiliate_admin";
   const isPartner = authStore.role() === "partner" || authStore.user()?.role === "partner";
+  const isSeller = ["seller", "seller_staff"].includes(authStore.role()) || ["seller", "seller_staff"].includes(authStore.user()?.role);
 
   if (isPartner) {
     updatePartnerNotifications(root, state, actions, {
@@ -224,12 +227,119 @@ function render(root, context, state, actions) {
     return;
   }
 
+  if (isSeller) {
+    updateSellerNotifications(root, context, state, actions, {
+      working,
+      items,
+      isLoadingInitial,
+      unreadCount,
+    });
+    return;
+  }
+
   updateDefaultNotifications(root, state, actions, {
     working,
     items,
     isLoadingInitial,
     unreadCount,
   });
+}
+
+const SELLER_EMPTY_COPY = {
+  all: ["Belum ada notifikasi", "Kabar transaksi, pembayaran, kunjungan, dan Marketing akan muncul di sini."],
+  unread: ["Semua sudah dibaca", "Tidak ada notifikasi baru untuk showroom Anda."],
+  read: ["Belum ada yang dibaca", "Notifikasi yang sudah Anda buka akan pindah ke sini."],
+};
+
+/*
+ * Akun showroom (pemilik dan staf): daftar yang sama dengan Marketing (tab
+ * berteks dengan jumlah belum dibaca, baris dengan ikon berwarna per jenis,
+ * dikelompokkan per hari) di halaman bergaya showroom. Sebelumnya titik dan
+ * ikon masing-masing memakan satu kolom, label "Belum dibaca" berulang di
+ * tiap baris, dan filternya hanya ikon.
+ */
+function updateSellerNotifications(root, context, state, actions, viewState) {
+  const { working, items, isLoadingInitial, unreadCount } = viewState;
+  const shell = ensureNotificationsShell(root, "seller", () => {
+    ensureShowroomPageStyle();
+    ensureSellerNotificationsStyle();
+    const page = document.createElement("div");
+    page.id = "slrntf_page";
+    page.className = "slrs slrntf";
+    page.setAttribute("data-ds", "seller.notifications.page");
+
+    const header = document.createElement("header");
+    header.id = "slrntf_header";
+    header.className = "slrs-head";
+    const crumb = document.createElement("p");
+    crumb.className = "slrs-crumb";
+    const home = document.createElement("button");
+    home.type = "button";
+    home.id = "slrntf_home_button";
+    home.className = "slrs-crumb-link";
+    home.textContent = "Home";
+    home.addEventListener("click", () => actions.navigate("/seller"));
+    crumb.append(home, document.createTextNode(" / Notifikasi"));
+    const title = document.createElement("h1");
+    title.className = "slrs-title";
+    title.textContent = "Notifikasi";
+    header.append(crumb, title);
+
+    const filterHost = hostSection("slrntf_filter_host");
+    const listHost = hostSection("slrntf_list_region", "relative grid min-h-[240px] min-w-0 content-start gap-3");
+    const moreHost = hostSection("slrntf_load_more_region", "grid min-w-0");
+    const column = document.createElement("div");
+    column.className = "slrntf-column";
+    column.append(filterHost, listHost, moreHost);
+    page.append(header, column);
+    return { page, filterHost, listHost, moreHost, introPlayed: false };
+  });
+
+  replaceHost(shell.filterHost, AffiliateNotificationsToolbar({
+    filter: state.filter,
+    unreadCount,
+    markingAll: working.isMarkingAllRead,
+    onFilter: actions.changeFilter,
+    onMarkAll: actions.markAllRead,
+  }));
+  updateListHost(shell.listHost, listContent({
+    working,
+    items,
+    isLoadingInitial,
+    emptyNode: AffiliateNotificationsEmpty({ filter: state.filter, copy: SELLER_EMPTY_COPY }),
+    errorNode: AffiliateNotificationsError({ onRetry: actions.retry }),
+    loadingNode: AffiliateNotificationsSkeleton(),
+    listNode: () => {
+      const list = AffiliateNotificationsList({ items, markingIds: working.markingIds, onOpen: actions.open, toneFor: notificationToneFor });
+      if (!shell.introPlayed) {
+        list.classList.add("afl-intro");
+        shell.introPlayed = true;
+      }
+      return list;
+    },
+  }));
+  replaceHost(shell.moreHost, working.nextCursor && items.length
+    ? AffiliateNotificationsMore({ loading: Boolean(state.loadingMore || working.isLoading), onMore: actions.loadMore })
+    : null);
+}
+
+const SELLER_NOTIFICATIONS_STYLE_ID = "slrntf_notifications_style";
+
+function ensureSellerNotificationsStyle() {
+  if (typeof document === "undefined" || document.getElementById(SELLER_NOTIFICATIONS_STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = SELLER_NOTIFICATIONS_STYLE_ID;
+  style.textContent = `
+    /* Lebar baca nyaman di laptop; di HP memenuhi kolom. */
+    .slrntf-column { display: grid; gap: 0.75rem; width: 100%; max-width: 46rem; min-width: 0; }
+    .slrntf .afn-tab.is-active .afn-tab-count { background: #dc3c3d; }
+    .slrntf .afn-mark-all, .slrntf .afn-open, .slrntf .afn-foot i { color: var(--slrs-ink); }
+    .slrntf .afn-mark-all { background: var(--slrs-tint); }
+    .slrntf .afn-mark-all:hover:not(:disabled) { background: color-mix(in srgb, var(--slrs-c) 16%, #ffffff); }
+  `;
+  document.head.append(style);
 }
 
 function updateDefaultNotifications(root, state, actions, viewState) {
