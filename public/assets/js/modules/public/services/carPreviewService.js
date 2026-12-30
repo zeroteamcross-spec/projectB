@@ -18,9 +18,22 @@ export async function loadSellerCarPreview(carId, {
   return loadCarPreview(carId, {
     signal,
     images,
+    // Tanpa ?status=archived (mis. tautan yang disalin atau dibuka langsung),
+    // mobil yang sudah dikeluarkan dijawab 404 oleh detail seller; cari di
+    // daftar arsip dulu, sama seperti halaman Foto dan Inspeksi. Tidak ketemu
+    // = tetap 404 (tidak tersedia).
     loadCar: () => archived
       ? findArchivedSellerCar(carId, signal, cars)
-      : cars.sellerDetail(carId, { signal }),
+      : cars.sellerDetail(carId, { signal }).catch(async (error) => {
+        if (Number(error?.status ?? 0) !== 404) {
+          throw error;
+        }
+        const archivedCar = await findArchivedSellerCar(carId, signal, cars);
+        if (!archivedCar) {
+          throw error;
+        }
+        return archivedCar;
+      }),
     loadInspection: () => inspections.byCar(carId, { signal }),
     loadInspectionFiles: () => inspections.files(carId, { signal }),
     notFoundOn404: !archived,
