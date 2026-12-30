@@ -1,11 +1,13 @@
-import { Card } from "../../../ui/composites/card.js";
-import { Badge } from "../../../ui/primitives/badge.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
-import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 import { cropIcon } from "./sellerImageCropper.js";
 
+/**
+ * Satu foto di galeri mobil: foto (ketuk = layar penuh) dengan penanda
+ * Cover atau nomor urut, lalu 6 tombol ikon dalam 2 baris (Lihat, Crop,
+ * Jadikan cover / Naik, Turun, Hapus). Di HP dua foto sejajar, jadi satu
+ * foto tidak lagi memakan satu layar karena tombol bertumpuk.
+ */
 export function SellerImageCard({
   image,
   index = 0,
@@ -19,95 +21,72 @@ export function SellerImageCard({
   onMoveDown = null,
 } = {}) {
   const imageKey = safeId(image.id ?? image.sort_order ?? index + 1);
+  const position = index + 1;
 
-  const wrap = document.createElement("section");
-  wrap.id = `slri_image_card_${imageKey}_section`;
-  wrap.className = [
-    "group min-w-0 overflow-hidden rounded-[var(--pb-radius-2xl)] border bg-[var(--pb-surface-card)] shadow-[var(--pb-shadow-card)] transition duration-150 hover:-translate-y-0.5 hover:shadow-[var(--pb-shadow-elevated)]",
-    image.is_cover
-      ? "border-[color-mix(in_srgb,var(--pb-success)_38%,white)] ring-1 ring-[color-mix(in_srgb,var(--pb-success)_18%,white)]"
-      : "border-[var(--pb-border)]",
-  ].join(" ");
+  const tile = document.createElement("li");
+  tile.id = `slri_image_card_${imageKey}_section`;
+  tile.className = ["slrph-tile", image.is_cover ? "is-cover" : "", busy ? "is-busy" : ""].filter(Boolean).join(" ");
+  tile.setAttribute("aria-busy", busy ? "true" : "false");
 
-  const media = document.createElement("section");
-  media.id = `slri_image_media_${imageKey}_section`;
-  media.className = "relative min-w-0 overflow-hidden bg-[var(--pb-surface-muted)]";
-
+  const photo = document.createElement("button");
+  photo.type = "button";
+  photo.id = `slri_image_open_${imageKey}_button`;
+  photo.className = "slrph-photo";
+  photo.disabled = busy;
+  photo.setAttribute("aria-label", `Lihat foto ${position} layar penuh`);
+  photo.addEventListener("click", () => onPreview?.(image));
   const img = document.createElement("img");
-  img.className = "aspect-[4/3] w-full bg-gray-100 object-cover transition duration-200 group-hover:scale-[1.015]";
   img.src = carPhotoUrl(image.file_path, CAR_PHOTO_CARD);
-  img.alt = image.file_name ?? `Gambar ${index + 1}`;
-  // Not "lazy": this card is only ever created once the gallery is already
-  // expanded (see carsPage.js's showGallery toggle) and the list is small,
-  // so there is no offscreen-list benefit — only a chance the browser's
-  // lazy-load intersection check misfires and the thumbnail never appears.
-
-  const overlay = document.createElement("div");
-  overlay.className = "pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 bg-gradient-to-b from-black/45 to-transparent p-3";
-
-  const orderPill = document.createElement("span");
-  orderPill.className = "inline-flex items-center gap-1 rounded-full bg-white/92 px-2.5 py-1 text-[10px] font-bold text-[var(--pb-text)] shadow-[var(--pb-shadow-soft)]";
-  orderPill.append(createIcon("sort", { className: "h-3 w-3 text-[var(--pb-brand-secondary)]" }), document.createTextNode(`Urutan ${image.sort_order ?? index + 1}`));
-
-  const coverPill = image.is_cover
-    ? Badge({ label: "Cover utama", variant: "success" })
-    : Badge({ label: "Gallery", variant: "default" });
-  overlay.append(orderPill, coverPill);
-  media.append(img, overlay);
-
-  const meta = document.createElement("div");
-  meta.className = "grid min-w-0 gap-3 p-4";
-
-  const copy = document.createElement("div");
-  copy.className = "min-w-0";
-  const order = document.createElement("p");
-  order.className = "flex items-center gap-2 text-xs font-semibold text-[var(--pb-text)]";
-  order.append(createIcon(image.is_cover ? "star" : "image", { className: `h-4 w-4 ${image.is_cover ? "text-[var(--pb-success)]" : "text-[var(--pb-brand-secondary)]"}` }), document.createTextNode(image.is_cover ? "Gambar cover aktif" : "Gambar gallery"));
-  const file = document.createElement("p");
-  file.className = `mt-1 truncate text-[10px] ${tw.text.muted}`;
-  file.title = image.file_name ?? "-";
-  file.textContent = image.file_name ?? "-";
-  copy.append(order, file);
-
-  const actions = document.createElement("div");
-  actions.className = "grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-3";
-
-  const preview = Button({ label: "Preview", variant: "secondary", disabled: busy, onClick: () => onPreview?.(image) });
-  preview.id = `slri_image_preview_${imageKey}_button`;
-  preview.prepend(createIcon("eye", { className: "h-4 w-4" }));
-
-  if (onCrop) {
-    const crop = Button({ label: "Crop", variant: "netral", disabled: busy, onClick: () => onCrop(image) });
-    crop.id = `slri_image_crop_${imageKey}_button`;
-    crop.prepend(cropIcon("h-4 w-4"));
-    actions.append(crop);
+  img.alt = image.file_name ?? `Foto ${position}`;
+  img.decoding = "async";
+  // Tidak "lazy": galeri kecil dan langsung tampil, jadi tidak ada manfaat
+  // menunda, hanya risiko foto tidak pernah muncul.
+  const badge = document.createElement("span");
+  badge.className = image.is_cover ? "slrph-badge is-cover" : "slrph-badge";
+  if (image.is_cover) {
+    badge.append(createIcon("star"), document.createTextNode("Cover"));
+  } else {
+    badge.textContent = String(position);
   }
+  photo.append(img, badge);
 
-  if (!image.is_cover && onSetCover) {
-    const setCover = Button({ label: "Pilih cover", variant: "secondary", disabled: busy, onClick: () => onSetCover(image) });
-    setCover.id = `slri_image_set_cover_${imageKey}_button`;
-    setCover.prepend(createIcon("star", { className: "h-4 w-4" }));
-    actions.append(setCover);
+  const tools = document.createElement("div");
+  tools.className = "slrph-tools";
+  tools.append(
+    tool(`slri_image_preview_${imageKey}_button`, "Lihat layar penuh", createIcon("eye"), busy, () => onPreview?.(image)),
+    onCrop ? tool(`slri_image_crop_${imageKey}_button`, "Crop foto", cropIcon("h-4 w-4"), busy, () => onCrop(image)) : spacer(),
+    image.is_cover
+      ? tool(`slri_image_cover_${imageKey}_badge`, "Sudah jadi cover", createIcon("star"), true, null, "is-on")
+      : tool(`slri_image_set_cover_${imageKey}_button`, "Jadikan cover", createIcon("star"), busy || !onSetCover, () => onSetCover?.(image)),
+    tool(`slri_image_move_up_${imageKey}_button`, "Pindah ke depan", createIcon("arrowLeft"), busy || index <= 0, () => onMoveUp?.(image)),
+    tool(`slri_image_move_down_${imageKey}_button`, "Pindah ke belakang", createIcon("arrowRight"), busy || index >= total - 1, () => onMoveDown?.(image)),
+    tool(`slri_image_delete_${imageKey}_button`, "Hapus foto", createIcon("trash"), busy, () => onDelete?.(image), "is-danger"),
+  );
+
+  tile.append(photo, tools);
+  return tile;
+}
+
+function tool(id, label, icon, disabled, onClick, tone = "") {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = id;
+  button.className = tone ? `slrph-tool ${tone}` : "slrph-tool";
+  button.disabled = Boolean(disabled);
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.append(icon);
+  if (onClick) {
+    button.addEventListener("click", onClick);
   }
+  return button;
+}
 
-  const remove = Button({ label: "Hapus", variant: "danger", disabled: busy, onClick: () => onDelete?.(image) });
-  remove.id = `slri_image_delete_${imageKey}_button`;
-  remove.prepend(createIcon("trash", { className: "h-4 w-4" }));
-
-  const moveUp = Button({ label: "Naik", variant: "secondary", disabled: busy || index <= 0, onClick: () => onMoveUp?.(image) });
-  moveUp.id = `slri_image_move_up_${imageKey}_button`;
-  moveUp.prepend(createIcon("arrowLeft", { className: "h-4 w-4 rotate-90" }));
-
-  const moveDown = Button({ label: "Turun", variant: "secondary", disabled: busy || index >= total - 1, onClick: () => onMoveDown?.(image) });
-  moveDown.id = `slri_image_move_down_${imageKey}_button`;
-  moveDown.prepend(createIcon("arrowRight", { className: "h-4 w-4 rotate-90" }));
-
-  actions.prepend(preview);
-  actions.append(moveUp, moveDown, remove);
-  meta.append(copy, actions);
-
-  wrap.append(media, meta);
-  return Card(wrap, { className: "p-0 border-0 bg-transparent shadow-none" });
+function spacer() {
+  const node = document.createElement("span");
+  node.className = "slrph-tool is-empty";
+  node.setAttribute("aria-hidden", "true");
+  return node;
 }
 
 function safeId(value) {

@@ -3,9 +3,7 @@ import { imagesResource } from "../../../resources/imagesResource.js";
 import { apiErrorMessage } from "../../../core/apiClient.js";
 import { appStore } from "../../../state/store.js";
 import { markPreloadSnapshotsStale } from "../../../state/sync/sharedMutationSync.js";
-import { SectionHeader } from "../../../ui/composites/sectionHeader.js";
 import { galleryLightboxModalOptions } from "../../../ui/composites/galleryLightbox.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { confirmDialog } from "../../../ui/primitives/confirmDialog.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
@@ -16,7 +14,7 @@ import { sellerState } from "../state/sellerState.js";
 import { SellerImageGalleryPreviewModal } from "../components/sellerImageGalleryPreviewModal.js";
 import { SellerImageUploadPanel } from "../components/sellerImageUploadPanel.js";
 import { SellerImageUploadQueueFooter, SellerImageUploadQueueModal, queueSaveBlocker } from "../components/sellerImageUploadQueueModal.js";
-import { SellerImagesList } from "../components/sellerImagesList.js";
+import { SellerImagesList, ensureSellerImagesStyle } from "../components/sellerImagesList.js";
 import { CROP_MODAL_KEY, openImageCropper } from "../components/sellerImageCropper.js";
 
 const RUNTIME_KEY = "sellerCarImages";
@@ -183,23 +181,17 @@ function render(root, router, params, queueApi) {
 
   const title = car
     ? [car.brand_name, car.model_name, car.sub_model_name].filter(Boolean).join(" ")
-    : "Gambar Mobil";
+    : "Foto Mobil";
 
   const notice = document.createElement("p");
-  notice.className = "mb-4 rounded-lg border border-[color-mix(in_srgb,var(--pb-success)_26%,white)] bg-[color-mix(in_srgb,var(--pb-success)_8%,white)] px-3 py-2 text-xs font-medium text-[color-mix(in_srgb,var(--pb-success)_84%,black)]";
+  notice.id = "slri_notice";
+  notice.className = "slrph-notice";
+  notice.setAttribute("role", "status");
   notice.textContent = runtime.notice;
   notice.hidden = !runtime.notice;
 
   const backPath = isAdminCarsPath() ? "/admin/cars" : "/seller/cars";
-  const backButton = Button({ label: "Kembali ke Katalog", variant: "secondary", onClick: () => router?.navigate(backPath) });
-  backButton.id = "slri_back_to_cars_button";
-  backButton.prepend(createIcon("arrowLeft", { className: "h-4 w-4" }));
-
-  const header = SectionHeader({
-    title,
-    description: "Kelola galeri mobil, cover image, dan kesiapan visual listing dari satu tempat.",
-    action: backButton,
-  });
+  const header = pageHeader(title, () => router?.navigate(backPath));
 
   if (!hasHydrated) {
     root.replaceChildren(pageShell([header, Skeleton({ lines: 8 })]));
@@ -217,22 +209,18 @@ function render(root, router, params, queueApi) {
     return;
   }
 
+  // Galeri selalu tampil: tombol sembunyikan galeri dan kotak ringkasan
+  // (jumlah foto, urutan cover, nama unit) dihapus karena isinya sudah ada
+  // di judul dan kepala galeri.
   root.replaceChildren(pageShell([
     header,
     notice,
-    summaryPanel({ images, car }),
     SellerImageUploadPanel({
       uploading: runtime.uploading,
       error: runtime.error,
       onFilesChange: queueApi.addFiles,
     }),
-    galleryTogglePanel({
-      images,
-      showGallery: runtime.showGallery,
-      onToggle: () => setRuntime({ showGallery: !runtime.showGallery }),
-    }),
-    runtime.showGallery
-      ? SellerImagesList({
+    SellerImagesList({
           images,
           busyImageId: runtime.busyImageId,
           onPreview: (image) => openGalleryPreview(image),
@@ -241,8 +229,7 @@ function render(root, router, params, queueApi) {
           onDelete: (image) => deleteImage(carId, image),
           onMoveUp: (image) => reorderImage(carId, image, -1),
           onMoveDown: (image) => reorderImage(carId, image, 1),
-        })
-      : document.createDocumentFragment(),
+        }),
   ]));
 
   syncQueueModal({ carId, queueApi, runtime });
@@ -250,95 +237,39 @@ function render(root, router, params, queueApi) {
 }
 
 function pageShell(children = []) {
+  ensureSellerImagesStyle();
   const section = document.createElement("section");
   section.id = "slri_page_section";
-  section.className = "grid min-w-0 gap-5 animate-[pbFadeIn_160ms_ease-out]";
+  section.className = "slrs";
   section.setAttribute("data-ds", "seller.images.page");
   section.append(...children);
   return section;
 }
 
-function summaryPanel({ images = [], car = null } = {}) {
-  const section = document.createElement("section");
-  section.id = "slri_summary_section";
-  section.className = "grid gap-3 rounded-[var(--pb-radius-2xl)] border border-[color-mix(in_srgb,var(--pb-brand-primary)_18%,white)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--pb-brand-primary)_10%,white),var(--pb-surface-card),color-mix(in_srgb,var(--pb-brand-accent)_10%,white))] p-4 shadow-[var(--pb-shadow-card)] md:grid-cols-3";
-  section.setAttribute("data-ds", "seller.images.summary");
-
-  const total = images.length;
-  const cover = images.find((image) => image.is_cover);
-  const carName = car ? [car.brand_name, car.model_name].filter(Boolean).join(" ") : "-";
-
-  section.append(
-    summaryMetric({
-      icon: "image",
-      label: "Total gambar",
-      value: `${total} foto`,
-      tone: "text-[var(--pb-brand-secondary)]",
-    }),
-    summaryMetric({
-      icon: "star",
-      label: "Cover listing",
-      value: cover ? `Urutan ${cover.sort_order ?? 1}` : "Belum dipilih",
-      tone: cover ? "text-[var(--pb-success)]" : "text-[var(--pb-warning)]",
-    }),
-    summaryMetric({
-      icon: "car",
-      label: "Unit",
-      value: carName || "-",
-      tone: "text-[var(--pb-text)]",
-    })
-  );
-
-  return section;
-}
-
-function summaryMetric({ icon, label, value, tone }) {
-  const item = document.createElement("div");
-  item.className = "flex min-w-0 items-center gap-3 rounded-[var(--pb-radius-xl)] border border-[var(--pb-card-border)] bg-white/70 p-3 shadow-[var(--pb-shadow-soft)]";
-
-  const iconWrap = document.createElement("span");
-  iconWrap.className = `grid h-10 w-10 shrink-0 place-items-center rounded-[var(--pb-radius-xl)] bg-white ${tone}`;
-  iconWrap.append(createIcon(icon, { className: "h-4 w-4" }));
-
+/** Panah kembali ke Katalog, lalu nama mobil sebagai judul. */
+function pageHeader(title, onBack) {
+  const head = document.createElement("header");
+  head.id = "slri_header";
+  head.className = "slrs-head slrph-pagehead";
+  const back = document.createElement("button");
+  back.type = "button";
+  back.id = "slri_back_to_cars_button";
+  back.className = "slrph-back";
+  back.setAttribute("aria-label", "Kembali ke Katalog");
+  back.title = "Kembali ke Katalog";
+  back.append(createIcon("arrowLeft"));
+  back.addEventListener("click", () => onBack?.());
   const copy = document.createElement("div");
-  copy.className = "min-w-0";
-  const title = document.createElement("p");
-  title.className = "text-[10px] font-semibold uppercase text-[var(--pb-text-muted)]";
-  title.textContent = label;
-  const text = document.createElement("p");
-  text.className = "truncate text-xs font-bold text-[var(--pb-text)]";
-  text.textContent = value;
-  copy.append(title, text);
-
-  item.append(iconWrap, copy);
-  return item;
-}
-
-function galleryTogglePanel({ images = [], showGallery = false, onToggle = null } = {}) {
-  const section = document.createElement("section");
-  section.id = "slri_gallery_toggle_section";
-  section.className = "flex min-w-0 flex-col gap-3 rounded-[var(--pb-radius-xl)] border border-[var(--pb-border)] bg-[var(--pb-surface-card)] p-4 shadow-[var(--pb-shadow-soft)] sm:flex-row sm:items-center sm:justify-between";
-
-  const copy = document.createElement("div");
-  copy.className = "min-w-0";
-  const title = document.createElement("h2");
-  title.className = "text-sm font-black text-[var(--pb-text)]";
-  title.textContent = "Galeri mobil";
-  const helper = document.createElement("p");
-  helper.className = "mt-1 text-xs text-[var(--pb-text-muted)]";
-  helper.textContent = `${images.length} gambar tersimpan`;
-  copy.append(title, helper);
-
-  const button = Button({
-    label: showGallery ? "Sembunyikan galeri" : "Tampilkan galeri",
-    variant: showGallery ? "secondary" : "primary",
-    onClick: () => onToggle?.(),
-  });
-  button.id = "slri_gallery_toggle_button";
-  button.prepend(createIcon(showGallery ? "eyeSlash" : "image", { className: "h-4 w-4" }));
-
-  section.append(copy, button);
-  return section;
+  copy.className = "slrph-pagehead-copy";
+  const kicker = document.createElement("p");
+  kicker.className = "slrph-kicker";
+  kicker.textContent = "Foto mobil";
+  const heading = document.createElement("h1");
+  heading.className = "slrs-title";
+  heading.textContent = title;
+  copy.append(kicker, heading);
+  head.append(back, copy);
+  return head;
 }
 
 function syncQueueModal({ carId, queueApi, runtime }) {
