@@ -40,7 +40,7 @@ const BUYER_LINKS = [
 // Menu bawaan bila Master Sidebar kosong. key = kunci item Master Sidebar,
 // supaya nama pilihan showroom (Master Menu) tetap berlaku di sini.
 const SELLER_LINKS = [
-  { key: "seller.dashboard", href: "/seller", label: "Dashboard Showroom", icon: "dashboard" },
+  { key: "seller.dashboard", href: "/seller", label: "Dashboard", icon: "dashboard" },
   { key: "seller.profile", href: "/profile", label: "Profil Saya", icon: "user" },
   { key: "seller.showroom", href: "/seller/showroom", label: "Showroom Saya", icon: "showroom" },
   { key: "seller.sliders", href: "/seller/sliders", label: "Slider", icon: "image" },
@@ -62,7 +62,7 @@ const SELLER_LINKS = [
  * tertentu, tidak pernah melihat pemilih cabang atau menu pemilik.
  */
 const STAFF_LINKS = [
-  { key: "seller.dashboard", href: "/seller", label: "Dashboard Showroom", icon: "dashboard" },
+  { key: "seller.dashboard", href: "/seller", label: "Dashboard", icon: "dashboard" },
   { key: "seller.profile", href: "/profile", label: "Profil Saya", icon: "user" },
   { key: "seller.showroom", href: "/seller/showroom", label: "Showroom Saya", icon: "showroom" },
   { key: "seller.cars", href: "/seller/cars", label: "Katalog", icon: "car" },

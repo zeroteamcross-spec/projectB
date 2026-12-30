@@ -96,7 +96,7 @@ const DEFAULT_SIDEBAR_SEED = [
   sidebarSeed("admin.subscriptions_due", "admin", "Tagihan Berulang", "/admin/subscriptions-due", "creditCard", 25),
   sidebarSeed("admin.partners", "admin", "Mitra Carlynk", "/admin/mitra", "users", 65),
   sidebarSeed("admin.design_studio", "admin", "Design Studio", "/admin/design-studio", "sparkles", 80),
-  sidebarSeed("seller.dashboard", "seller", "Dashboard Showroom", "/seller", "dashboard", 10),
+  sidebarSeed("seller.dashboard", "seller", "Dashboard", "/seller", "dashboard", 10),
   sidebarSeed("seller.showroom", "seller", "Showroom Saya", "/seller/showroom", "showroom", 20),
   sidebarSeed("seller.cars", "seller", "Katalog", "/seller/cars", "car", 30),
   sidebarSeed("seller.affiliates", "seller", "Marketing", "/seller/affiliates", "affiliate", 40),
