@@ -480,9 +480,22 @@ function ensureStyle() {
 
     /* HP: dua kotak per baris, ikon di atas teks. */
     .slrbil-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: 0; }
+    /* HP: ikon di kiri, label + isi di kanan, jadi petak lebih pendek dan
+       sejajar (dulu ikon di atas membuat petak tinggi dan tidak rata). */
     .slrbil-fact {
-      display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; justify-items: start; gap: 0.5rem;
-      padding: 0.75rem; border: 1px solid var(--slrbil-line); border-radius: 1rem;
+      display: grid; grid-template-columns: 2rem minmax(0, 1fr); align-items: center; gap: 0.5rem;
+      padding: 0.625rem 0.625rem 0.625rem 0.5rem; border: 1px solid var(--slrbil-line); border-radius: 1rem;
+    }
+    .slrbil-fact > .slrbil-icon { width: 2rem; height: 2rem; border-radius: 0.625rem; font-size: 0.8125rem; }
+    .slrbil-fact > div { min-width: 0; }
+    .slrbil-fact-value { display: block; margin-top: 0.0625rem; line-height: 1.3; }
+    /* HP kecil (lebar petak < 150px): ikon dan jarak diperkecil supaya isi
+       seperti "Bisa tambah cabang" cukup dua baris. */
+    .slrbil-facts { container-type: inline-size; }
+    @container (max-width: 300px) {
+      .slrbil-fact { grid-template-columns: 1.625rem minmax(0, 1fr); gap: 0.4375rem; padding: 0.5625rem 0.5rem 0.5625rem 0.4375rem; }
+      .slrbil-fact > .slrbil-icon { width: 1.625rem; height: 1.625rem; border-radius: 0.5rem; font-size: 0.75rem; }
+      .slrbil-fact-value { font-size: 0.8125rem; }
     }
     .slrbil-fact:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .slrbil-fact dd { margin: 0; }
@@ -517,7 +530,8 @@ function ensureStyle() {
       .slrbil-facts { gap: 0.75rem; }
       .slrbil-facts[data-count="3"], .slrbil-facts[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .slrbil-facts[data-count="3"] .slrbil-fact, .slrbil-facts[data-count="6"] .slrbil-fact { grid-column: auto; }
-      .slrbil-fact { grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; justify-items: stretch; gap: 0.625rem; }
+      .slrbil-fact { grid-template-columns: 2.25rem minmax(0, 1fr); align-items: center; justify-items: stretch; gap: 0.625rem; padding: 0.75rem; }
+      .slrbil-fact > .slrbil-icon { width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; font-size: 0.875rem; }
     }
     @container slrbil (min-width: 880px) {
       .slrbil-facts[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }

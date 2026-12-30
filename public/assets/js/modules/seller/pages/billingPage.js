@@ -528,21 +528,23 @@ function plansSection(showroom, pricingMaster, state, actions) {
     aside: plans.length ? textNode("span", "slrs-count", `${plans.length} paket`) : null,
   });
 
-  const note = document.createElement("p");
+  // Satu catatan saja (dulu dua kotak bertumpuk): peringatan ganti paket,
+  // lalu -- kalau paket yang dipakai sudah tidak dijual sehingga tidak ada
+  // di daftar -- satu kalimat tentang paket itu di kotak yang sama.
+  const note = document.createElement("div");
   note.id = "slrbil_plans_note";
   note.className = "slrbil-warn";
-  note.append(
-    createIcon("info"),
-    textNode("span", "min-w-0", "Mengganti paket atau durasinya mengembalikan status pembayaran siklus ini ke \"Belum bayar\". Anda perlu membayar ulang sesuai harga paket baru."),
-  );
-  body.append(note);
-
-  // Paket yang sudah tidak dijual tidak masuk daftar di bawah, jadi
-  // sebutkan paket yang sedang dipakai supaya tidak membingungkan.
+  const noteCopy = document.createElement("div");
+  noteCopy.className = "slrbil-warn-copy";
+  noteCopy.append(textNode("p", "", "Mengganti paket atau durasinya mengembalikan status pembayaran siklus ini ke \"Belum bayar\". Anda perlu membayar ulang sesuai harga paket baru."));
   const currentName = showroom.selected_plan_name || "";
   if (currentName && !plans.some((plan) => plan.name === currentName)) {
-    body.append(textNode("p", "slrbil-muted-note", `Paket Anda saat ini: ${currentName}. Paket ini tidak ada di daftar karena sudah tidak ditawarkan untuk pilihan baru.`));
+    const current = textNode("p", "slrbil-warn-sub", `Paket Anda saat ini, ${currentName}, sudah tidak ditawarkan untuk pilihan baru, jadi tidak ada di daftar.`);
+    current.id = "slrbil_current_plan_note";
+    noteCopy.append(current);
   }
+  note.append(createIcon("info"), noteCopy);
+  body.append(note);
 
   if (!plans.length) {
     body.append(textNode("p", "slrbil-empty", "Belum ada paket aktif yang bisa dipilih."));

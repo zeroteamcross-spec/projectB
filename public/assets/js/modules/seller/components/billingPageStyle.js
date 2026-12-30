@@ -32,6 +32,9 @@ export function ensureBillingPageStyle() {
       font-size: 0.75rem; line-height: 1.5; font-weight: 500;
     }
     .slrbil-warn i { flex: none; margin-top: 0.15rem; }
+    .slrbil-warn-copy { display: grid; gap: 0.375rem; min-width: 0; }
+    .slrbil-warn-copy p { margin: 0; }
+    .slrbil-warn-sub { padding-top: 0.375rem; border-top: 1px solid color-mix(in srgb, var(--pb-warning, #b45309) 18%, #ffffff); font-weight: 600; }
     .slrbil-muted-note {
       padding: 0.75rem 0.875rem; border-radius: 1rem; background: var(--slrs-soft);
       font-size: 0.75rem; line-height: 1.5; font-weight: 600;
