@@ -15,6 +15,8 @@ return static function (Router $router): void {
     $router->get('/api/dealer-visits/mine/scheduled', [DealerVisitController::class, 'buyerScheduled'], $auth);
     $router->post('/api/dealer-visits', [DealerVisitController::class, 'schedule'], $auth);
     $router->post('/api/dealer-visits/{visit_id}/cancel', [DealerVisitController::class, 'cancel'], $auth);
+    // Popup QR: ditanya berkala, tertutup sendiri saat showroom mencatat hadir.
+    $router->get('/api/dealer-visits/{visit_id}/status', [DealerVisitController::class, 'buyerStatus'], $auth);
 
     // Pemilik showroom (staf ditolak di service): tab Visit Dealer di Data Pelanggan.
     $router->get('/api/showrooms/{showroom_id}/mine/dealer-visits', [DealerVisitController::class, 'listForShowroom'], $auth);

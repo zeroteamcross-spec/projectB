@@ -176,6 +176,25 @@ class DealerVisitService
         return self::forBuyer($visit ? $this->withCheckInCode($visit) : []);
     }
 
+    /**
+     * Status satu jadwal milik pembeli: popup QR di Beranda menanyakannya
+     * berkala supaya tertutup sendiri begitu showroom mencatat hadir.
+     */
+    public function buyerVisitStatus(array $user, int $visitId): array
+    {
+        $this->ensureBuyer($user);
+        $visit = $this->visits->find($visitId);
+        if (! $visit || (int) ($visit['buyer_user_id'] ?? 0) !== (int) $user['id']) {
+            throw new NotFoundException('Jadwal kunjungan tidak ditemukan.');
+        }
+
+        return [
+            'id' => (int) $visit['id'],
+            'visit_status' => (string) ($visit['visit_status'] ?? ''),
+            'visited_at' => $visit['visited_at'] ?? null,
+        ];
+    }
+
     public function cancel(array $user, int $visitId, ?int $now = null): array
     {
         $this->ensureBuyer($user);

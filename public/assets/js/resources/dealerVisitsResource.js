@@ -41,6 +41,12 @@ export const dealerVisitsResource = {
     return response.data?.visit ?? null;
   },
 
+  /** Pembeli: status satu jadwal ({ id, visit_status, visited_at }) untuk popup QR. */
+  async buyerStatus(visitId, options = {}) {
+    const response = await apiClient.get(`/dealer-visits/${encodeURIComponent(visitId)}/status`, options);
+    return response.data?.visit ?? null;
+  },
+
   async cancel(visitId, options = {}) {
     const response = await apiClient.post(`/dealer-visits/${encodeURIComponent(visitId)}/cancel`, {}, options);
     return response.data?.visit ?? null;

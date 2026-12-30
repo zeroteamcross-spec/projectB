@@ -1,5 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
-import { openModal } from "../../../ui/primitives/modal.js";
+import { closeModal, openModal } from "../../../ui/primitives/modal.js";
+import { appStore } from "../../../state/store.js";
+import { dealerVisitsResource } from "../../../resources/dealerVisitsResource.js";
 import { qrCodeSvg, qrGlyph } from "../../../ui/primitives/qrCodeSvg.js";
 import { headerColorGradient, headerColorText, headerColorTone, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { CAR_PHOTO_SMALL, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
@@ -7,6 +9,11 @@ import { localDateValue, splitVisitTime, visitTimeLabel, visitTimeMs } from "../
 
 const STYLE_ID = "pb-buyer-visit-schedule-style";
 const MODAL_KEY = "buyer-visit-qr";
+const VISITS_PATH = "working.buyerDashboard.dealerVisits.data.visits";
+/** Popup QR menanyakan status jadwal tiap 4 detik selama terbuka dan layar aktif. */
+const STATUS_POLL_MS = 4000;
+/** Lama tanda "Kehadiran tercatat" tampil sebelum popup tertutup sendiri. */
+const CLOSE_AFTER_MS = 1800;
 const DEFAULT_ACCENT = "#1f5b60";
 
 /** "12345678" -> "1234-5678" (kode cadangan yang diketik showroom). */
@@ -188,13 +195,121 @@ export function openVisitQrDialog(visit, accent = DEFAULT_ACCENT) {
   hint.textContent = "Tunjukkan QR ini ke petugas showroom saat tiba.";
 
   body.append(frame, code, facts, hint);
+  // Begitu showroom mencatat hadir (scan QR / kode), popup tertutup sendiri
+  // dan kartunya hilang dari Beranda.
+  const watcher = watchVisitStatus(visit.id, (status) => {
+    removeVisitCard(visit.id);
+    if (status !== "visited") {
+      closeOwnModal();
+      return;
+    }
+    showCheckedIn(body, visit);
+    navigator.vibrate?.(90);
+    window.setTimeout(closeOwnModal, CLOSE_AFTER_MS);
+  });
   openModal(body, {
     key: MODAL_KEY,
     title: "QR Visit Dealer",
     size: "md",
     footer: null,
     panelId: "byrm_visit_qr_modal",
+    onClose: () => watcher.stop(),
   });
+  watcher.start();
+}
+
+/**
+ * Tanya status jadwal berkala. Berhenti saat popup ditutup; saat layar/tab
+ * tidak aktif tidak bertanya, lalu langsung bertanya lagi begitu aktif.
+ * onDone(status): visited / no_show / cancelled, atau "gone" (sudah dihapus).
+ */
+function watchVisitStatus(visitId, onDone) {
+  let timer = 0;
+  let stopped = false;
+  let busy = false;
+  const schedule = () => {
+    window.clearTimeout(timer);
+    if (!stopped) {
+      timer = window.setTimeout(tick, STATUS_POLL_MS);
+    }
+  };
+  const finish = (status) => {
+    stop();
+    onDone(status);
+  };
+  async function tick() {
+    if (stopped || busy || document.visibilityState === "hidden") {
+      return;
+    }
+    busy = true;
+    try {
+      const visit = await dealerVisitsResource.buyerStatus(visitId);
+      const status = String(visit?.visit_status ?? "");
+      if (!stopped && status && status !== "scheduled") {
+        finish(status);
+        return;
+      }
+    } catch (error) {
+      if (!stopped && Number(error?.status) === 404) {
+        finish("gone");
+        return;
+      }
+    } finally {
+      busy = false;
+    }
+    schedule();
+  }
+  const onVisibility = () => {
+    if (!stopped && document.visibilityState === "visible") {
+      window.clearTimeout(timer);
+      tick();
+    }
+  };
+  function stop() {
+    stopped = true;
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onVisibility);
+  }
+  return {
+    start() {
+      document.addEventListener("visibilitychange", onVisibility);
+      schedule();
+    },
+    stop,
+  };
+}
+
+function removeVisitCard(visitId) {
+  const visits = appStore.get(VISITS_PATH, null);
+  if (Array.isArray(visits)) {
+    appStore.patchState(VISITS_PATH, visits.filter((item) => Number(item?.id) !== Number(visitId)), "buyer-dashboard:visit-checked-in");
+  }
+}
+
+function closeOwnModal() {
+  if (appStore.get("ui.modal", null)?.key === MODAL_KEY) {
+    closeModal({ notify: false });
+  }
+}
+
+function showCheckedIn(body, visit) {
+  const done = document.createElement("div");
+  done.id = "byrm_visit_qr_done";
+  done.className = "byrv-done";
+  const badge = document.createElement("span");
+  badge.className = "byrv-done__badge";
+  badge.append(createIcon("circleCheck", { className: "byrv-done__icon" }));
+  const title = document.createElement("p");
+  title.className = "byrv-done__title";
+  title.textContent = "Kehadiran tercatat";
+  done.append(badge, title);
+  if (visit.showroom_name) {
+    const text = document.createElement("p");
+    text.className = "byrv-done__text";
+    text.textContent = `Selamat datang di ${visit.showroom_name}.`;
+    done.append(text);
+  }
+  body.replaceChildren(done);
 }
 
 function ensureStyles() {
@@ -380,6 +495,22 @@ function ensureStyles() {
     .byrv-dialog__facts dt { color: #6b6b6b; }
     .byrv-dialog__facts dd { margin: 0; font-weight: 700; color: #111111; }
     .byrv-dialog__hint { margin: 0; font-size: 11.5px; text-align: center; color: #555555; }
+    .byrv-done { display: grid; justify-items: center; gap: 8px; width: 100%; padding: 28px 0 22px; text-align: center; }
+    .byrv-done__badge {
+      display: grid;
+      place-items: center;
+      width: 84px;
+      height: 84px;
+      border-radius: 999px;
+      background: #e7f6ec;
+      color: #16a34a;
+      animation: byrvDonePop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+    }
+    .byrv-done__icon { font-size: 46px; }
+    .byrv-done__title { margin: 6px 0 0; font-size: 18px; font-weight: 800; color: #111111; }
+    .byrv-done__text { margin: 0; font-size: 13px; color: #555555; }
+    @keyframes byrvDonePop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .byrv-done__badge { animation: none; } }
   `;
   document.head.append(style);
 }

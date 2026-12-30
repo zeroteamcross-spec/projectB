@@ -47,6 +47,14 @@ class DealerVisitController extends Controller
         return JsonResponse::success(['visit' => $visit], 'Jadwal Visit Dealer tersimpan.', [], 201);
     }
 
+    /** Popup QR Beranda: status jadwal (tertutup sendiri saat tercatat hadir). */
+    public function buyerStatus(Request $request): JsonResponse
+    {
+        $visit = $this->service->buyerVisitStatus($this->user($request), (int) $request->routeParam('visit_id'));
+
+        return JsonResponse::success(['visit' => $visit], 'Status Visit Dealer berhasil diambil.');
+    }
+
     public function cancel(Request $request): JsonResponse
     {
         $visit = $this->service->cancel($this->user($request), (int) $request->routeParam('visit_id'));

@@ -125,6 +125,11 @@ class DealerVisitTest extends TestCase
         $plain = $service->schedule(self::BUYER, ['car_id' => 2] + $this->schedule('2027-01-01 11:00'), self::NOW);
         $notifications->visited = [];
         $code = (string) $withMarketing['check_in_code'];
+        // Popup QR pembeli menanyakan status: masih menunggu.
+        $this->assertSame('scheduled', $service->buyerVisitStatus(self::BUYER, $withMarketing['id'])['visit_status']);
+        $this->expectException(NotFoundException::class, fn () => $service->buyerVisitStatus(['id' => 51, 'role' => 'buyer', 'session_showroom_id' => 5], $withMarketing['id']));
+        $this->expectException(ForbiddenException::class, fn () => $service->buyerVisitStatus(self::OWNER, $withMarketing['id']));
+        $this->expectException(NotFoundException::class, fn () => $service->buyerVisitStatus(self::BUYER, 9999));
         $staff = ['id' => 30, 'role' => 'seller_staff', 'staff_showroom_id' => 5];
 
         // Yang tidak berhak ditolak.
@@ -141,6 +146,10 @@ class DealerVisitTest extends TestCase
         // Staf cabang ini, kode diketik dengan tanda hubung.
         $typed = substr($code, 0, 4) . '-' . substr($code, 4);
         $done = $service->checkIn($staff, 5, $typed, self::NOW);
+        // Setelah dicatat hadir, popup QR pembeli melihat status visited.
+        $status = $service->buyerVisitStatus(self::BUYER, $withMarketing['id']);
+        $this->assertSame('visited', $status['visit_status']);
+        $this->assertSame('2027-01-01 08:00:00', $status['visited_at']);
         $this->assertSame('visited', $done['visit_status']);
         $this->assertSame('2027-01-01 08:00:00', $done['visited_at']);
         $this->assertSame('Rudi', $done['customer_name']);
