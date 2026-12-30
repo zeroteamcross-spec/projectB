@@ -684,8 +684,8 @@ function ensureStyle() {
   style.id = STYLE_ID;
   style.textContent = `
     /* Tab utama halaman Komisi Marketing (7 tab). Lebar tab mengikuti
-       teksnya; bila tidak muat, baris tab digeser ke samping (tanpa ikon di
-       layar sempit) dan tab aktif dibawa ke tengah (SellerPageTabs). */
+       teksnya. Di HP tab turun ke baris berikutnya dan mengisi barisnya
+       (tanpa ikon), jadi semua tab terlihat tanpa digeser. */
     .slrafr-tabs { display: flex; gap: 0.125rem; min-width: 0; max-width: 100%; padding: 0.3125rem; overflow-x: auto; scrollbar-width: none; border: 1px solid var(--slrs-line, #e7dccd); border-radius: 999px; background: var(--pb-surface-card, #ffffff); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
     .slrafr-tabs::-webkit-scrollbar { display: none; }
     .slrafr-tab { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; min-height: 2.75rem; padding: 0.5rem 0.875rem; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--slrs-muted, #6f665e); cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
@@ -693,7 +693,8 @@ function ensureStyle() {
     .slrafr-tab.is-active { background: var(--slrs-c, #1e81b0); color: #ffffff; box-shadow: 0 8px 18px -10px var(--slrs-c, #1e81b0); cursor: default; }
     .slrafr-tab:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
     @container slrs (max-width: 30rem) {
-      .slrafr-tab { gap: 0.375rem; padding: 0.5rem 0.625rem; font-size: 0.8125rem; }
+      .slrafr-tabs { flex-wrap: wrap; gap: 0.25rem; overflow: visible; border-radius: 1.375rem; }
+      .slrafr-tab { flex: 1 1 auto; gap: 0.375rem; padding: 0.5rem 0.75rem; font-size: 0.8125rem; }
       .slrafr-tab > i { display: none !important; }
     }
     @container slrs (min-width: 640px) {

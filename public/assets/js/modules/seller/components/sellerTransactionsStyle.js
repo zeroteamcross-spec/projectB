@@ -105,15 +105,16 @@ export function ensureSellerTransactionsStyle() {
       border-color: var(--pb-form-focus, #1e81b0);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--pb-form-focus, #1e81b0) 18%, transparent);
     }
-    /* HP: pil status satu baris yang bisa digeser, bukan empat baris
-       bertumpuk. Melebar sampai tepi panel saring. Layar lebar: petak
-       sejajar dalam kolom (lihat @container di bawah). */
+    /* HP: pil status turun ke baris berikutnya (dulu satu baris yang
+       digeser, pil terakhir terpotong di kanan). Layar lebar: petak sejajar
+       dalam kolom (lihat @container di bawah). */
     .slrtx-chips {
-      position: relative; display: flex; flex-wrap: nowrap; gap: 0.375rem; min-width: 0;
-      margin: -0.25rem -0.75rem; padding: 0.25rem 0.75rem; overflow-x: auto; overscroll-behavior-x: contain;
-      scrollbar-width: none; scroll-padding-inline: 0.75rem;
+      position: relative; display: flex; flex-wrap: wrap; gap: 0.375rem; min-width: 0;
     }
-    .slrtx-chips::-webkit-scrollbar { display: none; }
+    /* HP: tiap baris terisi penuh, jadi tepi kanan rata. */
+    @container slrs (max-width: 559px) {
+      .slrtx-chips > .slrtx-chip { flex: 1 1 auto; justify-content: center; }
+    }
     .slrtx-chip-dot { flex: none; width: 0.5rem; height: 0.5rem; border-radius: 999px; background: #a8a29e; }
     .slrtx-chip-dot[data-tone="ok"] { background: var(--pb-success, #15803d); }
     .slrtx-chip-dot[data-tone="warn"] { background: var(--pb-warning, #b45309); }

@@ -33,9 +33,13 @@ export function ensureSellerCatalogStyle() {
     }
     .slrcat-search input::placeholder { color: var(--slrs-muted); font-weight: 400; }
     .slrcat-search input:focus { border-color: var(--pb-form-focus, #1e81b0); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pb-form-focus, #1e81b0) 18%, transparent); }
-    /* Di layar sempit tombol status digeser ke samping, bukan bertumpuk. */
-    .slrcat-chips { display: flex; gap: 0.375rem; overflow-x: auto; margin: 0 -1.25rem; padding: 0.125rem 1.25rem 0.25rem; scrollbar-width: none; scroll-padding-inline: 1.25rem; }
-    .slrcat-chips::-webkit-scrollbar { display: none; }
+    /* Tombol status turun ke baris berikutnya, juga di HP (dulu digeser ke
+       samping dan yang terakhir terpotong di kanan). */
+    .slrcat-chips { display: flex; flex-wrap: wrap; gap: 0.375rem; }
+    /* HP: tiap baris terisi penuh, jadi tepi kanan rata. */
+    @container slrs (max-width: 559px) {
+      .slrcat-chips > .slrcat-chip { flex: 1 1 auto; justify-content: center; }
+    }
     .slrcat-chip { flex: none; }
     .slrcat-chip {
       display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; padding: 0.25rem 0.75rem;
@@ -150,7 +154,6 @@ export function ensureSellerCatalogStyle() {
     .slrcat-page-gap { padding: 0 0.25rem; color: var(--slrs-muted); font-size: 0.75rem; }
 
     @container slrs (min-width: 560px) {
-      .slrcat-chips { flex-wrap: wrap; overflow: visible; margin: 0; padding: 0; }
       .slrcat-head { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
       .slrcat-head > button { width: auto; }
     }
