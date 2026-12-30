@@ -26,6 +26,8 @@ const SHOWROOM_DRAFT_FIELDS = [
   "name", "city_name", "address", "phone_number",
   "bank_type", "bank_account_number", "bank_account_name",
   "icon_url", "header_logo_url", "header_color", "tab_title",
+  // Sosial media: isian tetap ada bila simpan gagal (mis. link salah).
+  "instagram_url", "facebook_url", "youtube_url", "tiktok_url",
 ];
 const DEFAULT_RUNTIME = {
   editing: false,

@@ -6,6 +6,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { hostForRole } from "../../../core/roleHosts.js";
 import { copyTextToClipboard } from "../../../utils/copyTextToClipboard.js";
 import { bankDisplayName } from "../../../utils/bankDisplayName.js";
+import { SHOWROOM_SOCIAL_NETWORKS, showroomSocialLinks } from "../../../utils/showroomSocialLinks.js";
 import { SHOWROOM_HEADER_COLOR_PRESETS, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 const STYLE_ID = "slrs_showroom_style";
@@ -40,7 +41,7 @@ export function SellerShowroomView({ showroom = null, onEdit = null, extraCards 
   const grid = document.createElement("section");
   grid.id = "slrsr_detail_grid";
   grid.className = "slrs-grid";
-  grid.append(contactCard(showroom), bankCard(showroom, bankOptions), brandingCard(showroom), ...extraCards.filter(Boolean));
+  grid.append(contactCard(showroom), socialCard(showroom), bankCard(showroom, bankOptions), brandingCard(showroom), ...extraCards.filter(Boolean));
 
   view.append(heroCard(showroom, onEdit), grid);
   return view;
@@ -301,6 +302,32 @@ function contactCard(showroom) {
     ["Nomor telepon", phoneDisplay(showroom.phone_number), "phone_number", "slrs-num"],
     ["Alamat", showroom.address, "address"],
   ]));
+  return card;
+}
+
+/** Sosial media yang tampil di kartu Info Showroom halaman pembeli. */
+function socialCard(showroom) {
+  const { card, body } = ShowroomSectionCard({
+    id: "slrsr_social_card",
+    icon: "shareNodes",
+    title: "Sosial Media",
+    note: "Tampil sebagai tombol di kartu Info Showroom halaman pembeli.",
+  });
+  const filled = new Map(showroomSocialLinks(showroom).map((item) => [item.key, item]));
+  body.append(rows(SHOWROOM_SOCIAL_NETWORKS.map((network) => {
+    const item = filled.get(network.key);
+    let value = "";
+    if (item) {
+      const link = document.createElement("a");
+      link.className = "slrs-social-link";
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.append(createIcon(network.icon, { className: "h-3.5 w-3.5 shrink-0" }), text("span", "", item.display));
+      value = link;
+    }
+    return [network.label, value, network.field];
+  })));
   return card;
 }
 
@@ -581,6 +608,9 @@ export function ensureShowroomPageStyle() {
     .slrs-label { font-size: 0.75rem; font-weight: 500; color: var(--slrs-muted); }
     .slrs-value { margin: 0; font-size: 0.875rem; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; }
     .slrs-value.is-empty { font-weight: 400; color: var(--slrs-muted); }
+    .slrs-social-link { display: inline-flex; max-width: 100%; align-items: center; gap: 0.45rem; color: var(--slrs-c); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+    .slrs-social-link:hover { text-decoration: underline; }
+    .slrs-social-link:focus-visible { outline: 2px solid var(--slrs-c); outline-offset: 2px; border-radius: 0.25rem; }
 
     .slrs-brand-images { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--slrs-line); }
     .slrs-brand-item { display: grid; gap: 0.5rem; margin: 0; min-width: 0; }

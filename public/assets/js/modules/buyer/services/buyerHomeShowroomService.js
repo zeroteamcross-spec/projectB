@@ -48,13 +48,19 @@ export function loadBuyerHomeShowroom({ signal } = {}) {
   return cachedPromise;
 }
 
-/** Isi kartu Info Showroom di Beranda (ShowroomInfoCard): ikon, telepon, alamat, kota. */
+/** Isi kartu Info Showroom di Beranda (ShowroomInfoCard): ikon, telepon, alamat, kota, sosial media. */
 function showroomInfo(showroom) {
   return {
     iconUrl: String(showroom?.icon_url ?? "").trim(),
     phone: String(showroom?.phone_number ?? "").trim(),
     address: String(showroom?.address ?? "").trim(),
     cityName: String(showroom?.city_name ?? "").trim(),
+    socials: {
+      instagram_url: String(showroom?.instagram_url ?? "").trim(),
+      facebook_url: String(showroom?.facebook_url ?? "").trim(),
+      youtube_url: String(showroom?.youtube_url ?? "").trim(),
+      tiktok_url: String(showroom?.tiktok_url ?? "").trim(),
+    },
   };
 }
 

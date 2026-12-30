@@ -68,6 +68,7 @@ const ICONS = {
   refresh: "fa-solid fa-arrows-rotate",
   map: "fa-solid fa-map",
   globe: "fa-solid fa-globe",
+  shareNodes: "fa-solid fa-share-nodes",
   link: "fa-solid fa-link",
   chain: "fa-solid fa-link",
   sitemap: "fa-solid fa-sitemap",
@@ -89,6 +90,7 @@ const ICONS = {
   facebook: "fa-brands fa-facebook-f",
   instagram: "fa-brands fa-instagram",
   tiktok: "fa-brands fa-tiktok",
+  youtube: "fa-brands fa-youtube",
 };
 
 export const iconRegistry = Object.freeze(Object.keys(ICONS));

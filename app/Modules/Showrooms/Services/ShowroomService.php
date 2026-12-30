@@ -26,6 +26,7 @@ use App\Modules\Showrooms\Support\PlanCustomDomain;
 use App\Modules\Showrooms\Support\PromoRenewalPricing;
 use App\Modules\Showrooms\Support\PublicShowroomVisibility;
 use App\Modules\Showrooms\Support\RegistrationSlugHold;
+use App\Modules\Showrooms\Support\ShowroomSocialLinks;
 use App\Modules\Showrooms\Support\SubscriptionPaymentMode;
 use Throwable;
 
@@ -670,6 +671,19 @@ class ShowroomService
                 ? (($data['header_color'] ?? '') !== '' ? strtolower((string) $data['header_color']) : null)
                 : ($existing['header_color'] ?? null),
             'tab_title' => array_key_exists('tab_title', $data) ? $data['tab_title'] : $existing['tab_title'],
+            // Sosial media: nama akun/link dirapikan jadi link https lengkap.
+            'instagram_url' => array_key_exists('instagram_url', $data)
+                ? ShowroomSocialLinks::normalize('instagram_url', $data['instagram_url'])
+                : ($existing['instagram_url'] ?? null),
+            'facebook_url' => array_key_exists('facebook_url', $data)
+                ? ShowroomSocialLinks::normalize('facebook_url', $data['facebook_url'])
+                : ($existing['facebook_url'] ?? null),
+            'youtube_url' => array_key_exists('youtube_url', $data)
+                ? ShowroomSocialLinks::normalize('youtube_url', $data['youtube_url'])
+                : ($existing['youtube_url'] ?? null),
+            'tiktok_url' => array_key_exists('tiktok_url', $data)
+                ? ShowroomSocialLinks::normalize('tiktok_url', $data['tiktok_url'])
+                : ($existing['tiktok_url'] ?? null),
             // Paket harga dipilih persis sekali, sesaat setelah showroom
             // mendaftar (lihat routes.js public.showroom-register alur
             // pilih-paket) -- namanya dan harganya disalin (snapshot) ke
@@ -1759,6 +1773,11 @@ class ShowroomService
                 'header_logo_url' => $showroom['header_logo_url'] ?? null,
                 'header_color' => $showroom['header_color'] ?? null,
                 'tab_title' => $showroom['tab_title'] ?? null,
+                // Sosial media untuk kartu Info Showroom di Beranda buyer.
+                'instagram_url' => $showroom['instagram_url'] ?? null,
+                'facebook_url' => $showroom['facebook_url'] ?? null,
+                'youtube_url' => $showroom['youtube_url'] ?? null,
+                'tiktok_url' => $showroom['tiktok_url'] ?? null,
                 // Dipakai buat mengalihkan halaman showroom publik ke halaman
                 // maintenance -- alasannya sengaja tidak disertakan di sini,
                 // itu catatan internal admin, bukan untuk buyer. Showroom yang
@@ -2182,6 +2201,10 @@ class ShowroomService
             'header_logo_url' => $showroom['header_logo_url'] ?? null,
             'header_color' => $showroom['header_color'] ?? null,
             'tab_title' => $showroom['tab_title'] ?? null,
+            'instagram_url' => $showroom['instagram_url'] ?? null,
+            'facebook_url' => $showroom['facebook_url'] ?? null,
+            'youtube_url' => $showroom['youtube_url'] ?? null,
+            'tiktok_url' => $showroom['tiktok_url'] ?? null,
             'selected_plan_name' => $showroom['selected_plan_name'] ?? null,
             'selected_plan_price' => isset($showroom['selected_plan_price']) ? (float) $showroom['selected_plan_price'] : null,
             // Terisi hanya selama pembayaran pertama (harga opsi) belum lunas:

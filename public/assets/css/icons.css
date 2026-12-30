@@ -84,6 +84,7 @@
 .fa-lock:before{content:"\f023"}
 .fa-pen-to-square:before{content:"\f044"}
 .fa-car-side:before{content:"\f5e4"}
+.fa-share-nodes:before{content:"\f1e0"}
 .fa-bag-shopping:before{content:"\f290"}
 .fa-users:before{content:"\f0c0"}
 .fa-eye-slash:before{content:"\f070"}
@@ -163,14 +164,15 @@
 .fa-building-columns:before{content:"\f19c"}
 .fa-sr-only,.fa-sr-only-focusable:not(:focus),.sr-only,.sr-only-focusable:not(:focus){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}
 :host,:root{--fa-style-family-brands:"Font Awesome 6 Brands";--fa-font-brands:normal 400 1em/1 "Font Awesome 6 Brands"}
-@font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:block;src:url("/assets/v-he41e1307/fonts/fa-brands-400.subset.woff2") format("woff2")}
+@font-face{font-family:"Font Awesome 6 Brands";font-style:normal;font-weight:400;font-display:block;src:url("/assets/v-he179ea64/fonts/fa-brands-400.subset.woff2") format("woff2")}
 .fa-brands,.fab{font-weight:400}
 .fa-facebook-f:before{content:"\f39e"}
 .fa-tiktok:before{content:"\e07b"}
 .fa-instagram:before{content:"\f16d"}
 .fa-whatsapp:before{content:"\f232"}
+.fa-youtube:before{content:"\f167"}
 :host,:root{--fa-font-regular:normal 400 1em/1 "Font Awesome 6 Free"}
 .fa-regular,.far{font-weight:400}
 :host,:root{--fa-style-family-classic:"Font Awesome 6 Free";--fa-font-solid:normal 900 1em/1 "Font Awesome 6 Free"}
-@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:block;src:url("/assets/v-he41e1307/fonts/fa-solid-900.subset.woff2") format("woff2")}
+@font-face{font-family:"Font Awesome 6 Free";font-style:normal;font-weight:900;font-display:block;src:url("/assets/v-he179ea64/fonts/fa-solid-900.subset.woff2") format("woff2")}
 .fa-solid,.fas{font-weight:900}

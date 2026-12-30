@@ -110,6 +110,7 @@ function showroomInfoCard(showroom) {
       icon_url: showroom.iconUrl,
     },
     phone: showroom.phone ?? "",
+    socials: showroom.socials ?? null,
   });
 }
 

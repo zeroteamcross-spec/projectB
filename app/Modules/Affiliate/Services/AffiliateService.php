@@ -609,6 +609,11 @@ class AffiliateService
                     'header_color' => $affiliate['showroom_header_color'] ?? null,
                     'icon_url' => $affiliate['showroom_icon_url'] ?? null,
                     'tab_title' => $affiliate['showroom_tab_title'] ?? null,
+                    // Sosial media untuk kartu Info Showroom di Beranda buyer.
+                    'instagram_url' => $affiliate['showroom_instagram_url'] ?? null,
+                    'facebook_url' => $affiliate['showroom_facebook_url'] ?? null,
+                    'youtube_url' => $affiliate['showroom_youtube_url'] ?? null,
+                    'tiktok_url' => $affiliate['showroom_tiktok_url'] ?? null,
                     'is_active' => PublicShowroomVisibility::isLive($affiliate['showroom_is_active'] ?? 1, $affiliate['seller_is_approved'] ?? 1),
                 ]
                 : null,

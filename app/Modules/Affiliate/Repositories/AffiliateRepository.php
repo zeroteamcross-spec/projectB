@@ -239,6 +239,7 @@ class AffiliateRepository
                     u.name AS affiliate_name, u.email AS affiliate_email, u.phone_number AS affiliate_phone_number,
                     s.name AS seller_name, s.email AS seller_email, s.phone_number AS seller_phone_number,
                     sh.id AS showroom_id, sh.slug AS showroom_slug, sh.name AS showroom_name, sh.address AS showroom_address, sh.phone_number AS showroom_phone_number, sh.header_logo_url AS showroom_header_logo_url, sh.header_color AS showroom_header_color, sh.icon_url AS showroom_icon_url, sh.tab_title AS showroom_tab_title, sh.city_name AS showroom_city_name, sh.is_active AS showroom_is_active,
+                    sh.instagram_url AS showroom_instagram_url, sh.facebook_url AS showroom_facebook_url, sh.youtube_url AS showroom_youtube_url, sh.tiktok_url AS showroom_tiktok_url,
                     sh.is_affiliate_chat_to_showroom AS showroom_is_affiliate_chat_to_showroom,
                     s.is_approved AS seller_is_approved
              FROM affiliates AS a

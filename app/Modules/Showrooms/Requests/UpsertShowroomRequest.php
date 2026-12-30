@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Showrooms\Requests;
 
 use App\Core\Validation\FormRequest;
+use App\Modules\Showrooms\Support\ShowroomSocialLinks;
 
 class UpsertShowroomRequest extends FormRequest
 {
@@ -22,6 +23,12 @@ class UpsertShowroomRequest extends FormRequest
             // Warna header showroom (#RRGGBB); kosong = warna bawaan.
             'header_color' => 'nullable|string|max:7',
             'tab_title' => 'nullable|string|max:70',
+            // Sosial media showroom: nama akun atau link, disimpan sebagai
+            // link https lengkap (Support\ShowroomSocialLinks).
+            'instagram_url' => 'nullable|string|max:255',
+            'facebook_url' => 'nullable|string|max:255',
+            'youtube_url' => 'nullable|string|max:255',
+            'tiktok_url' => 'nullable|string|max:255',
             // Harga & periode tagihan sengaja TIDAK diterima dari klien --
             // keduanya selalu diambil ulang dari Master Harga berdasarkan
             // selected_plan_name (lihat ShowroomService::resolveSelectedPlan()),
@@ -51,6 +58,10 @@ class UpsertShowroomRequest extends FormRequest
             'header_logo_url',
             'header_color',
             'tab_title',
+            'instagram_url',
+            'facebook_url',
+            'youtube_url',
+            'tiktok_url',
             'selected_plan_name',
             'selected_plan_billing_period',
             'slug',
@@ -70,6 +81,15 @@ class UpsertShowroomRequest extends FormRequest
         $headerColor = $data['header_color'] ?? null;
         if ($headerColor !== null && $headerColor !== '' && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $headerColor) !== 1) {
             $errors['header_color'] = 'Warna header harus berupa kode warna seperti #1f5b60.';
+        }
+
+        foreach (array_keys(ShowroomSocialLinks::FIELDS) as $field) {
+            if (array_key_exists($field, $data) && ! isset($errors[$field])) {
+                $message = ShowroomSocialLinks::error($field, $data[$field]);
+                if ($message !== null) {
+                    $errors[$field] = $message;
+                }
+            }
         }
 
         if (array_intersect(array_keys($data), $allowedFields) === []) {

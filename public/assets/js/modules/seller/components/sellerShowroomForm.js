@@ -4,6 +4,7 @@ import { tw } from "../../../ui/theme/tailwindClasses.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { accountNumberError, phoneNumberError } from "../../../utils/contactNumber.js";
 import { findBankRecord } from "../../../utils/bankDisplayName.js";
+import { SHOWROOM_SOCIAL_NETWORKS } from "../../../utils/showroomSocialLinks.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, SHOWROOM_HEADER_COLOR_PRESETS, headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 export function SellerShowroomForm({ showroom = null, saving = false, error = "", bankOptions = [], cityOptions = [], uploadingIcon = false, uploadingLogo = false, onUploadIcon = null, onUploadLogo = null, onSubmit = null } = {}) {
@@ -120,6 +121,17 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
     inputField({ id: "slrsr_phone_number_input", name: "phone_number", label: "Nomor telepon", value: showroom?.phone_number ?? "", placeholder: "Contoh: 081234567890" })
   );
 
+  // Sosial media: nama akun atau link, server merapikannya jadi link lengkap.
+  const socialSection = fieldGroup("slrsr_social_fields_section", "Sosial media", "shareNodes");
+  const socialHint = document.createElement("p");
+  socialHint.id = "slrsr_social_hint";
+  socialHint.className = "-mt-1 text-[11px] font-medium leading-5 text-[var(--pb-text-muted)]";
+  socialHint.textContent = "Isi nama akun atau tempel link-nya. Kosongkan yang tidak dipakai. Tombolnya tampil di kartu Info Showroom halaman pembeli.";
+  const socialFields = document.createElement("div");
+  socialFields.className = "grid min-w-0 gap-4";
+  socialFields.append(...SHOWROOM_SOCIAL_NETWORKS.map((network) => socialField(network, showroom?.[network.field] ?? "")));
+  socialSection.body.append(socialHint, socialFields);
+
   const bankSection = fieldGroup("slrsr_bank_fields_section", "Rekening pembayaran", "bank");
   bankSection.body.className = "grid min-w-0 gap-4";
   bankSection.body.append(
@@ -130,7 +142,7 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
 
   // Batal/Simpan showroom live in the modal header (see showroomPage.js),
   // not here, so they stay visible without scrolling this form's length.
-  form.append(header, errorNode, profileSection.section, brandingSection.section, contactSection.section, bankSection.section);
+  form.append(header, errorNode, profileSection.section, brandingSection.section, contactSection.section, socialSection.section, bankSection.section);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const formData = new FormData(form);
@@ -160,6 +172,7 @@ export function SellerShowroomForm({ showroom = null, saving = false, error = ""
       header_logo_url: String(formData.get("header_logo_url") ?? "").trim(),
       header_color: String(formData.get("header_color") ?? "").trim(),
       tab_title: String(formData.get("tab_title") ?? "").trim(),
+      ...Object.fromEntries(SHOWROOM_SOCIAL_NETWORKS.map((network) => [network.field, String(formData.get(network.field) ?? "").trim()])),
     });
   });
 
@@ -302,6 +315,36 @@ function inputField({ id, name, label, value = "", placeholder = "", required = 
   if (maxLength) input.maxLength = maxLength;
   input.className = "min-h-11 min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] px-4 py-2.5 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
   wrap.append(input);
+  return wrap;
+}
+
+/** Isian satu akun sosial media, dengan ikon jaringannya di dalam kotak. */
+function socialField(network, value = "") {
+  const id = `slrsr_${network.field}_input`;
+  const wrap = document.createElement("div");
+  wrap.id = `slrsr_${network.key}_field_section`;
+  wrap.className = "grid min-w-0 gap-1.5";
+  const label = document.createElement("label");
+  label.htmlFor = id;
+  label.className = "text-xs font-bold text-gray-700";
+  label.textContent = network.label;
+  const box = document.createElement("div");
+  box.className = "relative min-w-0";
+  const icon = createIcon(network.icon, { className: "pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--pb-text-muted)]" });
+  const input = document.createElement("input");
+  input.id = id;
+  input.name = network.field;
+  input.type = "text";
+  input.inputMode = "url";
+  input.autocomplete = "off";
+  input.autocapitalize = "off";
+  input.spellcheck = false;
+  input.maxLength = 255;
+  input.value = value ?? "";
+  input.placeholder = network.placeholder;
+  input.className = "min-h-11 w-full min-w-0 rounded-[1rem] border border-[var(--pb-form-border)] bg-[var(--pb-form-input-bg)] py-2.5 pl-11 pr-4 text-xs font-semibold text-[var(--pb-text)] outline-none transition duration-150 placeholder:text-[var(--pb-text-muted)] focus:border-[var(--pb-form-focus)] focus:ring-2 focus:ring-[var(--pb-form-focus)]";
+  box.append(icon, input);
+  wrap.append(label, box);
   return wrap;
 }
 

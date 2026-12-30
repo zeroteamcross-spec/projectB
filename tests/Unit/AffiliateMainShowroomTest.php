@@ -56,6 +56,9 @@ class AffiliateMainShowroomTest extends TestCase
         $this->assertSame('showroom-utama', $context['showroom_slug']);
         $this->assertSame('#123456', $context['showroom_header_color']);
         $this->assertSame('Kabupaten Sidoarjo', $context['showroom_city_name'] ?? null);
+        // Sosial media untuk kartu Info Showroom pembeli dari link Marketing.
+        $this->assertSame('https://www.instagram.com/utamamotor', $context['showroom_instagram_url'] ?? null);
+        $this->assertNull($context['showroom_tiktok_url']);
     }
 
     private function deletedMainShowroomFallsBackToNextBranch(): void
@@ -95,7 +98,7 @@ class AffiliateMainShowroomTest extends TestCase
         $pdo->exec('CREATE TABLE showrooms (
             id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, name TEXT, address TEXT,
             phone_number TEXT, header_logo_url TEXT, header_color TEXT, icon_url TEXT,
-            tab_title TEXT, city_name TEXT, is_active INTEGER DEFAULT 1, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0,
+            tab_title TEXT, instagram_url TEXT, facebook_url TEXT, youtube_url TEXT, tiktok_url TEXT, city_name TEXT, is_active INTEGER DEFAULT 1, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0,
             created_at TEXT, deleted_at TEXT
         )');
         $pdo->exec('CREATE TABLE affiliates (
@@ -115,6 +118,7 @@ class AffiliateMainShowroomTest extends TestCase
             (200, 1, 'cabang-dua', 'Cabang Dua', '#654321', NULL, NULL, NULL, '2026-06-01 00:00:00', NULL),
             (100, 1, 'showroom-utama', 'Showroom Utama', '#123456', '/uploads/ikon-utama.webp', 'Utama Motor', 'Kabupaten Sidoarjo', '2026-03-01 00:00:00', NULL),
             (300, 2, 'showroom-lain', 'Showroom Lain', '#abcdef', NULL, NULL, NULL, '2026-01-15 00:00:00', NULL)");
+        $pdo->exec("UPDATE showrooms SET instagram_url = 'https://www.instagram.com/utamamotor' WHERE id = 100");
         $pdo->exec("INSERT INTO affiliates
             (id, user_id, seller_user_id, referral_code, commission_type, commission_percent, commission_flat,
              total_clicks, total_transactions, total_commission, status, created_at, updated_at, deleted_at)

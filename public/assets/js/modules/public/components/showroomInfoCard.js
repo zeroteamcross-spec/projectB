@@ -1,4 +1,5 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
+import { showroomSocialLinks } from "../../../utils/showroomSocialLinks.js";
 import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorGradient, headerColorText, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 
 /*
@@ -9,12 +10,15 @@ import { DEFAULT_SHOWROOM_HEADER_COLOR, headerColorGradient, headerColorText, no
  *
  * showroom: { name, address, city_name, header_color, header_logo_url, icon_url }.
  * ownerName null = kotak Pemilik tidak tampil; phone kosong = kotak Telepon
- * tidak tampil. id dipakai sebagai awalan id elemen (`${id}_name`, ...).
+ * tidak tampil. socials (Beranda buyer saja): { instagram_url, facebook_url,
+ * youtube_url, tiktok_url }; yang terisi tampil sebagai tombol di bawah
+ * Alamat, kosong semua = tidak ada baris tombol. id dipakai sebagai awalan id
+ * elemen (`${id}_name`, ...).
  */
 
 const STYLE_ID = "pb-showroom-info-card-style";
 
-export function ShowroomInfoCard({ id = "showroom_info", title = "Info Showroom", showroom = null, ownerName = null, phone = "", emptyName = "Belum ada showroom", className = "" } = {}) {
+export function ShowroomInfoCard({ id = "showroom_info", title = "Info Showroom", showroom = null, ownerName = null, phone = "", socials = null, emptyName = "Belum ada showroom", className = "" } = {}) {
   ensureStyle();
   // Kosong = hijau tua bawaan, sama dengan header katalog showroom.
   const color = normalizeHeaderColor(showroom?.header_color) || DEFAULT_SHOWROOM_HEADER_COLOR;
@@ -82,7 +86,44 @@ export function ShowroomInfoCard({ id = "showroom_info", title = "Info Showroom"
     facts.append(cell);
   });
   section.append(facts);
+  const socialRow = socialLinks(id, socials);
+  if (socialRow) {
+    section.append(socialRow);
+  }
   return section;
+}
+
+/** Tombol sosial media showroom (dibuka di tab baru); null bila tidak ada. */
+function socialLinks(id, socials) {
+  const items = showroomSocialLinks(socials);
+  if (!items.length) {
+    return null;
+  }
+  const list = document.createElement("ul");
+  list.id = `${id}_socials`;
+  list.className = "sic-socials";
+  list.setAttribute("aria-label", "Sosial media showroom");
+  if (items.length === 1) {
+    list.classList.add("is-single");
+  }
+  items.forEach((item) => {
+    const entry = document.createElement("li");
+    const link = document.createElement("a");
+    link.id = `${id}_social_${item.key}`;
+    link.className = `sic-social is-${item.key}`;
+    link.href = item.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.title = item.display;
+    link.setAttribute("aria-label", `${item.label} showroom (buka di tab baru)`);
+    const mark = document.createElement("span");
+    mark.className = "sic-social-mark";
+    mark.append(createIcon(item.icon, { className: "h-3.5 w-3.5" }));
+    link.append(mark, textNode("span", "sic-social-name", item.label));
+    entry.append(link);
+    list.append(entry);
+  });
+  return list;
 }
 
 /** Alamat + kota: "Sidoarjo" + "Kabupaten Sidoarjo" -> "Sidoarjo, Kabupaten Sidoarjo". */
@@ -157,6 +198,19 @@ function ensureStyle() {
     .sic-facts > .sic-wide, .sic-facts > .sic-full { grid-column: 1 / -1; }
     .sic-wide dt { display: flex; align-items: center; gap: 0.3rem; }
     .sic-wide dd { overflow: visible; white-space: normal; line-height: 1.15rem; overflow-wrap: anywhere; }
+    .sic-socials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin: -0.35rem 0 0; padding: 0 1rem 1rem; list-style: none; }
+    .sic-socials.is-single { grid-template-columns: minmax(0, 1fr); }
+    .sic-socials li { min-width: 0; }
+    .sic-social { display: flex; min-width: 0; min-height: 2.75rem; align-items: center; gap: 0.45rem; border: 1px solid color-mix(in srgb, var(--sic) 14%, #e8ebf0); border-radius: 0.85rem; padding: 0.4rem 0.5rem; color: #111827; background: #ffffff; text-decoration: none; font-size: 0.8rem; font-weight: 700; transition: border-color 150ms ease, background-color 150ms ease; }
+    .sic-social:hover { border-color: color-mix(in srgb, var(--sic) 40%, #e8ebf0); background: color-mix(in srgb, var(--sic) 5%, white); }
+    .sic-social:focus-visible { outline: 2px solid var(--sic); outline-offset: 2px; }
+    .sic-social-mark { display: grid; flex-shrink: 0; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 0.5rem; color: #ffffff; background: #111827; }
+    .sic-social.is-instagram .sic-social-mark { background: linear-gradient(45deg, #f9a33b, #e1306c 55%, #833ab4); }
+    .sic-social.is-facebook .sic-social-mark { background: #1877f2; }
+    .sic-social.is-youtube .sic-social-mark { background: #ff0000; }
+    .sic-social.is-tiktok .sic-social-mark { background: #111111; }
+    .sic-social-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (min-width: 400px) { .sic-socials:not(.is-single) { grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); } }
   `;
   document.head.append(style);
 }

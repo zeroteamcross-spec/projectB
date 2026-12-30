@@ -135,7 +135,7 @@ class AffiliateChatToShowroomTest extends TestCase
         $pdo->exec('CREATE TABLE showrooms (
             id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, name TEXT, address TEXT,
             phone_number TEXT, header_logo_url TEXT, header_color TEXT, icon_url TEXT,
-            tab_title TEXT, city_name TEXT, is_active INTEGER DEFAULT 1, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0,
+            tab_title TEXT, instagram_url TEXT, facebook_url TEXT, youtube_url TEXT, tiktok_url TEXT, city_name TEXT, is_active INTEGER DEFAULT 1, is_affiliate_chat_to_showroom INTEGER NOT NULL DEFAULT 0,
             created_at TEXT, updated_at TEXT, deleted_at TEXT
         )');
         $pdo->exec('CREATE TABLE affiliates (
