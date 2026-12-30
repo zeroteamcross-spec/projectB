@@ -38,8 +38,8 @@ export function PlanOriginalPrice(plan, { id = "", badge = "" } = {}) {
 }
 
 /**
- * Keterangan paket promo "Pembayaran pertama" ("Harga promo untuk pembayaran
- * pertama. Perpanjangan Rp 1.000.000 /6 bulan."). Null untuk paket lain.
+ * Keterangan paket promo "Pembayaran pertama" ("Harga promo untuk 6 bulan
+ * pertama. Harga normal Rp 1.000.000"). Null untuk paket lain.
  * hasPaidBefore: showroom ini sudah pernah membayar paket, jadi promonya tidak
  * berlaku lagi (ShowroomService::planPricesFor()).
  */

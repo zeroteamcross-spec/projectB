@@ -124,7 +124,7 @@ function otherDurationsMarkup(plan, featured = planBillingOptions(plan)[0]) {
   return `<p class="ck-harga__durasi">Tersedia juga: ${items}</p>`;
 }
 
-/** "Harga promo untuk pembayaran pertama. Harga normal Rp ..." untuk paket promo pembayaran pertama. */
+/** "Harga promo untuk 1 tahun pertama. Harga normal Rp ..." untuk paket promo pembayaran pertama. */
 function firstPaymentMarkup(plan) {
   const message = firstPaymentNote(plan);
   return message ? `<p class="ck-harga__promo">${teks(message)}</p>` : "";
