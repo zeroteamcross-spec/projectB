@@ -64,13 +64,17 @@ class DealerVisitTest extends TestCase
     {
         $code = DealerVisitCheckInCode::generate();
         $this->assertSame(8, strlen($code));
-        $this->assertSame(8, strspn($code, DealerVisitCheckInCode::ALPHABET));
-        $this->assertSame('ACDFGHJK', DealerVisitCheckInCode::normalize(' acdf-ghjk '));
-        $this->assertNull(DealerVisitCheckInCode::normalize('ACDFGHJ'));
-        // Huruf/angka yang mirip (O, 0, 1, I, S, 5, B, 8, Z, 2) bukan bagian kode.
-        $this->assertNull(DealerVisitCheckInCode::normalize('ACDFGHJO'));
-        $this->assertNull(DealerVisitCheckInCode::normalize('ACDFGHJ0'));
+        $this->assertTrue(ctype_digit($code));
+        $this->assertSame('01234567', DealerVisitCheckInCode::normalize(' 0123-4567 '));
+        $this->assertSame('01234567', DealerVisitCheckInCode::normalize('0123 4567'));
+        $this->assertNull(DealerVisitCheckInCode::normalize('0123456'));
+        $this->assertNull(DealerVisitCheckInCode::normalize('012345678'));
+        // Kode huruf lama tidak berlaku lagi.
+        $this->assertNull(DealerVisitCheckInCode::normalize('ACDFGHJK'));
         $this->assertNull(DealerVisitCheckInCode::normalize('https://contoh.id'));
+        $this->assertTrue(DealerVisitCheckInCode::isValid('01234567'));
+        $this->assertSame(false, DealerVisitCheckInCode::isValid('ACDFGHJK'));
+        $this->assertSame(false, DealerVisitCheckInCode::isValid(null));
     }
 
     private function buyerSeesScheduledVisitsWithCheckInCode(): void
@@ -79,6 +83,7 @@ class DealerVisitTest extends TestCase
         $first = $service->schedule(self::BUYER, $this->schedule('2027-01-03 10:00', 'budi'), self::NOW);
         $second = $service->schedule(self::BUYER, ['car_id' => 2] + $this->schedule('2027-01-02 09:00'), self::NOW);
         $this->assertSame(8, strlen((string) $first['check_in_code']));
+        $this->assertTrue(ctype_digit((string) $first['check_in_code']));
         $this->assertTrue($first['check_in_code'] !== $second['check_in_code']);
         $this->assertSame('Toyota Avanza G', $first['car_label']);
         // Menjadwalkan ulang: kode tetap sama.
@@ -92,8 +97,13 @@ class DealerVisitTest extends TestCase
         $pdo->exec("INSERT INTO dealer_visits (showroom_id, car_id, buyer_user_id, source, visit_status, customer_name, scheduled_at, created_at, check_in_code)
             VALUES (5, 1, 50, 'buyer', 'cancelled', 'Rudi', '2027-01-01 09:00:00', '2026-12-29 10:00:00', 'CCCCCCCC'),
             (5, 1, 51, 'buyer', 'scheduled', 'Lain', '2027-01-01 09:00:00', '2026-12-29 10:00:00', 'DDDDDDDD')");
+        // Kode huruf lama (2026-12-29) diganti kode angka saat Beranda dibuka.
+        $pdo->exec("UPDATE dealer_visits SET check_in_code = 'RAMJGWPY' WHERE id = " . (int) $first['id']);
         $list = $service->buyerScheduled(self::BUYER);
         $this->assertSame([$second['id'], $first['id']], array_slice(array_column($list, 'id'), 0, 2));
+        $this->assertTrue(ctype_digit((string) $list[1]['check_in_code']) && strlen((string) $list[1]['check_in_code']) === 8);
+        $this->assertSame($list[1]['check_in_code'], $pdo->query('SELECT check_in_code FROM dealer_visits WHERE id = ' . (int) $first['id'])->fetchColumn());
+        $this->assertSame($second['check_in_code'], $list[0]['check_in_code']);
         $this->assertSame(3, count($list));
         $this->assertSame(8, strlen((string) $list[2]['check_in_code']));
         $this->assertSame($list[2]['check_in_code'], $pdo->query('SELECT check_in_code FROM dealer_visits WHERE car_id = 3')->fetchColumn());
@@ -124,11 +134,12 @@ class DealerVisitTest extends TestCase
         // Kode showroom ini dipindai di showroom lain.
         $this->expectException(NotFoundException::class, fn () => $service->checkIn(['id' => 11, 'role' => 'seller'], 6, $code, self::NOW));
         $this->expectException(ValidationException::class, fn () => $service->checkIn($staff, 5, 'bukan kode', self::NOW), 'code');
-        $this->expectException(NotFoundException::class, fn () => $service->checkIn($staff, 5, 'AAAAAAAA', self::NOW));
+        $this->expectException(ValidationException::class, fn () => $service->checkIn($staff, 5, 'ACDFGHJK', self::NOW), 'code');
+        $this->expectException(NotFoundException::class, fn () => $service->checkIn($staff, 5, $code === '00000000' ? '00000001' : '00000000', self::NOW));
         $this->assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM dealer_visits WHERE visit_status = 'visited'")->fetchColumn());
 
-        // Staf cabang ini, kode diketik huruf kecil dengan tanda hubung.
-        $typed = strtolower(substr($code, 0, 4) . '-' . substr($code, 4));
+        // Staf cabang ini, kode diketik dengan tanda hubung.
+        $typed = substr($code, 0, 4) . '-' . substr($code, 4);
         $done = $service->checkIn($staff, 5, $typed, self::NOW);
         $this->assertSame('visited', $done['visit_status']);
         $this->assertSame('2027-01-01 08:00:00', $done['visited_at']);

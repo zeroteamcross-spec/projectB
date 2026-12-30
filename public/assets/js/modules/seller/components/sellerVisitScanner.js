@@ -6,8 +6,7 @@ import { Button } from "../../../ui/primitives/button.js";
 import { visitTimeLabel } from "../../../utils/dealerVisitTime.js";
 
 const STYLE_ID = "slrvs_visit_scanner_style";
-/** Sama dengan DealerVisitCheckInCode di server (tanpa 0/O, 1/I/L, 2/Z, 5/S, 8/B). */
-const CODE_ALPHABET = "ACDEFGHJKMNPQRTUVWXY34679";
+/** Sama dengan DealerVisitCheckInCode di server: 8 angka (sejak 2026-12-30). */
 const CODE_LENGTH = 8;
 const SCAN_EVERY_MS = 220;
 
@@ -21,13 +20,10 @@ const STATUS = {
   failed: "Kamera tidak bisa dibuka. Ketik kode di bawah QR pembeli.",
 };
 
-/** "acdf-ghjk" -> "ACDFGHJK"; null bila bukan kode Visit. */
+/** "1234-5678" -> "12345678"; null bila bukan kode Visit. */
 export function normalizeCheckInCode(input) {
-  const code = String(input ?? "").trim().replace(/[\s-]+/g, "").toUpperCase();
-  if (code.length !== CODE_LENGTH || [...code].some((char) => !CODE_ALPHABET.includes(char))) {
-    return null;
-  }
-  return code;
+  const code = String(input ?? "").trim().replace(/[\s-]+/g, "");
+  return code.length === CODE_LENGTH && /^\d+$/.test(code) ? code : null;
 }
 
 /**
@@ -82,15 +78,16 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
   row.className = "slrvs-row";
   const input = document.createElement("input");
   input.id = `${idPrefix}_code_input`;
-  input.type = "text";
+  // type tel: papan angka di HP (kode hanya angka).
+  input.type = "tel";
+  input.inputMode = "numeric";
   input.className = `${tw.form.control} slrvs-input`;
-  input.placeholder = "ACDF-GHJK";
+  input.placeholder = "1234-5678";
   input.maxLength = 9;
   input.autocomplete = "off";
-  input.autocapitalize = "characters";
   input.spellcheck = false;
   input.addEventListener("input", () => {
-    const raw = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
+    const raw = input.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
     const next = raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
     if (next !== input.value) {
       input.value = next;
@@ -111,7 +108,7 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
     event.preventDefault();
     const code = normalizeCheckInCode(input.value);
     if (!code) {
-      setFormError("Kode Visit terdiri dari 8 huruf dan angka, misalnya ACDF-GHJK.");
+      setFormError("Kode Visit terdiri dari 8 angka, misalnya 1234-5678.");
       input.focus();
       return;
     }
@@ -381,8 +378,8 @@ function ensureStyle() {
     .slrvs-status:empty { display: none; }
     .slrvs-form { display: grid; gap: 6px; }
     .slrvs-row { display: flex; gap: 8px; }
-    .slrvs-input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; }
-    .slrvs-input::placeholder { letter-spacing: 0.08em; text-transform: none; }
+    .slrvs-input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 16px; letter-spacing: 0.12em; }
+    .slrvs-input::placeholder { letter-spacing: 0.08em; }
     .slrvs-submit { flex: none; }
     .slrvs[data-paused] .slrvs-frame i { display: none; }
     .slrvs-form-error { margin: 0; font-size: 12px; font-weight: 600; color: var(--pb-danger, #dc2626); }

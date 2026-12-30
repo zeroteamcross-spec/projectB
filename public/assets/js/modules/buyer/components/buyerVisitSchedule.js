@@ -9,9 +9,9 @@ const STYLE_ID = "pb-buyer-visit-schedule-style";
 const MODAL_KEY = "buyer-visit-qr";
 const DEFAULT_ACCENT = "#1f5b60";
 
-/** "ACDFGHJK" -> "ACDF-GHJK" (kode cadangan yang diketik showroom). */
+/** "12345678" -> "1234-5678" (kode cadangan yang diketik showroom). */
 export function formatCheckInCode(code) {
-  const value = String(code ?? "").trim().toUpperCase();
+  const value = String(code ?? "").trim();
   return value.length === 8 ? `${value.slice(0, 4)}-${value.slice(4)}` : value;
 }
 

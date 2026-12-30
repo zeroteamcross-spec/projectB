@@ -9,7 +9,9 @@ const SVG_NS = "http://www.w3.org/2000/svg";
  */
 export function qrCodeSvg(value, { size = 220, dark = "#0b2f33", light = "#ffffff", label = "QR code" } = {}) {
   const code = qrcode(0, "Q");
-  code.addData(String(value ?? ""), "Byte");
+  const text = String(value ?? "");
+  // Isi angka saja memakai mode Numeric: QR lebih sederhana, modul lebih besar, lebih cepat terbaca.
+  code.addData(text, /^\d+$/.test(text) ? "Numeric" : "Byte");
   code.make();
   const count = code.getModuleCount();
   const quiet = 4;

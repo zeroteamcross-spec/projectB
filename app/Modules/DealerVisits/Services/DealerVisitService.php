@@ -314,7 +314,7 @@ class DealerVisitService
 
         $code = DealerVisitCheckInCode::normalize($input);
         if ($code === null) {
-            throw new ValidationException(['code' => 'Kode tidak dikenali. Kode Visit terdiri dari 8 huruf dan angka.']);
+            throw new ValidationException(['code' => 'Kode tidak dikenali. Kode Visit terdiri dari 8 angka.']);
         }
         $visit = $this->visits->findByCheckInCode($code);
         if (! $visit || (int) $visit['showroom_id'] !== $showroomId) {
@@ -419,7 +419,8 @@ class DealerVisitService
     /** Jadwal pembeli yang belum punya kode check-in (dibuat sebelum fitur ini) diberi kode. */
     private function withCheckInCode(array $visit): array
     {
-        if (($visit['visit_status'] ?? null) !== 'scheduled' || (string) ($visit['check_in_code'] ?? '') !== '' || (int) ($visit['id'] ?? 0) <= 0) {
+        // Jadwal tanpa kode, atau dengan kode huruf lama (sebelum 2026-12-30), diberi kode angka baru.
+        if (($visit['visit_status'] ?? null) !== 'scheduled' || DealerVisitCheckInCode::isValid($visit['check_in_code'] ?? null) || (int) ($visit['id'] ?? 0) <= 0) {
             return $visit;
         }
         $code = $this->newCheckInCode();
