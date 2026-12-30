@@ -4,9 +4,12 @@ import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { formatDate, formatDateOnly } from "../../../utils/formatDate.js";
 import { getListingStatusMeta, titleizeStatus } from "../../../utils/transactionStatus.js";
+import { createIcon } from "../../../theme/iconRegistry.js";
+import { CAR_PHOTO_CARD, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 import { paymentMethodLabel } from "../../transactions/paymentMethodSupport.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
-import { SellerTransactionStatusBadge } from "./sellerTransactionStatusBadge.js";
+import { ShowroomPill, ensureShowroomPageStyle } from "./sellerShowroomView.js";
+import { transactionStatusLabel, transactionStatusTone } from "./sellerTransactionsList.js";
 import { SellerOfflinePaymentForm } from "./sellerOfflinePaymentForm.js";
 import { SellerTransactionFlowCard } from "./sellerTransactionFlowCard.js";
 
@@ -48,12 +51,13 @@ export function SellerTransactionDetailPanel({
     });
   }
 
+  ensureStyle();
   const financials = sellerTransactionService.financials(transaction);
   const statusMeta = sellerTransactionService.statusMeta(transaction.transaction_status);
   const layout = document.createElement("div");
-  layout.className = "grid min-w-0 gap-4";
+  layout.className = "slrtd";
   layout.append(
-    statusCard(transaction, statusMeta, { isCancelling, onCancel, isReturning, onReturn }),
+    heroCard(transaction, statusMeta, financials, { isCancelling, onCancel, isReturning, onReturn }),
     SellerTransactionFlowCard({ transaction, isRecordingCompletion, onRecordCompletion, isMarkingDelivered, onMarkDelivered }),
     completionTransferConfirmationCard(transaction, {
       isConfirming: isConfirmingCompletionTransfer,
@@ -81,18 +85,7 @@ export function SellerTransactionDetailPanel({
       onChecklistDate,
       onChecklistSave,
     }),
-    identityCard("Buyer", [
-      ["Nama", transaction?.buyer?.name ?? "Buyer terdaftar"],
-      ["Email", transaction?.buyer?.email ?? "-"],
-      ["Kode transaksi", transaction.transaction_code ?? `#${transaction.id ?? "-"}`],
-    ]),
-    identityCard("Mobil", [
-      ["Unit", [transaction?.car?.brand_name, transaction?.car?.model_name].filter(Boolean).join(" ") || `Mobil #${transaction?.car_id ?? "-"}`],
-      ["Listing", transaction?.car?.listing_status ? getListingStatusMeta(transaction.car.listing_status).label : "-"],
-      ["Tipe pembayaran", sellerTransactionService.paymentTypeLabel(transaction.payment_type)],
-    ]),
-    financialCard(financials),
-    identityCard("Tanggal penting", importantDates(transaction)),
+    detailCard(transaction, financials),
     paymentLogsCard(transaction.payment_logs ?? [])
   );
   return layout;
@@ -112,7 +105,7 @@ function importantDates(transaction) {
     rows.push(["Lunas pada", formatDate(transaction.paid_at)]);
   }
   rows.push(["Unit diserahkan", formatDateOnly(transaction?.delivery?.delivered_at)]);
-  return rows;
+  return rows.filter(([label, value], index) => index === 0 || (value && value !== "-"));
 }
 
 function fulfillmentChecklistCard({
@@ -248,57 +241,81 @@ function stripHandoverDate(notes = "") {
     .trim();
 }
 
-function statusCard(transaction, statusMeta, { isCancelling = false, onCancel = null, isReturning = false, onReturn = null } = {}) {
-  const header = document.createElement("div");
-  header.className = "flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between";
+/**
+ * Kartu atas: mobil, pembeli, status, total, dan kode transaksi (sekali
+ * saja). Tombol Batalkan/Retur ada di sini supaya tidak tercecer.
+ */
+function heroCard(transaction, statusMeta, financials, { isCancelling = false, onCancel = null, isReturning = false, onReturn = null } = {}) {
+  const status = String(transaction.transaction_status ?? "").toLowerCase();
+  const card = el("section", "slrtd-card slrtd-hero");
+  card.id = "slrtx_detail_hero";
 
-  const copy = document.createElement("div");
-  copy.className = "grid gap-1";
-  const title = document.createElement("h2");
-  title.className = "text-lg font-bold tracking-normal text-gray-950";
-  title.textContent = transaction.transaction_code ?? `Transaksi #${transaction.id ?? "-"}`;
-  copy.append(title);
-  // Transaksi diretur tidak diberi keterangan di bawah kodenya; status
-  // lain tetap.
-  if (statusMeta.description && transaction.transaction_status !== "returned") {
-    const body = document.createElement("p");
-    body.className = "text-xs leading-6 text-gray-600";
-    body.textContent = statusMeta.description;
-    copy.append(body);
+  const top = el("div", "slrtd-hero-top");
+  const who = el("div", "slrtd-who");
+  const car = el("h2", "slrtd-car", carName(transaction));
+  car.id = "slrtx_detail_car";
+  const buyer = el("p", "slrtd-buyer", "");
+  buyer.append(createIcon("user"), document.createTextNode(transaction?.buyer?.name ?? "Pembeli terdaftar"));
+  const pill = ShowroomPill(transactionStatusLabel(status), transactionStatusTone(status));
+  pill.id = "slrtx_detail_status";
+  who.append(car, buyer, pill);
+  top.append(carThumb(transaction), who);
+
+  const money = el("div", "slrtd-money");
+  money.append(el("span", "slrtd-money-label", "Total transaksi"));
+  const total = el("strong", "slrtd-money-value", formatCurrency(financials.total));
+  total.id = "slrtx_detail_total";
+  money.append(total);
+
+  const code = el("p", "slrtd-code", transaction.transaction_code ?? `Transaksi #${transaction.id ?? "-"}`);
+  code.id = "slrtx_detail_code";
+  card.append(top, money, code);
+
+  // Transaksi diretur tidak diberi keterangan; status lain tetap.
+  if (statusMeta.description && status !== "returned") {
+    card.append(el("p", "slrtd-note", statusMeta.description));
   }
 
-  const actions = document.createElement("div");
-  actions.className = "flex flex-wrap items-center gap-2 sm:justify-end";
-  actions.append(SellerTransactionStatusBadge({ status: transaction.transaction_status }));
-
+  const actions = el("div", "slrtd-actions", "");
   if (canSellerCancel(transaction)) {
-    const cancel = Button({
-      label: isCancelling ? "Membatalkan..." : "Batalkan",
-      variant: "secondary",
-      disabled: isCancelling,
-      onClick: onCancel,
-      designHook: "shared.button.secondary",
-    });
+    const cancel = Button({ label: isCancelling ? "Membatalkan..." : "Batalkan", variant: "tidak", disabled: isCancelling, onClick: onCancel });
     cancel.id = "slrtx_cancel_button";
-    cancel.classList.add("w-full", "sm:w-fit");
     actions.append(cancel);
   }
-
   if (canSellerReturn(transaction)) {
-    const retur = Button({
-      label: isReturning ? "Memproses retur..." : "Retur",
-      variant: "danger",
-      disabled: isReturning,
-      onClick: onReturn,
-      designHook: "shared.button.secondary",
-    });
+    const retur = Button({ label: isReturning ? "Memproses retur..." : "Retur", variant: "tidak", disabled: isReturning, onClick: onReturn });
     retur.id = "slrtx_return_button";
-    retur.classList.add("w-full", "sm:w-fit");
     actions.append(retur);
   }
+  if (actions.children.length) {
+    card.append(actions);
+  }
+  return card;
+}
 
-  header.append(copy, actions);
-  return Card(header);
+function carName(transaction) {
+  return [transaction?.car?.brand_name, transaction?.car?.model_name].filter(Boolean).join(" ") || `Mobil #${transaction?.car_id ?? "-"}`;
+}
+
+function carThumb(transaction) {
+  const tile = el("span", "slrtd-thumb", "");
+  tile.setAttribute("aria-hidden", "true");
+  const raw = String(transaction?.car?.cover_image_url || transaction?.car?.cover_image || "").trim();
+  const src = !raw ? "" : (/^(https?:|data:|blob:)/.test(raw) || raw.startsWith("/") ? raw : `/${raw}`);
+  if (src) {
+    const image = document.createElement("img");
+    image.src = carPhotoUrl(src, CAR_PHOTO_CARD);
+    image.alt = "";
+    image.decoding = "async";
+    image.addEventListener("error", () => {
+      image.remove();
+      tile.append(createIcon("carFront"));
+    }, { once: true });
+    tile.append(image);
+  } else {
+    tile.append(createIcon("carFront"));
+  }
+  return tile;
 }
 
 /**
@@ -316,60 +333,20 @@ function manualTransferConfirmationCard(transaction, { isConfirmingManualTransfe
     return document.createDocumentFragment();
   }
 
-  const card = Card();
-  card.id = "slrtx_manual_transfer_card";
-  card.classList.add("grid", "gap-4");
-
-  const title = document.createElement("h2");
-  title.className = "text-base font-bold tracking-normal text-gray-950";
-  title.textContent = "Konfirmasi Transfer Manual";
-  const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = "Buyer sudah mengunggah bukti transfer. Cek mutasi rekening showroom sebelum mengonfirmasi.";
-  card.append(title, body);
-
-  const proofLink = document.createElement("a");
-  proofLink.id = "slrtx_manual_transfer_proof_link";
-  proofLink.href = manualTransfer.proof_path;
-  proofLink.target = "_blank";
-  proofLink.rel = "noopener noreferrer";
-  proofLink.className = "inline-flex w-fit items-center rounded-full border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] px-4 py-2 text-xs font-black text-[var(--pb-brand-secondary)] underline";
-  proofLink.textContent = "Lihat Bukti Transfer";
-  card.append(proofLink);
-
-  if (manualTransfer.note) {
-    const note = document.createElement("p");
-    note.className = "text-xs leading-6 text-gray-600";
-    note.textContent = `Catatan buyer: ${manualTransfer.note}`;
-    card.append(note);
-  }
-
-  const actions = document.createElement("div");
-  actions.className = "flex flex-wrap gap-2";
-
-  const confirm = Button({
-    label: isConfirmingManualTransfer ? "Memproses..." : "Konfirmasi Pembayaran",
-    variant: "primary",
-    disabled: isConfirmingManualTransfer,
-    onClick: onConfirmManualTransfer,
-    designHook: "shared.button.primary",
+  const card = proofCard({
+    id: "slrtx_manual_transfer_card",
+    title: "Konfirmasi Transfer Manual",
+    text: "Pembeli sudah mengunggah bukti transfer Booking Fee. Cek mutasi rekening showroom sebelum mengonfirmasi.",
+    proofId: "slrtx_manual_transfer_proof_link",
+    proofHref: manualTransfer.proof_path,
+    note: manualTransfer.note,
+    noteId: "slrtx_manual_transfer_note",
   });
-  confirm.id = "slrtx_manual_transfer_confirm_button";
-  confirm.classList.add("w-full", "sm:w-fit");
-
-  const reject = Button({
-    label: "Tolak",
-    variant: "danger",
-    disabled: isConfirmingManualTransfer,
-    onClick: onRejectManualTransfer,
-    designHook: "shared.button.secondary",
-  });
+  const reject = Button({ label: "Tolak", variant: "tidak", disabled: isConfirmingManualTransfer, onClick: onRejectManualTransfer });
   reject.id = "slrtx_manual_transfer_reject_button";
-  reject.classList.add("w-full", "sm:w-fit");
-
-  actions.append(confirm, reject);
-  card.append(actions);
-
+  const confirm = Button({ label: isConfirmingManualTransfer ? "Memproses..." : "Konfirmasi", variant: "ya", disabled: isConfirmingManualTransfer, onClick: onConfirmManualTransfer });
+  confirm.id = "slrtx_manual_transfer_confirm_button";
+  card.append(proofActions(reject, confirm));
   return card;
 }
 
@@ -384,47 +361,52 @@ function completionTransferConfirmationCard(transaction, { isConfirming = false,
     return document.createDocumentFragment();
   }
 
-  const card = Card();
-  card.id = "slrtx_completion_transfer_card";
-  card.classList.add("grid", "gap-4");
-
-  const title = document.createElement("h2");
-  title.className = "text-base font-bold tracking-normal text-gray-950";
-  title.textContent = "Bukti Transfer Pelunasan";
-  const body = document.createElement("p");
-  body.className = "text-xs leading-6 text-gray-600";
-  body.textContent = `Pembeli mentransfer ${formatCurrency(sellerTransactionService.completionRemaining(transaction))} ke rekening showroom. Cek mutasi rekening sebelum mengonfirmasi.`;
-  card.append(title, body);
-
-  const proofLink = document.createElement("a");
-  proofLink.id = "slrtx_completion_transfer_proof_link";
-  proofLink.href = transfer.proof_path;
-  proofLink.target = "_blank";
-  proofLink.rel = "noopener noreferrer";
-  proofLink.className = "inline-flex w-fit items-center rounded-full border border-[var(--pb-border)] bg-[var(--pb-surface-muted)] px-4 py-2 text-xs font-black text-[var(--pb-brand-secondary)] underline";
-  proofLink.textContent = "Lihat Bukti Transfer";
-  card.append(proofLink);
-
-  if (transfer.note) {
-    const note = document.createElement("p");
-    note.id = "slrtx_completion_transfer_note";
-    note.className = "text-xs leading-6 text-gray-600";
-    note.textContent = `Catatan pembeli: ${transfer.note}`;
-    card.append(note);
-  }
-
-  const actions = document.createElement("div");
-  actions.className = "grid grid-cols-2 gap-2 sm:flex sm:justify-end";
+  const card = proofCard({
+    id: "slrtx_completion_transfer_card",
+    title: "Bukti Transfer Pelunasan",
+    text: `Pembeli mentransfer ${formatCurrency(sellerTransactionService.completionRemaining(transaction))} ke rekening showroom. Cek mutasi rekening sebelum mengonfirmasi.`,
+    proofId: "slrtx_completion_transfer_proof_link",
+    proofHref: transfer.proof_path,
+    note: transfer.note,
+    noteId: "slrtx_completion_transfer_note",
+  });
   const reject = Button({ label: "Tolak", variant: "tidak", disabled: isConfirming, onClick: onReject });
   reject.id = "slrtx_completion_transfer_reject_button";
-  reject.classList.add("w-full", "min-h-11", "rounded-full", "sm:w-fit");
   const confirm = Button({ label: isConfirming ? "Memproses..." : "Konfirmasi", variant: "ya", disabled: isConfirming, onClick: onConfirm });
   confirm.id = "slrtx_completion_transfer_confirm_button";
-  confirm.classList.add("w-full", "min-h-11", "rounded-full", "sm:w-fit");
-  actions.append(reject, confirm);
-  card.append(actions);
-
+  card.append(proofActions(reject, confirm));
   return card;
+}
+
+/** Kartu bukti transfer yang menunggu keputusan showroom. */
+function proofCard({ id, title, text, proofId, proofHref, note = "", noteId = "" }) {
+  const card = el("section", "slrtd-card slrtd-proof", "");
+  card.id = id;
+  const heading = el("h3", "slrtd-group-title", "");
+  heading.append(createIcon("file"), document.createTextNode(title));
+  card.append(heading, el("p", "slrtd-note", text));
+  const link = document.createElement("a");
+  link.id = proofId;
+  link.href = proofHref;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "slrtd-proof-link";
+  link.append(createIcon("eye"), document.createTextNode("Lihat bukti transfer"));
+  card.append(link);
+  if (note) {
+    const noteNode = el("p", "slrtd-proof-note", `Catatan pembeli: ${note}`);
+    if (noteId) {
+      noteNode.id = noteId;
+    }
+    card.append(noteNode);
+  }
+  return card;
+}
+
+function proofActions(reject, confirm) {
+  const actions = el("div", "slrtd-actions", "");
+  actions.append(reject, confirm);
+  return actions;
 }
 
 function canSellerCancel(transaction) {
@@ -436,38 +418,89 @@ function canSellerReturn(transaction) {
   return sellerTransactionService.canReturn(transaction);
 }
 
-function financialCard(financials) {
-  return identityCard("Nominal transaksi", [
-    ["Total transaksi", formatCurrency(financials.total)],
+/**
+ * Rincian dalam satu kartu: Pembayaran, Pembeli & mobil, Tanggal. Baris
+ * label kiri, isi kanan, supaya di HP tidak bertumpuk label di atas isi.
+ */
+function detailCard(transaction, financials) {
+  const card = el("section", "slrtd-card slrtd-detail");
+  card.id = "slrtx_detail_info";
+  const paidShare = financials.total > 0 ? Math.min(100, Math.round((financials.paid / financials.total) * 100)) : 0;
+
+  const payment = group("slrtx_detail_payment", "wallet", "Pembayaran", [
+    ["Tipe pembayaran", sellerTransactionService.paymentTypeLabel(transaction.payment_type)],
     [financials.dueNowLabel, formatCurrency(financials.dueNow)],
     ["Sudah dibayar", formatCurrency(financials.paid)],
-    [financials.remainingLabel ?? "Sisa", formatCurrency(financials.remaining)],
+    [financials.remainingLabel ?? "Sisa", formatCurrency(financials.remaining), "is-strong"],
   ]);
+  const bar = el("div", "slrtd-bar", "");
+  bar.setAttribute("role", "img");
+  bar.setAttribute("aria-label", `Terbayar ${paidShare}% dari total`);
+  const fill = el("span", "slrtd-bar-fill", "");
+  fill.style.width = `${paidShare}%`;
+  bar.append(fill);
+  payment.append(bar);
+
+  const people = group("slrtx_detail_people", "idCard", "Pembeli & mobil", [
+    ["Email pembeli", transaction?.buyer?.email ?? "-", "is-wrap"],
+    ["Status iklan", transaction?.car?.listing_status ? getListingStatusMeta(transaction.car.listing_status).label : "-"],
+  ]);
+  const dates = group("slrtx_detail_dates", "calendar", "Tanggal", importantDates(transaction));
+  card.append(payment, people, dates);
+  return card;
+}
+
+function group(id, icon, title, rows) {
+  const section = el("section", "slrtd-group", "");
+  section.id = id;
+  const heading = el("h3", "slrtd-group-title", "");
+  heading.append(createIcon(icon), document.createTextNode(title));
+  const list = el("dl", "slrtd-rows", "");
+  rows.forEach(([label, value, tone = ""]) => {
+    const row = el("div", tone ? `slrtd-row ${tone}` : "slrtd-row", "");
+    row.append(el("dt", "", label), el("dd", "", value));
+    list.append(row);
+  });
+  section.append(heading, list);
+  return section;
 }
 
 function paymentLogsCard(logs = []) {
+  const card = el("section", "slrtd-card slrtd-logs");
+  card.id = "slrtx_detail_logs";
+  const head = el("div", "slrtd-logs-head", "");
+  const title = el("h3", "slrtd-group-title", "");
+  title.append(createIcon("history"), document.createTextNode("Riwayat pembayaran"));
+  head.append(title);
+  if (logs.length) {
+    head.append(el("span", "slrtd-count", `${logs.length} catatan`));
+  }
+  card.append(head);
+
   if (!logs.length) {
-    return identityCard("Riwayat pembayaran", [["Log pembayaran", "Belum ada log pembayaran"]]);
+    card.append(el("p", "slrtd-empty", "Belum ada pembayaran."));
+    return card;
   }
 
-  const wrap = document.createElement("div");
-  wrap.className = "grid gap-3";
-
-  const title = document.createElement("h2");
-  title.className = "text-base font-bold tracking-normal text-gray-950";
-  title.textContent = "Riwayat pembayaran";
-  wrap.append(title);
-
-  logs.forEach((log) => {
-    wrap.append(identityCard(null, [
-      ["Metode", log.payment_method ? paymentMethodLabel(log.payment_method) : "-"],
-      ["Status", paymentLogStatusLabel(log.transaction_status)],
-      ["Jumlah", formatCurrency(log.gross_amount ?? 0)],
-      ["Waktu", formatDate(log.logged_at)],
-    ]));
+  const list = el("ul", "slrtd-log-list", "");
+  logs.forEach((log, index) => {
+    const item = el("li", "slrtd-log", "");
+    item.id = `slrtx_detail_log_${index}`;
+    const left = el("div", "slrtd-log-main", "");
+    left.append(
+      el("p", "slrtd-log-method", log.payment_method ? paymentMethodLabel(log.payment_method) : "Pembayaran"),
+      el("p", "slrtd-log-time", formatDate(log.logged_at)),
+    );
+    const right = el("div", "slrtd-log-side", "");
+    right.append(
+      el("p", "slrtd-log-amount", formatCurrency(log.gross_amount ?? 0)),
+      el("p", "slrtd-log-status", paymentLogStatusLabel(log.transaction_status)),
+    );
+    item.append(left, right);
+    list.append(item);
   });
-
-  return wrap;
+  card.append(list);
+  return card;
 }
 
 // Status di catatan pembayaran: status Midtrans (pending, settlement, ...)
@@ -499,32 +532,138 @@ export function paymentLogStatusLabel(status) {
   return PAYMENT_LOG_STATUS_LABELS[value] ?? titleizeStatus(value);
 }
 
-function identityCard(title, rows = []) {
-  const card = Card();
-  card.classList.add("grid", "gap-3");
-
-  if (title) {
-    const heading = document.createElement("h2");
-    heading.className = "text-base font-bold tracking-normal text-gray-950";
-    heading.textContent = title;
-    card.append(heading);
+function el(tag, className, text = "") {
+  const node = document.createElement(tag);
+  if (className) {
+    node.className = className;
   }
+  node.textContent = text ?? "";
+  return node;
+}
 
-  rows.forEach(([label, value]) => {
-    const row = document.createElement("div");
-    row.className = "grid gap-1 border-b border-[var(--pb-card-border)] pb-3 last:border-b-0 last:pb-0 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-start";
+const STYLE_ID = "slrtd_transaction_detail_style";
 
-    const labelNode = document.createElement("span");
-    labelNode.className = "text-xs text-gray-500";
-    labelNode.textContent = label;
+/**
+ * Gaya detail transaksi showroom. Dipakai di halaman /seller/transactions/:id
+ * dan di popup detail halaman Transaksi, jadi variabel warna --slrs-* ditulis
+ * ulang di sini (popup tidak berada di dalam .slrs).
+ */
+function ensureStyle() {
+  ensureShowroomPageStyle();
+  if (typeof document === "undefined" || document.getElementById(STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = `
+    .slrtd {
+      --slrs-c: var(--slr-header-start, #1e81b0);
+      --slrs-c2: var(--slr-header-end, #0a5f9e);
+      --slrs-ink: color-mix(in srgb, var(--slrs-c) 74%, #000000);
+      --slrs-tint: color-mix(in srgb, var(--slrs-c) 10%, #ffffff);
+      --slrs-line: var(--pb-border, #e7dccd);
+      --slrs-muted: var(--pb-text-muted, #6f665e);
+      --slrs-soft: var(--pb-surface-muted, #faf4ed);
+      display: grid; gap: 0.875rem; min-width: 0; color: var(--pb-text, #1c1917);
+      container: slrtd / inline-size;
+    }
+    .slrtd i { line-height: 1; }
+    .slrtd .slrs-pill.is-muted { background: var(--slrs-soft); color: var(--slrs-muted); }
+    .slrtd > article { border-radius: 1.25rem; }
+    .slrtd-card {
+      min-width: 0; padding: 1rem; border: 1px solid var(--slrs-line); border-radius: 1.25rem;
+      background: var(--pb-surface-card, #ffffff);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px -22px rgba(15, 23, 42, 0.28);
+    }
 
-    const valueNode = document.createElement("span");
-    valueNode.className = "break-words text-xs font-semibold text-gray-900 sm:text-right";
-    valueNode.textContent = value;
+    /* Kartu atas */
+    .slrtd-hero { display: grid; gap: 0.75rem; border-top: 4px solid var(--slrs-c); }
+    .slrtd-hero-top { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0.75rem; }
+    .slrtd-thumb {
+      display: grid; place-items: center; width: 4rem; height: 3.25rem; overflow: hidden; border-radius: 0.875rem;
+      background: var(--slrs-tint); color: var(--slrs-ink); font-size: 1.125rem;
+    }
+    .slrtd-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .slrtd-who { display: grid; justify-items: start; gap: 0.3125rem; min-width: 0; }
+    .slrtd-car { margin: 0; font-size: 1rem; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
+    .slrtd-buyer { margin: 0; display: flex; align-items: center; gap: 0.375rem; min-width: 0; font-size: 0.8125rem; line-height: 1.35; color: var(--slrs-muted); overflow-wrap: anywhere; }
+    .slrtd-buyer i { flex: none; font-size: 0.6875rem; }
+    .slrtd-who .slrs-pill { white-space: normal; }
+    .slrtd-money {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem;
+      padding: 0.75rem 0.875rem; border-radius: 1rem; background: var(--slrs-tint);
+    }
+    .slrtd-money-label { font-size: 0.75rem; font-weight: 600; color: var(--slrs-ink); }
+    .slrtd-money-value { font-size: 1.25rem; line-height: 1.2; font-weight: 800; color: var(--slrs-ink); font-variant-numeric: tabular-nums; }
+    .slrtd-code {
+      margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.75rem; color: var(--slrs-muted); overflow-wrap: anywhere;
+    }
+    .slrtd-note { margin: 0; font-size: 0.8125rem; line-height: 1.5; color: var(--slrs-muted); }
+    .slrtd-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.5rem; }
+    .slrtd-actions > button { width: 100%; min-height: 2.75rem; }
 
-    row.append(labelNode, valueNode);
-    card.append(row);
-  });
+    /* Bukti transfer menunggu keputusan */
+    .slrtd-proof { display: grid; gap: 0.625rem; border-color: color-mix(in srgb, var(--pb-warning, #b45309) 35%, var(--slrs-line)); background: color-mix(in srgb, var(--pb-warning, #b45309) 5%, #ffffff); }
+    .slrtd-proof-link {
+      display: inline-flex; align-items: center; gap: 0.5rem; justify-self: start; min-height: 2.5rem; padding: 0 1rem;
+      border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--pb-surface-card, #ffffff);
+      color: var(--slrs-ink); font-size: 0.8125rem; font-weight: 700; text-decoration: none;
+    }
+    .slrtd-proof-link:hover { background: var(--slrs-tint); }
+    .slrtd-proof-link:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+    .slrtd-proof-note { margin: 0; padding: 0.5rem 0.75rem; border-radius: 0.75rem; background: var(--pb-surface-card, #ffffff); font-size: 0.8125rem; line-height: 1.5; overflow-wrap: anywhere; }
 
-  return card;
+    /* Rincian */
+    .slrtd-detail { display: grid; gap: 1rem; }
+    .slrtd-group { display: grid; align-content: start; gap: 0.5rem; min-width: 0; }
+    .slrtd-group + .slrtd-group { padding-top: 1rem; border-top: 1px solid var(--slrs-line); }
+    .slrtd-group-title { margin: 0; display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; line-height: 1.3; font-weight: 700; }
+    .slrtd-group-title i {
+      flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 0.5rem;
+      background: var(--slrs-tint); color: var(--slrs-ink); font-size: 0.75rem;
+    }
+    .slrtd-rows { display: grid; margin: 0; }
+    /* Nominal tidak dipotong ke baris baru; label yang panjang yang turun baris. */
+    .slrtd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.75rem; padding: 0.4375rem 0; }
+    .slrtd-row.is-wrap { grid-template-columns: auto minmax(0, 1fr); }
+    .slrtd-row + .slrtd-row { border-top: 1px dashed var(--slrs-line); }
+    .slrtd-row dt { font-size: 0.8125rem; line-height: 1.4; color: var(--slrs-muted); }
+    .slrtd-row dd { margin: 0; font-size: 0.8125rem; line-height: 1.4; font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .slrtd-row.is-wrap dd { white-space: normal; overflow-wrap: anywhere; }
+    .slrtd-row.is-strong dt { color: var(--pb-text, #1c1917); font-weight: 700; }
+    .slrtd-row.is-strong dd { font-size: 0.9375rem; font-weight: 800; color: var(--slrs-ink); }
+    .slrtd-bar { height: 0.5rem; overflow: hidden; border-radius: 999px; background: var(--slrs-soft); box-shadow: inset 0 0 0 1px var(--slrs-line); }
+    .slrtd-bar-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--slrs-c), var(--slrs-c2)); }
+
+    /* Riwayat pembayaran */
+    .slrtd-logs { display: grid; gap: 0.5rem; }
+    .slrtd-logs-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .slrtd-count { font-size: 0.75rem; color: var(--slrs-muted); white-space: nowrap; }
+    .slrtd-empty { margin: 0; font-size: 0.8125rem; color: var(--slrs-muted); }
+    .slrtd-log-list { display: grid; margin: 0; padding: 0; list-style: none; }
+    .slrtd-log { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; padding: 0.625rem 0; }
+    .slrtd-log + .slrtd-log { border-top: 1px solid var(--slrs-line); }
+    .slrtd-log p { margin: 0; }
+    .slrtd-log-main, .slrtd-log-side { display: grid; gap: 0.125rem; min-width: 0; }
+    .slrtd-log-side { justify-items: end; text-align: right; }
+    .slrtd-log-method { font-size: 0.8125rem; font-weight: 600; overflow-wrap: anywhere; }
+    .slrtd-log-time, .slrtd-log-status { font-size: 0.75rem; color: var(--slrs-muted); }
+    .slrtd-log-amount { font-size: 0.8125rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+    @container slrtd (min-width: 720px) {
+      .slrtd-card { padding: 1.25rem; }
+      .slrtd-hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1.25rem; }
+      .slrtd-hero > :not(.slrtd-hero-top):not(.slrtd-money) { grid-column: 1 / -1; }
+      .slrtd-money { flex-direction: column; align-items: flex-end; background: none; padding: 0; }
+      .slrtd-money-value { font-size: 1.5rem; }
+      .slrtd-actions { justify-content: end; grid-auto-columns: minmax(8rem, auto); }
+      .slrtd-detail { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+      .slrtd-group { padding: 0 1rem; }
+      .slrtd-group:first-child { padding-left: 0; }
+      .slrtd-group:last-child { padding-right: 0; }
+      .slrtd-group + .slrtd-group { padding-top: 0; border-top: 0; border-left: 1px solid var(--slrs-line); }
+    }
+  `;
+  document.head.append(style);
 }

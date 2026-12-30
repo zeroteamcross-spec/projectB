@@ -1,9 +1,9 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { appStore } from "../../../state/store.js";
 import { syncBusinessTransaction } from "../../../state/sync/businessStatusSync.js";
-import { Button } from "../../../ui/primitives/button.js";
 import { EmptyState } from "../../../ui/primitives/emptyState.js";
-import { SectionHeader } from "../../../ui/composites/sectionHeader.js";
+import { createIcon } from "../../../theme/iconRegistry.js";
+import { ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { sellerState } from "../state/sellerState.js";
@@ -30,8 +30,11 @@ export function SellerTransactionDetailPage() {
 
   return createPageLifecycle({
     mount(context) {
+      ensureShowroomPageStyle();
+      ensureHeadStyle();
       root = document.createElement("div");
-      root.className = "grid gap-5";
+      root.id = "slrtx_detail_page";
+      root.className = "slrs";
       render(root, context, flags);
       return root;
     },
@@ -154,18 +157,46 @@ async function recordOfflinePayment(root, context, flags, transaction, payload) 
   }
 }
 
-function header(context, transaction) {
-  const back = Button({
-    label: "Kembali ke list",
-    variant: "secondary",
-    onClick: () => context.router.navigate("/seller/transactions"),
-  });
+/** Judul halaman dengan panah kembali ke daftar Transaksi. */
+function header(context) {
+  const head = document.createElement("header");
+  head.id = "slrtx_detail_header";
+  head.className = "slrs-head slrtd-head";
+  const back = document.createElement("button");
+  back.type = "button";
   back.id = "slrtx_back_to_list_button";
-  return SectionHeader({
-    title: transaction?.transaction_code ?? "Detail transaksi showroom",
-    description: "Ringkasan buyer, mobil, status transaksi, dan nominal pembayaran.",
-    action: back,
-  });
+  back.className = "slrtd-back";
+  back.setAttribute("aria-label", "Kembali ke daftar transaksi");
+  back.title = "Kembali ke daftar transaksi";
+  back.append(createIcon("arrowLeft"));
+  back.addEventListener("click", () => context.router.navigate("/seller/transactions"));
+  const title = document.createElement("h1");
+  title.className = "slrs-title";
+  title.textContent = "Detail Transaksi";
+  head.append(back, title);
+  return head;
+}
+
+const HEAD_STYLE_ID = "slrtd_detail_head_style";
+
+function ensureHeadStyle() {
+  if (document.getElementById(HEAD_STYLE_ID)) {
+    return;
+  }
+  const style = document.createElement("style");
+  style.id = HEAD_STYLE_ID;
+  style.textContent = `
+    .slrtd-head { display: flex; align-items: center; gap: 0.75rem; }
+    .slrtd-back {
+      flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0;
+      border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--pb-surface-card, #ffffff);
+      color: var(--pb-text, #1c1917); font-size: 0.9375rem; cursor: pointer;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+    .slrtd-back:hover { background: var(--slrs-soft); }
+    .slrtd-back:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
+  `;
+  document.head.append(style);
 }
 
 async function cancelTransaction(root, context, flags, transaction) {
