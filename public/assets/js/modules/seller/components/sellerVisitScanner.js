@@ -36,7 +36,7 @@ export function normalizeCheckInCode(input) {
  */
 export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn = null } = {}) {
   ensureStyle();
-  const state = { stream: null, detector: null, timer: 0, busy: false, paused: false, disposed: false, camera: false, wrongTimer: 0, idle: "unsupported" };
+  const state = { stream: null, detector: null, timer: 0, busy: false, paused: false, disposed: false, camera: false, wrongTimer: 0, idle: "unsupported", popup: null };
 
   const element = document.createElement("div");
   element.id = `${idPrefix}_scanner`;
@@ -249,6 +249,10 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
 
   function showResult(visit) {
     const already = Boolean(visit.already_visited);
+    if (!already) {
+      openSuccess(visit);
+      return;
+    }
     const card = document.createElement("div");
     card.className = `slrvs-card ${already ? "slrvs-card--again" : "slrvs-card--ok"}`;
     const head = document.createElement("div");
@@ -280,6 +284,59 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
     status.textContent = "";
     status.dataset.state = "done";
     input.value = "";
+  }
+
+  /** Berhasil dicatat: popup di atas pemindai dengan centang beranimasi. */
+  function openSuccess(visit) {
+    closeSuccess();
+    const layer = document.createElement("div");
+    layer.id = `${idPrefix}_success`;
+    layer.className = "slrvs-pop";
+    layer.setAttribute("role", "dialog");
+    layer.setAttribute("aria-modal", "true");
+    layer.setAttribute("aria-labelledby", `${idPrefix}_success_title`);
+    const panel = document.createElement("div");
+    panel.className = "slrvs-pop__panel";
+    const mark = document.createElement("div");
+    mark.className = "slrvs-pop__mark";
+    mark.innerHTML = `<span class="slrvs-pop__burst" aria-hidden="true"></span><svg class="slrvs-check" viewBox="0 0 96 96" aria-hidden="true"><circle class="slrvs-check__bg" cx="48" cy="48" r="42"></circle><circle class="slrvs-check__ring" cx="48" cy="48" r="44"></circle><path class="slrvs-check__tick" d="M29 50 L43 64 L69 35"></path></svg>`;
+    const title = textNode("p", "slrvs-pop__title", "Pelanggan tercatat datang");
+    title.id = `${idPrefix}_success_title`;
+    const name = textNode("p", "slrvs-pop__name", visit.customer_name || "-");
+    name.id = `${idPrefix}_success_name`;
+    const facts = document.createElement("dl");
+    facts.className = "slrvs-pop__facts";
+    [
+      ["Mobil", visit.car_label || "-"],
+      ["Datang", visitTimeLabel(visit.visited_at) || "-"],
+      ["Marketing", visit.affiliate_name || "Tanpa Marketing"],
+    ].forEach(([label, value]) => {
+      const item = document.createElement("div");
+      item.append(textNode("dt", "", label), textNode("dd", "", value));
+      facts.append(item);
+    });
+    panel.append(mark, title, name, facts);
+    if (visit.marketing_notified) {
+      panel.append(textNode("p", "slrvs-pop__note", `${visit.affiliate_name || "Marketing"} sudah diberi tahu.`));
+    }
+    const again = Button({ id: `${idPrefix}_again_button`, label: "Scan lagi", variant: "netral", onClick: () => {
+      closeSuccess();
+      resume();
+    } });
+    again.classList.add("slrvs-pop__button");
+    panel.append(again);
+    layer.append(panel);
+    document.body.append(layer);
+    state.popup = layer;
+    status.textContent = "";
+    status.dataset.state = "done";
+    input.value = "";
+    again.focus({ preventScroll: true });
+  }
+
+  function closeSuccess() {
+    state.popup?.remove();
+    state.popup = null;
   }
 
   function showFailure(message) {
@@ -328,6 +385,7 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
 
   function dispose() {
     state.disposed = true;
+    closeSuccess();
     stopCamera();
   }
 
@@ -400,7 +458,61 @@ function ensureStyle() {
     .slrvs-card__facts dd { margin: 0; font-weight: 700; color: #111827; overflow-wrap: anywhere; }
     .slrvs-card__note { margin: 0; font-size: 12.5px; font-weight: 600; color: #15803d; }
     .slrvs-again { justify-self: start; }
-    @media (prefers-reduced-motion: reduce) { .slrvs-frame i { animation: none; top: 50%; } }
+    .slrvs-pop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(3px);
+      animation: slrvsFade 180ms ease-out both;
+    }
+    .slrvs-pop__panel {
+      display: grid;
+      justify-items: center;
+      gap: 6px;
+      width: min(100%, 360px);
+      padding: 26px 20px 20px;
+      border-radius: 24px;
+      background: #ffffff;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+      text-align: center;
+      animation: slrvsPanel 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+    }
+    .slrvs-pop__mark { position: relative; display: grid; place-items: center; width: 104px; height: 104px; margin-bottom: 6px; }
+    .slrvs-pop__burst {
+      position: absolute;
+      inset: 4px;
+      border-radius: 999px;
+      border: 3px solid rgba(22, 163, 74, 0.45);
+      opacity: 0;
+      animation: slrvsBurst 700ms 720ms ease-out forwards;
+    }
+    .slrvs-check { width: 96px; height: 96px; overflow: visible; }
+    .slrvs-check__bg { fill: #16a34a; transform-box: fill-box; transform-origin: center; transform: scale(0); animation: slrvsGrow 340ms 420ms cubic-bezier(0.2, 0.9, 0.3, 1.35) forwards; }
+    .slrvs-check__ring { fill: none; stroke: #16a34a; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 277; stroke-dashoffset: 277; transform-box: fill-box; transform-origin: center; transform: rotate(-90deg); animation: slrvsDraw 480ms ease-out forwards; }
+    .slrvs-check__tick { fill: none; stroke: #ffffff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 64; stroke-dashoffset: 64; animation: slrvsDraw 320ms 700ms ease-out forwards; }
+    @keyframes slrvsFade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slrvsPanel { from { opacity: 0; transform: translateY(14px) scale(0.92); } to { opacity: 1; transform: none; } }
+    @keyframes slrvsDraw { to { stroke-dashoffset: 0; } }
+    @keyframes slrvsGrow { to { transform: scale(1); } }
+    @keyframes slrvsBurst { 0% { opacity: 0.9; transform: scale(0.9); } 100% { opacity: 0; transform: scale(1.45); } }
+    .slrvs-pop__title { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.3; color: #111827; }
+    .slrvs-pop__name { margin: 0; font-size: 15px; font-weight: 700; color: #15803d; overflow-wrap: anywhere; }
+    .slrvs-pop__facts { display: grid; gap: 6px; width: 100%; margin: 10px 0 0; padding: 12px 14px; border-radius: 14px; background: #f4f6f8; text-align: left; }
+    .slrvs-pop__facts div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.45; }
+    .slrvs-pop__facts dt { color: #6b7280; }
+    .slrvs-pop__facts dd { margin: 0; font-weight: 700; color: #111827; overflow-wrap: anywhere; }
+    .slrvs-pop__note { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: #15803d; }
+    .slrvs-pop__button { width: 100%; margin-top: 12px; }
+    @media (prefers-reduced-motion: reduce) {
+      .slrvs-frame i { animation: none; top: 50%; }
+      .slrvs-pop, .slrvs-pop__panel, .slrvs-pop__burst { animation: none; }
+      .slrvs-check__bg { animation: none; transform: none; }
+      .slrvs-check__ring, .slrvs-check__tick { animation: none; stroke-dashoffset: 0; }
+    }
   `;
   document.head.append(style);
 }
