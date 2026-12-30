@@ -52,18 +52,20 @@ export const KONTEN = Object.freeze({
     judul: "Satu Platform\nuntuk Manajemen\n*Showroom Mobil*",
     deskripsi: "Solusi terintegrasi untuk pengelolaan katalog mobil, jangkauan pembeli nasional, penerimaan booking fee dan sistem affiliate profesional, praktis dan hemat biaya.",
     // Gambar hero berlapis: ponsel diam, tiga mobil melayang sendiri-sendiri.
-    // Semuanya dipotong dari hero-showroom-digital.webp (894 x 745). x, y,
-    // lebar, dan tinggi tiap mobil adalah kotaknya di gambar utuh itu, jadi
-    // saat diam lapisan-lapisannya kembali menyusun gambar aslinya. Urutan
-    // daftar = urutan tumpukan: yang terakhir paling depan.
+    // Desain baru 2026-12-30 (hero-v2-*): empat lapisan transparan dari
+    // desainernya, dipotong ke bingkai yang sama dengan gambar lama
+    // (894 x 745). x, y, lebar, dan tinggi tiap mobil adalah kotaknya di
+    // bingkai itu, jadi saat diam lapisan-lapisannya menyusun gambar utuhnya.
+    // Urutan daftar = urutan tumpukan: yang terakhir paling depan. Login dan
+    // gambar promo Mitra masih memakai lapisan lama (hero-ponsel, hero-mobil-*).
     gambar: {
       lebar: 894,
       tinggi: 745,
-      ponsel: `${ASET}hero-ponsel.webp`,
+      ponsel: `${ASET}hero-v2-ponsel.webp`,
       mobil: [
-        { kunci: "suv", gambar: `${ASET}hero-mobil-suv.webp`, x: 251, y: 127, lebar: 390, tinggi: 194 },
-        { kunci: "sedan", gambar: `${ASET}hero-mobil-sedan.webp`, x: 0, y: 255, lebar: 456, tinggi: 164 },
-        { kunci: "hatchback", gambar: `${ASET}hero-mobil-hatchback.webp`, x: 202, y: 414, lebar: 399, tinggi: 170 },
+        { kunci: "suv", gambar: `${ASET}hero-v2-mobil-suv.webp`, x: 252, y: 128, lebar: 385, tinggi: 188 },
+        { kunci: "sedan", gambar: `${ASET}hero-v2-mobil-sedan.webp`, x: 0, y: 256, lebar: 454, tinggi: 157 },
+        { kunci: "hatchback", gambar: `${ASET}hero-v2-mobil-hatchback.webp`, x: 204, y: 416, lebar: 394, tinggi: 166 },
       ],
     },
     alt: "Katalog mobil showroom tampil di layar ponsel",
