@@ -83,7 +83,7 @@ function visitCard(visit, accent) {
   top.className = "byrv-top";
   const kicker = document.createElement("span");
   kicker.className = "byrv-kicker";
-  kicker.append(createIcon("showroom", { className: "byrv-kicker-icon" }), document.createTextNode("Visit Dealer"));
+  kicker.append(createIcon("showroom", { className: "byrv-kicker-icon" }), document.createTextNode("Kunjungan Showroom"));
   top.append(kicker);
   if (chip) {
     const badge = document.createElement("span");
