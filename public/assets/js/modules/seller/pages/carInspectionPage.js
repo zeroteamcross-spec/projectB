@@ -1,14 +1,14 @@
 import { createPageLifecycle } from "../../../core/lifecycle.js";
 import { inspectionsResource } from "../../../resources/inspectionsResource.js";
 import { appStore } from "../../../state/store.js";
-import { SectionHeader } from "../../../ui/composites/sectionHeader.js";
 import { Button } from "../../../ui/primitives/button.js";
-import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { showToast } from "../../../ui/primitives/toast.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerInspectionItemsList } from "../components/sellerInspectionItemsList.js";
 import { SellerInspectionReportPanel } from "../components/sellerInspectionReportPanel.js";
+import { CarPageHeader } from "../components/sellerCarPageHeader.js";
+import { ensureCarInspectionStyle } from "../components/sellerCarInspectionStyle.js";
 
 const RUNTIME_KEY = "sellerCarInspection";
 // summaryDraft dulunya lewat appStore (lihat DEFAULT_RUNTIME/setRuntime di bawah), tapi setRuntime()
@@ -40,7 +40,11 @@ export function SellerCarInspectionPage() {
       ensureRuntime();
       summaryDraftValue = null;
       pendingNotesDrafts = new Map();
+      ensureCarInspectionStyle();
       root = document.createElement("div");
+      root.id = "slrinsp_car_page";
+      root.className = "slrs slrci-page";
+      root.setAttribute("data-ds", "seller.inspection.car-page");
       render(root, router, params);
       return root;
     },
@@ -77,17 +81,17 @@ function render(root, router, params) {
   const runtime = runtimeState();
   const title = car
     ? [car.brand_name, car.model_name, car.sub_model_name].filter(Boolean).join(" ")
-    : "Inspection Flow";
+    : "Inspeksi Mobil";
 
-  const notice = message("green", runtime.notice);
-  const error = message("red", runtime.error);
+  const notice = message("ok", runtime.notice);
+  const error = message("bad", runtime.error);
   const backPath = isAdminCarsPath() ? "/admin/cars" : "/seller/cars";
-  const backButton = Button({ label: "Kembali ke Katalog", variant: "secondary", onClick: () => router?.navigate(backPath) });
-  backButton.id = "slrinsp_back_to_cars_button";
-  const header = SectionHeader({
+  const header = CarPageHeader({
+    id: "slrinsp_car_header",
+    backId: "slrinsp_back_to_cars_button",
+    kicker: "Inspeksi mobil",
     title,
-    description: "Kelola inspection report showroom untuk mobil ini.",
-    action: backButton,
+    onBack: () => router?.navigate(backPath),
   });
 
   if (!hasHydrated) {
@@ -96,18 +100,12 @@ function render(root, router, params) {
   }
 
   if (!car) {
-    root.replaceChildren(
-      header,
-      EmptyState({
-        title: "Mobil tidak ditemukan",
-        description: "Pastikan inspection dibuka dari list mobil showroom yang aktif.",
-      })
-    );
+    root.replaceChildren(header, infoCard("slrinsp_car_missing_section", "Mobil tidak ditemukan", "Buka inspeksi dari daftar mobil di Katalog."));
     return;
   }
 
   const body = document.createElement("div");
-  body.className = "grid gap-6";
+  body.className = "slrci-groups";
   const inspectionItems = buildInspectionItems(templates, report, runtime.itemDrafts);
   const progress = inspectionProgress(inspectionItems);
 
@@ -117,33 +115,16 @@ function render(root, router, params) {
       report,
       summaryDraft: summaryDraftValue ?? report?.summary_notes ?? "",
       progress,
-      dirty: runtime.dirty || (summaryDraftValue !== null && summaryDraftValue !== (report?.summary_notes ?? "")),
-      creating: runtime.creating,
       publishing: runtime.publishing,
       savingDraft: runtime.savingDraft,
       savingSummary: runtime.savingSummary,
-      onCreate: () => createReport(carId, templates),
       onPublish: () => publishReport(carId, report),
       onSaveDraft: () => saveInspectionDraft(carId, report, templates),
       onSummaryChange: (value) => { summaryDraftValue = value; },
       onSummarySave: () => saveSummary(report),
     }));
 
-    const toolbar = document.createElement("div");
-    toolbar.className = "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between";
-
-    const heading = document.createElement("div");
-    const itemTitle = document.createElement("h2");
-    itemTitle.className = "text-lg font-bold tracking-normal text-gray-950";
-    itemTitle.textContent = "Item inspeksi";
-    const helper = document.createElement("p");
-    helper.className = "mt-1 text-xs text-gray-500";
-    helper.textContent = "Pilih kondisi langsung di setiap item. Catatan bersifat opsional.";
-    heading.append(itemTitle, helper);
-
-    toolbar.append(heading);
-
-    body.append(toolbar, SellerInspectionItemsList({
+    body.append(SellerInspectionItemsList({
       items: inspectionItems,
       busyItemId: runtime.busyItemId,
       onStatusChange: (item, status) => updateItemDraft(item, { result_status: status }),
@@ -159,7 +140,10 @@ function render(root, router, params) {
     error,
     body,
     templates.length
-      ? floatingSaveButton({
+      ? saveBar({
+          progress,
+          dirty: runtime.dirty || (summaryDraftValue !== null && summaryDraftValue !== (report?.summary_notes ?? "")),
+          saved: Boolean(report?.id),
           saving: runtime.savingDraft,
           disabled: runtime.publishing,
           onClick: () => saveInspectionDraft(carId, report, templates),
@@ -168,11 +152,19 @@ function render(root, router, params) {
   );
 }
 
-function floatingSaveButton({ saving = false, disabled = false, onClick = null } = {}) {
-  const wrap = document.createElement("section");
-  wrap.id = "slrinsp_floating_save_section";
-  // Tombol sidebar mobile berada di kanan bawah; beri ruang di atasnya.
-  wrap.className = "fixed bottom-24 right-4 z-40 md:bottom-6 md:right-6";
+/** Bilah simpan di bawah halaman: jumlah item terisi + status simpan + tombol. */
+function saveBar({ progress = {}, dirty = false, saved = false, saving = false, disabled = false, onClick = null } = {}) {
+  const bar = document.createElement("section");
+  bar.id = "slrinsp_floating_save_section";
+  bar.className = dirty ? "slrci-savebar is-dirty" : "slrci-savebar";
+  const status = document.createElement("p");
+  status.id = "slrinsp_save_status";
+  status.className = "slrci-savebar-status";
+  const count = document.createElement("strong");
+  count.textContent = `${Number(progress.completed || 0).toLocaleString("id-ID")}/${Number(progress.total || 0).toLocaleString("id-ID")} item terisi`;
+  const state = document.createElement("span");
+  state.textContent = dirty ? "Belum disimpan" : saved ? "Tersimpan" : "Belum ada yang disimpan";
+  status.append(count, state);
 
   const button = Button({
     label: saving ? "Menyimpan..." : "Simpan Inspeksi",
@@ -180,21 +172,8 @@ function floatingSaveButton({ saving = false, disabled = false, onClick = null }
     onClick,
   });
   button.id = "slrinsp_floating_save_button";
-  button.className = `${button.className} shadow-[0_18px_40px_rgba(15,23,42,0.22)]`;
-
-  wrap.append(button);
-  return wrap;
-}
-
-async function createReport(carId, templates) {
-  if (!templates.length) {
-    setRuntime({ error: "Master Inspeksi showroom belum dibuat." });
-    showToast("Master Inspeksi showroom belum dibuat.", { type: "error" });
-    return;
-  }
-
-  setRuntime({ creating: false, error: "", notice: "Checklist siap diisi. Pilih kondisi lalu simpan draft." });
-  showToast("Checklist siap diisi.", { type: "success" });
+  bar.append(status, button);
+  return bar;
 }
 
 async function publishReport(carId, report) {
@@ -206,7 +185,7 @@ async function publishReport(carId, report) {
   const progress = inspectionProgress(items);
 
   if (progress.completed < progress.total) {
-    const message = "Lengkapi semua item sebelum publish.";
+    const message = "Lengkapi semua item sebelum diterbitkan.";
     setRuntime({ error: message });
     showToast(message, { type: "error" });
     return;
@@ -217,14 +196,14 @@ async function publishReport(carId, report) {
   try {
     const saved = runtime.dirty ? await persistInspectionDraft(carId, currentReport, templates) : currentReport;
     if (!saved?.id) {
-      throw new Error("Simpan draft inspection terlebih dahulu.");
+      throw new Error("Simpan inspeksi terlebih dahulu.");
     }
     await publishSavedReport(carId, saved, {
-      notice: "Inspection report berhasil dipublish.",
-      toast: "Inspection report berhasil dipublish.",
+      notice: "Inspeksi berhasil diterbitkan.",
+      toast: "Inspeksi berhasil diterbitkan.",
     });
   } catch (error) {
-    const message = error?.message ?? "Inspection report gagal dipublish.";
+    const message = error?.message ?? "Inspeksi gagal diterbitkan.";
     setRuntime({ publishing: false, error: message });
     showToast(message, { type: "error" });
   }
@@ -240,11 +219,11 @@ async function saveInspectionDraft(carId, report, templates) {
     setReport(updated, { syncDrafts: false });
     syncCarInspectionSummary("partial");
     await publishSavedReport(carId, updated, {
-      notice: "Inspection berhasil disimpan dan dipublish.",
-      toast: "Inspection berhasil disimpan dan dipublish.",
+      notice: "Inspeksi berhasil disimpan.",
+      toast: "Inspeksi berhasil disimpan.",
     });
   } catch (error) {
-    const message = error?.message ?? "Inspection gagal disimpan atau dipublish.";
+    const message = error?.message ?? "Inspeksi gagal disimpan.";
     setRuntime({ savingDraft: false, publishing: false, dirty: draftSaved ? false : runtimeState().dirty, error: message });
     showToast(message, { type: "error" });
   }
@@ -257,11 +236,11 @@ async function publishSavedReport(carId, report, { notice, toast } = {}) {
   const progress = inspectionProgress(items);
 
   if (progress.completed < progress.total) {
-    throw new Error("Draft tersimpan. Lengkapi semua item sebelum publish.");
+    throw new Error("Pilihan tersimpan. Lengkapi semua item agar inspeksi tampil di halaman pembeli.");
   }
 
   if (!report?.id) {
-    throw new Error("Simpan draft inspection terlebih dahulu.");
+    throw new Error("Simpan inspeksi terlebih dahulu.");
   }
 
   const updated = await inspectionsResource.updateReport(report.id, {
@@ -274,9 +253,9 @@ async function publishSavedReport(carId, report, { notice, toast } = {}) {
     savingDraft: false,
     publishing: false,
     dirty: false,
-    notice: notice ?? "Inspection report berhasil dipublish.",
+    notice: notice ?? "Inspeksi berhasil diterbitkan.",
   });
-  showToast(toast ?? "Inspection report berhasil dipublish.", { type: "success" });
+  showToast(toast ?? "Inspeksi berhasil diterbitkan.", { type: "success" });
   return updated;
 }
 
@@ -289,7 +268,7 @@ async function persistInspectionDraft(carId, report, templates) {
 
   if (!report?.id) {
     if (!selected.length) {
-      throw new Error("Pilih minimal satu kondisi sebelum simpan draft.");
+      throw new Error("Pilih minimal satu kondisi sebelum menyimpan.");
     }
 
     return inspectionsResource.createReport(carId, {
@@ -335,8 +314,8 @@ async function saveSummary(report) {
       summary_notes: summaryDraftValue ?? "",
     });
     setReport(updated);
-    setRuntime({ savingSummary: false, dirty: hasDirtyItemDrafts(), notice: "Catatan inspection report berhasil disimpan." });
-    showToast("Catatan inspection berhasil disimpan.", { type: "success" });
+    setRuntime({ savingSummary: false, dirty: hasDirtyItemDrafts(), notice: "Catatan inspeksi berhasil disimpan." });
+    showToast("Catatan inspeksi berhasil disimpan.", { type: "success" });
   } catch (error) {
     const message = error?.message ?? "Catatan gagal disimpan.";
     setRuntime({ savingSummary: false, error: message });
@@ -417,15 +396,27 @@ function patchSellerCarCollections(carId, status) {
   });
 }
 
-function message(color, text) {
+function message(tone, text) {
   const node = document.createElement("p");
-  const palette = color === "green"
-    ? "border-[color-mix(in_srgb,var(--pb-success)_26%,white)] bg-[color-mix(in_srgb,var(--pb-success)_8%,white)] text-[color-mix(in_srgb,var(--pb-success)_84%,black)]"
-    : "border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] text-[color-mix(in_srgb,var(--pb-danger)_84%,black)]";
-  node.className = `mb-4 rounded-lg border px-3 py-2 text-xs font-medium ${palette}`;
+  node.className = `slrci-msg is-${tone}`;
+  node.setAttribute("role", tone === "bad" ? "alert" : "status");
   node.textContent = text;
   node.hidden = !text;
   return node;
+}
+
+function infoCard(id, titleText, text) {
+  const section = document.createElement("section");
+  section.id = id;
+  section.className = "slrs-card slrci-card";
+  const title = document.createElement("h2");
+  title.className = "slrci-title";
+  title.textContent = titleText;
+  const note = document.createElement("p");
+  note.className = "slrci-hint";
+  note.textContent = text;
+  section.append(title, note);
+  return section;
 }
 
 function ensureRuntime() {
@@ -592,16 +583,11 @@ function currentMasterReport(report, car) {
 }
 
 function masterBlockedState() {
-  const section = document.createElement("section");
-  section.id = "slrinsp_master_blocked_section";
-  section.className = "grid gap-3 rounded-[1.5rem] border border-dashed border-[color-mix(in_srgb,var(--pb-danger)_26%,white)] bg-[color-mix(in_srgb,var(--pb-danger)_8%,white)] p-5";
-  section.append(
-    EmptyState({
-      title: "Master Inspeksi showroom belum dibuat",
-      description: "Proses pengisian inspeksi diblokir sampai owner showroom membuat master inspeksi untuk cabang mobil ini.",
-    })
+  return infoCard(
+    "slrinsp_master_blocked_section",
+    "Master Inspeksi belum dibuat",
+    "Pemilik showroom perlu membuat Master Inspeksi dulu sebelum inspeksi mobil ini bisa diisi.",
   );
-  return section;
 }
 
 function isAdminCarsPath() {

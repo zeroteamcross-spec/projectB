@@ -9,12 +9,12 @@ import { EmptyState } from "../../../ui/primitives/emptyState.js";
 import { closeModal, openModal } from "../../../ui/primitives/modal.js";
 import { Skeleton } from "../../../ui/primitives/skeleton.js";
 import { showToast } from "../../../ui/primitives/toast.js";
-import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerState } from "../state/sellerState.js";
 import { SellerImageGalleryPreviewModal } from "../components/sellerImageGalleryPreviewModal.js";
 import { SellerImageUploadPanel } from "../components/sellerImageUploadPanel.js";
 import { SellerImageUploadQueueFooter, SellerImageUploadQueueModal, queueSaveBlocker } from "../components/sellerImageUploadQueueModal.js";
 import { SellerImagesList, ensureSellerImagesStyle } from "../components/sellerImagesList.js";
+import { CarPageHeader } from "../components/sellerCarPageHeader.js";
 import { CROP_MODAL_KEY, openImageCropper } from "../components/sellerImageCropper.js";
 
 const RUNTIME_KEY = "sellerCarImages";
@@ -191,7 +191,13 @@ function render(root, router, params, queueApi) {
   notice.hidden = !runtime.notice;
 
   const backPath = isAdminCarsPath() ? "/admin/cars" : "/seller/cars";
-  const header = pageHeader(title, () => router?.navigate(backPath));
+  const header = CarPageHeader({
+    id: "slri_header",
+    backId: "slri_back_to_cars_button",
+    kicker: "Foto mobil",
+    title,
+    onBack: () => router?.navigate(backPath),
+  });
 
   if (!hasHydrated) {
     root.replaceChildren(pageShell([header, Skeleton({ lines: 8 })]));
@@ -244,32 +250,6 @@ function pageShell(children = []) {
   section.setAttribute("data-ds", "seller.images.page");
   section.append(...children);
   return section;
-}
-
-/** Panah kembali ke Katalog, lalu nama mobil sebagai judul. */
-function pageHeader(title, onBack) {
-  const head = document.createElement("header");
-  head.id = "slri_header";
-  head.className = "slrs-head slrph-pagehead";
-  const back = document.createElement("button");
-  back.type = "button";
-  back.id = "slri_back_to_cars_button";
-  back.className = "slrph-back";
-  back.setAttribute("aria-label", "Kembali ke Katalog");
-  back.title = "Kembali ke Katalog";
-  back.append(createIcon("arrowLeft"));
-  back.addEventListener("click", () => onBack?.());
-  const copy = document.createElement("div");
-  copy.className = "slrph-pagehead-copy";
-  const kicker = document.createElement("p");
-  kicker.className = "slrph-kicker";
-  kicker.textContent = "Foto mobil";
-  const heading = document.createElement("h1");
-  heading.className = "slrs-title";
-  heading.textContent = title;
-  copy.append(kicker, heading);
-  head.append(back, copy);
-  return head;
 }
 
 function syncQueueModal({ carId, queueApi, runtime }) {

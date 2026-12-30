@@ -148,18 +148,6 @@ export function ensureSellerImagesStyle() {
     .slrph-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
     .slrph-error { margin: 0; padding: 0.5rem 0.75rem; border-radius: 0.75rem; background: color-mix(in srgb, var(--pb-danger, #b91c1c) 9%, #ffffff); color: var(--pb-danger, #b91c1c); font-size: 0.8125rem; font-weight: 600; }
 
-    /* Kepala halaman */
-    .slrph-pagehead { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-    .slrph-back {
-      flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; padding: 0;
-      border: 1px solid var(--slrs-line); border-radius: 999px; background: var(--pb-surface-card, #ffffff);
-      color: var(--pb-text, #1c1917); font-size: 0.9375rem; cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-    }
-    .slrph-back:hover { background: var(--slrs-soft); }
-    .slrph-back:focus-visible { outline: 2px solid var(--pb-form-focus, #1e81b0); outline-offset: 2px; }
-    .slrph-pagehead-copy { display: grid; gap: 0.125rem; min-width: 0; }
-    .slrph-kicker { margin: 0; font-size: 0.75rem; font-weight: 600; color: var(--slrs-muted); }
-    .slrph-pagehead .slrs-title { overflow-wrap: anywhere; }
     .slrph-notice { margin: 0; padding: 0.625rem 0.875rem; border-radius: 0.875rem; background: color-mix(in srgb, var(--pb-success, #15803d) 10%, #ffffff); color: color-mix(in srgb, var(--pb-success, #15803d) 85%, #000000); font-size: 0.8125rem; font-weight: 600; }
 
     @container slrs (min-width: 560px) {
