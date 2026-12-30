@@ -4,6 +4,7 @@ import { createIcon } from "../../../theme/iconRegistry.js";
 import { tw } from "../../../theme/tailwindClasses.js";
 import { Button } from "../../../ui/primitives/button.js";
 import { visitTimeLabel } from "../../../utils/dealerVisitTime.js";
+import { createQrFrameDecoder } from "../services/qrFrameDecoder.js";
 
 const STYLE_ID = "slrvs_visit_scanner_style";
 /** Sama dengan DealerVisitCheckInCode di server: 8 angka (sejak 2026-12-30). */
@@ -15,7 +16,8 @@ const STATUS = {
   scanning: "Arahkan kamera ke QR di HP pembeli.",
   saving: "Mencatat kunjungan...",
   wrong: "QR ini bukan kode Visit. Arahkan ke QR Visit pembeli.",
-  unsupported: "Kamera perangkat ini belum bisa memindai QR. Ketik kode di bawah QR pembeli.",
+  unsupported: "Kamera tidak tersedia di browser ini. Ketik kode di bawah QR pembeli.",
+  noScanner: "Pemindai QR gagal dimuat. Periksa koneksi, atau ketik kode di bawah QR pembeli.",
   denied: "Izin kamera ditolak. Izinkan kamera untuk situs ini, atau ketik kode di bawah QR pembeli.",
   failed: "Kamera tidak bisa dibuka. Ketik kode di bawah QR pembeli.",
 };
@@ -28,8 +30,8 @@ export function normalizeCheckInCode(input) {
 
 /**
  * Pemindai QR Visit (pemilik: popup Scan barcode di tab Visit Dealer; staf:
- * halaman Scan Visit). Kamera memakai BarcodeDetector bawaan browser; bila
- * tidak ada (misalnya iPhone), kode cadangan di bawah QR pembeli diketik.
+ * halaman Scan Visit). Kamera memakai pemindai bawaan browser bila ada, selain
+ * itu jsQR (Firefox, iPhone); tanpa kamera, kode di bawah QR pembeli diketik.
  * Kode yang terbaca langsung dicatat datang (server memberi tahu Marketing).
  */
 export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn = null } = {}) {
@@ -135,15 +137,14 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
 
   async function start() {
     setStatus("starting");
-    const supported = await qrDetectorSupported();
-    if (state.disposed) {
-      return;
-    }
-    if (!supported || !navigator.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       state.idle = "unsupported";
       setStatus("unsupported");
       return;
     }
+    // Pemindai (bawaan browser, atau jsQR untuk Firefox/iPhone) dimuat
+    // bersamaan dengan izin kamera.
+    const decoderReady = createQrFrameDecoder().catch(() => null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       if (state.disposed) {
@@ -153,7 +154,18 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
       state.stream = stream;
       video.srcObject = stream;
       await video.play().catch(() => {});
-      state.detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      const decoder = await decoderReady;
+      if (state.disposed) {
+        return;
+      }
+      if (!decoder) {
+        stopCamera();
+        state.idle = "noScanner";
+        setStatus("noScanner");
+        return;
+      }
+      state.detector = decoder;
+      element.dataset.scanner = decoder.kind;
       state.camera = true;
       camera.hidden = false;
       setStatus("scanning");
@@ -173,7 +185,7 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
     state.timer = window.setTimeout(async () => {
       try {
         if (video.readyState >= 2) {
-          const codes = await state.detector.detect(video);
+          const codes = await state.detector.decode(video);
           if (handleCodes(codes)) {
             return;
           }
@@ -189,7 +201,7 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
     if (!Array.isArray(codes) || !codes.length || state.busy || state.paused) {
       return false;
     }
-    const code = normalizeCheckInCode(codes[0]?.rawValue);
+    const code = normalizeCheckInCode(codes[0]);
     if (!code) {
       setStatus("wrong");
       window.clearTimeout(state.wrongTimer);
@@ -320,18 +332,6 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
   }
 
   return { element, start, dispose };
-}
-
-async function qrDetectorSupported() {
-  if (typeof window === "undefined" || typeof window.BarcodeDetector !== "function") {
-    return false;
-  }
-  try {
-    const formats = await window.BarcodeDetector.getSupportedFormats?.();
-    return !Array.isArray(formats) || formats.includes("qr_code");
-  } catch {
-    return false;
-  }
 }
 
 function textNode(tag, className, text) {
