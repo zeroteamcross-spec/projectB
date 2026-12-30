@@ -52,7 +52,10 @@ export function BuyerVisitSchedule({ visits = [], showroom = null } = {}) {
   section.style.setProperty("--byrv-bg", headerColorGradient(accent, "135deg"));
   section.style.setProperty("--byrv-fg", headerColorText(accent));
   // Ikon QR di kotak putih: warna showroom, kecuali warnanya terlalu terang.
-  section.style.setProperty("--byrv-ink", headerColorTone(accent) === "light" ? "#111111" : accent);
+  const lightTone = headerColorTone(accent) === "light";
+  section.style.setProperty("--byrv-ink", lightTone ? "#111111" : accent);
+  // Bingkai gelap + cahaya putih yang mengitari kartu (kontras di warna apa pun).
+  section.style.setProperty("--byrv-edge", `color-mix(in srgb, ${accent} ${lightTone ? 55 : 62}%, #000000)`);
   const head = document.createElement("div");
   head.className = "byrm-section__head";
   const title = document.createElement("h2");
@@ -138,7 +141,11 @@ function visitCard(visit, accent) {
   hint.textContent = "Ketuk untuk tampilkan QR";
   foot.append(hint, createIcon("chevronRight", { className: "byrv-foot-icon" }));
 
-  card.append(top, main, foot);
+  // Kartu luar = bingkai (cahaya berputar di belakang); isi di kartu dalam.
+  const inner = document.createElement("span");
+  inner.className = "byrv-inner";
+  inner.append(top, main, foot);
+  card.append(inner);
   card.addEventListener("click", () => openVisitQrDialog(visit, accent));
   return card;
 }
@@ -202,14 +209,13 @@ function ensureStyles() {
       position: relative;
       isolation: isolate;
       overflow: hidden;
-      display: grid;
-      gap: 10px;
+      display: block;
       width: 100%;
       margin: 0;
-      padding: 12px 14px 11px;
+      padding: 3px;
       border: 0;
-      border-radius: 18px;
-      background: var(--byrv-bg, var(--byrv-accent, ${DEFAULT_ACCENT}));
+      border-radius: 19px;
+      background: var(--byrv-edge, var(--byrv-accent, ${DEFAULT_ACCENT}));
       box-shadow: 0 12px 26px -14px color-mix(in srgb, var(--byrv-accent, ${DEFAULT_ACCENT}) 85%, #000000), 0 2px 6px rgba(16, 24, 40, 0.08);
       font: inherit;
       text-align: left;
@@ -217,8 +223,45 @@ function ensureStyles() {
       cursor: pointer;
       transition: transform 140ms ease;
     }
-    /* Lingkaran samar di pojok, seperti kartu Info Showroom. */
+    /* Cahaya yang berjalan mengitari tepi kartu: kotak conic besar di
+       belakang kartu dalam, diputar (transform saja, ringan). */
     .byrv-card::before {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      z-index: 0;
+      width: 170%;
+      aspect-ratio: 1 / 1;
+      /* Dua cahaya berseberangan, masing-masing dengan ekor memudar. */
+      background: conic-gradient(
+        from 0deg,
+        transparent 0deg 100deg,
+        rgba(255, 255, 255, 0.35) 140deg,
+        #ffffff 172deg,
+        transparent 180deg 280deg,
+        rgba(255, 255, 255, 0.35) 320deg,
+        #ffffff 352deg,
+        transparent 360deg
+      );
+      transform: translate(-50%, -50%) rotate(0deg);
+      animation: byrvOrbit 4s linear infinite;
+      pointer-events: none;
+    }
+    @keyframes byrvOrbit { to { transform: translate(-50%, -50%) rotate(360deg); } }
+    .byrv-inner {
+      position: relative;
+      z-index: 1;
+      isolation: isolate;
+      overflow: hidden;
+      display: grid;
+      gap: 10px;
+      padding: 10px 12px 9px;
+      border-radius: 16px;
+      background: var(--byrv-bg, var(--byrv-accent, ${DEFAULT_ACCENT}));
+    }
+    /* Lingkaran samar di pojok, seperti kartu Info Showroom. */
+    .byrv-inner::before {
       content: "";
       position: absolute;
       top: -54px;
@@ -230,7 +273,7 @@ function ensureStyles() {
       background: color-mix(in srgb, var(--byrv-fg, #ffffff) 10%, transparent);
     }
     /* Kilau yang lewat sesekali: hanya transform, ringan. */
-    .byrv-card::after {
+    .byrv-inner::after {
       content: "";
       position: absolute;
       inset: 0;
@@ -310,8 +353,8 @@ function ensureStyles() {
     }
     .byrv-foot-icon { font-size: 11px; }
     @media (prefers-reduced-motion: reduce) {
-      .byrv-card::after, .byrv-chip--today .byrv-chip-dot, .byrv-card--today .byrv-qr-tile { animation: none; }
-      .byrv-card::after { display: none; }
+      .byrv-card::before, .byrv-inner::after, .byrv-chip--today .byrv-chip-dot, .byrv-card--today .byrv-qr-tile { animation: none; }
+      .byrv-card::before, .byrv-inner::after { display: none; }
     }
 
     .byrv-dialog { display: grid; justify-items: center; gap: 12px; padding-bottom: 4px; }
