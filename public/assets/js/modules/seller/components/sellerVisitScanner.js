@@ -34,7 +34,7 @@ export function normalizeCheckInCode(input) {
  * itu jsQR (Firefox, iPhone); tanpa kamera, kode di bawah QR pembeli diketik.
  * Kode yang terbaca langsung dicatat datang (server memberi tahu Marketing).
  */
-export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn = null } = {}) {
+export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn = null, onClose = null } = {}) {
   ensureStyle();
   const state = { stream: null, detector: null, timer: 0, busy: false, paused: false, disposed: false, camera: false, wrongTimer: 0, idle: "unsupported", popup: null };
 
@@ -247,9 +247,9 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
     }
   }
 
-  function showResult(visit) {
+  function showResult(visit, { inline = false } = {}) {
     const already = Boolean(visit.already_visited);
-    if (!already) {
+    if (!already && !inline) {
       openSuccess(visit);
       return;
     }
@@ -319,12 +319,24 @@ export function SellerVisitScanner({ showroomId, idPrefix = "slrvs", onCheckedIn
     if (visit.marketing_notified) {
       panel.append(textNode("p", "slrvs-pop__note", `${visit.affiliate_name || "Marketing"} sudah diberi tahu.`));
     }
+    // Tutup: pemilik kembali ke daftar (popup Scan barcode ikut tertutup);
+    // di halaman Scan Visit staf hasilnya tetap tampil di bawah kamera.
+    const close = Button({ id: `${idPrefix}_success_close_button`, label: "Tutup", variant: "tidak", onClick: () => {
+      closeSuccess();
+      if (typeof onClose === "function") {
+        onClose();
+        return;
+      }
+      showResult(visit, { inline: true });
+    } });
     const again = Button({ id: `${idPrefix}_again_button`, label: "Scan lagi", variant: "netral", onClick: () => {
       closeSuccess();
       resume();
     } });
-    again.classList.add("slrvs-pop__button");
-    panel.append(again);
+    const actions = document.createElement("div");
+    actions.className = "slrvs-pop__actions";
+    actions.append(close, again);
+    panel.append(actions);
     layer.append(panel);
     document.body.append(layer);
     state.popup = layer;
@@ -506,7 +518,8 @@ function ensureStyle() {
     .slrvs-pop__facts dt { color: #6b7280; }
     .slrvs-pop__facts dd { margin: 0; font-weight: 700; color: #111827; overflow-wrap: anywhere; }
     .slrvs-pop__note { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: #15803d; }
-    .slrvs-pop__button { width: 100%; margin-top: 12px; }
+    .slrvs-pop__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; margin-top: 12px; }
+    .slrvs-pop__actions > button { min-width: 0; min-height: 2.75rem; }
     @media (prefers-reduced-motion: reduce) {
       .slrvs-frame i { animation: none; top: 50%; }
       .slrvs-pop, .slrvs-pop__panel, .slrvs-pop__burst { animation: none; }
