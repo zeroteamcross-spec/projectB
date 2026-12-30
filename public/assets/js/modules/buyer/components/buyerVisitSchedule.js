@@ -1,7 +1,7 @@
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { openModal } from "../../../ui/primitives/modal.js";
 import { qrCodeSvg, qrGlyph } from "../../../ui/primitives/qrCodeSvg.js";
-import { normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
+import { headerColorGradient, headerColorText, headerColorTone, normalizeHeaderColor } from "../../../theme/showroomHeaderColor.js";
 import { CAR_PHOTO_SMALL, carPhotoUrl } from "../../../ui/primitives/carPhotoUrl.js";
 import { localDateValue, splitVisitTime, visitTimeLabel, visitTimeMs } from "../../../utils/dealerVisitTime.js";
 
@@ -33,8 +33,9 @@ export function visitDayChip(scheduledAt, now = new Date()) {
 }
 
 /**
- * Jadwal Visit di Beranda buyer (di atas Mobil Favoritmu): satu kartu per
- * jadwal aktif, terdekat dulu. Ketuk kartunya untuk membuka QR check-in.
+ * Jadwal Visit di Beranda buyer (di atas Mobil Favoritmu): satu kartu tiket
+ * per jadwal aktif, terdekat dulu, berwarna showroom (gradasi header, tulisan
+ * gelap bila warnanya terang). Ketuk kartunya untuk membuka QR check-in.
  */
 export function BuyerVisitSchedule({ visits = [], showroom = null } = {}) {
   ensureStyles();
@@ -48,6 +49,10 @@ export function BuyerVisitSchedule({ visits = [], showroom = null } = {}) {
   section.id = "byrm_visit_section";
   section.className = "byrm-section";
   section.style.setProperty("--byrv-accent", accent);
+  section.style.setProperty("--byrv-bg", headerColorGradient(accent, "135deg"));
+  section.style.setProperty("--byrv-fg", headerColorText(accent));
+  // Ikon QR di kotak putih: warna showroom, kecuali warnanya terlalu terang.
+  section.style.setProperty("--byrv-ink", headerColorTone(accent) === "light" ? "#111111" : accent);
   const head = document.createElement("div");
   head.className = "byrm-section__head";
   const title = document.createElement("h2");
@@ -64,11 +69,28 @@ export function BuyerVisitSchedule({ visits = [], showroom = null } = {}) {
 }
 
 function visitCard(visit, accent) {
+  const chip = visitDayChip(visit.scheduled_at);
   const card = document.createElement("button");
   card.type = "button";
   card.id = `byrm_visit_card_${visit.id}`;
-  card.className = "byrv-card";
+  card.className = `byrv-card${chip ? ` byrv-card--${chip.tone}` : ""}`;
   card.setAttribute("aria-label", `Buka QR Visit ${visit.car_label || "Dealer"}`);
+
+  const top = document.createElement("span");
+  top.className = "byrv-top";
+  const kicker = document.createElement("span");
+  kicker.className = "byrv-kicker";
+  kicker.append(createIcon("showroom", { className: "byrv-kicker-icon" }), document.createTextNode("Visit Dealer"));
+  top.append(kicker);
+  if (chip) {
+    const badge = document.createElement("span");
+    badge.className = `byrv-chip byrv-chip--${chip.tone}`;
+    const dot = document.createElement("i");
+    dot.className = "byrv-chip-dot";
+    dot.setAttribute("aria-hidden", "true");
+    badge.append(dot, document.createTextNode(chip.label));
+    top.append(badge);
+  }
 
   const thumb = document.createElement("span");
   thumb.className = "byrv-thumb";
@@ -91,21 +113,32 @@ function visitCard(visit, accent) {
   name.textContent = visit.car_label || "Visit Dealer";
   const when = document.createElement("span");
   when.className = "byrv-when";
-  when.append(createIcon("calendar", { className: "byrv-when-icon" }), document.createTextNode(visitTimeLabel(visit.scheduled_at)));
+  // "Rabu, 30 Des 2026 pukul 16.34" -> tanggal satu baris, jam di bawahnya (lebih tebal).
+  const [dateText, timeText = ""] = visitTimeLabel(visit.scheduled_at).split(" pukul ");
+  when.append(createIcon("calendar", { className: "byrv-when-icon" }), document.createTextNode(dateText));
   text.append(name, when);
-  const chip = visitDayChip(visit.scheduled_at);
-  if (chip) {
-    const badge = document.createElement("span");
-    badge.className = `byrv-chip byrv-chip--${chip.tone}`;
-    badge.textContent = chip.label;
-    text.append(badge);
+  if (timeText) {
+    const time = document.createElement("span");
+    time.className = "byrv-time";
+    time.append(createIcon("clock", { className: "byrv-when-icon" }), document.createTextNode(`pukul ${timeText}`));
+    text.append(time);
   }
 
   const qr = document.createElement("span");
   qr.className = "byrv-qr-tile";
-  qr.append(qrGlyph({ size: 22 }));
+  qr.append(qrGlyph({ size: 28 }));
 
-  card.append(thumb, text, qr);
+  const main = document.createElement("span");
+  main.className = "byrv-main";
+  main.append(thumb, text, qr);
+
+  const foot = document.createElement("span");
+  foot.className = "byrv-foot";
+  const hint = document.createElement("span");
+  hint.textContent = "Ketuk untuk tampilkan QR";
+  foot.append(hint, createIcon("chevronRight", { className: "byrv-foot-icon" }));
+
+  card.append(top, main, foot);
   card.addEventListener("click", () => openVisitQrDialog(visit, accent));
   return card;
 }
@@ -164,56 +197,121 @@ function ensureStyles() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    .byrv-list { display: grid; gap: 10px; }
+    .byrv-list { display: grid; gap: 12px; }
     .byrv-card {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
       display: grid;
-      grid-template-columns: 58px minmax(0, 1fr) 44px;
-      align-items: center;
-      gap: 12px;
+      gap: 10px;
       width: 100%;
       margin: 0;
-      padding: 10px 12px 10px 10px;
+      padding: 12px 14px 11px;
       border: 0;
-      border-left: 4px solid var(--byrv-accent, ${DEFAULT_ACCENT});
-      border-radius: 14px;
-      background: #ffffff;
-      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+      border-radius: 18px;
+      background: var(--byrv-bg, var(--byrv-accent, ${DEFAULT_ACCENT}));
+      box-shadow: 0 12px 26px -14px color-mix(in srgb, var(--byrv-accent, ${DEFAULT_ACCENT}) 85%, #000000), 0 2px 6px rgba(16, 24, 40, 0.08);
       font: inherit;
       text-align: left;
-      color: #111111;
+      color: var(--byrv-fg, #ffffff);
       cursor: pointer;
-      transition: transform 140ms ease, box-shadow 140ms ease;
+      transition: transform 140ms ease;
     }
+    /* Lingkaran samar di pojok, seperti kartu Info Showroom. */
+    .byrv-card::before {
+      content: "";
+      position: absolute;
+      top: -54px;
+      right: -38px;
+      z-index: -1;
+      width: 150px;
+      height: 150px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--byrv-fg, #ffffff) 10%, transparent);
+    }
+    /* Kilau yang lewat sesekali: hanya transform, ringan. */
+    .byrv-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.22) 50%, transparent 62%);
+      transform: translateX(-130%);
+      animation: byrvShine 5.2s ease-in-out 0.8s infinite;
+      pointer-events: none;
+    }
+    @keyframes byrvShine { 0% { transform: translateX(-130%); } 30%, 100% { transform: translateX(130%); } }
     .byrv-card:active { transform: scale(0.985); }
-    .byrv-card:focus-visible { outline: 2px solid var(--byrv-accent, ${DEFAULT_ACCENT}); outline-offset: 2px; }
+    .byrv-card:focus-visible { outline: 3px solid var(--byrv-accent, ${DEFAULT_ACCENT}); outline-offset: 3px; }
+    .byrv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+    .byrv-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; opacity: 0.92; }
+    .byrv-kicker-icon { font-size: 11px; }
+    .byrv-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+    .byrv-chip-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+    .byrv-chip--today { color: #0f7a30; }
+    .byrv-chip--today .byrv-chip-dot { animation: byrvDot 1.6s ease-out infinite; }
+    @keyframes byrvDot { 0% { box-shadow: 0 0 0 0 rgba(15, 122, 48, 0.55); } 100% { box-shadow: 0 0 0 7px rgba(15, 122, 48, 0); } }
+    .byrv-chip--soon { color: #1b5fae; }
+    .byrv-chip--late { background: #fff3dc; color: #8a5200; }
+    .byrv-main { display: grid; grid-template-columns: 74px minmax(0, 1fr) 58px; align-items: center; gap: 12px; }
     .byrv-thumb {
       display: grid;
       place-items: center;
-      width: 58px;
-      height: 46px;
+      width: 74px;
+      height: 56px;
       overflow: hidden;
-      border-radius: 10px;
-      background: #e9edf2;
-      color: #9aa5b1;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--byrv-fg, #ffffff) 16%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--byrv-fg, #ffffff) 32%, transparent);
+      color: var(--byrv-fg, #ffffff);
     }
     .byrv-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .byrv-thumb-icon { font-size: 18px; }
-    .byrv-text { display: grid; gap: 3px; min-width: 0; justify-items: start; }
-    .byrv-name { max-width: 100%; overflow: hidden; font-size: 12.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
-    .byrv-when { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1.35; color: #555555; }
-    .byrv-when-icon { font-size: 10px; color: var(--byrv-accent, ${DEFAULT_ACCENT}); }
-    .byrv-chip { margin-top: 1px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.4; }
-    .byrv-chip--today { background: #e7f6ec; color: #0f6b2a; }
-    .byrv-chip--soon { background: #e8f1fd; color: #1b5fae; }
-    .byrv-chip--late { background: #fff3dc; color: #8a5200; }
+    .byrv-thumb-icon { font-size: 20px; opacity: 0.85; }
+    .byrv-text { display: grid; gap: 4px; min-width: 0; justify-items: start; }
+    .byrv-name { max-width: 100%; overflow: hidden; font-size: 15px; font-weight: 800; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+    .byrv-when, .byrv-time { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; white-space: nowrap; }
+    .byrv-when { font-size: 12px; font-weight: 600; line-height: 1.35; opacity: 0.92; }
+    .byrv-time { font-size: 13.5px; font-weight: 800; line-height: 1.3; }
+    .byrv-when-icon { width: 12px; font-size: 11px; text-align: center; }
     .byrv-qr-tile {
       display: grid;
       place-items: center;
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      background: var(--byrv-accent, ${DEFAULT_ACCENT});
-      color: #ffffff;
+      width: 58px;
+      height: 58px;
+      border-radius: 16px;
+      background: #ffffff;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
+      color: var(--byrv-ink, var(--byrv-accent, ${DEFAULT_ACCENT}));
+    }
+    .byrv-card--today .byrv-qr-tile { animation: byrvPulse 2.2s ease-out infinite; }
+    @keyframes byrvPulse {
+      0% { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2), 0 0 0 0 rgba(255, 255, 255, 0.7); }
+      100% { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2), 0 0 0 12px rgba(255, 255, 255, 0); }
+    }
+    .byrv-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 9px;
+      border-top: 1.5px dashed color-mix(in srgb, var(--byrv-fg, #ffffff) 38%, transparent);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .byrv-foot-icon { font-size: 11px; }
+    @media (prefers-reduced-motion: reduce) {
+      .byrv-card::after, .byrv-chip--today .byrv-chip-dot, .byrv-card--today .byrv-qr-tile { animation: none; }
+      .byrv-card::after { display: none; }
     }
 
     .byrv-dialog { display: grid; justify-items: center; gap: 12px; padding-bottom: 4px; }
