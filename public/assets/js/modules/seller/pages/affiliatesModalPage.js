@@ -21,6 +21,7 @@ import { sellerState } from "../state/sellerState.js";
 import { sellerAffiliateService } from "../services/sellerAffiliateService.js";
 import { ShowroomPill, ShowroomSectionCard, ensureShowroomPageStyle } from "../components/sellerShowroomView.js";
 import { ensureSellerMarketingStyle } from "../components/sellerMarketingStyle.js";
+import { markLongStatValue } from "../components/sellerStatTiles.js";
 import { SellerAffiliateApplicationsOpenTile, SellerAffiliateApplicationsSection, disposeSellerAffiliateApplications } from "../components/sellerAffiliateApplications.js";
 import { SellerAffiliateChatTile } from "../components/sellerAffiliateChatSetting.js";
 import { SellerAffiliateSettingsRow } from "../components/sellerAffiliateSettingTiles.js";
@@ -663,7 +664,7 @@ function summaryTile({ id, tone, icon, label, value, help = "" }) {
   mark.setAttribute("aria-hidden", "true");
   mark.append(createIcon(icon));
   term.append(badge, textNode("span", "", label), mark);
-  tile.append(term, textNode("dd", "slraf-tile-value", value));
+  tile.append(term, markLongStatValue(textNode("dd", "slraf-tile-value", value), value));
   if (help) {
     tile.append(textNode("dd", "slraf-tile-help", help));
   }

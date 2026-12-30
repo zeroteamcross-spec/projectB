@@ -810,21 +810,7 @@ function ensureStyle() {
     /* HP: Ringkasan 2x2 ringkas, tombol sejajar penuh lebar, jumlah kunjungan
        tidak diulang (sudah ada di "Semua"), filter turun baris, bukan terpotong. */
     @container slrs (max-width: 559px) {
-      #slrdv_summary_stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-      #slrdv_summary_stats .slrst-tile,
-      #slrdv_summary_stats .slrst-tile[data-tone="main"] {
-        grid-column: auto; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start;
-        gap: 0.375rem; padding: 0.75rem 0.75rem 0.875rem; border-radius: 0.875rem;
-      }
-      #slrdv_summary_stats .slrst-tile[data-tone="main"]::after { display: none; }
-      #slrdv_summary_stats .slrst-label { align-items: flex-start; gap: 0.4375rem; font-size: 0.75rem; line-height: 1.3; }
-      #slrdv_summary_stats .slrst-icon { width: 1.5rem; height: 1.5rem; border-radius: 0.4375rem; font-size: 0.6875rem; }
-      #slrdv_summary_stats .slrst-value,
-      #slrdv_summary_stats .slrst-tile[data-tone="main"] .slrst-value {
-        grid-column: 1; grid-row: auto; margin: 0.125rem 0 0; font-size: 1.625rem; line-height: 1.1; text-align: left; white-space: nowrap;
-      }
-      #slrdv_summary_stats .slrst-mark { display: none; }
-      #slrdv_summary_stats .slrst-help { padding-left: 0; font-size: 0.6875rem; line-height: 1.3; }
+      /* Ringkasan 2x2 di HP kini diatur bersama di sellerStatTiles.js. */
       #slrdv_list_section .slrdv-aside { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-left: 0; }
       #slrdv_count_pill { display: none !important; }
       .slrdv .slrdv-add { justify-content: center; min-width: 0; min-height: 2.75rem; padding-inline: 0.5rem; font-size: 0.8125rem; white-space: nowrap; }

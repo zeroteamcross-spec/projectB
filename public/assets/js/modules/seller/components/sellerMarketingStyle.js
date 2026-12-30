@@ -1,3 +1,5 @@
+import { compactStatTilesCss } from "./sellerStatTiles.js";
+
 const STYLE_ID = "slraf_marketing_style";
 
 /**
@@ -332,6 +334,7 @@ export function ensureSellerMarketingStyle() {
     @media (min-width: 640px) {
       .slraf-modal-actions { margin: 0 -1.5rem -1.25rem; padding: 0.75rem 1.5rem 1rem; }
     }
+    ${compactStatTilesCss({ list: ".slraf-tiles", tile: ".slraf-tile", label: ".slraf-tile-label", icon: ".slraf-tile-icon", value: ".slraf-tile-value", mark: ".slraf-tile-mark", help: ".slraf-tile-help" })}
   `;
   document.head.append(style);
 }

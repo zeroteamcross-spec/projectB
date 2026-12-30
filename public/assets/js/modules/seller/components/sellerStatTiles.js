@@ -51,7 +51,7 @@ function statTile({ id = "", tone = "indigo", icon = "chart", label = "", value 
   mark.append(createIcon(icon));
   term.append(badge, textNode("span", "", label), mark);
 
-  tile.append(term, textNode("dd", "slrst-value", value));
+  tile.append(term, markLongStatValue(textNode("dd", "slrst-value", value), value));
   if (help) {
     tile.append(textNode("dd", "slrst-help", help));
   }
@@ -142,8 +142,8 @@ export function ensureSellerStatTilesStyle() {
   const style = document.createElement("style");
   style.id = STYLE_ID;
   style.textContent = `
-    /* HP: bertumpuk, angka di kanan. Lebih lebar: kotak utama sebaris
-       penuh, sisanya sejajar. Paling lebar: satu baris. */
+    /* HP: 2x2 ringkas (compactStatTilesCss di bawah). Lebih lebar: kotak
+       utama sebaris penuh, sisanya sejajar. Paling lebar: satu baris. */
     .slrst { display: grid; gap: 0.625rem; min-width: 0; margin: 0.25rem 0 0.25rem; }
     .slrst-tile {
       position: relative; isolation: isolate; overflow: hidden;
@@ -229,8 +229,54 @@ export function ensureSellerStatTilesStyle() {
       .slrst-pager-tools { justify-content: flex-end; }
       .slrst-pager-nav { display: flex; flex: none; }
     }
+    ${compactStatTilesCss({ list: ".slrst", tile: ".slrst-tile", label: ".slrst-label", icon: ".slrst-icon", value: ".slrst-value", mark: ".slrst-mark", help: ".slrst-help" })}
   `;
   document.head.append(style);
+}
+
+/**
+ * Ringkasan di HP (kolom < 560px): petak 2x2 yang ringkas, bukan bertumpuk
+ * setinggi layar. Label dan ikon di atas, angka besar di bawah, keterangan
+ * kecil di bawahnya. Angka panjang (mis. Rupiah, ditandai .is-long) dibuat
+ * lebih kecil dan boleh turun baris. Jumlah petak ganjil: petak pertama
+ * selebar baris. Dipakai tiga gaya petak yang polanya sama: .slrst (halaman
+ * ini), .slrtx-stat (Transaksi), dan .slraf-tile (Marketing).
+ */
+export function compactStatTilesCss({ list, tile, label, icon, value, mark, help, mainTone = "main" }) {
+  const main = `${tile}[data-tone="${mainTone}"]`;
+  return `
+    @container slrs (max-width: 559px) {
+      ${list} { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+      ${tile}, ${main} {
+        grid-column: auto; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start;
+        gap: 0.375rem; padding: 0.75rem 0.75rem 0.875rem; border-radius: 0.875rem; container-type: inline-size;
+      }
+      ${main}::after { display: none; }
+      ${label} { grid-column: 1; grid-row: auto; align-items: flex-start; gap: 0.4375rem; font-size: 0.75rem; line-height: 1.3; }
+      ${icon} { width: 1.5rem; height: 1.5rem; border-radius: 0.4375rem; font-size: 0.6875rem; }
+      ${value}, ${main} ${value} {
+        grid-column: 1; grid-row: auto; margin: 0.125rem 0 0; font-size: 1.625rem; line-height: 1.1; text-align: left; white-space: nowrap;
+      }
+      /* Angka panjang (Rupiah memakai spasi tak terputus, jadi tidak bisa
+         turun baris): ukuran huruf dihitung dari lebar petak (cqi) dibagi
+         jumlah karakter (--stat-len), supaya selalu muat satu baris. */
+      ${value}.is-long, ${main} ${value}.is-long { font-size: min(1.0625rem, calc(100cqi / (var(--stat-len, 12) * 0.6))); line-height: 1.25; white-space: nowrap; }
+      ${mark} { display: none; }
+      ${help}, ${main} ${help} { grid-column: 1; grid-row: auto; padding-left: 0; font-size: 0.6875rem; line-height: 1.3; }
+      ${list}[data-count="1"] > ${tile}, ${list}[data-count="3"] > ${tile}:first-child, ${list}[data-count="5"] > ${tile}:first-child { grid-column: 1 / -1; }
+      ${list}[data-count="3"] > ${tile}:first-child ${value}.is-long, ${list}[data-count="5"] > ${tile}:first-child ${value}.is-long { font-size: min(1.375rem, calc(100cqi / (var(--stat-len, 12) * 0.6))); }
+    }
+  `;
+}
+
+/** Angka lebih dari 7 karakter (mis. "Rp 500.000") memakai ukuran lebih kecil di HP. */
+export function markLongStatValue(node, value) {
+  const length = String(value ?? "").length;
+  if (length > 7) {
+    node.classList.add("is-long");
+    node.style.setProperty("--stat-len", String(length));
+  }
+  return node;
 }
 
 function textNode(tagName, className, text) {

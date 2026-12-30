@@ -2,6 +2,7 @@ import { formatCurrency } from "../../../utils/formatCurrency.js";
 import { createIcon } from "../../../theme/iconRegistry.js";
 import { sellerTransactionService } from "../services/sellerTransactionService.js";
 import { ShowroomSectionCard } from "./sellerShowroomView.js";
+import { markLongStatValue } from "./sellerStatTiles.js";
 
 // tone = warna petak (lihat .slrtx-stat di sellerTransactionsStyle.js).
 // Total nilai transaksi di depan: tampil sebagai kartu utama berwarna showroom.
@@ -62,7 +63,7 @@ export function SellerTransactionSummaryCards({ transactions = [], total = 0 } =
     mark.setAttribute("aria-hidden", "true");
     mark.append(createIcon(item.icon));
     label.append(icon, textNode("span", "", item.label), mark);
-    stat.append(label, textNode("dd", "slrtx-stat-value", value));
+    stat.append(label, markLongStatValue(textNode("dd", "slrtx-stat-value", value), value));
     const help = summaryHelper(item.key, summary);
     if (help) {
       stat.append(textNode("dd", "slrtx-stat-help", help));

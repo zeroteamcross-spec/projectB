@@ -1,3 +1,5 @@
+import { compactStatTilesCss } from "./sellerStatTiles.js";
+
 const STYLE_ID = "slrtx_transactions_style";
 
 /**
@@ -329,6 +331,7 @@ export function ensureSellerTransactionsStyle() {
       .slrtx-date { margin-top: 0; }
       .slrtx-status { align-self: center; padding-left: 0.25rem; }
     }
+    ${compactStatTilesCss({ list: ".slrtx-stats", tile: ".slrtx-stat", label: ".slrtx-stat-label", icon: ".slrtx-stat-icon", value: ".slrtx-stat-value", mark: ".slrtx-stat-mark", help: ".slrtx-stat-help", mainTone: "value" })}
   `;
   document.head.append(style);
 }
